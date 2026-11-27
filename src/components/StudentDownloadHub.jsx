@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import API from "../api";
 import StudentReport from "../pages/Student/StudentReport";
-import TranscriptPreview from "./TranscriptPreview";
+import TranscriptSheet from "./TranscriptSheet";
 
 /* =========================================================================
    STUDENT DOWNLOAD HUB — what a student sees after opening a report link
@@ -35,11 +35,11 @@ const S = {
 };
 
 function TranscriptPanel({ closesAt }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false);        // loading the on-screen transcript
   const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
-  const file = useRef(null);
-  const [preview, setPreview] = useState(null); // { blob, name } — shown on screen before any download
+  const [view, setView] = useState(null);         // the transcript data — drawn on screen like a report card
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
   // Exams the student may choose from (the school's allowed list). They can tick one or more.
   const [exams, setExams] = useState([]);
   const [picked, setPicked] = useState([]);
@@ -52,40 +52,62 @@ function TranscriptPanel({ closesAt }) {
     }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
-  const toggle = (id) => { setDone(false); setPreview(null); setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); };
+  const toggle = (id) => { setView(null); setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); };
 
-  const save = () => {
-    if (!file.current) return;
-    const url = window.URL.createObjectURL(file.current.blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = file.current.name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
-  };
+  // Every exam ticked = no filter (the server then uses the school's full list).
+  const examParams = () => (exams.length > 1 && picked.length < exams.length ? { examIds: picked.join(",") } : undefined);
 
-  const download = async () => {
-    setError(""); setDone(false); setPreview(null);
+  const load = async () => {
+    setError(""); setDownloadError(""); setView(null);
     try {
       setBusy(true);
-      // Every exam ticked = no filter (the server then uses the school's full list).
-      const params = exams.length > 1 && picked.length < exams.length ? { examIds: picked.join(",") } : undefined;
-      const res = await API.get("/report-access/transcript", { responseType: "blob", params });
+      const res = await API.get("/report-access/transcript-view", { params: examParams() });
+      setView(res.data);
+    } catch (err) {
+      setError(err?.response?.data?.message || "Could not load your transcript. Kindly check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The Download button (on top of the transcript) asks for the PDF — that request is what the school's history records.
+  const download = async () => {
+    setDownloadError("");
+    try {
+      setDownloading(true);
+      const res = await API.get("/report-access/transcript", { responseType: "blob", params: examParams() });
       const disposition = res.headers?.["content-disposition"] || "";
-      const name = /filename="?([^"]+)"?/i.exec(disposition)?.[1] || "transcript.pdf";
-      file.current = { blob: new Blob([res.data], { type: "application/pdf" }), name };
-      setPreview(file.current); // render first; the student downloads from the preview
-      setDone(true);
+      const name = /filename="?([^"]+)"?/i.exec(disposition)?.[1] || view?.filename || "transcript.pdf";
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (err) {
       let message = "Could not download your transcript. Kindly check your connection and try again.";
       try {
         const text = await err?.response?.data?.text?.();
         if (text) message = JSON.parse(text).message || message;
       } catch { /* keep the generic message */ }
-      setError(message);
+      setDownloadError(message);
     } finally {
-      setBusy(false);
+      setDownloading(false);
     }
   };
+
+  // Once loaded, the transcript takes over the page (download button on top), with a way back to the exam choice.
+  if (view) {
+    return (
+      <>
+        <div style={{ display: "flex", justifyContent: "center", padding: "10px 16px 0" }}>
+          <button type="button" style={{ background: "none", border: "none", padding: 4, color: "var(--primary, #1d4ed8)", fontWeight: 700, cursor: "pointer", fontSize: 13 }} onClick={() => { setView(null); setDownloadError(""); }}>
+            ← {exams.length > 1 ? "Change exams" : "Back"}
+          </button>
+        </div>
+        <TranscriptSheet data={view} onDownload={download} downloading={downloading} error={downloadError} />
+      </>
+    );
+  }
 
   return (
     <div style={{ ...S.wrap, flexDirection: "column", gap: 18, alignItems: "center" }}>
@@ -106,18 +128,17 @@ function TranscriptPanel({ closesAt }) {
               ))}
             </div>
             <div style={{ marginTop: 6, display: "flex", gap: 12 }}>
-              <button type="button" style={{ background: "none", border: "none", padding: 0, color: "var(--primary, #1d4ed8)", fontWeight: 600, cursor: "pointer", fontSize: 12.5 }} onClick={() => { setDone(false); setPreview(null); setPicked(exams.map((e) => e.id)); }}>Select all</button>
-              <button type="button" style={{ background: "none", border: "none", padding: 0, color: "var(--primary, #1d4ed8)", fontWeight: 600, cursor: "pointer", fontSize: 12.5 }} onClick={() => { setDone(false); setPreview(null); setPicked([]); }}>Clear</button>
+              <button type="button" style={{ background: "none", border: "none", padding: 0, color: "var(--primary, #1d4ed8)", fontWeight: 600, cursor: "pointer", fontSize: 12.5 }} onClick={() => { setView(null); setPicked(exams.map((e) => e.id)); }}>Select all</button>
+              <button type="button" style={{ background: "none", border: "none", padding: 0, color: "var(--primary, #1d4ed8)", fontWeight: 600, cursor: "pointer", fontSize: 12.5 }} onClick={() => { setView(null); setPicked([]); }}>Clear</button>
             </div>
           </div>
         )}
         {error && <div style={S.err} role="alert">{error}</div>}
-        <button type="button" style={{ ...S.btn, opacity: busy ? 0.7 : 1 }} onClick={download} disabled={busy || (exams.length > 1 && picked.length === 0)}>
-          {busy ? "Preparing…" : preview ? "Refresh preview" : "View transcript"}
+        <button type="button" style={{ ...S.btn, opacity: busy ? 0.7 : 1 }} onClick={load} disabled={busy || (exams.length > 1 && picked.length === 0)}>
+          {busy ? "Preparing…" : "View transcript"}
         </button>
         {closesAt && <p style={S.note}>Downloads close on {fmtWhen(closesAt)}.</p>}
       </div>
-      {preview && <TranscriptPreview blob={preview.blob} name={preview.name} onDownload={save} />}
     </div>
   );
 }

@@ -121,6 +121,9 @@ export default function OfficialAuthorisation({
   principal,
   signatory,
   schoolStampUrl,
+  // Transcript: when a string is passed, a "General Remarks" card replaces the class teacher cards,
+  // exactly as on the Report Form (and the transcript PDF).
+  generalRemarks,
 }) {
   const styles = useMemo(() => getStyles(primary), [primary]);
   const schoolStampSrc = resolveFileUrl(schoolStampUrl);
@@ -131,7 +134,14 @@ export default function OfficialAuthorisation({
         <span style={styles.sectionLabel}>Official Authorisation</span>
       </div>
       <div style={styles.authGrid}>
-        {classTeachers.length > 0 ? (
+        {generalRemarks !== undefined ? (
+          <div style={styles.authCard}>
+            <p style={styles.authCardTitle}>General Remarks</p>
+            <p style={{ margin: 0, fontSize: 10.5, lineHeight: 1.5, color: "#334155", whiteSpace: "pre-line" }}>
+              {generalRemarks || "No remarks."}
+            </p>
+          </div>
+        ) : classTeachers.length > 0 ? (
           classTeachers.map((ct, i) => {
             const ctStampSrc = resolveFileUrl(ct.stampUrl) || schoolStampSrc;
             return (
@@ -183,10 +193,10 @@ export default function OfficialAuthorisation({
         )}
 
         {signatories.length > 0 ? (
-          signatories.map((s) => {
+          signatories.map((s, i) => {
             const sStampSrc = resolveFileUrl(s.stampUrl) || schoolStampSrc;
             return (
-              <div style={styles.authCard} key={s.id}>
+              <div style={styles.authCard} key={s.id ?? i}>
                 {sStampSrc && <img src={sStampSrc} alt="" style={styles.stampOverlayImage} />}
                 <p style={styles.authCardTitle}>Approved By</p>
                 <div style={{ padding: "4px 0" }}>
