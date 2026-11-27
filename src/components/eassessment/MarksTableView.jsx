@@ -77,8 +77,15 @@ export default function MarksTableView() {
     if (!ok) return;
     setRecalling(true); setError(""); setNotice("");
     try {
-      const res = await API.put("/e-assessments/admin/recall-marks", { items });
-      setNotice(`${res?.data?.recalled_count ?? 0} mark(s) recalled` + (res?.data?.skipped_count ? `, ${res.data.skipped_count} skipped` : "") + ". You can release them again from Submissions.");
+      // sent in batches so a big class × many subjects never hits the server's per-request limit
+      let recalled = 0, skipped = 0;
+      const BATCH = 400;
+      for (let i = 0; i < items.length; i += BATCH) {
+        setNotice(`Recalling… ${Math.min(i + BATCH, items.length)} / ${items.length}`);
+        const res = await API.put("/e-assessments/admin/recall-marks", { items: items.slice(i, i + BATCH) });
+        recalled += res?.data?.recalled_count ?? 0; skipped += res?.data?.skipped_count ?? 0;
+      }
+      setNotice(`${recalled} mark(s) recalled` + (skipped ? `, ${skipped} skipped` : "") + ". You can release them again from Submissions.");
       setSel(new Set());
       await load();
     } catch (e) {
