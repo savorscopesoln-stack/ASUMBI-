@@ -12,6 +12,7 @@ import {
 import LocalSyncPanel from "../components/eassessment/LocalSyncPanel";
 import { fmtDateTime } from "../components/mainExams/shared";
 import MarkingLeaderboard from "../components/eassessment/MarkingLeaderboard";
+import MarksTableView from "../components/eassessment/MarksTableView";
 import SuggestedRemarksPanel from "../components/eassessment/SuggestedRemarksPanel";
 import MarkingDeadlinePanel from "../components/eassessment/MarkingDeadlinePanel";
 import { downloadTablesPdf } from "../utils/pdfExport";
@@ -277,6 +278,7 @@ export default function AdminEAssessments() {
   const [submissions,      setSubmissions]      = useState([]);
   const [remarkRequests,   setRemarkRequests]   = useState([]);
   const [releasedMarks,    setReleasedMarks]    = useState([]);
+  const [releasedView,     setReleasedView]     = useState("log"); // "log" = release log · "table" = Marks table, per student
   const [examSessions,     setExamSessions]     = useState([]);
   const [assignBatches,    setAssignBatches]    = useState([]); // history of assignments/allocations (for Undo)
   const [deviceAccess,     setDeviceAccess]     = useState([]); // phones/tablets the Desktop-only switch rejected
@@ -2079,6 +2081,28 @@ export default function AdminEAssessments() {
       ════════════════════════════════════════════ */}
       {activeTab === 3 && (
         <>
+          <div style={{ display: "flex", gap: 8, marginBottom: 16 }} role="tablist" aria-label="Released marks view">
+            {[["log", "Release log"], ["table", "Marks table · per student"]].map(([v, label]) => (
+              <button key={v} type="button" role="tab" aria-selected={releasedView === v} onClick={() => setReleasedView(v)}
+                style={{ padding: "8px 14px", borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: "pointer",
+                  border: `1px solid ${releasedView === v ? C.accent : C.border}`,
+                  background: releasedView === v ? (C.accent) : C.card,
+                  color: releasedView === v ? "#fff" : C.textSec }}>{label}</button>
+            ))}
+          </div>
+
+          {releasedView === "table" ? (
+            <>
+              <div style={sx.tabTopRow}>
+                <div>
+                  <h2 style={sx.tabTitle}>Released Marks — Marks Table</h2>
+                  <p style={sx.tabSub}>Recalled from the Marks table: each student with all their subjects' raw marks. Filter by exam, class or subject, search, and download as PDF.</p>
+                </div>
+              </div>
+              <MarksTableView />
+            </>
+          ) : (
+        <>
           <div style={sx.tabTopRow}>
             <div>
               <h2 style={sx.tabTitle}>Released Marks</h2>
@@ -2132,6 +2156,8 @@ export default function AdminEAssessments() {
                 </tbody>
               </table>
             </div>
+          )}
+        </>
           )}
         </>
       )}
