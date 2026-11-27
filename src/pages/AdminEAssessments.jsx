@@ -13,6 +13,7 @@ import LocalSyncPanel from "../components/eassessment/LocalSyncPanel";
 import { fmtDateTime } from "../components/mainExams/shared";
 import MarkingLeaderboard from "../components/eassessment/MarkingLeaderboard";
 import MarksTableView from "../components/eassessment/MarksTableView";
+import PastExamsPanel from "../components/eassessment/PastExamsPanel";
 import SuggestedRemarksPanel from "../components/eassessment/SuggestedRemarksPanel";
 import MarkingDeadlinePanel from "../components/eassessment/MarkingDeadlinePanel";
 import { downloadTablesPdf } from "../utils/pdfExport";
@@ -258,6 +259,7 @@ const TABS = [
   { label: "Grading System",  icon: IconGraduationCap },
   { label: "Activity Log",    icon: IconFileText },
   { label: "Students",        icon: IconUserPlus },
+  { label: "Past Exams",      icon: IconAward },
 ];
 
 /* ═══════════════════════════════════════════════════════════
@@ -350,6 +352,7 @@ export default function AdminEAssessments() {
      (after every save/assign/release) refresh in the background instead of
      blanking the whole page and closing open modals. */
   const firstLoad = useRef(true);
+  const archivedEaIds = useRef(new Set()); // papers of exams filed under Past Exams — kept out of the active tabs
   const loadAll = useCallback(async () => {
     const initial = firstLoad.current;
     if (initial) setLoading(true);
@@ -359,7 +362,11 @@ export default function AdminEAssessments() {
 
     try {
       await Promise.all([
-        API.get("/e-assessments").then((r) => setList(extract(r))),
+        API.get("/e-assessments").then((r) => {
+          const all = extract(r);
+          archivedEaIds.current = new Set(all.filter((a) => Number(a.exam_archived) === 1).map((a) => a.id));
+          setList(all.filter((a) => Number(a.exam_archived) !== 1));
+        }),
         pull("/e-assessments/classes",  (r) => setClasses(extract(r))),
         pull("/e-assessments/subjects", (r) => setSubjects(extract(r))),
         pull("/e-assessments/teachers", (r) => setTeachers(extract(r))),
@@ -377,7 +384,7 @@ export default function AdminEAssessments() {
 
     // Heavy lists — not awaited, so the UI is already usable.
     pull("/e-assessments/admin/assigned-teachers",         (r) => setAssignedTeachers(extract(r)));
-    pull("/e-assessments/submissions",                     (r) => setSubmissions(extract(r)));
+    pull("/e-assessments/submissions",                     (r) => setSubmissions(extract(r).filter((x) => !archivedEaIds.current.has(x.e_assessment_id))));
     pull("/e-assessments/admin/remark-requests",           (r) => setRemarkRequests(extract(r)));
     pull("/e-assessments/admin/released-marks",            (r) => setReleasedMarks(extract(r)));
     pull("/e-assessments/admin/exam-sessions",             (r) => setExamSessions(extract(r)));
@@ -2252,6 +2259,18 @@ export default function AdminEAssessments() {
 
       {activeTab === 7 && <ActivityLogTab assessments={list} />}
       {activeTab === 8 && <StudentActivationPanel showToast={showToast} />}
+
+      {activeTab === 9 && (
+        <>
+          <div style={sx.tabTopRow}>
+            <div>
+              <h2 style={sx.tabTitle}>Past Exams</h2>
+              <p style={sx.tabSub}>Finished exams whose marks are all released, filed in one folder per exam — papers, submissions and results kept together.</p>
+            </div>
+          </div>
+          <PastExamsPanel showToast={showToast} onChanged={loadAll} />
+        </>
+      )}
 
       {activeTab === 6 && (
         <GradingSystemTab
