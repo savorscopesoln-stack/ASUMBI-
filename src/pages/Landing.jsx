@@ -70,12 +70,46 @@ const injectSEO = () => {
   s.textContent = JSON.stringify(buildJsonLd());
 };
 
+const MENU = [
+  ["Platform", [["Overview", "#overview"], ["Proven in colleges", "#proof"], ["Modules", "#modules"], ["E-assessments", "#e-assessments"]]],
+  ["For your school", [["Who it is for", "#roles"], ["Your own branding", "#branding"], ["Security", "#security"]]],
+  ["Get started", [["How it works", "#how-it-works"], ["FAQ", "#faq"], ["Contact", "#contact"]]],
+];
+
 /* ---------------- page ---------------- */
 export default function Landing() {
   const [view, setView] = useState("exam");
   useLayoutEffect(() => { injectStyles(); }, []);
   useEffect(() => { injectSEO(); }, []);
   const stepsRef = useRef(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const burgerRef = useRef(null);
+  const closeRef = useRef(null);
+  const menuRef = useRef(null);
+  const closeMenu = () => { setMenuOpen(false); burgerRef.current?.focus(); };
+
+  // Menu: lock page scroll, focus the Close button, trap Tab, Escape closes,
+  // and it shuts itself if the window grows past the mobile breakpoint.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const t = setTimeout(() => closeRef.current?.focus(), 50);
+    const onKey = (e) => {
+      if (e.key === "Escape") { setMenuOpen(false); burgerRef.current?.focus(); return; }
+      if (e.key !== "Tab" || !menuRef.current) return;
+      const f = menuRef.current.querySelectorAll("a[href], button:not([disabled])");
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    const mq = window.matchMedia("(min-width: 981px)");
+    const onMq = () => mq.matches && setMenuOpen(false);
+    document.addEventListener("keydown", onKey);
+    mq.addEventListener("change", onMq);
+    return () => { clearTimeout(t); document.body.style.overflow = prev; document.removeEventListener("keydown", onKey); mq.removeEventListener("change", onMq); };
+  }, [menuOpen]);
 
   return (
     <div className="doravo-landing">
@@ -96,9 +130,36 @@ export default function Landing() {
           <div className="nav-right">
             <SignIn className="btn btn-maroon">Sign In</SignIn>
             <a className="btn btn-wa" href={WA_URL} target="_blank" rel="noopener noreferrer"><WaIcon /> Request a demo</a>
+            <button ref={burgerRef} type="button" className="burger" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="site-menu" onClick={() => setMenuOpen(true)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+            </button>
           </div>
         </div>
       </header>
+
+      {/* Full-screen opaque menu with a Close button (UI_RULES: no popups, no scrims). */}
+      <div id="site-menu" ref={menuRef} className={`mnav ${menuOpen ? "open" : ""}`} role="dialog" aria-modal="true" aria-label="Site menu" aria-hidden={!menuOpen} inert={!menuOpen}>
+        <div className="mnav-head">
+          <a className="brand" href="#top" onClick={closeMenu}><img src="/assets/doravo-icon.png" alt="" width="34" height="34" /><span>Doravo Core</span></a>
+          <button ref={closeRef} type="button" className="mnav-close" onClick={closeMenu}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            Close
+          </button>
+        </div>
+        <nav className="mnav-body" aria-label="Site menu">
+          {MENU.map(([title, links]) => (
+            <div key={title}>
+              <h2>{title}</h2>
+              {links.map(([label, href]) => (<a key={href} href={href} onClick={() => setMenuOpen(false)}>{label}</a>))}
+            </div>
+          ))}
+        </nav>
+        <div className="mnav-foot">
+          <SignIn className="btn btn-maroon">Sign In</SignIn>
+          <a className="btn btn-wa" href={WA_URL} target="_blank" rel="noopener noreferrer"><WaIcon /> Request a demo on WhatsApp</a>
+          <small>{SITE.email}</small>
+        </div>
+      </div>
 
       <main id="main">
         <section className="hero" id="top" aria-labelledby="hero-title">

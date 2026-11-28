@@ -144,6 +144,51 @@ export const LANDING_CSS = `
     § .dv-chat-wa{ display:flex; align-items:center; justify-content:center; gap:8px; padding:11px; background:#25D366; color:#06260F; font-weight:700; font-size:13.5px; text-decoration:none; }
     § .dv-chat-input{ display:flex; gap:8px; padding:10px; border-top:1px solid var(--line); } § .dv-chat-input input{ flex:1; padding:10px 12px; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:14px; }
     § .dv-chat-input button{ padding:0 16px; border:0; border-radius:6px; background:var(--maroon); color:#fff; font-weight:600; cursor:pointer; }
+
+    /* hamburger + full-screen menu (opaque page with Close, per UI_RULES) */
+    § .burger{ display:none; align-items:center; justify-content:center; gap:8px; width:46px; height:46px; padding:0; background:#fff; color:var(--ink); border:1.5px solid rgba(22,26,38,.3); border-radius:8px; cursor:pointer; }
+    § .burger:hover{ border-color:var(--maroon); color:var(--maroon); }
+    § .burger svg{ width:22px; height:22px; }
+    @media (max-width:980px){ § .burger{ display:inline-flex; } }
+    § .mnav{ position:fixed; inset:0; z-index:80; background:#fff; display:flex; flex-direction:column; opacity:0; visibility:hidden; transform:translateY(-10px); transition:opacity .22s var(--ease), transform .22s var(--ease), visibility 0s .22s; padding-top:env(safe-area-inset-top); }
+    § .mnav.open{ opacity:1; visibility:visible; transform:none; transition:opacity .22s var(--ease), transform .22s var(--ease); }
+    § .mnav-head{ display:flex; align-items:center; justify-content:space-between; padding:12px clamp(18px,4vw,28px); border-bottom:1px solid var(--line); }
+    § .mnav-close{ display:inline-flex; align-items:center; gap:8px; min-height:46px; padding:0 16px; background:#fff; color:var(--ink); border:1.5px solid rgba(22,26,38,.3); border-radius:8px; font:700 15px 'Manrope',sans-serif; cursor:pointer; }
+    § .mnav-close svg{ width:20px; height:20px; }
+    § .mnav-body{ flex:1; overflow-y:auto; overscroll-behavior:contain; padding:6px clamp(18px,4vw,28px) 24px; }
+    § .mnav-body h2{ font:700 12.5px 'Manrope',sans-serif; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin:22px 0 4px; }
+    § .mnav-body a{ display:flex; align-items:center; justify-content:space-between; min-height:54px; padding:12px 2px; font:500 21px 'Fraunces',serif; color:var(--ink); text-decoration:none; border-bottom:1px solid var(--line); }
+    § .mnav-body a::after{ content:"\\203A"; color:var(--maroon); font:400 26px 'Manrope',sans-serif; }
+    § .mnav-foot{ display:flex; flex-direction:column; gap:10px; padding:16px clamp(18px,4vw,28px) calc(18px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--paper); }
+    § .mnav-foot .btn{ width:100%; }
+    § .mnav-foot small{ text-align:center; color:var(--muted); font-size:14px; }
+
+    /* mobile polish */
+    § .hero-grid > *, § .answer > *, § .spot > *, § .ident > *, § .proof > *{ min-width:0; }
+    § .hero-visual, § .spot > div{ max-width:100%; overflow-x:clip; }
+    @media (max-width:980px){ § .nav-right .btn-wa{ display:none; } }
+    @media (max-width:560px){
+      § { font-size:16px; }
+      § .wrap{ padding:0 18px; }
+      § .nav{ padding:10px 0; gap:10px; } § .brand img{ height:34px; } § .brand span{ font-size:19px; }
+      § .nav-right .btn-maroon{ min-height:46px; padding:10px 16px; font-size:15px; }
+      § .hero{ padding:44px 0 40px; --sceneH:140px; } § .hero h1{ font-size:clamp(32px,9.4vw,40px); }
+      § .hero .lede{ font-size:17px; } § .hero-ctas{ flex-direction:column; } § .hero-ctas .btn{ width:100%; }
+      § section{ padding:52px 0; } § .sec-head{ margin-bottom:28px; } § .sec-head p{ font-size:16.5px; }
+      § .answer .def{ font-size:17.5px; } § .facts div{ padding:12px 16px; }
+      § .mod, § .card, § .how li{ padding:22px 18px; } § .mod h3{ font-size:22px; } § .mod li{ font-size:14px; padding:7px 12px; }
+      § .steps li{ gap:12px; } § .steps h3{ font-size:18px; }
+      § .switch{ display:flex; width:100%; } § .switch button{ flex:1; min-height:44px; }
+      § .faq summary{ font-size:18px; padding:16px 0; min-height:56px; } § .faq details p{ font-size:16.5px; }
+      § .cta{ padding:28px 20px; } § .cta .btn{ width:100%; }
+      § .foot-cols{ flex-direction:column; gap:26px; } § .foot-cols a{ padding:4px 0; }
+      § .legal{ flex-direction:column; }
+      § footer{ padding-bottom:96px; }
+      § .wa-float{ left:12px; bottom:calc(12px + env(safe-area-inset-bottom)); width:50px; height:50px; }
+      § .dv-chat-fab{ right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); width:50px; height:50px; }
+      § .dv-chat{ right:10px; bottom:calc(74px + env(safe-area-inset-bottom)); width:calc(100vw - 20px); height:min(520px,calc(100dvh - 110px)); }
+    }
+    @media (hover:none){ § .btn:hover{ transform:none; } }
     @media (min-width:1700px){ § { font-size:19px; } § .wrap{ max-width:1560px; } }
     @media (prefers-reduced-motion:reduce){ § *{ animation:none !important; transition:none !important; } }
   `.replace(/§/g, ".doravo-landing");
