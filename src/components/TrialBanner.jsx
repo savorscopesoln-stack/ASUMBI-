@@ -139,7 +139,7 @@ export default function TrialBanner() {
     <div
       role="status"
       aria-live="off"
-      style={{ position: "fixed", top: 8, left: 0, right: 0, display: "flex", justifyContent: "center", zIndex: 2000, pointerEvents: "none", padding: "0 8px" }}
+      style={{ position: "fixed", top: "calc(var(--navbar-h, 0px) + 8px)", left: 0, right: 0, display: "flex", justifyContent: "center", zIndex: 2000, pointerEvents: "none", padding: "0 8px" }}
     >
       <div
         title={trial.note || undefined}

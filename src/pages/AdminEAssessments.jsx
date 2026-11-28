@@ -4358,8 +4358,8 @@ function LiveActivityModal({ sess, saving, onClose, onStop, onSubmit, onUnlock }
   );
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)", padding: 12 }} onClick={onClose}>
-      <div style={{ background: C.card, border: `1px solid ${C.borderHi}`, borderRadius: 14, padding: "22px 22px 18px", width: "100%", maxWidth: 880, maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
+    <div style={{ position: "fixed", inset: 0, zIndex: 60, background: C.bg, display: "flex", alignItems: "stretch", overflowY: "auto" }}>
+      <div style={{ background: C.bg, border: "none", borderRadius: 0, padding: "24px 28px 40px", width: "100%", minHeight: "100%", boxSizing: "border-box" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 14 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: C.textPri }}>{live.student_name || `Student #${live.student_id}`}</h2>
@@ -4932,8 +4932,8 @@ function SplitMarkingModal({ startAssessmentId, assessments, assignedTeachers, a
 
   const sel = { padding: "8px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.bgAlt, color: C.textPri, fontSize: 13, minWidth: 0 };
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)", padding: 16 }} onClick={onClose}>
-      <div style={{ background: C.card, border: `1px solid ${C.borderHi}`, borderRadius: 14, padding: "24px 24px 20px", width: "100%", maxWidth: 760, maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
+    <div style={{ position: "fixed", inset: 0, zIndex: 50, background: C.bg, display: "flex", alignItems: "stretch", overflowY: "auto" }}>
+      <div style={{ background: C.bg, border: "none", borderRadius: 0, padding: "24px 28px 40px", width: "100%", minHeight: "100%", boxSizing: "border-box" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
           <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: C.textPri }}>Split marking</h2>
           <button style={{ background: "none", border: `1px solid ${C.border}`, color: C.textMuted, cursor: "pointer", width: 30, height: 30, borderRadius: 7, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={onClose}><IconX size={14} /></button>
@@ -5012,15 +5012,21 @@ function SplitMarkingModal({ startAssessmentId, assessments, assignedTeachers, a
 
 function Modal({ title, children, onClose }) {
   const C = useC();
+  // Full-screen page (not a popup): Esc goes back, the header stays put while the body scrolls.
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)" }} onClick={onClose}>
-      <div style={{ background: C.card, border: `1px solid ${C.borderHi}`, borderRadius: 14, padding: "26px 26px 22px", width: "100%", maxWidth: 520, maxHeight: "90vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 22 }}>
-          <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: C.textPri }}>{title}</h2>
-          <button style={{ background: "none", border: `1px solid ${C.border}`, color: C.textMuted, cursor: "pointer", width: 30, height: 30, borderRadius: 7, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={onClose}>
-            <IconX size={14} />
-          </button>
-        </div>
+    <div style={{ position: "fixed", inset: 0, zIndex: 50, background: C.bg, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "14px 28px", borderBottom: `1px solid ${C.border}`, background: C.card, flexShrink: 0 }}>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: C.textPri }}>{title}</h2>
+        <button style={{ background: "none", border: `1px solid ${C.border}`, color: C.textMuted, cursor: "pointer", height: 34, padding: "0 12px", borderRadius: 8, display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700 }} onClick={onClose} aria-label="Close">
+          <IconX size={14} /> Close
+        </button>
+      </div>
+      <div style={{ flex: 1, overflowY: "auto", padding: "24px 28px 48px", boxSizing: "border-box", width: "100%" }}>
         {children}
       </div>
     </div>

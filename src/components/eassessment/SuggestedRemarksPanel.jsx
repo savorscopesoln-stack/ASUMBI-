@@ -194,9 +194,9 @@ export default function SuggestedRemarksPanel({ showToast }) {
       )}
 
       {dialog && (
-        <div role="dialog" aria-modal="true" aria-label={dialog.title} onClick={() => !busy && setDialog(null)}
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 16 }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ ...css.card, width: "min(480px, 100%)", padding: 18 }}>
+        <div role="dialog" aria-modal="true" aria-label={dialog.title}
+          style={{ position: "fixed", inset: 0, background: "var(--bg, #fff)", display: "flex", alignItems: "flex-start", justifyContent: "center", zIndex: 1000, padding: 28, overflowY: "auto" }}>
+          <div style={{ ...css.card, width: "100%", padding: 24, boxSizing: "border-box" }}>
             <p style={{ margin: "0 0 6px", fontWeight: 800, fontSize: 15, color: "var(--text)" }}>{dialog.title}</p>
             <p style={{ margin: "0 0 12px", ...css.muted, lineHeight: 1.5 }}>
               {dialog.count} answer{dialog.count === 1 ? "" : "s"} will go back to the teacher{dialog.teachers > 1 ? "s" : ""} who marked {dialog.count === 1 ? "it" : "them"}.

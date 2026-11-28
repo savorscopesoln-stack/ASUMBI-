@@ -1123,12 +1123,12 @@ const styles = {
   loader: { width: 60, height: 60, border: "5px solid var(--border)", borderTop: "5px solid var(--primary)", borderRadius: "50%", animation: "leaveSpin 1s linear infinite" },
 
   modalOverlay: {
-    position: "fixed", inset: 0, background: "rgba(10,10,10,0.5)", display: "flex", alignItems: "center",
-    justifyContent: "center", zIndex: 1000, padding: 20,
+    position: "fixed", inset: 0, background: "var(--bg)", display: "flex", alignItems: "stretch",
+    justifyContent: "stretch", zIndex: 1000, overflowY: "auto",
   },
   modal: {
-    background: "var(--card)", borderRadius: "var(--radius)", padding: 24, width: "100%", maxWidth: 460,
-    border: "1px solid var(--border)", boxShadow: "var(--shadow)", maxHeight: "90vh", overflowY: "auto",
+    background: "var(--bg)", borderRadius: 0, padding: 28, width: "100%", minHeight: "100%", boxSizing: "border-box",
+    border: "none", boxShadow: "none", overflowY: "auto",
   },
   modalActions: { display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 10 },
 };

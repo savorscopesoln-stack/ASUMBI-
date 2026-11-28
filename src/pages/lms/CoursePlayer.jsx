@@ -90,7 +90,7 @@ export default function CoursePlayer() {
   };
 
   return (
-    <div style={{ ...S.page, maxWidth: 1200 }}>
+    <div style={S.page}>
       <p style={{ margin: "0 0 6px", fontSize: 14, display: "flex", gap: 16, flexWrap: "wrap" }}><Link to="/student/courses">← My courses</Link><Link to={`/student/courses/${courseId}/assignments`}>Assignments</Link><Link to={`/student/courses/${courseId}/quizzes`}>Quizzes</Link>{pathsOn && <Link to={`/student/courses/${courseId}/paths`}>Learning paths</Link>}{outcomesOn && <Link to={`/student/courses/${courseId}/outcomes`}>My outcomes</Link>}{discussionsOn && <Link to={`/student/courses/${courseId}/discussions`}>Discussions</Link>}{discussionsOn && <Link to={`/student/courses/${courseId}/peer-review`}>Peer review</Link>}{discussionsOn && <Link to={`/student/courses/${courseId}/help`}>Help</Link>}{queue && <Link to={`/student/courses/${courseId}/offline`}>Offline lessons</Link>}</p>
       <h1 style={S.h1}>Lessons</h1>
       {offlineMode && <div role="status" style={{ ...S.box, margin: "8px 0 14px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}><span>Offline: showing lessons saved on this device.</span><button type="button" style={S.btn} onClick={loadAll}>Go online</button></div>}

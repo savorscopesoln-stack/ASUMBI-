@@ -122,8 +122,8 @@ export default function EvidenceGallery({ evidence, title, emptyText, questionId
       )}
 
       {bigShot && (
-        <div style={{ ...st.overlay, zIndex: 1100 }} onClick={() => setBigShot(null)}>
-          <img src={bigShot} alt="Screen" style={{ maxWidth: "96vw", maxHeight: "94vh", borderRadius: 6 }} />
+        <div style={{ ...st.overlay, zIndex: 1100, background: "#000", alignItems: "center", cursor: "zoom-out" }} onClick={() => setBigShot(null)}>
+          <img src={bigShot} alt="Screen" style={{ maxWidth: "100vw", maxHeight: "100vh", objectFit: "contain" }} />
         </div>
       )}
     </div>
@@ -140,8 +140,8 @@ const st = {
   caption: { fontSize: 10, color: "var(--text-secondary)" },
   linkBtn: { marginTop: 6, background: "none", border: "none", padding: 0, fontSize: 11, color: "var(--primary)", cursor: "pointer", textDecoration: "underline" },
   empty: { display: "flex", alignItems: "center", gap: 6, margin: "8px 0", fontSize: 12, color: "var(--text-secondary)" },
-  overlay: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 },
-  box: { position: "relative", width: "100%", maxWidth: 860, maxHeight: "92vh", overflowY: "auto", background: "var(--card)", color: "var(--text)", borderRadius: 10, padding: 14 },
+  overlay: { position: "fixed", inset: 0, background: "var(--bg, #fff)", zIndex: 1000, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 0, overflowY: "auto" },
+  box: { position: "relative", width: "100%", minHeight: "100%", boxSizing: "border-box", background: "var(--bg, var(--card))", color: "var(--text)", borderRadius: 0, padding: "24px 28px 40px" },
   close: { position: "absolute", top: 8, right: 8, width: 28, height: 28, borderRadius: "50%", border: "none", background: "rgba(0,0,0,0.6)", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 2 },
   metaTop: { fontSize: 12, fontWeight: 700, color: "var(--text-secondary)", margin: "0 34px 10px 0" },
   meta: { marginTop: 6, fontSize: 12, color: "var(--text-secondary)", textAlign: "center" },

@@ -28,7 +28,7 @@ export default function GuardianView() {
   useEffect(() => { load(); }, [load]);
   const courses = Array.isArray(data?.courses) ? data.courses : [], missed = data?.missedWork || { items: [], total: 0 };
   return (
-    <main style={{ ...S.page, maxWidth: 720, margin: "0 auto" }}>
+    <main style={S.page}>
       {state === "loading" && <p role="status">Loading…</p>}
       {state === "error" && <div role="alert"><h1 style={S.h1}>Learning progress</h1><p>{msg}</p>{msg.startsWith("Could not") || msg.startsWith("Too many") ? <button type="button" style={S.btn} onClick={() => { setState("loading"); load(); }}>Try again</button> : null}</div>}
       {state === "ready" && (

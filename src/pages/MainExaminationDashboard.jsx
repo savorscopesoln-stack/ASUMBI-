@@ -137,7 +137,7 @@ export default function MainExaminationDashboard() {
 
       {toast && (
         <div className="no-print" style={{
-          position: "fixed", top: 20, right: 20, zIndex: 60, display: "flex", alignItems: "center", gap: 8,
+          position: "fixed", top: "calc(var(--navbar-h, 0px) + 20px)", right: 20, zIndex: 60, display: "flex", alignItems: "center", gap: 8,
           padding: "11px 16px", borderRadius: 9, background: C.card, border: `1px solid ${toast.type === "error" ? C.danger : C.success}`, boxShadow: "var(--shadow)",
         }}>
           <span style={{ color: C.textPri, fontSize: 14 }}>{toast.msg}</span>

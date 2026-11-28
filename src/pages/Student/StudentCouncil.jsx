@@ -653,8 +653,8 @@ const S = {
   smallPrimaryBtn: { background: "var(--primary)", color: "#fff", border: "none", borderRadius: 8, padding: "7px 14px", fontWeight: 700, fontSize: 12.5, boxShadow: "var(--shadow-sm)" },
   primaryBtn: { display: "flex", alignItems: "center", gap: 6, background: "var(--primary)", color: "#fff", border: "none", borderRadius: 10, padding: "10px 20px", fontWeight: 700, fontSize: 13.5, boxShadow: "var(--shadow-sm)" },
   voteFooter: { display: "flex", justifyContent: "space-between", alignItems: "center", position: "sticky", bottom: 12, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 14, padding: 16, marginTop: 10, boxShadow: "0 8px 24px rgba(16,24,40,0.12)" },
-  modalBackdrop: { position: "fixed", inset: 0, background: "rgba(15,17,21,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 16, backdropFilter: "blur(2px)" },
-  modalCard: { background: "var(--card)", borderRadius: 16, width: "100%", maxWidth: 520, maxHeight: "90vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.3)" },
+  modalBackdrop: { position: "fixed", inset: 0, background: "var(--bg)", display: "flex", alignItems: "stretch", justifyContent: "stretch", zIndex: 100, overflowY: "auto" },
+  modalCard: { background: "var(--bg)", borderRadius: 0, width: "100%", minHeight: "100%", boxSizing: "border-box", overflowY: "auto", boxShadow: "none" },
   modalHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border)" },
   iconBtn: { background: "transparent", border: "none", cursor: "pointer", color: "var(--text-muted)", padding: 4, borderRadius: 6 },
   label: { display: "block", fontSize: 12, fontWeight: 700, color: "var(--text-secondary)", marginTop: 12, marginBottom: 5 },
@@ -662,7 +662,7 @@ const S = {
   resultRow: { display: "flex", alignItems: "center", gap: 12, padding: "9px 0" },
   progressTrack: { height: 7, background: "var(--bg)", borderRadius: 4, marginTop: 5, overflow: "hidden" },
   progressFill: { height: "100%", background: "linear-gradient(90deg, var(--primary), var(--primary-dark))", borderRadius: 4, transition: "width .4s ease" },
-  toast: { position: "fixed", top: 18, right: 18, color: "#fff", padding: "12px 18px", borderRadius: 10, fontWeight: 700, fontSize: 13.5, zIndex: 200, boxShadow: "0 8px 24px rgba(0,0,0,0.2)" },
+  toast: { position: "fixed", top: "calc(var(--navbar-h, 0px) + 18px)", right: 18, color: "#fff", padding: "12px 18px", borderRadius: 10, fontWeight: 700, fontSize: 13.5, zIndex: 200, boxShadow: "0 8px 24px rgba(0,0,0,0.2)" },
 
   /* ── elections list: inline "view results" ── */
   viewResultsBtn: { display: "flex", alignItems: "center", gap: 6, marginTop: 12, background: "var(--primary-tint)", color: "var(--primary)", border: "none", borderRadius: 9, padding: "8px 14px", fontWeight: 700, fontSize: 12.5, width: "100%", justifyContent: "center" },

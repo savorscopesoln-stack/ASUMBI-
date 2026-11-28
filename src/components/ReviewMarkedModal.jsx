@@ -109,8 +109,8 @@ export default function ReviewMarkedModal({
 }
 
 const st = {
-  overlay: { position: "fixed", inset: 0, zIndex: 1200, background: "rgba(0,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 14 },
-  card: { background: "var(--card)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 14, width: "100%", maxWidth: 880, maxHeight: "92vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 60px rgba(0,0,0,.35)" },
+  overlay: { position: "fixed", inset: 0, zIndex: 1200, background: "var(--bg)", display: "flex", alignItems: "stretch", justifyContent: "stretch" },
+  card: { background: "var(--card)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 0, width: "100%", height: "100%", display: "flex", flexDirection: "column", boxShadow: "none" },
   head: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 18px", borderBottom: "1px solid var(--border)", flexWrap: "wrap" },
   body: { padding: "16px 18px", overflowY: "auto", flex: 1 },
   foot: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "12px 18px", borderTop: "1px solid var(--border)" },

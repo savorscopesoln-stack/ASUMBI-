@@ -15,7 +15,7 @@ export const C = {
   tint: "var(--primary-tint, #FBEAEC)", elevated: "var(--card-elevated, #fff)",
 };
 export const S = {
-  page: { maxWidth: 1000, margin: "0 auto", padding: "4px 0 40px", color: C.text },
+  page: { maxWidth: "100%", margin: 0, padding: "4px 0 40px", color: C.text },
   h1: { fontSize: 22, margin: "0 0 4px" },
   sub: { margin: "0 0 16px", color: C.muted, fontSize: 14 },
   box: { border: `1px solid ${C.border}`, borderRadius: "var(--radius, 14px)", padding: 14, background: C.card, boxShadow: "var(--shadow-sm)" },

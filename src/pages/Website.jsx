@@ -911,8 +911,8 @@ export default function Website() {
 
 const styles = {
   page: { background: "var(--bg)", minHeight: "100vh", color: "var(--text)", fontFamily: "'Inter', system-ui, sans-serif", padding: 24 },
-  modalOverlay: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 },
-  modalCard: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", padding: 22, width: "100%", maxWidth: 520, maxHeight: "80vh", overflowY: "auto" },
+  modalOverlay: { position: "fixed", inset: 0, background: "var(--bg)", display: "flex", alignItems: "stretch", justifyContent: "stretch", zIndex: 1000, overflowY: "auto" },
+  modalCard: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 0, padding: 28, width: "100%", minHeight: "100%", boxSizing: "border-box", overflowY: "auto" },
   modalHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
   historyList: { display: "flex", flexDirection: "column", gap: 10, marginTop: 14 },
   historyRow: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "10px 12px", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", background: "var(--card-elevated)" },

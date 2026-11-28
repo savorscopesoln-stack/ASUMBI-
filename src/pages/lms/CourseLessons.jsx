@@ -76,7 +76,7 @@ export default function CourseLessons() {
   const groups = [...sections.map((s) => ({ id: s.id, title: s.title, items: lessons.filter((l) => l.sectionId === s.id) })), { id: null, title: sections.length ? "Not in a section" : "Lessons", items: lessons.filter((l) => l.sectionId === null || !sections.some((s) => s.id === l.sectionId)) }];
 
   return (
-    <div style={{ ...S.page, maxWidth: 1200 }}>
+    <div style={S.page}>
       <p style={{ margin: "0 0 6px", fontSize: 14 }}><Link to="/teacher/courses">← Back to courses</Link></p>
       <h1 style={S.h1}>{course?.title}</h1>
       <p style={S.sub}>{course?.code} · Lessons{course?.status !== "published" ? ` · this course is ${course?.status}, so students cannot see any lessons yet` : ""}</p>

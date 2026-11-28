@@ -340,7 +340,7 @@ function Avatar({ photoUrl, name, size = 40 }) {
 function Modal({ title, onClose, children, width = 520 }) {
   return (
     <div style={S.modalBackdrop} onClick={onClose}>
-      <div style={{ ...S.modalCard, maxWidth: width }} onClick={(e) => e.stopPropagation()}>
+      <div style={S.modalCard} onClick={(e) => e.stopPropagation()}>
         <div style={S.modalHeader}>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{title}</h3>
           <button onClick={onClose} style={S.iconBtn}><X size={16} /></button>
@@ -1206,8 +1206,8 @@ const S = {
   miniOutlineBtn: { display: "flex", alignItems: "center", gap: 4, background: "transparent", border: "1px dashed var(--border)", borderRadius: 8, padding: "5px 10px", fontSize: 11.5, fontWeight: 600, color: "var(--text-secondary)" },
   iconBtn: { background: "transparent", border: "none", cursor: "pointer", color: "var(--text-muted)" },
   iconBtnSmall: { background: "transparent", border: "none", cursor: "pointer", padding: 2 },
-  modalBackdrop: { position: "fixed", inset: 0, background: "rgba(15,17,21,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 16 },
-  modalCard: { background: "var(--card)", borderRadius: 16, width: "100%", maxHeight: "90vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.3)" },
+  modalBackdrop: { position: "fixed", inset: 0, background: "var(--bg)", display: "flex", alignItems: "stretch", justifyContent: "stretch", zIndex: 100, overflowY: "auto" },
+  modalCard: { background: "var(--bg)", borderRadius: 0, width: "100%", minHeight: "100%", boxSizing: "border-box", overflowY: "auto", boxShadow: "none" },
   modalHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border)" },
   label: { display: "block", fontSize: 12, fontWeight: 700, color: "var(--text-secondary)", marginTop: 12, marginBottom: 5 },
   input: { width: "100%", padding: "9px 12px", borderRadius: 9, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text)", fontSize: 13.5, fontFamily: "inherit", boxSizing: "border-box" },
@@ -1217,5 +1217,5 @@ const S = {
   resultRow: { display: "flex", alignItems: "center", gap: 12, padding: "8px 0" },
   progressTrack: { height: 6, background: "var(--bg)", borderRadius: 4, marginTop: 4, overflow: "hidden" },
   progressFill: { height: "100%", background: "var(--primary)", borderRadius: 4 },
-  toast: { position: "fixed", top: 18, right: 18, color: "#fff", padding: "12px 18px", borderRadius: 10, fontWeight: 700, fontSize: 13.5, zIndex: 200, boxShadow: "0 8px 24px rgba(0,0,0,0.2)" },
+  toast: { position: "fixed", top: "calc(var(--navbar-h, 0px) + 18px)", right: 18, color: "#fff", padding: "12px 18px", borderRadius: 10, fontWeight: 700, fontSize: 13.5, zIndex: 200, boxShadow: "0 8px 24px rgba(0,0,0,0.2)" },
 };

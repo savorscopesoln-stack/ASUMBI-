@@ -420,7 +420,7 @@ export default function TeacherSubmissions() {
       {/* Camera photos modal */}
       {photoView && (
         <div style={s.modalBackdrop} onClick={() => setPhotoView(null)}>
-          <div style={{ ...s.modalBox, maxWidth: 560, maxHeight: "90vh", overflowY: "auto" }} onClick={e => e.stopPropagation()}>
+          <div style={s.modalBox} onClick={e => e.stopPropagation()}>
             <h2 style={{ margin: "0 0 12px", fontSize: 16, fontWeight: 800, color: C.textPri }}>
               Camera photos — {photoView.name}
             </h2>
@@ -909,14 +909,13 @@ const s = {
     boxShadow: "var(--shadow-toast)",
   },
   modalBackdrop: {
-    position: "fixed", inset: 0, zIndex: 9998, background: "var(--backdrop)",
-    display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
-    backdropFilter: "blur(2px)",
+    position: "fixed", inset: 0, zIndex: 9998, background: C.bg,
+    display: "flex", alignItems: "stretch", justifyContent: "stretch", overflowY: "auto",
   },
   modalBox: {
-    background: C.elevated, border: `1px solid ${C.borderHi}`, borderRadius: 14,
-    padding: "26px 26px 22px", width: "100%", maxWidth: 440,
-    boxShadow: "var(--shadow-modal)",
+    background: C.elevated, border: `1px solid ${C.borderHi}`, borderRadius: 0,
+    padding: "28px 28px 40px", width: "100%", minHeight: "100%", boxSizing: "border-box",
+    boxShadow: "none",
   },
   label: { display: "block", fontSize: 11, fontWeight: 700, color: C.textSec, marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" },
   textarea: {
