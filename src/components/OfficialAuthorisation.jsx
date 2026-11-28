@@ -26,7 +26,6 @@ import { resolveFileUrl } from "../api";
 const getStyles = (primary) => ({
   section: { position: "relative", zIndex: 1, padding: 0, marginTop: 1 },
   sectionLabelBar: {
-    borderLeft: `4px solid ${primary}`,
     paddingLeft: 9,
     marginBottom: 8,
   },

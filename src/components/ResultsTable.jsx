@@ -311,7 +311,6 @@ const styles = {
     marginTop: 10,
     padding: 10,
     background: "#111",
-    borderLeft: "4px solid #7f1d1d",
   },
 
   section: {

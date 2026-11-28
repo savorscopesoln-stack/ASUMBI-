@@ -941,7 +941,7 @@ const styles = {
     padding: 22, boxShadow: "var(--shadow-sm)",
   },
   cardHeader: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10, marginBottom: 18 },
-  sectionTitle: { margin: 0, fontSize: 16, fontWeight: 800, color: "var(--text)", borderLeft: "3px solid var(--primary)", paddingLeft: 10 },
+  sectionTitle: { margin: 0, fontSize: 16, fontWeight: 800, color: "var(--text)", paddingLeft: 10 },
   hint: { fontSize: 11.5, color: "var(--text-muted)" },
   field: { marginBottom: 16 },
   label: { display: "block", marginBottom: 6, fontSize: 12, fontWeight: 700, color: "var(--text-secondary)" },

@@ -74,7 +74,7 @@ const getStyles = (theme) => {
     title: { margin: 0, fontSize: 11.5, fontWeight: 800, color: onPrimary, letterSpacing: "0.05em", textTransform: "uppercase" },
     subtitle: { margin: "2px 0 0", fontSize: 11, color: onPrimary, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em" },
     section: { position: "relative", zIndex: 1, padding: "0 12mm 8px", marginTop: 1 },
-    labelBar: { borderLeft: `4px solid ${primary}`, paddingLeft: 9, marginBottom: 8 },
+    labelBar: { paddingLeft: 9, marginBottom: 8 },
     label: { fontSize: 9.5, fontWeight: 800, letterSpacing: "0.12em", color: primary, textTransform: "uppercase" },
     intro: { margin: "10px 0 12px", fontSize: 10.5, lineHeight: 1.55, color: "#334155" },
     infoGrid: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", rowGap: 7, columnGap: 16, paddingBottom: 8, borderBottom: "1px solid #e2e8f0" },

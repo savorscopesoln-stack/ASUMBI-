@@ -39,10 +39,10 @@ const css = `
 .aia-h{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--c-mute);margin:0 0 10px}
 .aia-mute{color:var(--c-mute);font-size:13px}
 .aia-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.aia-stat{border:1px solid var(--c-line);border-left:3px solid var(--c-gold);border-radius:8px;padding:10px 12px}
+.aia-stat{border:1px solid var(--c-line);border-radius:8px;padding:10px 12px}
 .aia-stat b{display:block;font-size:22px;line-height:1.1;color:var(--c-maroon)}
 .aia-stat span{font-size:12px;color:var(--c-mute)}
-.aia-note{border-left:3px solid var(--c-warn);padding:4px 10px;margin:8px 0;font-size:13px}
+.aia-note{padding:4px 10px;margin:8px 0;font-size:13px}
 .aia-bad{border-left-color:var(--c-bad)}
 .aia-row{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:12px}
 .aia-row label{font-size:12px;color:var(--c-mute);display:flex;flex-direction:column;gap:3px}

@@ -314,7 +314,7 @@ function Toast({ toast, onDismiss }) {
       className="mkp-toast"
       style={{
         position: "fixed", bottom: 20, right: 20, left: 20, zIndex: 1000, margin: "0 auto", maxWidth: 380,
-        background: "var(--card-elevated)", border: "1px solid var(--border)", borderLeft: `3px solid ${accent}`,
+        background: "var(--card-elevated)", border: "1px solid var(--border)",
         color: "var(--text)",
         padding: "12px 16px", borderRadius: "var(--radius-sm)", boxShadow: "0 12px 30px rgba(16,24,40,0.18)",
         display: "flex", alignItems: "center", gap: 14, fontSize: 13.5, fontWeight: 500,
@@ -2059,7 +2059,7 @@ const s = {
   remainingBadge: { background: "var(--bg)", border: "1px solid var(--border)", color: "var(--text-secondary)", padding: "3px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600 },
   flagToggle: { display: "inline-flex", alignItems: "center", gap: 5, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text-secondary)", borderRadius: 20, padding: "4px 12px", fontSize: 12, fontWeight: 700 },
 
-  questionBox: { background: "var(--bg)", border: "1px solid var(--border)", borderLeft: "3px solid var(--primary)", padding: "14px 16px", borderRadius: "var(--radius-sm)", fontSize: 14.5, lineHeight: 1.65, color: "var(--text)", fontWeight: 500 },
+  questionBox: { background: "var(--bg)", border: "1px solid var(--border)", padding: "14px 16px", borderRadius: "var(--radius-sm)", fontSize: 14.5, lineHeight: 1.65, color: "var(--text)", fontWeight: 500 },
 
   guideBox: { background: "var(--info-tint)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: "14px 16px", marginBottom: 4 },
   guideEyebrow: { display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 800, color: "var(--info)", marginBottom: 8 },
@@ -2073,7 +2073,7 @@ const s = {
   markMeterFill: { height: "100%", borderRadius: 99, transition: "width 0.3s ease" },
   markMeterLabel: { fontSize: 12, color: "var(--text-secondary)", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontWeight: 700 },
 
-  essayText: { background: "var(--bg)", border: "1px solid var(--border)", borderLeft: "3px solid var(--info)", padding: "16px 18px", borderRadius: "var(--radius-sm)", fontSize: 14.5, lineHeight: 1.9, color: "var(--text)", cursor: "text", minHeight: 140 },
+  essayText: { background: "var(--bg)", border: "1px solid var(--border)", padding: "16px 18px", borderRadius: "var(--radius-sm)", fontSize: 14.5, lineHeight: 1.9, color: "var(--text)", cursor: "text", minHeight: 140 },
 
   hlList: { marginTop: 12, display: "flex", flexDirection: "column", gap: 6 },
   hlListTitle: { fontSize: 11, color: "var(--text-secondary)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", margin: "0 0 6px" },

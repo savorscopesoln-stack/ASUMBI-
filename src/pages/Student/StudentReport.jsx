@@ -1743,7 +1743,6 @@ function getStyles(theme) {
     marginTop: 1,
   },
   sectionLabelBar: {
-    borderLeft: `4px solid ${primary}`,
     paddingLeft: 9,
     marginBottom: 8,
   },
@@ -1960,7 +1959,6 @@ function getStyles(theme) {
     alignItems: "flex-start",
     gap: 12,
     padding: "10px 12mm 10mm",
-    borderTop: `2px solid ${primary}`,
     marginTop: "auto",
   },
   footerLeft: {

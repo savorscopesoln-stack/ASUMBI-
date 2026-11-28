@@ -580,7 +580,7 @@ const D = {
 
   /* ── cover page ── */
   cover: {
-    background: "var(--paper)", border: "1px solid var(--border)", borderTop: "5px solid var(--ink)",
+    background: "var(--paper)", border: "1px solid var(--border)",
     borderRadius: "var(--radius)", padding: "28px 28px 24px", boxShadow: "var(--shadow-sm)", marginBottom: 22,
   },
   coverGrid: { display: "grid", gridTemplateColumns: "1fr auto", gap: 24, alignItems: "center" },

@@ -62,7 +62,7 @@ export default function AiFinanceWalletPanel({ api, tenantKey }) {
   const w = overview?.wallet; const p = overview?.activePricing; const rec = overview?.reconciliation;
   return (
     <div>
-      {msg && <div style={{ ...box, borderLeft: `4px solid ${msg.tone === "error" ? "var(--destructive)" : "var(--success)"}` }}>{msg.text}</div>}
+      {msg && <div style={{ ...box }}>{msg.text}</div>}
 
       <div style={{ ...box, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12 }}>
         <div><span style={lbl}>Available credits</span><strong style={{ fontSize: 20 }}>{fmt(w?.available_balance)}</strong></div>

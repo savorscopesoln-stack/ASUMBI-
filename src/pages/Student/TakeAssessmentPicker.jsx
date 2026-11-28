@@ -932,7 +932,7 @@ const injectPickerStyles = () => {
     .ap-who {
       display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
       padding: clamp(22px, 2.6vw, 34px) clamp(22px, 3vw, 40px); margin-bottom: 32px;
-      border: 1px solid var(--ap-border); border-left: 6px solid var(--ap-primary);
+      border: 1px solid var(--ap-border);
       border-radius: 18px; background: var(--ap-card); box-shadow: 0 6px 20px rgba(30, 20, 25, .05);
     }
     .ap-who-main { display: flex; align-items: center; gap: clamp(16px, 2vw, 26px); min-width: 0; }

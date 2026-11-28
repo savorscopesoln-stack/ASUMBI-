@@ -252,7 +252,6 @@ export default function MainExaminations() {
         ...sx.header,
         background: `linear-gradient(120deg, ${C.accent}26 0%, ${C.info}14 55%, transparent 100%)`,
         border: `1px solid ${C.accent}33`,
-        borderLeft: `5px solid ${C.accent}`,
         borderRadius: 14,
         padding: "18px 22px",
       }}>
@@ -480,7 +479,6 @@ function ExamCard({ exam, onClick, onSetReportExam, settingReportExam }) {
     <div className="dash-card" onClick={onClick} style={{
       background: `linear-gradient(160deg, ${edge}1F 0%, ${C.card} 48%)`,
       border: `1px solid ${edge}55`,
-      borderTop: `5px solid ${edge}`,
       borderRadius: 14, padding: 20, cursor: "pointer",
       boxShadow: `0 6px 18px -10px ${edge}99`,
       display: "flex", flexDirection: "column", gap: 14,

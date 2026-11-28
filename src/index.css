@@ -82,7 +82,7 @@ html.exam-scope[data-theme='dark'] body {
 /* sidebar active */
 .active {
   background: rgba(79,70,229,0.25);
-  border-left: 3px solid var(--primary);
+
   padding-left: 10px;
 }
 

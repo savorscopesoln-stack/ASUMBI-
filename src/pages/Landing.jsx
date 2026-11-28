@@ -66,7 +66,7 @@ const injectLandingStyles = () => {
     § .funnel.in div{ transform:scaleX(1); }
 
     /* ---------- header ---------- */
-    § header{ position:sticky; top:0; z-index:50; background:rgba(255,255,255,0.98); border-top:3px solid var(--maroon); border-bottom:1px solid var(--line); box-shadow:0 1px 0 rgba(22,26,38,0.03), 0 8px 24px -18px rgba(22,26,38,0.25); }
+    § header{ position:sticky; top:0; z-index:50; background:rgba(255,255,255,0.98); border-bottom:1px solid var(--line); box-shadow:0 1px 0 rgba(22,26,38,0.03), 0 8px 24px -18px rgba(22,26,38,0.25); }
     § .nav{ display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 0; }
     § .nav-left{ display:flex; align-items:center; gap:14px; min-width:0; }
     § .nav-right{ display:flex; align-items:center; gap:16px; }
@@ -97,7 +97,7 @@ const injectLandingStyles = () => {
     /* ---------- side drawer ---------- */
     § .dv-overlay{ position:fixed; inset:0; z-index:70; background:rgba(15,18,30,0.55); opacity:0; visibility:hidden; transition:opacity .25s, visibility 0s .25s; }
     § .dv-overlay.open{ opacity:1; visibility:visible; transition:opacity .25s; }
-    § .dv-drawer{ position:fixed; top:0; left:0; bottom:0; z-index:71; width:min(400px,90vw); display:flex; flex-direction:column; background:#FFFFFF; border-top:3px solid var(--maroon); box-shadow:24px 0 60px -20px rgba(15,18,30,0.45); transform:translateX(-100%); visibility:hidden; transition:transform .3s var(--ease), visibility 0s .3s; }
+    § .dv-drawer{ position:fixed; top:0; left:0; bottom:0; z-index:71; width:min(400px,90vw); display:flex; flex-direction:column; background:#FFFFFF; box-shadow:24px 0 60px -20px rgba(15,18,30,0.45); transform:translateX(-100%); visibility:hidden; transition:transform .3s var(--ease), visibility 0s .3s; }
     § .dv-drawer.open{ transform:none; visibility:visible; transition:transform .3s var(--ease); }
     § .dv-drawer-head{ display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--line); }
     § .dv-drawer-close{ width:44px; height:44px; display:inline-flex; align-items:center; justify-content:center; background:#FFFFFF; color:var(--maroon-ink); border:1.5px solid rgba(22,26,38,0.3); border-radius:8px; cursor:pointer; }
@@ -259,7 +259,7 @@ const injectLandingStyles = () => {
 
     /* ---------- roles ---------- */
     § .role-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:22px; }
-    § .role-card{ background:#fff; border:1px solid var(--line); border-top:3px solid var(--maroon); border-radius:8px; padding:30px 26px; box-shadow:0 12px 28px -22px rgba(22,26,38,0.35); transition:border-color .3s var(--ease), transform .3s var(--ease); }
+    § .role-card{ background:#fff; border:1px solid var(--line); border-radius:8px; padding:30px 26px; box-shadow:0 12px 28px -22px rgba(22,26,38,0.35); transition:border-color .3s var(--ease), transform .3s var(--ease); }
     § .role-card:hover{ border-color:var(--maroon); transform:translateY(-2px); }
     § .role-tag{ font-size:13px; font-weight:700; color:var(--brass); letter-spacing:0.04em; text-transform:uppercase; margin-bottom:12px; }
     § .role-card p{ font-size:16px; line-height:1.75; color:var(--muted); }
@@ -283,7 +283,7 @@ const injectLandingStyles = () => {
 
     /* ---------- trust cards ---------- */
     § .trust-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:22px; }
-    § .trust-card{ background:#fff; border:1px solid var(--line); border-top:2px solid var(--maroon); border-radius:6px; padding:28px; box-shadow:0 12px 28px -22px rgba(22,26,38,0.35); }
+    § .trust-card{ background:#fff; border:1px solid var(--line); border-radius:6px; padding:28px; box-shadow:0 12px 28px -22px rgba(22,26,38,0.35); }
     § .trust-card h4{ font-size:19px; line-height:1.35; margin-bottom:6px; }
     § .trust-card p{ font-size:16px; line-height:1.75; color:var(--muted); }
     § .trust-note{ margin-top:22px; font-size:15px; line-height:1.7; color:var(--muted); max-width:70ch; }

@@ -38,7 +38,7 @@ const S = {
   logo: { maxWidth: "100%", maxHeight: "100%", objectFit: "contain" },
   name: { flex: 1, minWidth: 0, textAlign: "center", fontSize: 15, fontWeight: 800, letterSpacing: "0.03em", textTransform: "uppercase", lineHeight: 1.3, color: "var(--text, #0f172a)", overflowWrap: "anywhere" },
   // Fixed light colours on purpose: the message must stay clear and readable in the dark theme too.
-  notice: { padding: "18px 18px 20px", borderRadius: 14, background: "#fffbeb", border: "2px solid #f59e0b", borderLeftWidth: 8, color: "#451a03", boxShadow: "0 6px 22px rgba(180,83,9,0.12)" },
+  notice: { padding: "18px 18px 20px", borderRadius: 14, background: "#fffbeb", border: "2px solid #f59e0b", color: "#451a03", boxShadow: "0 6px 22px rgba(180,83,9,0.12)" },
   noticeTag: { margin: "0 0 8px", fontSize: 11.5, fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", color: "#b45309" },
   noticeText: { margin: 0, fontSize: "clamp(20px, 5.4vw, 27px)", fontWeight: 800, lineHeight: 1.35, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
   closed: { padding: "12px 14px", borderRadius: 11, background: "#fef2f2", border: "1px solid #fecaca", color: "#7f1d1d", fontSize: 14, lineHeight: 1.5 },

@@ -114,7 +114,7 @@ const s = {
   }),
   statGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginBottom: 20 },
   stat: {
-    background: "var(--card)", border: "1px solid var(--border)", borderTop: "3px solid var(--primary)",
+    background: "var(--card)", border: "1px solid var(--border)",
     borderRadius: "var(--radius-sm)", padding: "14px 16px", boxShadow: "var(--shadow-sm)",
   },
   statVal: { fontSize: 26, fontWeight: 800, letterSpacing: "-0.02em", marginTop: 2 },
@@ -154,7 +154,6 @@ const s = {
     padding: "11px 14px", borderRadius: "var(--radius-sm)", marginBottom: 16, fontSize: 13, fontWeight: 500,
     background: tone === "error" ? "var(--destructive-tint)" : "var(--success-tint)",
     color: tone === "error" ? "var(--destructive)" : "var(--success)",
-    borderLeft: `3px solid ${tone === "error" ? "var(--destructive)" : "var(--success)"}`,
   }),
 };
 

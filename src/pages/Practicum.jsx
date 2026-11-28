@@ -2068,7 +2068,7 @@ const styles = {
   sessionSelect: { padding: 8, borderRadius: 9, border: "1px solid var(--border)", background: "var(--card-elevated)", color: "var(--text)" },
   profile: { background: "var(--primary-tint)", padding: "6px 12px", borderRadius: 9, color: "var(--primary)", fontWeight: 700, fontSize: 13 },
   card: { background: "var(--card)", color: "var(--text)", padding: 22, borderRadius: 14, border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)" },
-  sectionTitle: { borderLeft: "3px solid var(--primary)", paddingLeft: 10, margin: 0 },
+  sectionTitle: { paddingLeft: 10, margin: 0 },
   formRow: { display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 10 },
   input: { padding: 10, marginTop: 10, borderRadius: 9, border: "1px solid var(--border)", boxSizing: "border-box", flex: "1 1 180px", width: "100%", background: "var(--card)", color: "var(--text)" },
   primaryBtn: { background: "var(--primary)", padding: "10px 14px", color: "#fff", border: "none", borderRadius: 9, marginTop: 10, cursor: "pointer", fontWeight: 700, fontSize: 13.5 },

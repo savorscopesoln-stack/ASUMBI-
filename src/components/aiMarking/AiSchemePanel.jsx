@@ -59,7 +59,7 @@ const css = `
 .ais-btn.ghost{background:transparent;color:var(--ais-maroon);border:1px solid var(--ais-maroon)}
 .ais-btn:disabled{opacity:.5;cursor:not-allowed}
 .ais-btn:focus-visible,.ais input:focus-visible,.ais textarea:focus-visible{outline:2px solid var(--ais-gold);outline-offset:2px}
-.ais-f{padding:8px 10px;border-left:4px solid var(--ais-line);margin-bottom:6px;font-size:14px;background:var(--ais-bg)}
+.ais-f{padding:8px 10px;margin-bottom:6px;font-size:14px;background:var(--ais-bg)}
 .ais-f.error{border-color:var(--ais-bad)}.ais-f.warning{border-color:var(--ais-warn)}.ais-f.info{border-color:var(--ais-gold)}
 .ais-msg{padding:9px 12px;border-radius:8px;font-size:14px;margin:8px 0;border:1px solid var(--ais-line)}
 .ais-msg.bad{border-color:var(--ais-bad);color:var(--ais-bad)}.ais-msg.ok{border-color:var(--ais-ok);color:var(--ais-ok)}

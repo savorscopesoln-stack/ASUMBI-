@@ -150,7 +150,7 @@ const st = {
   label: { fontSize: 11, fontWeight: 700, color: "var(--text-secondary)", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" },
   bigImg: { display: "block", width: "100%", maxHeight: "60vh", objectFit: "contain", borderRadius: 6, background: "#000" },
   noShot: { display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", fontSize: 12, color: "var(--text-secondary)", border: "1px dashed var(--border)", borderRadius: 6, padding: 12 },
-  qBox: { marginTop: 12, padding: 10, border: "1px solid var(--border)", borderLeft: "3px solid var(--primary)", borderRadius: 6, background: "var(--bg)" },
+  qBox: { marginTop: 12, padding: 10, border: "1px solid var(--border)", borderRadius: 6, background: "var(--bg)" },
   qText: { fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap" },
   aText: { fontSize: 13, lineHeight: 1.6, whiteSpace: "pre-wrap", color: "var(--text-secondary)", maxHeight: 160, overflowY: "auto" },
 };

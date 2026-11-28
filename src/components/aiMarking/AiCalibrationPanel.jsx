@@ -42,7 +42,7 @@ const css = `
 .aic-badge.disagrees{border-color:var(--c-bad);color:var(--c-bad)}
 .aic-stats{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 0;font-size:13px}
 .aic-btn{border:1px solid var(--c-maroon);background:transparent;color:var(--c-maroon);border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer}
-.aic-note{border-left:3px solid var(--c-warn);padding:4px 10px;margin:8px 0;font-size:13px}
+.aic-note{padding:4px 10px;margin:8px 0;font-size:13px}
 .aic table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
 .aic th,.aic td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--c-line)}
 `;
