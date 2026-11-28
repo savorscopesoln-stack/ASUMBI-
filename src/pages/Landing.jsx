@@ -189,10 +189,7 @@ export default function Landing() {
                 e-assessments in one platform, so your school stops juggling spreadsheets and paper.
               </p>
               <div className="hero-ctas">
-                <a className="btn btn-gold" href={WA_URL} target="_blank" rel="noopener noreferrer">
-                  <span className="btn-ico"><WaIcon /></span> Request a demo on WhatsApp
-                </a>
-                <SignIn className="btn btn-line">Sign in to your school</SignIn>
+                <SignIn className="btn btn-maroon btn-xl btn-pulse">Sign in to your school</SignIn>
               </div>
               <div className="hero-proof">
                 <span>Tried successfully at</span>

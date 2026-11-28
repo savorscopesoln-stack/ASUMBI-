@@ -47,6 +47,11 @@ export const LANDING_CSS = `
     § .btn-maroon{ background:var(--maroon); color:#fff; border-color:var(--maroon); } § .btn-maroon:hover{ background:var(--maroon-deep); border-color:var(--maroon-deep); box-shadow:0 10px 24px -10px rgba(122,27,54,.7); }
     § .btn-wa{ background:#25D366; color:#06260F; border-color:#25D366; } § .btn-wa:hover{ background:#1fbd5a; border-color:#1fbd5a; box-shadow:0 10px 24px -10px rgba(37,211,102,.8); }
     § .btn-line{ color:var(--maroon); border-color:rgba(122,27,54,.28); background:rgba(255,255,255,.75); } § .btn-line:hover{ border-color:var(--maroon); background:#fff; }
+    § .btn-xl{ min-height:62px; padding:16px 40px; font-size:20px; letter-spacing:.2px; }
+    § .btn-xl svg{ width:22px; height:22px; }
+    § .btn-pulse{ animation:dvlBtnPulse 2s ease-out infinite; }
+    § .btn-pulse:hover{ animation-play-state:paused; }
+    @keyframes dvlBtnPulse{ 0%{ box-shadow:0 0 0 0 rgba(122,27,54,.55); transform:scale(1); } 50%{ transform:scale(1.04); } 70%{ box-shadow:0 0 0 18px rgba(122,27,54,0); } 100%{ box-shadow:0 0 0 0 rgba(122,27,54,0); transform:scale(1); } }
     § .btn-gold{ padding:8px 24px 8px 8px; color:var(--maroon-deep); font-style:italic; background:linear-gradient(180deg,#FFE7A3,var(--gold) 55%,var(--gold-3)); box-shadow:0 12px 28px -10px rgba(181,128,26,.75), inset 0 1px 0 rgba(255,255,255,.7); }
     § .btn-gold::after{ content:""; position:absolute; inset:0; background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.75) 50%,transparent 70%); transform:translateX(-120%); animation:dvlSheen 4s ease-in-out 2s infinite; pointer-events:none; }
     § .btn-gold:hover{ box-shadow:0 18px 36px -10px rgba(181,128,26,.85), inset 0 1px 0 rgba(255,255,255,.7); }
