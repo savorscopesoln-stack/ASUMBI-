@@ -31,18 +31,29 @@ export const LANDING_CSS = `
     @media (max-width:980px){ § .navlinks{ display:none; } }
     @media (max-width:560px){ § .nav-right .btn-wa{ display:none; } § .brand span{ font-size:19px; } }
 
-    /* hero */
-    § .hero{ position:relative; isolation:isolate; overflow:hidden; background:#4A0E22; color:#fff; padding:clamp(64px,7vw,112px) 0 clamp(56px,6vw,88px); --sceneH:clamp(190px,17vw,250px); }
-    § .hero-grid{ position:relative; z-index:1; display:grid; grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr); gap:clamp(36px,5vw,80px); align-items:center; margin-bottom:calc(var(--sceneH) - 56px); }
-    § .hero h1{ color:#fff; font-size:clamp(38px,4.3vw,64px); line-height:1.08; max-width:18ch; }
-    § .hero .lede{ margin-top:20px; max-width:54ch; font-size:clamp(18px,1.3vw,21px); line-height:1.7; color:rgba(255,255,255,.92); }
+    /* hero: photo bleeds in from the right and fades into maroon */
+    § .hero{ position:relative; isolation:isolate; overflow:hidden; background:#4A0E22; color:#fff; min-height:clamp(560px,82vh,780px); display:flex; align-items:center; padding:clamp(56px,6vw,96px) 0; }
+    § .hero-photo{ position:absolute; z-index:-1; top:0; right:0; bottom:0; width:min(58%,860px); }
+    § .hero-photo img{ width:100%; height:100%; object-fit:cover; object-position:42% 18%; }
+    § .hero-photo::after{ content:""; position:absolute; inset:0; background:linear-gradient(90deg,#4A0E22 0%,rgba(74,14,34,.88) 14%,rgba(74,14,34,.35) 42%,rgba(74,14,34,0) 70%), linear-gradient(0deg,rgba(74,14,34,.55),rgba(74,14,34,0) 28%); }
+    § .hero-text{ position:relative; max-width:600px; }
+    § .hero h1{ color:#fff; font-size:clamp(38px,4.3vw,64px); line-height:1.08; max-width:16ch; }
+    § .hero .lede{ margin-top:20px; max-width:50ch; font-size:clamp(18px,1.3vw,21px); line-height:1.7; color:rgba(255,255,255,.93); }
     § .hero-ctas{ display:flex; gap:12px; flex-wrap:wrap; margin-top:30px; }
-    § .hero-meta{ margin-top:18px; font-size:15px; color:rgba(255,255,255,.8); }
+    § .hero-meta{ margin-top:20px; font-size:15.5px; line-height:1.6; color:rgba(255,255,255,.88); }
+    § .hero-meta + .hero-meta{ margin-top:8px; }
     § .hero-meta a{ color:#fff; font-weight:700; }
     § .hero :focus-visible{ outline-color:#fff; }
     § .hero-text > *{ animation:dvRise .8s var(--ease) both; } § .hero-text > :nth-child(2){ animation-delay:.1s; } § .hero-text > :nth-child(3){ animation-delay:.2s; } § .hero-text > :nth-child(4){ animation-delay:.3s; }
     @keyframes dvRise{ from{ opacity:0; transform:translate3d(0,18px,0); } to{ opacity:1; transform:none; } }
-    @media (max-width:900px){ § .hero-grid{ grid-template-columns:minmax(0,1fr); } § .btn{ width:100%; } § .nav .btn{ width:auto; } }
+    @media (max-width:900px){
+      § .hero{ display:block; min-height:0; padding:0 0 44px; }
+      § .hero-photo{ position:relative; z-index:0; width:100%; height:clamp(260px,68vw,400px); }
+      § .hero-photo img{ object-position:50% 14%; }
+      § .hero-photo::after{ background:linear-gradient(0deg,#4A0E22 0%,rgba(74,14,34,.75) 22%,rgba(74,14,34,0) 62%); }
+      § .hero-text{ margin-top:-56px; max-width:none; }
+      § .btn{ width:100%; } § .nav .btn{ width:auto; }
+    }
 
     /* sections */
     § section{ padding:clamp(64px,6vw,96px) 0; }
@@ -172,8 +183,8 @@ export const LANDING_CSS = `
       § .wrap{ padding:0 18px; }
       § .nav{ padding:10px 0; gap:10px; } § .brand img{ height:34px; } § .brand span{ font-size:19px; }
       § .nav-right .btn-maroon{ min-height:46px; padding:10px 16px; font-size:15px; }
-      § .hero{ padding:44px 0 40px; --sceneH:140px; } § .hero h1{ font-size:clamp(32px,9.4vw,40px); }
-      § .hero .lede{ font-size:17px; } § .hero-ctas{ flex-direction:column; } § .hero-ctas .btn{ width:100%; }
+      § .hero h1{ font-size:clamp(32px,9.4vw,40px); }
+      § .hero .lede{ font-size:17px; } § .hero-ctas{ flex-direction:column; }
       § section{ padding:52px 0; } § .sec-head{ margin-bottom:28px; } § .sec-head p{ font-size:16.5px; }
       § .answer .def{ font-size:17.5px; } § .facts div{ padding:12px 16px; }
       § .mod, § .card, § .how li{ padding:22px 18px; } § .mod h3{ font-size:22px; } § .mod li{ font-size:14px; padding:7px 12px; }

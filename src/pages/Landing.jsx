@@ -1,7 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import ChatAssistant, { WaIcon } from "../components/ChatAssistant";
-import LampBackground from "../components/LampBackground";
 import { SITE, waLink } from "../config/site";
 import Preview from "../components/LandingPreviews";
 import { LANDING_CSS } from "../config/landingStyles";
@@ -163,21 +162,27 @@ export default function Landing() {
 
       <main id="main">
         <section className="hero" id="top" aria-labelledby="hero-title">
-          <LampBackground />
-          <div className="wrap hero-grid">
+          <div className="hero-photo">
+            <img
+              src="/assets/hero-student.jpg" width="844" height="1256" fetchPriority="high" decoding="async"
+              alt="A smiling student in a maroon school uniform working on a laptop in a classroom"
+            />
+          </div>
+          <div className="wrap">
             <div className="hero-text">
               <h1 id="hero-title">School management software with online exams built in.</h1>
               <p className="lede">
-                Doravo Core connects students, teachers, attendance, fees, boarding operations and
-                e-assessments in one platform, so your school stops juggling spreadsheets and paper.
+                Smart, secure and scalable. Doravo Core connects students, teachers, attendance, fees,
+                boarding operations and e-assessments in one platform, so your school stops juggling
+                spreadsheets and paper.
               </p>
               <div className="hero-ctas">
                 <a className="btn btn-wa" href={WA_URL} target="_blank" rel="noopener noreferrer"><WaIcon /> Request a demo on WhatsApp</a>
-                <a className="btn btn-line" href="#modules">Explore the modules</a>
+                <SignIn className="btn btn-line">Sign in to your school</SignIn>
               </div>
-              <p className="hero-meta">Tried successfully at Asumbi, Eregi and Kwale TTC. Prefer email? <a href={`mailto:${SITE.email}`}>{SITE.email}</a></p>
+              <p className="hero-meta">Tried successfully at Asumbi, Eregi and Kwale TTC.</p>
+              <p className="hero-meta">Prefer email? <a href={`mailto:${SITE.email}`}>{SITE.email}</a></p>
             </div>
-            <div className="hero-visual"><Preview name="dashboard" /></div>
           </div>
         </section>
 
