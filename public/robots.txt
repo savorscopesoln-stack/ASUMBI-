@@ -1,5 +1,6 @@
+# Private app areas are blocked for every crawler, including the AI ones below.
+# (A named user-agent group replaces the * group, so the rules are repeated.)
 User-agent: *
-Allow: /
 Disallow: /login
 Disallow: /admin
 Disallow: /teacher
@@ -7,13 +8,24 @@ Disallow: /student
 Disallow: /take-assessment
 Disallow: /api
 
+# Search and AI answer engines: welcome on the public pages.
 User-agent: GPTBot
-Allow: /
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
 User-agent: ClaudeBot
-Allow: /
+User-agent: Claude-SearchBot
+User-agent: Claude-User
 User-agent: PerplexityBot
-Allow: /
+User-agent: Perplexity-User
 User-agent: Google-Extended
+User-agent: Applebot
+User-agent: Applebot-Extended
 Allow: /
+Disallow: /login
+Disallow: /admin
+Disallow: /teacher
+Disallow: /student
+Disallow: /take-assessment
+Disallow: /api
 
 Sitemap: https://www.doravocore.co.ke/sitemap.xml

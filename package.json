@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "check:ui": "node scripts/check-ui-rules.mjs",
-    "prebuild": "node scripts/check-ui-rules.mjs"
+    "prebuild": "node scripts/check-ui-rules.mjs",
+    "postbuild": "node scripts/prerender-landing.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",

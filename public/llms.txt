@@ -1,19 +1,33 @@
 # Doravo Core
 
-> Doravo Core is an education management platform built by Doravo. It brings student and staff management, assessments and e-exams, attendance, fees, communication and everyday school operations into one platform.
+> Doravo Core is a cloud-based school management and e-examination platform made by Doravo. It brings admissions, student and teacher records, timed online exams, attendance, fees and wallets, meals, gate and leave-out control, and notifications into one branded workspace for each school.
 
 ## Key facts
 - Product: Doravo Core (also written "DoravoCore")
-- Company: Doravo
+- Company: Doravo. Mission: Moving Education Forward
+- Category: school management system with online exams (e-assessments)
+- Delivery: web application, used from any modern browser
 - Website: https://www.doravocore.co.ke/
 - Demo requests: WhatsApp +254 708 903 949 (preferred) or info@doravocore.co.ke
 
-## What it does
-- Online assessments and timed e-exams, with results tied to student records
-- Attendance registers by class or subject
-- Fees: billing, payments and balances; downloadable invoices and receipts after payment is confirmed
-- Gate and visitor logs, kitchen and meal cards, leave-out requests
-- Portals for administrators, teachers, students and parents, with each school's own branding
+## Proof
+- Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked successfully.
+
+## Modules
+- Academics: Students, Teachers, E-Assessments, Practicum, LMS, Graduation, Reports
+- Administration: Registration, Users, Attendance reports, Leave-out, Profile change requests, Password reset, School settings
+- Boarding and campus life: Gate, Kitchen, Meals, Student council
+- Money and communication: Wallet, Notifications, Notification settings, Portal pages
+
+## E-assessments
+- Teachers build and schedule assessments; students sit them timed, on one device per exam token
+- Camera photos (and screen captures where students share their screen) are kept for markers
+- Marking is shared across teachers with live progress; optional AI-assisted suggestions can be accepted or changed
+- Marks flow to each student's record and report cards
+
+## Security and control
+- Role-based portals; passkey (fingerprint or face) sign-in on supported devices; a separate workspace per school
+- No certifications are claimed. Ask about hosting and data handling in a demo.
 
 ## Pages
 - Home: https://www.doravocore.co.ke/
