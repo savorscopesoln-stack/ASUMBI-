@@ -145,6 +145,13 @@ function CountUp({ to, delay = 0, duration = 1600 }) {
 
 /* ---------------- hero background (wave + gold swooshes) ---------------- */
 export function HeroBackdrop() {
+  const videoRef = useRef(null);
+
+  // Respect reduced motion: show the first frame only, no autoplay.
+  useEffect(() => {
+    if (prefersReducedMotion()) videoRef.current?.pause();
+  }, []);
+
   return (
     <div className="hero-bg" aria-hidden="true">
       <div className="glow glow-a" />
@@ -179,6 +186,8 @@ export function HeroBackdrop() {
         <path className="wave-fill" fill="url(#dvlMaroonM)" d="M0 210 C90 170 170 250 260 215 C330 188 370 200 400 190 V600 H0 Z" />
         <path className="wave-gold g1" pathLength="1" fill="none" stroke="url(#dvlGoldM)" strokeWidth="3" d="M0 195 C90 155 170 235 260 200 C330 173 370 185 400 175" />
       </svg>
+      <video ref={videoRef} className="hero-bgvideo" src="/assets/hero-life-at-school.mp4" muted loop autoPlay playsInline preload="metadata" tabIndex={-1} disablePictureInPicture />
+      <i className="hero-veil" />
       <Particles className="particles" count={26} />
     </div>
   );

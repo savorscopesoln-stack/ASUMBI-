@@ -106,6 +106,8 @@ export const LANDING_CSS = `
     § .orb .ring{ position:absolute; border-radius:50%; }
     § .orb .r1{ inset:6%; border:2px dashed rgba(247,215,122,.55); animation:dvlSpin 40s linear infinite; }
     § .orb .r2{ inset:0; background:conic-gradient(from 0deg,transparent 0 70%,rgba(247,215,122,.9) 85%,transparent 100%); -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px)); mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px)); animation:dvlSpin 9s linear infinite; }
+    § .hero-bgvideo{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:.5; animation:dvlFadeHalf 1.4s ease .4s both; }
+    § .hero-veil{ position:absolute; inset:0; background:linear-gradient(90deg,rgba(251,243,228,.55) 0%,rgba(251,243,228,.25) 45%,rgba(251,243,228,0) 70%); }
     § .student{ position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center; pointer-events:none; }
     § .student img{ height:96%; width:auto; max-width:112%; object-fit:contain; object-position:bottom center; filter:drop-shadow(0 30px 40px rgba(74,14,34,.35));
       -webkit-mask-image:linear-gradient(to right,transparent 0%,#000 9%),linear-gradient(to bottom,#000 90%,transparent 100%); -webkit-mask-composite:source-in;
@@ -377,6 +379,7 @@ export const LANDING_CSS = `
 
     /* ---------- keyframes ---------- */
     @keyframes dvlRise{ from{ opacity:0; transform:translate3d(0,26px,0); filter:blur(6px); } to{ opacity:1; transform:none; filter:none; } }
+    @keyframes dvlFadeHalf{ from{ opacity:0; } to{ opacity:.5; } }
     @keyframes dvlFade{ from{ opacity:0; } to{ opacity:1; } }
     @keyframes dvlFadeUp{ from{ opacity:0; transform:translateY(10px); } to{ opacity:1; transform:none; } }
     @keyframes dvlGrow{ from{ transform:scaleX(0); opacity:0; } to{ transform:scaleX(1); opacity:1; } }
