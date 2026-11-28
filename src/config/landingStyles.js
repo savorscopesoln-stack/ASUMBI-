@@ -237,7 +237,7 @@ export const LANDING_CSS = `
     § .dark .card::before{ background:linear-gradient(90deg,var(--gold-2),var(--gold-3)); }
     § .dark .card p{ color:rgba(255,255,255,.78); }
     § .note{ margin-top:26px; font-size:15px; color:var(--muted); max-width:70ch; }
-    § .dark .note{ color:rgba(255,255,255,.7); padding-left:14px; border-left:3px solid var(--gold); }
+    § .dark .note{ color:rgba(255,255,255,.7); padding:10px 14px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.18); border-radius:10px; }
 
     /* ---------- e-assessment ---------- */
     § .spot{ display:grid; grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); gap:clamp(32px,4.5vw,72px); align-items:start; }
@@ -267,7 +267,7 @@ export const LANDING_CSS = `
     § .ident h2{ font-size:clamp(30px,3.3vw,48px); line-height:1.12; } § .ident p{ margin-top:14px; color:var(--muted); font-size:17.5px; line-height:1.8; }
     § .mock-stage{ position:relative; padding:clamp(18px,3vw,40px); }
     § .mock-stage::before{ content:""; position:absolute; inset:0; border-radius:28px; background:radial-gradient(90% 90% at 70% 20%,color-mix(in srgb,var(--brand) 30%,transparent),transparent 70%),var(--paper); animation:dvlBrand 12s ease-in-out infinite; }
-    § .mock{ position:relative; background:#fff; border:1px solid var(--line); border-radius:18px; padding:clamp(22px,2.5vw,36px); box-shadow:0 30px 60px -34px rgba(22,26,38,.5); animation:dvlBrand 12s ease-in-out infinite; border-top:5px solid var(--brand); }
+    § .mock{ position:relative; background:#fff; border:1px solid var(--line); border-radius:18px; padding:clamp(22px,2.5vw,36px); box-shadow:0 30px 60px -34px rgba(22,26,38,.5); animation:dvlBrand 12s ease-in-out infinite; }
     § .mock .row{ display:flex; align-items:center; gap:10px; margin-bottom:18px; font-size:13px; font-weight:700; color:var(--muted); }
     § .mock .mlogo{ width:26px; height:26px; border-radius:8px; background:var(--brand); box-shadow:inset 0 0 0 5px rgba(255,255,255,.35); }
     § .mock .slot{ height:70px; border:1.5px dashed color-mix(in srgb,var(--brand) 45%,transparent); border-radius:10px; background:linear-gradient(110deg,#F3F4F7 30%,#FBFBFD 45%,#F3F4F7 60%); background-size:220% 100%; animation:dvlSkeleton 2.4s linear infinite; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; color:var(--brand); margin-bottom:16px; }

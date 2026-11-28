@@ -35,12 +35,6 @@ Applies to inline styles, CSS-in-JS strings, `<style>` blocks, `.css` files and 
 (`border-l-4`, `border-t-4` …). Printed/PDF documents (report cards, transcripts, letters)
 follow the same rule.
 
-Reviewed exceptions to this rule (both in `src/config/landingStyles.js`, the public landing
-page only, listed in `ALLOW` in `scripts/check-ui-rules.mjs`): the pull-quote note on the dark
-section (`.dark .note`, 3px gold left border) and the hero product mock-up card (`.mock`, 5px
-brand top border). They are matched by exact text, so any other stripe in that file, or anywhere
-else, still fails the build. Do not copy this style into app screens.
-
 ## 2. EVERYTHING OPENS FULL SCREEN — NO POPUPS
 
 **Never** build a popup / modal / dialog / lightbox / slide-over: no dimmed backdrop with a
@@ -58,8 +52,7 @@ card floating in the middle, no `window.open` windows used as dialogs.
 
 Reviewed exceptions (not tabs or pages — keep this list short, see `ALLOW` in
 `scripts/check-ui-rules.mjs`): mobile sidebar-drawer scrims, the biometric sign-in sheet, the
-trial-ended notice, the exam lock screen, the landing page's decorative illustration, toasts,
-and (§1 only) the two landing-page border stripes described above.
+trial-ended notice, the exam lock screen, the landing page's decorative illustration, toasts.
 A new exception needs a reason added to `ALLOW`.
 
 ## 3. GLOBAL BACK + HOME BAR STAYS ON EVERY SIGNED-IN PAGE
