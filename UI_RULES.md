@@ -68,6 +68,30 @@ report/transcript links and the exam-taking page), and do not stack another full
   `top: "calc(var(--navbar-h, 0px) + 16px)"` so the bar never covers them.
 - Every new route should work with the bar: no extra "Back" button is needed on the page itself.
 
+## 4. EVERY TABLE AND LOG CAN BE EXPORTED (PDF + CSV, WITH THE SCHOOL LETTERHEAD)
+
+Any table, list or log that shows fetched data on an **admin-side** screen must offer **PDF** and
+**CSV** downloads, and both files must carry the school letterhead (name, motto, address, phone /
+email / website from School Settings; the PDF also has the logo) plus the report title and the
+date generated.
+
+How it is done — do not write your own exporter:
+
+- **Tables (`<table>`)** get a "PDF | CSV" toolbar **automatically** from
+  `src/components/AutoTableExport.jsx` (mounted once in `App.jsx`). Nothing to add. It exports what
+  the table shows, minus action buttons and checkbox columns. Name your table with a heading
+  right above it (or `aria-label` / `<caption>`) so the file gets a good title.
+- **Logs and lists that are not tables, and anything paged on the server**, use
+  `<ExportButtons />` (`src/components/ExportButtons.jsx`). Pass `getData` to fetch **all** rows,
+  not just the page on screen (see the Activity Log in `AdminEAssessments.jsx`).
+- Any custom export code must call `downloadCsv` / `downloadPdf` from `src/utils/tableExport.js`
+  (CSV gets the letterhead rows and spreadsheet-formula protection; PDF goes through `pdfExport.js`).
+  Never build a CSV by hand with `new Blob([...], { type: "text/csv" })`.
+- A table that already has its own PDF **and** CSV buttons just above it is skipped automatically.
+  A printable document (report card, transcript, result slip) or a table you export yourself
+  should carry `data-no-export` so it does not get a second toolbar.
+- Student, teacher and public screens do not get the automatic toolbar.
+
 ---
 
 ## For developers and AI assistants
@@ -77,5 +101,6 @@ report/transcript links and the exam-taking page), and do not stack another full
    (§2) and tell the requester you did.
 3. When asked to "highlight" or "accent" a card, use a tint, chip or icon — not a coloured
    border stripe (§1).
-4. Run `npm run check:ui` (also runs on `npm run build`). Fix what it reports; do not weaken the
+4. Admin-side tables/logs must be exportable as PDF + CSV with the school letterhead (§4) — use the shared helpers.
+5. Run `npm run check:ui` (also runs on `npm run build`). Fix what it reports; do not weaken the
    script or add to `ALLOW` just to make a build pass.

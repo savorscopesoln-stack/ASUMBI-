@@ -17,6 +17,8 @@ import PastExamsPanel from "../components/eassessment/PastExamsPanel";
 import SuggestedRemarksPanel from "../components/eassessment/SuggestedRemarksPanel";
 import MarkingDeadlinePanel from "../components/eassessment/MarkingDeadlinePanel";
 import { downloadTablesPdf } from "../utils/pdfExport";
+import { downloadCsv, objectsToTable } from "../utils/tableExport";
+import ExportButtons from "../components/ExportButtons";
 import { getSchoolInfo, drawSchoolHeader } from "../utils/schoolInfo";
 import EvidenceGallery from "../components/eassessment/EvidenceGallery";
 import { getGradeForScore, getPassMark, DEFAULT_GRADING_SYSTEM } from "../utils/grading";
@@ -1449,17 +1451,14 @@ export default function AdminEAssessments() {
     } finally { setGradingSaving(false); }
   };
 
-  const exportCSV = (rows, filename) => {
+  // CSV with the school letterhead on top (utils/tableExport.js)
+  const exportCSV = async (rows, filename) => {
     if (!rows.length) { showToast("No data to export", "error"); return; }
-    const keys  = Object.keys(rows[0]);
-    const lines = [
-      keys.join(","),
-      ...rows.map((r) => keys.map((k) => `"${String(r[k] ?? "").replace(/"/g, '""')}"`).join(",")),
-    ];
-    const blob = new Blob([lines.join("\n")], { type: "text/csv" });
-    const url  = URL.createObjectURL(blob);
-    Object.assign(document.createElement("a"), { href: url, download: filename }).click();
-    URL.revokeObjectURL(url);
+    const pretty = (k) => String(k).replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+    const { head, body } = objectsToTable(rows, Object.keys(rows[0]).map((k) => ({ label: pretty(k), value: (r) => r[k] })));
+    const title = pretty(String(filename).replace(/\.csv$/i, "").replace(/-/g, " "));
+    try { await downloadCsv({ title, subtitle: `${rows.length} record(s)`, head, body, filename: String(filename).replace(/\.csv$/i, "") }); }
+    catch { showToast("Export failed", "error"); }
   };
 
   /* ── Derived ── */
@@ -3846,14 +3845,17 @@ function ActivityLogTab({ assessments }) {
   const apply = () => { setPage(1); setApplied({ ...f }); };
   const reset = () => { const blank = { assessmentId: "", portal: "", outcome: "", actor: "", from: "", to: "" }; setF(blank); setPage(1); setApplied(blank); };
 
-  const exportCsv = async () => {
-    try {
-      const r = await API.get("/e-assessments/admin/activity-log", { params: params({ format: "csv" }), responseType: "blob" });
-      const url = URL.createObjectURL(r.data);
-      const a = document.createElement("a");
-      a.href = url; a.download = `e-assessment-activity-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-    } catch { setErr("CSV export failed"); }
+  // Exports EVERY row that matches the filters (not just this page), with the school letterhead.
+  const getExportData = async () => {
+    const r = await API.get("/e-assessments/admin/activity-log", { params: params({ format: "all" }) });
+    const all = r.data.rows || [];
+    return {
+      head: ["Time", "Portal", "Role", "Actor", "Username", "Action", "Outcome", "HTTP", "Assessment", "Student", "IP", "Device", "Details"],
+      body: all.map((x) => [
+        x.created_at ? new Date(x.created_at).toLocaleString() : "", x.portal, x.actor_role, x.actor_name, x.actor_username, x.action, x.outcome,
+        x.http_status, x.assessment_title || x.assessment_id, x.student_name || x.student_username || x.student_id, x.ip, x.device, x.details,
+      ]),
+    };
   };
 
   const input = { padding: "8px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.textPri, fontSize: 13, minWidth: 0 };
@@ -3886,7 +3888,7 @@ function ActivityLogTab({ assessments }) {
         <input style={input} type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} title="To" />
         <ActionButton primary onClick={apply}>Apply</ActionButton>
         <ActionButton onClick={reset}>Reset</ActionButton>
-        <ActionButton onClick={exportCsv}>Export CSV</ActionButton>
+        <ExportButtons title="E-Assessment Activity Log" subtitle={`${total} matching action(s)`} filename="e-assessment-activity-log" getData={getExportData} orientation="landscape" disabled={!total} />
       </div>
 
       {err && <p style={{ color: C.danger, fontSize: 13 }}>{err}</p>}
@@ -3894,7 +3896,7 @@ function ActivityLogTab({ assessments }) {
       {!loading && rows.length === 0 && !err ? (
         <EmptyState icon={<IconFileText size={26} />} text="No activity matches these filters yet." />
       ) : (
-        <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, overflowX: "auto", opacity: loading ? 0.6 : 1 }}>
+        <div className="dash-card" data-no-export style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, overflowX: "auto", opacity: loading ? 0.6 : 1 }}>
           <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 900 }}>
             <thead>
               <tr>{["Time", "Portal", "Who", "Action", "Outcome", "Assessment", "Student", "IP"].map((h) => <Th key={h}>{h}</Th>)}</tr>
@@ -3996,18 +3998,12 @@ const lastSignalText = (sess) => {
   return fmtDateTime(sess.last_heartbeat);
 };
 
-// CSV that opens correctly in Excel (BOM) and can't be abused as a formula.
+// CSV with the school letterhead on top (utils/tableExport.js adds the letterhead, BOM and formula protection).
 function downloadSessionsCsv(rows, filename) {
-  const esc = (v) => {
-    let t = v == null ? "" : String(v);
-    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
-    return `"${t.replace(/"/g, '""')}"`;
-  };
   const head = ["Student", "Class", "Username", "Assessment", "Subject", "Token", "Group", "Step", "Progress", "Answered", "Total questions",
     "Time left", "Connection", "Last signal", "Device", "Lock reason", "Locked at", "Entered at", "Submitted at", "Auto-submitted", "Violation photos"];
-  const lines = [head.map(esc).join(",")];
-  for (const r of rows) {
-    lines.push([
+  const body = rows.map((r) => [
+
       r.student_name || `#${r.student_id}`, r.student_class, r.student_username, r.assessment_title, r.subject_name, r.token,
       (GROUPS.find((g) => g.key === r.group) || {}).title || r.group,
       `${r.step}/4 ${STEP_NAMES[(r.step || 1) - 1]}`, r.step_label, r.answered_count, r.total_questions,
@@ -4020,12 +4016,8 @@ function downloadSessionsCsv(rows, filename) {
       r.submitted_at ? new Date(r.submitted_at).toLocaleString() : "",
       r.group === "submitted" ? (r.auto_submitted ? "Yes" : "No") : "",
       r.photo_count || 0,
-    ].map(esc).join(","));
-  }
-  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  Object.assign(document.createElement("a"), { href: url, download: filename }).click();
-  URL.revokeObjectURL(url);
+  ]);
+  return downloadCsv({ title: "Device Sessions", subtitle: `${rows.length} device(s)`, head, body, filename: String(filename).replace(/\.csv$/i, "") });
 }
 
 // PDF report of device sessions (landscape A4) — one table per group, coloured by group.

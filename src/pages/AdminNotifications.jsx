@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import NotificationInbox from "../components/NotificationInbox";
 import DirectSmsPanel from "../components/DirectSmsPanel";
+import ExportButtons from "../components/ExportButtons";
 
 /* ═══════════════════════════════════════════════════════════
    DESIGN TOKENS — same stylesheet id as the rest of the app
@@ -517,9 +518,19 @@ export default function AdminNotifications() {
         <div style={sx.card}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
             <label style={{ ...sx.sectionLabel, marginBottom: 0 }}>History</label>
-            <button style={{ background: "none", border: "none", cursor: "pointer", color: C.textMuted }} onClick={loadHistory} title="Refresh">
-              <RefreshCw size={14} className={historyLoading ? "dash-spin" : ""} />
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <ExportButtons title="Notification History" subtitle={`${history.length} notification(s)`} filename="notification-history" orientation="landscape"
+                disabled={!history.length}
+                head={["Date", "Title", "Message", "Recipients", "Channels", "Status", "Count"]}
+                rows={history.map((row) => [
+                  (() => { const d = row.createdAt || row.created_at || row.sentAt || row.scheduledFor; return d ? new Date(d).toLocaleString() : ""; })(), row.title || "Notification", row.message || "", recipientLabel(row),
+                  (row.channels || []).map((c) => CHANNEL_OPTIONS.find((o) => o.key === c)?.label || c).join(", "), row.status || "",
+                  row.recipientCount ?? row.resultSummary?.recipientCount ?? "",
+                ])} />
+              <button style={{ background: "none", border: "none", cursor: "pointer", color: C.textMuted }} onClick={loadHistory} title="Refresh">
+                <RefreshCw size={14} className={historyLoading ? "dash-spin" : ""} />
+              </button>
+            </div>
           </div>
 
           {historyLoading ? (

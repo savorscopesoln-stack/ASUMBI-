@@ -1,6 +1,7 @@
 import React from "react";
 import { Copy, Download, MessageCircle } from "lucide-react";
 import { useC } from "./shared";
+import { downloadCsv as lhDownloadCsv } from "../../utils/tableExport";
 
 /* The list shown after student download links were created / sent
    (report forms or transcripts): a summary, copy-all / CSV buttons, and one row
@@ -25,7 +26,6 @@ export const copyText = async (text) => {
   }
 };
 
-const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 export const miniBtn = (C) => ({
   display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 11px", borderRadius: 8, cursor: "pointer",
@@ -42,8 +42,12 @@ export default function LinksResult({ result, noun = "link", csvName = "links.cs
     onToast?.(ok ? "All links copied" : "Could not copy", ok ? "success" : "error");
   };
   const downloadCsv = () => {
-    const rows = [["Name", "Class", "Phone", "Link", "Message"], ...links.map((l) => [l.name, l.class, l.phone, l.url, l.message])];
-    downloadBlob(new Blob([rows.map((r) => r.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" }), csvName);
+    lhDownloadCsv({
+      title: noun === "link" ? "Report Links" : `${noun[0].toUpperCase()}${noun.slice(1)}s`,
+      head: ["Name", "Class", "Phone", "Link", "Message"],
+      body: links.map((l) => [l.name, l.class, l.phone, l.url, l.message]),
+      filename: String(csvName).replace(/\.csv$/i, ""),
+    });
   };
   const chip = (text, tone) => (
     <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, whiteSpace: "nowrap",

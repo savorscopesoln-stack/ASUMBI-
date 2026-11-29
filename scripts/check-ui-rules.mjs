@@ -83,6 +83,8 @@ function check(file) {
     }
     const tw = line.match(/\bborder-(l|t|r)-([2-9]|[1-9]\d)\b/);
     if (tw && !/spinner|animate-spin/.test(line)) problems.push([rel, i + 1, "Tailwind accent border — remove it (UI_RULES.md §1)", line.trim().slice(0, 110)]);
+    if (/type\s*:\s*["'`]text\/csv/.test(line) && !rel.endsWith("utils/tableExport.js"))
+      problems.push([rel, i + 1, "hand-built CSV — use downloadCsv from utils/tableExport.js so it carries the school letterhead (UI_RULES.md §4)", line.trim().slice(0, 110)]);
     jsWidth.lastIndex = 0;
     for (let m; (m = jsWidth.exec(line)); ) {
       if (Number(m[2]) >= 2) problems.push([rel, i + 1, "thick one-sided border width (UI_RULES.md §1)", line.trim().slice(0, 110)]);

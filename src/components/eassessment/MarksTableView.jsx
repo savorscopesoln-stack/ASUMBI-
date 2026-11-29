@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import API from "../../api";
 import { downloadTablesPdf } from "../../utils/pdfExport";
+import { downloadCsv as lhDownloadCsv } from "../../utils/tableExport";
 import { Download, RefreshCw, RotateCcw, Search } from "lucide-react";
 
 /* Released marks recalled straight from the Marks table, one row per STUDENT and one column per SUBJECT.
@@ -17,7 +18,6 @@ const css = {
   td: { padding: "9px 10px", fontSize: 13.5, color: "var(--text, #0B0F19)", borderTop: "1px solid var(--border, #E2E5EA)", whiteSpace: "nowrap", textAlign: "center" },
 };
 
-const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 export default function MarksTableView() {
   const [data, setData] = useState({ columns: [], students: [], exams: [], subjects: [] });
@@ -124,12 +124,9 @@ export default function MarksTableView() {
 
   const downloadCsv = () => {
     const head = ["Student", "Admission", "Class", ...data.columns.map(colHead), ...(showTotal ? ["Total"] : [])];
-    const lines = [head, ...rows.map((s) => [s.name, s.admissionNo, s.studentClass,
-      ...data.columns.map((c) => (s.marks[c.key] != null ? s.marks[c.key] : "")), ...(showTotal ? [s.total] : [])])];
-    const blob = new Blob([lines.map((l) => l.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "released-marks-by-student.csv"; a.click();
-    URL.revokeObjectURL(a.href);
+    const body = rows.map((s) => [s.name, s.admissionNo, s.studentClass,
+      ...data.columns.map((c) => (s.marks[c.key] != null ? s.marks[c.key] : "")), ...(showTotal ? [s.total] : [])]);
+    lhDownloadCsv({ title: "Released Marks — All Subjects per Student", subtitle: `${scopeText}  ·  ${rows.length} student(s)  ·  raw marks`, head, body, filename: "released-marks-by-student" });
   };
 
   return (

@@ -5,6 +5,8 @@ import API from "../api";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import { getSchoolInfo, schoolInfoFromSettings, schoolHeaderHtml } from "../utils/schoolInfo";
 import { getStoredUser } from "../permissions";
+import { downloadCsv as downloadLetterheadCsv } from "../utils/tableExport";
+import ExportButtons from "../components/ExportButtons";
 import { useTheme } from "../context/ThemeContext";
 
 const TABS = [
@@ -286,14 +288,6 @@ export default function Practicum() {
     });
   };
 
-  const exportLogsCSV = () => {
-    const header = ["Timestamp", "Level", "Action", "Details"];
-    const lines = logs.map((l) =>
-      [new Date(l.ts).toLocaleString(), l.level, l.action, `"${(l.details || "").replace(/"/g, '""')}"`].join(",")
-    );
-    const csv = [header.join(","), ...lines].join("\n");
-    downloadBlob(csv, "practicum-activity-log.csv", "text/csv");
-  };
 
   const [schoolTargets, setSchoolTargets] = useState({});
 
@@ -993,35 +987,30 @@ export default function Practicum() {
 
   const exportCSV = () => {
     const header = ["Region", "School", "Teacher", "Student", "A1", "A2", "A3", "A4", "A5", "A6", "Average"];
-    const lines = pivoted.map((a) => {
+    const body = pivoted.map((a) => {
       const scores = [1, 2, 3, 4, 5, 6].map((n) => a.assessments.find((x) => x.number === n)?.score ?? "");
-      return [a.regionName, a.schoolName, a.teacherName, a.studentName, ...scores, a.average ?? ""].join(",");
+      return [a.regionName, a.schoolName, a.teacherName, a.studentName, ...scores, a.average ?? ""];
     });
-    const csv = [header.join(","), ...lines].join("\n");
-    downloadBlob(csv, `${reportSession?.title || "practicum-report"}.csv`, "text/csv");
+    downloadLetterheadCsv({ title: `Practicum Report — ${reportSession?.title || ""}`.trim(), head: header, body, filename: reportSession?.title || "practicum-report" });
     addLog("Export", `Exported CSV report for session "${reportSession?.title || "—"}".`, "info");
   };
 
   const exportFullRosterCSV = () => {
     const header = ["Teacher", "Phone", "Region", "Research day", "Student", "School", "Deployment day"];
-    const lines = [];
+    const body = [];
     fullRoster.forEach((t) => {
       if (!t.students.length) {
-        lines.push([t.teacherName, t.phone, t.regionName, t.researchDay, "", "", ""].map(csvSafe).join(","));
+        body.push([t.teacherName, t.phone, t.regionName, t.researchDay, "", "", ""]);
       } else {
         t.students.forEach((s) => {
-          lines.push(
-            [t.teacherName, t.phone, t.regionName, t.researchDay, s.name, s.school, s.day ?? ""].map(csvSafe).join(",")
-          );
+          body.push([t.teacherName, t.phone, t.regionName, t.researchDay, s.name, s.school, s.day ?? ""]);
         });
       }
     });
-    const csv = [header.join(","), ...lines].join("\n");
-    downloadBlob(csv, `${reportSession?.title || "practicum"}-full-roster.csv`, "text/csv");
+    downloadLetterheadCsv({ title: `Practicum Full Roster — ${reportSession?.title || ""}`.trim(), head: header, body, filename: `${reportSession?.title || "practicum"}-full-roster` });
     addLog("Export", `Downloaded full teacher/student/school roster for "${reportSession?.title || "—"}".`, "info");
   };
 
-  const csvSafe = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
   return (
     <div className="pz-app" style={styles.page}>
@@ -1923,7 +1912,9 @@ export default function Practicum() {
               <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
                 <h2 style={styles.sectionTitle}>Activity logs</h2>
                 <div className="pz-btn-row">
-                  <button style={styles.secondaryBtn} onClick={exportLogsCSV}>Export CSV</button>
+                  <ExportButtons title="Practicum Activity Log" subtitle={`${logs.length} event(s)`} filename="practicum-activity-log" orientation="landscape"
+                    head={["Timestamp", "Level", "Action", "Details"]}
+                    rows={logs.map((l) => [new Date(l.ts).toLocaleString(), l.level, l.action, l.details || ""])} disabled={!logs.length} />
                   <button style={styles.primaryBtn} onClick={() => printSection("logs-print-area", "activity log")}>Print</button>
                   <button style={styles.dangerBtn} onClick={clearLogs}>Clear logs</button>
                 </div>

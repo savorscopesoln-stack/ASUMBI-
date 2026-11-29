@@ -17,6 +17,7 @@ import InstitutionWallet from "./pages/InstitutionWallet";
 import useTenantPageAccess from "./hooks/useTenantPageAccess";
 import LmsErrorBoundary from "./components/LmsErrorBoundary";
 import NavBar from "./components/NavBar";
+import AutoTableExport from "./components/AutoTableExport";
 import LmsAdmin from "./pages/LmsAdmin";
 import TeacherCourses from "./pages/lms/TeacherCourses";
 import TeacherMarking from "./pages/lms/TeacherMarking";
@@ -378,6 +379,7 @@ export default function App() {
   return (
     <>
     <NavBar />
+    <AutoTableExport />
     <TrialBanner />
     <BiometricPrompt />
     <Routes>

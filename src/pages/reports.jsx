@@ -1850,8 +1850,9 @@ onClick={() => printAllReports()}
             </span>
           </div>
 
-          {/* TABLE */}
+          {/* TABLE (printable result slip — not exported as a data table) */}
           <table
+            data-no-export
             style={{
               width: "100%",
               borderCollapse: "collapse",

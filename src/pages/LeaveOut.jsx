@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import API from "../api";
 import { getStoredUser } from "../permissions";
 import { useTheme } from "../context/ThemeContext";
+import ExportButtons from "../components/ExportButtons";
 
 /* Shares the single design-token stylesheet (CSS variables on
    :root / [data-theme='dark']) that Dashboard owns, instead of this
@@ -114,29 +115,6 @@ const DURATION_OPTIONS = [
   { value: 4320, label: "3 Days" },
   { value: 7200, label: "5 Days" },
 ];
-
-/* Turns an array of plain objects into a downloadable CSV file. Kept
-   dependency-free (no CSV library) since this is a one-off export
-   button, not a recurring data-grid feature. */
-const downloadCsv = (filename, rows, columns) => {
-  const escape = (val) => {
-    const s = val === null || val === undefined ? "" : String(val);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const header = columns.map((c) => escape(c.label)).join(",");
-  const body = rows.map((row) => columns.map((c) => escape(c.get(row))).join(",")).join("\n");
-  const csv = `${header}\n${body}`;
-
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-};
 
 export default function LeaveOutAdmin() {
   const { theme, toggleTheme } = useTheme();
@@ -446,11 +424,9 @@ export default function LeaveOutAdmin() {
     }
   };
 
-  const exportApprovedCsv = () => {
-    downloadCsv(
-      `approved-leaves-${new Date().toISOString().slice(0, 10)}.csv`,
-      approvedLeaves,
-      [
+  // Rows for the PDF / CSV export of the approved-leaves table (both carry the school letterhead).
+  const approvedExportData = () => {
+    const columns = [
         { label: "Student", get: (r) => r.student_name || `Student ${r.student_id}` },
         { label: "Admission No", get: (r) => r.admissionNo || "" },
         { label: "Class", get: (r) => r.studentClass || "" },
@@ -462,8 +438,8 @@ export default function LeaveOutAdmin() {
         { label: "Approved By", get: (r) => r.final_approver_name || r.granted_by_name || "" },
         { label: "Exit Time", get: (r) => (r.exit_time ? new Date(r.exit_time).toLocaleString() : "") },
         { label: "Reentry Time", get: (r) => (r.reentry_time ? new Date(r.reentry_time).toLocaleString() : "") },
-      ]
-    );
+      ];
+    return { head: columns.map((c) => c.label), body: approvedLeaves.map((r) => columns.map((c) => c.get(r))) };
   };
 
   /* ================= FILTER ================= */
@@ -629,13 +605,11 @@ export default function LeaveOutAdmin() {
                 <h3 style={styles.cardHeaderTitle}>✅ Approved Leave Records</h3>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <div style={styles.badge}>{approvedLeaves.length} Records</div>
-                  <button onClick={exportApprovedCsv} disabled={!approvedLeaves.length} style={styles.downloadBtn}>
-                    ⬇ Download CSV
-                  </button>
+                  <ExportButtons title="Approved Leave-Outs" subtitle={`${approvedLeaves.length} record(s)`} filename="approved-leaves" orientation="landscape" getData={approvedExportData} disabled={!approvedLeaves.length} />
                 </div>
               </div>
 
-              <div style={styles.tableWrap}>
+              <div style={styles.tableWrap} data-no-export>
                 <table style={styles.table}>
                   <thead>
                     <tr>

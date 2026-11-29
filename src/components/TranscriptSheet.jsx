@@ -180,7 +180,7 @@ function Sheet({ page, data, styles }) {
         return (
           <div style={styles.section} key={ei}>
             <div style={styles.labelBar}><span style={styles.label}>{examLabel || "Academic Performance"}</span></div>
-            <table style={styles.table}>
+            <table style={styles.table} data-no-export>
               <colgroup><col style={{ width: "44%" }} /><col style={{ width: "16%" }} /><col style={{ width: "20%" }} /><col style={{ width: "20%" }} /></colgroup>
               <thead>
                 <tr style={styles.theadRow}>
