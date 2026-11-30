@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Landmark, Building2, Search, BarChart3, Coins, Lock, ShoppingCart, CheckCircle2, AlertTriangle, RefreshCw,
   LayoutGrid, FileText, BadgeCheck, Receipt, Undo2, History, ScrollText, Hourglass, GraduationCap, KeyRound,
-  Wallet, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban, FileType2,
+  Wallet, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban, FileType2, Settings2,
 } from "lucide-react";
 import API from "../../api";
 import AiFinanceWalletPanel from "../../components/aiMarking/AiFinanceWalletPanel";
@@ -10,9 +10,10 @@ import AiFinanceAnalyticsPanel from "../../components/aiMarking/AiFinanceAnalyti
 import TrialPanel from "../../components/finance/TrialPanel";
 import PageAccessPanel from "../../components/finance/PageAccessPanel";
 import ModulesPanel from "../../components/finance/ModulesPanel";
+import IssuerProfileSettings from "../../components/finance/IssuerProfileSettings";
 import {
   Screen, PageHeader, Panel, Button, Badge, EmptyState, Skeleton, Tabs, MetricStrip, Toast,
-  ConfirmProvider, useConfirm, useDashboardStyles,
+  ConfirmProvider, useConfirm, useDashboardStyles, PageOverlay,
 } from "../../components/dashboard/DashboardKit";
 
 /* =========================================================================
@@ -499,6 +500,16 @@ function FinanceDashboardPage() {
   // bring the inline confirm / void form into view when it opens from a table row
   const revealCallout = () => setTimeout(() => document.getElementById("fin-callout")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
   const switchTab = (t) => { setTab(t); setIssueConfirming(false); setVoidTarget(null); };
+
+  // Invoice & receipt details (issuer profile) — full-page editor
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsDirty, setSettingsDirty] = useState(false);
+  const openSettings = () => { setSettingsDirty(false); setSettingsOpen(true); window.scrollTo(0, 0); };
+  const closeSettings = async () => {
+    if (settingsDirty && !(await askConfirm("Leave without saving your changes to the invoice and receipt details?", { confirmLabel: "Leave without saving", danger: true }))) return;
+    setSettingsOpen(false);
+    setSettingsDirty(false);
+  };
   const group = TAB_GROUPS.find((g) => g.tabs.includes(tab)) || TAB_GROUPS[0];
 
   const invoiceSubtotal = invoicePreviewTotal === null ? null : invoicePreviewTotal / (1 + (Number(invoiceForm.taxRate || 0) || 0) / 100);
@@ -516,6 +527,9 @@ function FinanceDashboardPage() {
             : "Credits, invoices, payments and receipts for every institution."}
         actions={(
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Button Icon={Settings2} onClick={openSettings} title="Logo, company, payment and signature details printed on invoices and receipts">
+              Invoice &amp; receipt details
+            </Button>
             <a className="dc-btn dc-btn-secondary" href={LETTERHEAD_URL} download={LETTERHEAD_FILE} style={{ textDecoration: "none" }}
               title="Download the Doravo letterhead template (Word)">
               <FileType2 size={15} strokeWidth={2} /> Letterhead (Word)
@@ -528,6 +542,21 @@ function FinanceDashboardPage() {
       />
 
       <Toast toast={toast} />
+
+      {settingsOpen && (
+        <PageOverlay
+          title="Invoice & receipt details"
+          desc="Logo, company, payment and signature details printed on every invoice and receipt."
+          Icon={Settings2}
+          onClose={closeSettings}
+          backLabel="Back to finance"
+        >
+          <IssuerProfileSettings
+            onNotice={(text) => setMessage({ tone: "success", text })}
+            onDirtyChange={setSettingsDirty}
+          />
+        </PageOverlay>
+      )}
 
       <div className="fin-layout">
         {/* ── INSTITUTIONS ── */}
@@ -665,6 +694,14 @@ function FinanceDashboardPage() {
                           <span className="fin-step-go">Open <ChevronRight size={14} /></span>
                         </button>
                       ))}
+                    </div>
+                    <div className="fin-doc">
+                      <span className="dc-head-icon" style={{ width: 36, height: 36 }}><Settings2 size={17} /></span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="fin-step-title">Invoice &amp; receipt details</div>
+                        <div className="dc-muted" style={{ fontSize: 13 }}>Upload the logo and set the company, KRA PIN, M-Pesa, bank and signature details printed on every PDF.</div>
+                      </div>
+                      <Button Icon={Settings2} onClick={openSettings}>Edit details</Button>
                     </div>
                     <div className="fin-doc">
                       <span className="dc-head-icon" style={{ width: 36, height: 36 }}><FileType2 size={17} /></span>
