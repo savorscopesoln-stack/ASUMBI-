@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Landmark, Building2, Search, BarChart3, Coins, Lock, ShoppingCart, CheckCircle2, AlertTriangle, RefreshCw,
   LayoutGrid, FileText, BadgeCheck, Receipt, Undo2, History, ScrollText, Hourglass, GraduationCap, KeyRound,
-  Wallet, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban,
+  Wallet, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban, FileType2,
 } from "lucide-react";
 import API from "../../api";
 import AiFinanceWalletPanel from "../../components/aiMarking/AiFinanceWalletPanel";
@@ -81,6 +81,7 @@ const FIN_CSS = `
 @media (max-width: 860px) { .fin-form-3 { grid-template-columns: minmax(0, 1fr); } }
 .fin-callout { display: grid; gap: 16px; padding: 18px; border-radius: var(--radius-sm, 10px); border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border)); background: var(--warning-tint); }
 .fin-callout[data-tone="danger"] { border-color: color-mix(in srgb, var(--destructive) 40%, var(--border)); background: var(--destructive-tint); }
+.fin-doc { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm, 10px); flex-wrap: wrap; }
 .fin-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 `;
 
@@ -102,6 +103,11 @@ const invoiceFor = (inv) => {
   return items.length > 1 ? `${first} + ${items.length - 1} more` : first;
 };
 const money = (currency, n) => `${currency || ""} ${Number(n || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim();
+
+/* Word letterhead template, served from frontend/public/templates/.
+   Change LETTERHEAD_FILE if you rename the file. */
+const LETTERHEAD_FILE = "Doravo-Letterhead.docx";
+const LETTERHEAD_URL = `${import.meta.env.BASE_URL || "/"}templates/${LETTERHEAD_FILE}`;
 
 const TAB_GROUPS = [
   { key: "billing", label: "Credits & billing", tabs: ["Overview", "Invoices", "Verify Payment", "Receipts", "Issue Credits", "Reverse Credits", "Ledger", "Audit Log"] },
@@ -508,9 +514,17 @@ function FinanceDashboardPage() {
           : selected
             ? [instName, institutionProfile?.email, institutionProfile?.phone].filter(Boolean).join(" · ")
             : "Credits, invoices, payments and receipts for every institution."}
-        actions={selected && !platformView ? (
-          <Button Icon={RefreshCw} onClick={() => { refreshWallet(); loadTabData(selected, tab); refreshInstitutions(); }}>Refresh</Button>
-        ) : null}
+        actions={(
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <a className="dc-btn dc-btn-secondary" href={LETTERHEAD_URL} download={LETTERHEAD_FILE} style={{ textDecoration: "none" }}
+              title="Download the Doravo letterhead template (Word)">
+              <FileType2 size={15} strokeWidth={2} /> Letterhead (Word)
+            </a>
+            {selected && !platformView && (
+              <Button Icon={RefreshCw} onClick={() => { refreshWallet(); loadTabData(selected, tab); refreshInstitutions(); }}>Refresh</Button>
+            )}
+          </div>
+        )}
       />
 
       <Toast toast={toast} />
@@ -635,6 +649,7 @@ function FinanceDashboardPage() {
 
                   {/* ── OVERVIEW ── */}
                   {tab === "Overview" && (
+                    <div style={{ display: "grid", gap: 16 }}>
                     <div className="fin-steps">
                       {[
                         [FileText, "1. Invoice", "Create an invoice under Invoices. The letterhead PDF downloads automatically.", "Invoices"],
@@ -650,6 +665,17 @@ function FinanceDashboardPage() {
                           <span className="fin-step-go">Open <ChevronRight size={14} /></span>
                         </button>
                       ))}
+                    </div>
+                    <div className="fin-doc">
+                      <span className="dc-head-icon" style={{ width: 36, height: 36 }}><FileType2 size={17} /></span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="fin-step-title">Letterhead template</div>
+                        <div className="dc-muted" style={{ fontSize: 13 }}>Official Doravo letterhead in Word format for letters, quotations and statements.</div>
+                      </div>
+                      <a className="dc-btn dc-btn-secondary" href={LETTERHEAD_URL} download={LETTERHEAD_FILE} style={{ textDecoration: "none" }}>
+                        <Download size={15} strokeWidth={2} /> Download .docx
+                      </a>
+                    </div>
                     </div>
                   )}
 
