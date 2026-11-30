@@ -582,7 +582,7 @@ function Dashboard() {
               <EmptyState Icon={GraduationCap} title="No graduates yet" hint="Records appear here once students are promoted past their final year." />
             ) : (
               <div className="dc-table-wrap" style={{ maxHeight: 320 }}>
-                <table className="dc-table">
+                <table className="dc-table" aria-label="Graduation records">
                   <thead>
                     <tr>{["Name", "Admission no.", "Class", "Year", "Graduated"].map((h) => <th key={h}>{h}</th>)}</tr>
                   </thead>
@@ -613,20 +613,26 @@ function Dashboard() {
             ) : sortedRoles.length === 0 ? (
               <EmptyState Icon={ShieldCheck} title="No role data" hint="Role counts come from the /stats endpoint." />
             ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                {sortedRoles.map((r, i) => {
-                  const pct = roleTotal ? Math.round((r.value / roleTotal) * 100) : 0;
-                  return (
-                    <div key={r.name}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 7 }}>
-                        <span style={{ fontWeight: 500, textTransform: "capitalize" }}>{formatRole(r.name)}</span>
-                        <span className="dc-num dc-muted">{r.value.toLocaleString()} · {pct === 0 && r.value > 0 ? "<1" : pct}%</span>
-                      </div>
-                      <ProgressBar value={r.value} max={sortedRoles[0].value} tone={i === 0 ? undefined : "muted"} delay={i} />
-                    </div>
-                  );
-                })}
-              </div>
+              <table className="dc-table dc-role-table" aria-label="Accounts by role">
+                <thead>
+                  <tr><th>Role</th><th style={{ textAlign: "right" }}>Accounts</th><th style={{ textAlign: "right" }}>Share</th></tr>
+                </thead>
+                <tbody>
+                  {sortedRoles.map((r, i) => {
+                    const pct = roleTotal ? Math.round((r.value / roleTotal) * 100) : 0;
+                    return (
+                      <tr key={r.name}>
+                        <td style={{ width: "100%" }}>
+                          <div style={{ fontWeight: 500, textTransform: "capitalize", marginBottom: 7 }}>{formatRole(r.name)}</div>
+                          <ProgressBar value={r.value} max={sortedRoles[0].value} tone={i === 0 ? undefined : "muted"} delay={i} height={5} />
+                        </td>
+                        <td className="dc-num" style={{ textAlign: "right" }}>{r.value.toLocaleString()}</td>
+                        <td className="dc-num dc-muted" style={{ textAlign: "right" }}>{pct === 0 && r.value > 0 ? "<1" : pct}%</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             )}
           </Panel>
         </div>
@@ -824,7 +830,7 @@ function Dashboard() {
                   </div>
                 ) : (
                   <div className="dc-table-wrap">
-                    <table className="dc-table">
+                    <table className="dc-table" aria-label={`${uploadType} records`}>
                       <thead>
                         <tr>
                           <th style={{ width: 40 }}>

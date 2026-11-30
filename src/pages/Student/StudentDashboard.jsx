@@ -357,11 +357,11 @@ const STUDENT_CSS = `
   position: relative; overflow: hidden;
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   padding: 18px 20px; border-radius: var(--radius);
-  background: var(--card);
-  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
-  box-shadow: var(--shadow), 0 0 0 4px var(--primary-tint);
+  background: var(--primary-tint);
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  box-shadow: var(--shadow-sm);
 }
-.sd-exam-mark { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--primary-tint); flex-shrink: 0; }
+.sd-exam-mark { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--card); border: 1px solid var(--border); flex-shrink: 0; }
 .sd-exam-mark .dc-live { width: 10px; height: 10px; }
 .sd-exam-label { font-size: 12.5px; font-weight: 500; color: var(--primary); }
 .sd-exam-subject { font-size: 18px; font-weight: 600; letter-spacing: -0.015em; color: var(--text); margin-top: 1px; }

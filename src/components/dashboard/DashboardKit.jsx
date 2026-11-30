@@ -104,7 +104,7 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 
 /* ── sidebar ── */
 .dc-sidebar {
-  position: sticky; top: 0; height: 100vh; flex-shrink: 0;
+  position: sticky; top: var(--navbar-h, 0px); height: calc(100vh - var(--navbar-h, 0px)); flex-shrink: 0;
   width: 264px;
   background: var(--sidebar);
   border-right: 1px solid var(--border);
@@ -163,10 +163,6 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
   pointer-events: none;
 }
 .dc-app[data-theme='dark'] .dc-nav-indicator { background: var(--card-elevated); }
-.dc-nav-indicator::before {
-  content: ""; position: absolute; left: -1px; top: 9px; bottom: 9px; width: 3px;
-  border-radius: 0 3px 3px 0; background: var(--primary);
-}
 
 .dc-nav-item {
   position: relative; z-index: 1;
@@ -232,7 +228,7 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 /* ── main / topbar ── */
 .dc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dc-topbar {
-  position: sticky; top: 0; z-index: 30;
+  position: sticky; top: var(--navbar-h, 0px); z-index: 30;
   height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 32px;
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   backdrop-filter: saturate(1.4) blur(10px);
@@ -250,18 +246,18 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-route { animation: dcRise .5s var(--ease) both; }
 
 .dc-backdrop {
-  position: fixed; inset: 0; z-index: 45; background: rgba(12, 10, 9, .4);
-  opacity: 0; pointer-events: none; transition: opacity .3s ease;
+  position: fixed; top: var(--navbar-h, 0px); left: 0; right: 0; bottom: 0; z-index: 45;
+  background: transparent; pointer-events: none;
 }
 
 @media (max-width: 960px) {
-  .dc-sidebar { position: fixed; left: 0; top: 0; width: 280px !important; transform: translateX(-100%); }
+  .dc-sidebar { position: fixed; left: 0; top: var(--navbar-h, 0px); height: calc(100dvh - var(--navbar-h, 0px)); width: 280px !important; transform: translateX(-100%); }
   .dc-sidebar.is-open { transform: none; box-shadow: var(--shadow-lg); }
   .dc-sidebar .dc-fade-label { opacity: 1 !important; transform: none !important; pointer-events: auto !important; }
   .dc-sidebar .dc-group-label::after, .dc-sidebar .dc-nav-dot { opacity: 0 !important; }
   .dc-sidebar .dc-sidebar-foot { flex-direction: row !important; }
   .dc-collapse { display: none; }
-  .dc-backdrop.is-open { opacity: 1; pointer-events: auto; }
+  .dc-backdrop.is-open { pointer-events: auto; }
   .dc-menu-btn { display: grid !important; }
   .dc-topbar { padding: 0 16px; }
   .dc-content { padding: 8px 16px 48px; }
@@ -269,7 +265,7 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 }
 
 /* ── page building blocks ── */
-.dc-page { max-width: 1320px; margin: 0 auto; }
+.dc-page { width: 100%; }
 .dc-rise { animation: dcRise .6s var(--ease) both; animation-delay: calc(var(--d, 0) * 70ms); }
 
 .dc-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 8px 0 24px; }
@@ -406,6 +402,11 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-cell-input { height: 30px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--primary); background: var(--card); color: var(--text); font: inherit; font-size: 13px; width: 100%; min-width: 90px; outline: none; transition: box-shadow .15s ease; }
 .dc-cell-input:focus { box-shadow: 0 0 0 3px var(--ring); }
 
+.dc-role-table th { position: static; background: transparent; padding: 0 0 8px; }
+.dc-role-table th + th, .dc-role-table td + td { padding-left: 16px; }
+.dc-role-table td { padding: 12px 0; }
+.dc-role-table tbody tr:hover { background: transparent; }
+
 /* inline bars (selection / confirm) */
 .dc-inline {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -436,7 +437,7 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 
 /* toast */
 .dc-toast {
-  position: fixed; top: 16px; right: 16px; z-index: 9999; max-width: 380px;
+  position: fixed; top: calc(var(--navbar-h, 0px) + 16px); right: 16px; z-index: 9999; max-width: 380px;
   display: flex; align-items: center; gap: 10px; padding: 12px 14px;
   background: var(--card-elevated); color: var(--text); font-size: 13.5px; font-weight: 500;
   border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg);

@@ -347,7 +347,7 @@ export default function TeacherReports() {
 
       {/* Off-screen template captured into the PDF. Fixed colours on purpose so the
           document looks the same whether the app is in light or dark mode. */}
-      <div style={printStyles.hiddenWrapper} aria-hidden="true">
+      <div style={printStyles.hiddenWrapper} aria-hidden="true" data-no-export>
         <div ref={reportRef} style={printStyles.page}>
           <div style={printStyles.header}>
             {school?.logoUrl && (
@@ -375,7 +375,7 @@ export default function TeacherReports() {
             <div><b>Pass rate:</b> {analytics.passRate}%</div>
           </div>
 
-          <table style={printStyles.table}>
+          <table style={printStyles.table} data-no-export>
             <thead>
               <tr>
                 <th style={printStyles.th}>#</th>
@@ -436,7 +436,7 @@ const printStyles = {
   header: { textAlign: "center", position: "relative", marginBottom: "24px" },
   collegeTitle: { fontSize: "20pt", fontWeight: "800", margin: "0 0 6px 0", color: "#0f172a", letterSpacing: "-0.01em" },
   collegeMeta: { fontSize: "10pt", color: "#475569", margin: 0, fontWeight: "500" },
-  divider: { height: "2px", background: "#0f172a", margin: "18px 0 16px 0" },
+  divider: { height: "1px", background: "#cbd5e1", margin: "18px 0 16px 0" },
   reportTitle: { fontSize: "12pt", fontWeight: "700", letterSpacing: "0.06em", margin: "0 0 6px 0", color: "#8B1E2D" },
   dateLabel: { fontSize: "9.5pt", margin: 0, color: "#475569" },
   metaGrid: {
