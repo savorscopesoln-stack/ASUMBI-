@@ -1,53 +1,11 @@
 import React, { useEffect, useState, useCallback } from "react";
 import API, { resolvePhotoUrl } from "../../api";
 import {
-  Vote, FileText, CheckCircle2, Loader2, ChevronRight, X, Award,
-  UserRound, Landmark, AlertTriangle, Info,
+  Vote, FileText, CheckCircle2, ChevronRight, Award, Landmark, AlertTriangle, Info, Send,
 } from "lucide-react";
-
-/* ─── shared design-token stylesheet — same tokens as StudentLayout;
-   a no-op if already mounted. ─── */
-const injectStyles = () => {
-  if (document.getElementById("dash-tokens")) return;
-  const el = document.createElement("style");
-  el.id = "dash-tokens";
-  el.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-    :root {
-      --bg: #F8FAFC; --card: #FFFFFF; --card-elevated: #FFFFFF; --border: #E2E5EA;
-      --text: #0B0F19; --text-secondary: #384152; --text-muted: #64748B;
-      --primary: #8B1E2D; --primary-dark: #6F1725; --primary-tint: #FBEAEC;
-      --success: #15803D; --success-tint: #ECFDF3; --warning: #B45309; --warning-tint: #FFFBEB;
-      --destructive: #DC2626; --destructive-tint: #FEF2F2; --info: #1D4ED8; --info-tint: #EFF6FF;
-      --shadow-sm: 0 1px 2px rgba(16,24,40,0.04); --shadow: 0 1px 3px rgba(16,24,40,0.06);
-      --radius: 14px; --radius-sm: 10px;
-    }
-    [data-theme='dark'] {
-      --bg: #0F1115; --card: #171A21; --card-elevated: #1D2129; --border: #323844;
-      --text: #FFFFFF; --text-secondary: #C7CCD6; --text-muted: #9198A6;
-      --primary: #E8A0A8; --primary-dark: #F3C0C6; --primary-tint: rgba(139,30,45,0.28);
-      --success: #4ADE80; --success-tint: rgba(22,163,74,0.18);
-      --warning: #FBBF24; --warning-tint: rgba(217,119,6,0.18);
-      --destructive: #FB7185; --destructive-tint: rgba(220,38,38,0.18);
-      --info: #7DA6FF; --info-tint: rgba(37,99,235,0.18);
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3); --shadow: 0 1px 3px rgba(0,0,0,0.4);
-    }
-    @keyframes fadeUp { from { opacity:0; transform:translateY(8px);} to { opacity:1; transform:translateY(0);} }
-    .sc-tab { transition: background .15s, color .15s; }
-    .sc-tab.active { background: var(--primary); color: #fff; font-weight: 700; }
-    .sc-candidate { transition: transform .15s, box-shadow .15s, border-color .15s; cursor: pointer; }
-    .sc-candidate:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
-    .sc-candidate.selected { border-color: var(--primary) !important; box-shadow: 0 0 0 3px var(--primary-tint); }
-    .sc-btn { cursor: pointer; transition: filter .15s, transform .1s; }
-    .sc-btn:hover:not(:disabled) { filter: brightness(0.95); }
-    .sc-btn:active:not(:disabled) { transform: translateY(1px); }
-    .sc-btn:disabled { cursor: not-allowed; }
-    .sc-card-hover { transition: box-shadow .15s, transform .15s; }
-    .sc-card-hover:hover { box-shadow: var(--shadow); transform: translateY(-1px); }
-    .sc-select { appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2'%3e%3cpath d='M6 9l6 6 6-6'/%3e%3c/svg%3e"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; }
-  `;
-  document.head.appendChild(el);
-};
+import {
+  Screen, PageHeader, Panel, Tabs, Badge, Button, EmptyState, Toast, PageOverlay, ProgressBar,
+} from "../../components/dashboard/DashboardKit";
 
 const TABS = [
   { key: "elections", label: "Elections", Icon: Landmark },
@@ -55,25 +13,66 @@ const TABS = [
   { key: "vote", label: "Vote", Icon: Vote },
 ];
 
+const SCP_CSS = `
+.scp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 16px; }
+.scp-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.scp-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.scp-card-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.scp-card-desc { font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+.scp-avatar { border-radius: 50%; object-fit: cover; border: 1px solid var(--border); flex: none; }
+.scp-avatar-fallback { border-radius: 50%; background: var(--primary-tint); color: var(--primary); display: grid; place-items: center; font-weight: 600; flex: none; }
+.scp-ballot-post + .scp-ballot-post { margin-top: 20px; }
+.scp-post-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.scp-post-num { width: 26px; height: 26px; border-radius: 50%; background: var(--primary-tint); color: var(--primary); display: grid; place-items: center; font-size: 12.5px; font-weight: 600; flex: none; }
+.scp-post-title { font-size: 14.5px; font-weight: 600; color: var(--text); }
+.scp-post-desc { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+.scp-cands { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+.scp-cand { display: flex; flex-direction: column; justify-content: flex-start; text-align: left; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+.scp-cand:hover { border-color: var(--border-strong); }
+.scp-cand[aria-checked="true"] { border-color: var(--primary); background: var(--primary-tint); }
+.scp-cand-row { display: flex; align-items: center; gap: 12px; }
+.scp-radio { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--border-strong); display: grid; place-items: center; flex: none; background: var(--card); }
+.scp-cand[aria-checked="true"] .scp-radio { border-color: var(--primary); }
+.scp-cand[aria-checked="true"] .scp-radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.scp-cand-name { font-weight: 600; font-size: 14px; }
+.scp-cand-meta { font-size: 12px; color: var(--text-muted); }
+.scp-cand-party { font-size: 12px; color: var(--primary); font-weight: 500; margin-top: 2px; }
+.scp-cand-extra { margin-top: 10px; font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; }
+.scp-manifesto { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.scp-vote-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.scp-review-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.scp-review-row:last-of-type { border-bottom: 0; }
+.scp-res-post + .scp-res-post { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); }
+.scp-res-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.scp-res-row { display: grid; grid-template-columns: 20px 36px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--radius-sm); }
+.scp-res-row[data-winner="true"] { background: var(--success-tint); }
+.scp-res-rank { font-size: 12.5px; color: var(--text-muted); text-align: center; font-variant-numeric: tabular-nums; }
+.scp-res-name { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; margin-bottom: 6px; }
+.scp-res-count { font-size: 12px; color: var(--text-muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.scp-me { display: flex; gap: 14px; align-items: center; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 18px; }
+`;
+
 export default function StudentCouncilPortal() {
-  injectStyles();
   const [tab, setTab] = useState("elections");
   const [elections, setElections] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [toast, setToast] = useState(null);
 
-  const showToast = (message, type = "success") => {
-    setToast({ message, type });
+  const showToast = (msg, type = "success") => {
+    setToast({ msg, type, id: Date.now() });
     setTimeout(() => setToast(null), 3500);
   };
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError("");
     try {
       const res = await API.get("/student-council/student/elections");
       setElections(res.data || []);
     } catch (err) {
       console.log(err);
+      setError("Elections could not be loaded. Try again in a moment.");
     } finally {
       setLoading(false);
     }
@@ -81,32 +80,32 @@ export default function StudentCouncilPortal() {
 
   useEffect(() => { load(); }, [load]);
 
+  const counts = {
+    apply: elections.filter((e) => e.status === "APPLICATIONS_OPEN").length,
+    vote: elections.filter((e) => e.status === "VOTING_OPEN").length,
+  };
+
   return (
-    <div style={S.page}>
-      {toast && (
-        <div style={{ ...S.toast, background: toast.type === "error" ? "var(--destructive)" : "var(--success)" }}>
-          {toast.message}
-        </div>
-      )}
+    <Screen>
+      <style>{SCP_CSS}</style>
+      <Toast toast={toast} />
+      <PageHeader title="Student council" desc="Elections, applications and voting." Icon={Vote} />
 
-      <div style={S.header}>
-        <div style={S.logoMark}><Vote size={20} color="#fff" /></div>
-        <div>
-          <h1 style={S.title}>Student Council</h1>
-          <div style={S.subtitle}>Elections, applications & voting</div>
-        </div>
-      </div>
-
-      <div style={S.tabBar}>
-        {TABS.map(({ key, label, Icon }) => (
-          <button key={key} className={`sc-tab${tab === key ? " active" : ""}`} style={S.tabBtn} onClick={() => setTab(key)}>
-            <Icon size={15} /> {label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        tabs={TABS.map((t) => ({ ...t, count: counts[t.key] || undefined }))}
+        value={tab}
+        onChange={setTab}
+      />
 
       {loading ? (
-        <div style={S.loadingBox}><Loader2 className="dash-spin" size={20} /> Loading…</div>
+        <Panel><p className="dc-muted" style={{ margin: 0, fontSize: 13.5 }}>Loading elections…</p></Panel>
+      ) : error ? (
+        <Panel>
+          <div className="dc-inline" data-tone="danger" style={{ marginTop: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <span>{error}</span>
+            <Button size="sm" onClick={load}>Retry</Button>
+          </div>
+        </Panel>
       ) : tab === "elections" ? (
         <ElectionsList elections={elections} />
       ) : tab === "apply" ? (
@@ -114,7 +113,7 @@ export default function StudentCouncilPortal() {
       ) : (
         <VotePanel elections={elections} showToast={showToast} refreshElections={load} />
       )}
-    </div>
+    </Screen>
   );
 }
 
@@ -122,42 +121,40 @@ export default function StudentCouncilPortal() {
 
 function Avatar({ photoUrl, name, size = 40 }) {
   const url = resolvePhotoUrl(photoUrl);
-  if (url) return <img src={url} alt={name} style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", border: "1px solid var(--border)" }} />;
+  if (url) return <img className="scp-avatar" src={url} alt={name} style={{ width: size, height: size }} />;
   const initials = (name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <div style={{ width: size, height: size, borderRadius: "50%", background: "var(--primary-tint)", color: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: size / 2.6, flexShrink: 0 }}>
+    <div className="scp-avatar-fallback" style={{ width: size, height: size, fontSize: Math.max(10, size * 0.36) }} aria-hidden="true">
       {initials}
     </div>
   );
 }
 
 const STAGE_LABELS = {
-  DRAFT: "Draft", APPLICATIONS_OPEN: "Applications Open", APPLICATIONS_CLOSED: "Applications Closed",
-  CANDIDATES_FINALIZED: "Candidates Finalized", VOTING_OPEN: "Voting Open",
-  VOTING_CLOSED: "Voting Closed", RESULTS: "Results",
+  DRAFT: "Draft", APPLICATIONS_OPEN: "Applications open", APPLICATIONS_CLOSED: "Applications closed",
+  CANDIDATES_FINALIZED: "Candidates final", VOTING_OPEN: "Voting open",
+  VOTING_CLOSED: "Voting closed", RESULTS: "Results out",
 };
-const STAGE_COLORS = {
-  APPLICATIONS_OPEN: { bg: "var(--success-tint)", color: "var(--success)" },
-  APPLICATIONS_CLOSED: { bg: "var(--warning-tint)", color: "var(--warning)" },
-  CANDIDATES_FINALIZED: { bg: "var(--info-tint)", color: "var(--info)" },
-  VOTING_OPEN: { bg: "var(--success-tint)", color: "var(--success)" },
-  VOTING_CLOSED: { bg: "var(--warning-tint)", color: "var(--warning)" },
-  RESULTS: { bg: "var(--primary-tint)", color: "var(--primary)" },
+const STAGE_TONES = {
+  APPLICATIONS_OPEN: "success",
+  APPLICATIONS_CLOSED: "warning",
+  CANDIDATES_FINALIZED: undefined,
+  VOTING_OPEN: "success",
+  VOTING_CLOSED: "warning",
+  RESULTS: "info",
 };
 
-function StageBadge({ status }) {
-  const c = STAGE_COLORS[status] || { bg: "var(--border)", color: "var(--text-secondary)" };
-  return <span style={{ ...S.badge, background: c.bg, color: c.color }}>{STAGE_LABELS[status] || status}</span>;
-}
+const StageBadge = ({ status }) => <Badge tone={STAGE_TONES[status]}>{STAGE_LABELS[status] || status}</Badge>;
+
+const panelEmpty = (Icon, title, hint) => (
+  <Panel><EmptyState Icon={Icon} title={title} hint={hint} /></Panel>
+);
 
 /* ═══════════════════════ ELECTIONS LIST ═══════════════════════ */
 
 function ElectionsList({ elections }) {
-  // Results need to be reachable from the very first tab a student
-  // lands on — burying them one click deep inside "Vote" is why they
-  // weren't "reflecting" for anyone who didn't think to look there.
-  // Every RESULTS-stage election gets an inline, expandable results
-  // panel right on its card here.
+  // Every RESULTS-stage election gets an expandable results section on its
+  // card, so results are reachable from the first tab a student sees.
   const [openId, setOpenId] = useState(null);
   const [resultsById, setResultsById] = useState({});
   const [loadingId, setLoadingId] = useState(null);
@@ -184,37 +181,40 @@ function ElectionsList({ elections }) {
   };
 
   if (!elections.length) {
-    return <div style={S.emptyBox}><Landmark size={28} color="var(--text-muted)" /><div style={{ marginTop: 8, color: "var(--text-muted)" }}>No elections have been announced yet.</div></div>;
+    return panelEmpty(Landmark, "No elections yet", "Elections appear here once the college announces them.");
   }
+
   return (
-    <div style={S.grid2}>
+    <div className="scp-grid">
       {elections.map((e) => (
-        <div key={e.id} className="sc-card-hover" style={S.electionCard}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-            <div style={{ fontWeight: 800, fontSize: 15 }}>{e.title}</div>
+        <article key={e.id} className="scp-card">
+          <div className="scp-card-top">
+            <div className="scp-card-title">{e.title}</div>
             <StageBadge status={e.status} />
           </div>
-          {e.description && <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 6 }}>{e.description}</div>}
+          {e.description && <div className="scp-card-desc">{e.description}</div>}
 
           {e.status === "RESULTS" && (
             <>
-              <button className="sc-btn" style={S.viewResultsBtn} onClick={() => toggleResults(e)}>
-                <Award size={14} />
-                {openId === e.id ? "Hide Results" : "View Official Results"}
-              </button>
-
+              <div>
+                <Button size="sm" Icon={Award} onClick={() => toggleResults(e)} aria-expanded={openId === e.id}>
+                  {openId === e.id ? "Hide results" : "View results"}
+                </Button>
+              </div>
               {openId === e.id && (
                 loadingId === e.id ? (
-                  <div style={{ ...S.loadingBox, padding: "18px 0" }}><Loader2 className="dash-spin" size={16} /> Loading results…</div>
+                  <p className="dc-muted" style={{ margin: 0, fontSize: 13 }}>Loading results…</p>
                 ) : errorId === e.id ? (
-                  <div style={{ color: "var(--destructive)", fontSize: 12.5, marginTop: 10 }}>Couldn't load results — try again shortly.</div>
+                  <div className="dc-inline" style={{ marginTop: 0 }} data-tone="danger">Results could not be loaded. Try again shortly.</div>
                 ) : resultsById[e.id] ? (
-                  <ResultsView results={resultsById[e.id]} compact />
+                  <div style={{ borderTop: "1px solid var(--border)", paddingTop: 14, marginTop: 4 }}>
+                    <ResultsView results={resultsById[e.id]} />
+                  </div>
                 ) : null
               )}
             </>
           )}
-        </div>
+        </article>
       ))}
     </div>
   );
@@ -250,49 +250,51 @@ function ApplyPanel({ elections, showToast }) {
   useEffect(() => { if (electionId) load(electionId); }, [electionId, load]);
 
   if (!applyable.length) {
-    return <div style={S.emptyBox}><FileText size={28} color="var(--text-muted)" /><div style={{ marginTop: 8, color: "var(--text-muted)" }}>Applications aren't open for any election right now.</div></div>;
+    return panelEmpty(FileText, "Applications are closed", "When an election opens for applications you can apply for a post here.");
   }
 
-  return (
-    <div>
-      {applyable.length > 1 && (
-        <select className="sc-select" value={electionId} onChange={(e) => setElectionId(Number(e.target.value))} style={S.select}>
-          {applyable.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
-        </select>
-      )}
+  const election = applyable.find((e) => e.id === Number(electionId));
 
-      {loading ? (
-        <div style={S.loadingBox}><Loader2 className="dash-spin" size={18} /> Loading…</div>
-      ) : (
-        <div style={S.grid2}>
-          {posts.map((p) => (
-            <div key={p.id} className="sc-card-hover" style={S.postCard}>
-              <div style={{ fontWeight: 700 }}>{p.title}</div>
-              {p.description && <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 3 }}>{p.description}</div>}
-              <div style={{ marginTop: 8 }}>
-                {p.scope === "CLASS_BASED" ? (
-                  <span style={{ ...S.badge, background: "var(--info-tint)", color: "var(--info)" }}>Class: {p.studentClass}</span>
-                ) : (
-                  <span style={{ ...S.badge, background: "var(--primary-tint)", color: "var(--primary)" }}>College-wide</span>
-                )}
+  return (
+    <>
+      <Panel
+        title={election?.title || "Posts"}
+        Icon={FileText}
+        desc={myApplications.length ? `You have applied for ${myApplications.length} post${myApplications.length === 1 ? "" : "s"}.` : "Choose a post to apply for."}
+        actions={applyable.length > 1 && (
+          <select className="dc-select" aria-label="Election" value={electionId} onChange={(e) => setElectionId(Number(e.target.value))} style={{ width: 260 }}>
+            {applyable.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
+          </select>
+        )}
+      >
+        {loading ? (
+          <p className="dc-muted" style={{ margin: 0, fontSize: 13.5 }}>Loading posts…</p>
+        ) : posts.length === 0 ? (
+          <EmptyState Icon={FileText} title="No posts for you" hint="There are no posts you can apply for in this election." />
+        ) : (
+          <div className="scp-grid">
+            {posts.map((p) => (
+              <div key={p.id} className="scp-card" style={{ padding: "14px 16px" }}>
+                <div className="scp-card-top">
+                  <div className="scp-card-title" style={{ fontSize: 14 }}>{p.title}</div>
+                  {p.scope === "CLASS_BASED" ? <Badge tone="info">Class: {p.studentClass}</Badge> : <Badge>College-wide</Badge>}
+                </div>
+                {p.description && <div className="scp-card-desc">{p.description}</div>}
+                <div style={{ marginTop: "auto" }}>
+                  {p.myApplicationStatus ? (
+                    <Badge tone="success">Applied · {String(p.myApplicationStatus).toLowerCase()}</Badge>
+                  ) : (
+                    <Button size="sm" variant="primary" onClick={() => setApplyingTo(p)}>Apply</Button>
+                  )}
+                </div>
               </div>
-              <div style={{ marginTop: 12 }}>
-                {p.myApplicationStatus ? (
-                  <span style={{ ...S.badge, background: "var(--success-tint)", color: "var(--success)" }}>
-                    Applied — {p.myApplicationStatus}
-                  </span>
-                ) : (
-                  <button className="sc-btn" style={S.smallPrimaryBtn} onClick={() => setApplyingTo(p)}>Apply</button>
-                )}
-              </div>
-            </div>
-          ))}
-          {posts.length === 0 && <div style={{ color: "var(--text-muted)" }}>No posts available for you in this election.</div>}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </Panel>
 
       {applyingTo && (
-        <ApplyModal
+        <ApplyPage
           post={applyingTo}
           electionId={electionId}
           onClose={() => setApplyingTo(null)}
@@ -300,11 +302,11 @@ function ApplyPanel({ elections, showToast }) {
           showToast={showToast}
         />
       )}
-    </div>
+    </>
   );
 }
 
-function ApplyModal({ post, electionId, onClose, onSubmitted, showToast }) {
+function ApplyPage({ post, electionId, onClose, onSubmitted, showToast }) {
   const [me, setMe] = useState(null);
   const [manifesto, setManifesto] = useState("");
   const [saving, setSaving] = useState(false);
@@ -320,40 +322,46 @@ function ApplyModal({ post, electionId, onClose, onSubmitted, showToast }) {
       showToast("Application submitted");
       onSubmitted();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to apply", "error");
+      showToast(err.response?.data?.message || "The application could not be submitted.", "error");
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div style={S.modalBackdrop} onClick={onClose}>
-      <div style={S.modalCard} onClick={(e) => e.stopPropagation()}>
-        <div style={S.modalHeader}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Apply — {post.title}</h3>
-          <button onClick={onClose} style={S.iconBtn}><X size={16} /></button>
-        </div>
-        <div style={{ padding: 20 }}>
-          {me && (
-            <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 14 }}>
-              <Avatar photoUrl={me.photoUrl} name={me.name} size={56} />
-              <div>
-                <div style={{ fontWeight: 700 }}>{me.name}</div>
-                <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>{me.admissionNo} • {me.studentClass}</div>
-                <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 2 }}>
-                  <Info size={11} style={{ verticalAlign: "-1px" }} /> Your details & photo are pulled automatically from your profile.
-                </div>
-              </div>
+    <PageOverlay
+      title={`Apply for ${post.title}`}
+      desc={post.description || "Write a short manifesto for voters."}
+      Icon={FileText}
+      onClose={onClose}
+      backLabel="Cancel"
+      actions={<Button variant="primary" Icon={Send} loading={saving} disabled={saving} onClick={submit}>Submit application</Button>}
+    >
+      {me && (
+        <div className="scp-me">
+          <Avatar photoUrl={me.photoUrl} name={me.name} size={56} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 600 }}>{me.name}</div>
+            <div className="dc-muted" style={{ fontSize: 12.5 }}>{me.admissionNo} · {me.studentClass}</div>
+            <div className="dc-muted" style={{ fontSize: 12, marginTop: 4, display: "flex", alignItems: "center", gap: 5 }}>
+              <Info size={12} /> Your details and photo come from your profile.
             </div>
-          )}
-          <label style={S.label}>Manifesto</label>
-          <textarea style={{ ...S.input, minHeight: 140 }} placeholder="Tell voters why they should elect you…" value={manifesto} onChange={(e) => setManifesto(e.target.value)} />
-          <button className="sc-btn" style={{ ...S.primaryBtn, width: "100%", justifyContent: "center", marginTop: 14 }} disabled={saving} onClick={submit}>
-            {saving ? <Loader2 className="dash-spin" size={16} /> : "Submit Application"}
-          </button>
+          </div>
         </div>
+      )}
+      <div className="dc-field">
+        <label className="dc-field-label" htmlFor="scp-manifesto">Manifesto</label>
+        <textarea
+          id="scp-manifesto"
+          className="dc-input dc-textarea"
+          style={{ minHeight: 220 }}
+          placeholder="Tell voters why they should elect you"
+          value={manifesto}
+          onChange={(e) => setManifesto(e.target.value)}
+        />
+        <span className="dc-field-hint">{manifesto.trim().length} characters</span>
       </div>
-    </div>
+    </PageOverlay>
   );
 }
 
@@ -402,11 +410,10 @@ function VotePanel({ elections, showToast, refreshElections }) {
   useEffect(() => { if (electionId) load(electionId); }, [electionId, load]);
 
   if (!votable.length) {
-    return <div style={S.emptyBox}><Vote size={28} color="var(--text-muted)" /><div style={{ marginTop: 8, color: "var(--text-muted)" }}>Voting isn't open for any election right now.</div></div>;
+    return panelEmpty(Vote, "Voting is not open", "When voting opens for an election, your ballot appears here.");
   }
 
   const select = (postId, candidateId) => setSelections((prev) => ({ ...prev, [postId]: candidateId }));
-
   const allSelected = ballot && ballot.posts.every((p) => selections[p.post.id]);
 
   const submitVote = async () => {
@@ -416,282 +423,199 @@ function VotePanel({ elections, showToast, refreshElections }) {
       await API.post(`/student-council/student/elections/${electionId}/vote`, payload);
       setSubmitted(true);
       setConfirming(false);
-      showToast("VOTE SUBMITTED");
+      showToast("Your vote has been submitted");
       refreshElections();
       load(electionId);
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to submit vote", "error");
+      showToast(err.response?.data?.message || "Your vote could not be submitted.", "error");
       setConfirming(false);
     } finally {
       setSubmitting(false);
     }
   };
 
-  return (
-    <div>
-      {votable.length > 1 && (
-        <select className="sc-select" value={electionId} onChange={(e) => { setElectionId(Number(e.target.value)); setSelections({}); setSubmitted(false); }} style={S.select}>
-          {votable.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
-        </select>
-      )}
+  const election = votable.find((e) => e.id === Number(electionId));
+  const picker = votable.length > 1 && (
+    <select
+      className="dc-select"
+      aria-label="Election"
+      value={electionId}
+      onChange={(e) => { setElectionId(Number(e.target.value)); setSelections({}); setSubmitted(false); }}
+      style={{ width: 260 }}
+    >
+      {votable.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
+    </select>
+  );
 
-      {loading ? (
-        <div style={S.loadingBox}><Loader2 className="dash-spin" size={18} /> Loading…</div>
-      ) : submitted || voteStatus?.hasVoted ? (
-        <div style={S.emptyBox}>
-          <CheckCircle2 size={32} color="var(--success)" />
-          <div style={{ marginTop: 8, fontWeight: 800, fontSize: 15 }}>You've already voted in this election</div>
-          <div style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 2 }}>
-            {voteStatus?.submittedAt ? `Submitted ${new Date(voteStatus.submittedAt).toLocaleString()}` : ""}
-          </div>
-          {results && <ResultsView results={results} />}
+  let body;
+  if (loading) {
+    body = <p className="dc-muted" style={{ margin: 0, fontSize: 13.5 }}>Loading…</p>;
+  } else if (submitted || voteStatus?.hasVoted) {
+    body = (
+      <>
+        <div className="dc-inline" data-tone="success" style={{ marginTop: 0, display: "flex", alignItems: "center", gap: 10 }}>
+          <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+          <span>
+            You have voted in this election.
+            {voteStatus?.submittedAt ? ` Submitted ${new Date(voteStatus.submittedAt).toLocaleString()}.` : ""}
+          </span>
         </div>
-      ) : results ? (
-        <ResultsView results={results} />
-      ) : !ballot ? (
-        <div style={S.emptyBox}><AlertTriangle size={26} color="var(--text-muted)" /><div style={{ marginTop: 8, color: "var(--text-muted)" }}>The ballot isn't available right now.</div></div>
-      ) : (
-        <div>
-          <div style={S.ballotHeader}>
-            <div style={S.ballotHeaderTop}>
-              <Landmark size={18} color="var(--primary)" />
+        {results && <div style={{ marginTop: 20 }}><ResultsView results={results} /></div>}
+      </>
+    );
+  } else if (results) {
+    body = <ResultsView results={results} />;
+  } else if (!ballot) {
+    body = <EmptyState Icon={AlertTriangle} title="Ballot not available" hint="The ballot for this election is not available right now." />;
+  } else {
+    body = (
+      <>
+        <div className="dc-inline" data-tone="info" style={{ marginTop: 0, marginBottom: 20 }}>
+          Choose one candidate for each post. Your vote is final once submitted and cannot be changed.
+        </div>
+
+        {ballot.posts.map(({ post, candidates }, postIdx) => (
+          <section key={post.id} className="scp-ballot-post" aria-labelledby={`post-${post.id}`}>
+            <div className="scp-post-head">
+              <span className="scp-post-num">{postIdx + 1}</span>
               <div>
-                <div style={S.ballotTitle}>Official Ballot</div>
-                <div style={S.ballotSubtitle}>{ballot.election?.title || "Student Council Election"}</div>
+                <div className="scp-post-title" id={`post-${post.id}`}>{post.title}</div>
+                {post.description && <div className="scp-post-desc">{post.description}</div>}
               </div>
             </div>
-            <div style={S.ballotInstructions}>
-              Select one candidate for each position below. Review your choices before submitting — your vote is final and cannot be changed once cast.
-            </div>
-          </div>
-
-          {ballot.posts.map(({ post, candidates }, postIdx) => (
-            <div key={post.id} style={S.ballotPostBlock}>
-              <div style={S.ballotPostHeader}>
-                <span style={S.ballotPostNumber}>{postIdx + 1}</span>
-                <div>
-                  <div style={S.postGroupTitle}>{post.title}</div>
-                  {post.description && <div style={S.ballotPostDesc}>{post.description}</div>}
-                </div>
-              </div>
-              <div style={S.ballotCandidateList}>
-                {candidates.map((c) => {
-                  const isSelected = selections[post.id] === c.id;
-                  return (
-                    <div
-                      key={c.id}
-                      className={`sc-candidate${isSelected ? " selected" : ""}`}
-                      style={{ ...S.ballotRow, border: isSelected ? "2px solid var(--primary)" : "1px solid var(--border)" }}
-                      onClick={() => select(post.id, c.id)}
-                      role="radio"
-                      aria-checked={isSelected}
-                    >
-                      <span style={{ ...S.ballotRadio, ...(isSelected ? S.ballotRadioSelected : {}) }}>
-                        {isSelected && <span style={S.ballotRadioDot} />}
-                      </span>
-                      <div style={{ display: "flex", gap: 10, flex: 1, minWidth: 0 }}>
-                        <Avatar photoUrl={c.photoUrl} name={c.name} size={56} />
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 700 }}>{c.name}</div>
-                          <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{c.admissionNo} • {c.studentClass}</div>
-                          {c.partyName && <div style={{ fontSize: 11.5, color: "var(--primary)", fontWeight: 700, marginTop: 2 }}>{c.partyName}</div>}
-                        </div>
-                        {isSelected && <CheckCircle2 size={18} color="var(--primary)" style={{ marginLeft: "auto", flexShrink: 0, alignSelf: "center" }} />}
+            <div className="scp-cands" role="radiogroup" aria-labelledby={`post-${post.id}`}>
+              {candidates.map((c) => {
+                const isSelected = selections[post.id] === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="scp-cand"
+                    onClick={() => select(post.id, c.id)}
+                    role="radio"
+                    aria-checked={isSelected}
+                  >
+                    <div className="scp-cand-row">
+                      <span className="scp-radio" />
+                      <Avatar photoUrl={c.photoUrl} name={c.name} size={48} />
+                      <div style={{ minWidth: 0 }}>
+                        <div className="scp-cand-name">{c.name}</div>
+                        <div className="scp-cand-meta">{c.admissionNo} · {c.studentClass}</div>
+                        {c.partyName && <div className="scp-cand-party">{c.partyName}</div>}
                       </div>
-                      {c.runningMateName && (
-                        <div style={{ marginTop: 8, fontSize: 11.5, color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: 6 }}>
-                          <Avatar photoUrl={c.runningMatePhotoUrl} name={c.runningMateName} size={20} />
-                          Running mate: {c.runningMateName}
-                        </div>
-                      )}
-                      {c.manifesto && (
-                        <div style={{ marginTop: 8, fontSize: 12, color: "var(--text-secondary)", maxHeight: 54, overflow: "hidden" }}>
-                          {c.manifesto}
-                        </div>
-                      )}
                     </div>
-                  );
-                })}
-                {candidates.length === 0 && <div style={{ color: "var(--text-muted)" }}>No candidates for this post.</div>}
-              </div>
+                    {c.runningMateName && (
+                      <div className="scp-cand-extra" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <Avatar photoUrl={c.runningMatePhotoUrl} name={c.runningMateName} size={22} />
+                        Running mate: {c.runningMateName}
+                      </div>
+                    )}
+                    {c.manifesto && <div className="scp-cand-extra scp-manifesto">{c.manifesto}</div>}
+                  </button>
+                );
+              })}
+              {candidates.length === 0 && <div className="dc-muted" style={{ fontSize: 13 }}>No candidates for this post.</div>}
             </div>
-          ))}
+          </section>
+        ))}
 
-          <div style={S.voteFooter}>
-            <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-              {Object.keys(selections).length} of {ballot.posts.length} posts selected
-            </div>
-            <button
-              className="sc-btn"
-              style={{ ...S.primaryBtn, opacity: allSelected ? 1 : 0.5 }}
-              disabled={!allSelected}
-              onClick={() => setConfirming(true)}
-            >
-              Review & Submit Vote <ChevronRight size={16} />
-            </button>
-          </div>
+        <div className="scp-vote-bar">
+          <span className="dc-muted" style={{ fontSize: 13 }}>
+            {Object.keys(selections).length} of {ballot.posts.length} posts chosen
+          </span>
+          <Button variant="primary" disabled={!allSelected} onClick={() => setConfirming(true)}>
+            Review vote <ChevronRight size={15} />
+          </Button>
         </div>
-      )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Panel
+        title={ballot ? "Ballot" : election?.title || "Vote"}
+        Icon={ballot ? Landmark : Vote}
+        desc={ballot ? ballot.election?.title || election?.title : election ? STAGE_LABELS[election.status] : undefined}
+        actions={picker}
+      >
+        {body}
+      </Panel>
 
       {confirming && ballot && (
-        <ConfirmVoteModal
-          ballot={ballot}
-          selections={selections}
+        <PageOverlay
+          title="Confirm your vote"
+          desc="Check your choices. Once submitted, your vote cannot be changed."
+          Icon={Vote}
           onClose={() => setConfirming(false)}
-          onConfirm={submitVote}
-          submitting={submitting}
-        />
-      )}
-    </div>
-  );
-}
-
-function ConfirmVoteModal({ ballot, selections, onClose, onConfirm, submitting }) {
-  return (
-    <div style={S.modalBackdrop} onClick={onClose}>
-      <div style={S.modalCard} onClick={(e) => e.stopPropagation()}>
-        <div style={S.modalHeader}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Confirm Your Vote</h3>
-          <button onClick={onClose} style={S.iconBtn}><X size={16} /></button>
-        </div>
-        <div style={{ padding: 20 }}>
-          <div style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 14 }}>
-            Once submitted, your vote is final and cannot be changed. Please review your selections.
-          </div>
+          backLabel="Change choices"
+          actions={<Button variant="primary" Icon={CheckCircle2} loading={submitting} disabled={submitting} onClick={submitVote}>Submit vote</Button>}
+        >
           {ballot.posts.map(({ post, candidates }) => {
             const chosen = candidates.find((c) => c.id === selections[post.id]);
             return (
-              <div key={post.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
-                <Avatar photoUrl={chosen?.photoUrl} name={chosen?.name} size={36} />
-                <div>
-                  <div style={{ fontSize: 11.5, color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>{post.title}</div>
-                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>{chosen?.name}</div>
+              <div key={post.id} className="scp-review-row">
+                <Avatar photoUrl={chosen?.photoUrl} name={chosen?.name} size={40} />
+                <div style={{ minWidth: 0 }}>
+                  <div className="dc-muted" style={{ fontSize: 12 }}>{post.title}</div>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{chosen?.name}</div>
+                  {chosen?.partyName && <div className="scp-cand-party">{chosen.partyName}</div>}
                 </div>
               </div>
             );
           })}
-          <button className="sc-btn" style={{ ...S.primaryBtn, width: "100%", justifyContent: "center", marginTop: 16 }} disabled={submitting} onClick={onConfirm}>
-            {submitting ? <Loader2 className="dash-spin" size={16} /> : "Confirm & Submit Vote"}
-          </button>
-        </div>
-      </div>
-    </div>
+        </PageOverlay>
+      )}
+    </>
   );
 }
 
-function ResultsView({ results, compact }) {
+function ResultsView({ results }) {
   return (
-    <div style={{ marginTop: compact ? 14 : 16, textAlign: "left" }}>
-      <div style={S.resultsCertHeader}>
-        <Award size={15} color="var(--primary)" />
-        <span>Official Results</span>
-      </div>
-
+    <div>
       {results.posts.map(({ post, results: postResults }) => {
         const total = postResults.reduce((sum, x) => sum + x.votes, 0);
         const top = postResults[0];
         const isTie = postResults.length > 1 && postResults[1]?.votes === top?.votes && (top?.votes || 0) > 0;
 
         return (
-          <div key={post.id} style={S.resultsPostBlock}>
-            <div style={S.resultsPostHeader}>
-              <div style={S.postGroupTitle}>{post.title}</div>
-              <div style={S.resultsTotalVotes}>{total} vote{total === 1 ? "" : "s"} cast</div>
+          <div key={post.id} className="scp-res-post">
+            <div className="scp-res-head">
+              <div className="scp-post-title">{post.title}</div>
+              <div className="dc-muted" style={{ fontSize: 12.5 }}>{total} vote{total === 1 ? "" : "s"} cast</div>
             </div>
 
             {postResults.map((r, i) => {
               const pct = total ? Math.round((r.votes / total) * 100) : 0;
               const isWinner = i === 0 && (r.votes || 0) > 0 && !isTie;
               return (
-                <div key={r.candidate?.studentId || i} style={{ ...S.resultRow, ...(isWinner ? S.resultRowWinner : {}) }}>
-                  <div style={S.resultRank}>{i + 1}</div>
+                <div key={r.candidate?.studentId || i} className="scp-res-row" data-winner={isWinner ? "true" : undefined}>
+                  <div className="scp-res-rank">{i + 1}</div>
                   <Avatar photoUrl={r.candidate?.photoUrl} name={r.candidate?.name} size={36} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                      <span style={{ fontWeight: 700, fontSize: 13 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="scp-res-name">
+                      <span style={{ minWidth: 0 }}>
                         {r.candidate?.name || "Unknown"}
-                        {r.candidate?.partyName && <span style={S.resultParty}> · {r.candidate.partyName}</span>}
+                        {r.candidate?.partyName && <span className="dc-muted" style={{ fontWeight: 400 }}> · {r.candidate.partyName}</span>}
                       </span>
-                      {isWinner && <span style={S.electedTag}><Award size={11} /> ELECTED</span>}
+                      {isWinner && <Badge tone="success">Elected</Badge>}
                     </div>
-                    <div style={S.progressTrack}><div style={{ ...S.progressFill, width: `${pct}%` }} /></div>
-                    <div style={S.resultVoteCount}>{r.votes || 0} vote{(r.votes || 0) === 1 ? "" : "s"} · {pct}%</div>
+                    <ProgressBar value={pct} max={100} tone={isWinner ? "success" : undefined} height={6} />
+                    <div className="scp-res-count">{r.votes || 0} vote{(r.votes || 0) === 1 ? "" : "s"} · {pct}%</div>
                   </div>
                 </div>
               );
             })}
 
-            {isTie && <div style={S.tieNote}><AlertTriangle size={12} /> Tied for first place — pending official tiebreak.</div>}
-            {postResults.length === 0 && <div style={{ color: "var(--text-muted)", fontSize: 12.5 }}>No candidates for this post.</div>}
+            {isTie && (
+              <div className="dc-inline" data-tone="warning" style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 8 }}>
+                <AlertTriangle size={13} /> Tied for first place. Waiting for the official tiebreak.
+              </div>
+            )}
+            {postResults.length === 0 && <div className="dc-muted" style={{ fontSize: 12.5 }}>No candidates for this post.</div>}
           </div>
         );
       })}
     </div>
   );
 }
-
-/* ═══════════════════════ STYLES ═══════════════════════ */
-
-const S = {
-  page: { fontFamily: "'Inter', system-ui, sans-serif", color: "var(--text)" },
-  header: { display: "flex", alignItems: "center", gap: 12, marginBottom: 20 },
-  logoMark: { width: 42, height: 42, borderRadius: 12, background: "linear-gradient(135deg, var(--primary), var(--primary-dark))", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "var(--shadow)", flexShrink: 0 },
-  title: { margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: "-0.01em" },
-  subtitle: { fontSize: 12.5, color: "var(--text-muted)", fontWeight: 600, marginTop: 1 },
-  tabBar: { display: "flex", gap: 6, borderBottom: "1px solid var(--border)", marginBottom: 20, overflowX: "auto" },
-  tabBtn: { display: "flex", alignItems: "center", gap: 6, padding: "9px 16px", borderRadius: "10px 10px 0 0", border: "none", background: "transparent", color: "var(--text-secondary)", fontWeight: 600, fontSize: 13, whiteSpace: "nowrap" },
-  loadingBox: { display: "flex", alignItems: "center", gap: 8, color: "var(--text-muted)", padding: 40, justifyContent: "center", fontWeight: 600, fontSize: 13.5 },
-  emptyBox: { textAlign: "center", padding: "56px 20px", background: "var(--card)", borderRadius: "var(--radius)", border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)" },
-  select: { width: "100%", maxWidth: 420, padding: "10px 34px 10px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)", fontSize: 13.5, fontWeight: 600, marginBottom: 18, boxShadow: "var(--shadow-sm)", cursor: "pointer" },
-  grid2: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 },
-  grid3: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 14 },
-  electionCard: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 14, padding: 18, boxShadow: "var(--shadow-sm)" },
-  postCard: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 14, padding: 16, boxShadow: "var(--shadow-sm)" },
-  candidateCard: { background: "var(--card)", borderRadius: 14, padding: 16, boxShadow: "var(--shadow-sm)" },
-  postGroupTitle: { fontWeight: 800, fontSize: 14.5, marginBottom: 12, color: "var(--primary)", letterSpacing: "-0.01em" },
-  badge: { display: "inline-block", padding: "3px 9px", borderRadius: 20, fontSize: 10.5, fontWeight: 700 },
-  smallPrimaryBtn: { background: "var(--primary)", color: "#fff", border: "none", borderRadius: 8, padding: "7px 14px", fontWeight: 700, fontSize: 12.5, boxShadow: "var(--shadow-sm)" },
-  primaryBtn: { display: "flex", alignItems: "center", gap: 6, background: "var(--primary)", color: "#fff", border: "none", borderRadius: 10, padding: "10px 20px", fontWeight: 700, fontSize: 13.5, boxShadow: "var(--shadow-sm)" },
-  voteFooter: { display: "flex", justifyContent: "space-between", alignItems: "center", position: "sticky", bottom: 12, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 14, padding: 16, marginTop: 10, boxShadow: "0 8px 24px rgba(16,24,40,0.12)" },
-  modalBackdrop: { position: "fixed", inset: 0, background: "var(--bg)", display: "flex", alignItems: "stretch", justifyContent: "stretch", zIndex: 100, overflowY: "auto" },
-  modalCard: { background: "var(--bg)", borderRadius: 0, width: "100%", minHeight: "100%", boxSizing: "border-box", overflowY: "auto", boxShadow: "none" },
-  modalHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border)" },
-  iconBtn: { background: "transparent", border: "none", cursor: "pointer", color: "var(--text-muted)", padding: 4, borderRadius: 6 },
-  label: { display: "block", fontSize: 12, fontWeight: 700, color: "var(--text-secondary)", marginTop: 12, marginBottom: 5 },
-  input: { width: "100%", padding: "9px 12px", borderRadius: 9, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text)", fontSize: 13.5, fontFamily: "inherit", boxSizing: "border-box" },
-  resultRow: { display: "flex", alignItems: "center", gap: 12, padding: "9px 0" },
-  progressTrack: { height: 7, background: "var(--bg)", borderRadius: 4, marginTop: 5, overflow: "hidden" },
-  progressFill: { height: "100%", background: "linear-gradient(90deg, var(--primary), var(--primary-dark))", borderRadius: 4, transition: "width .4s ease" },
-  toast: { position: "fixed", top: "calc(var(--navbar-h, 0px) + 18px)", right: 18, color: "#fff", padding: "12px 18px", borderRadius: 10, fontWeight: 700, fontSize: 13.5, zIndex: 200, boxShadow: "0 8px 24px rgba(0,0,0,0.2)" },
-
-  /* ── elections list: inline "view results" ── */
-  viewResultsBtn: { display: "flex", alignItems: "center", gap: 6, marginTop: 12, background: "var(--primary-tint)", color: "var(--primary)", border: "none", borderRadius: 9, padding: "8px 14px", fontWeight: 700, fontSize: 12.5, width: "100%", justifyContent: "center" },
-
-  /* ── official ballot ── */
-  ballotHeader: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 14, padding: "16px 18px", marginBottom: 18, boxShadow: "var(--shadow-sm)" },
-  ballotHeaderTop: { display: "flex", alignItems: "center", gap: 10 },
-  ballotTitle: { fontWeight: 800, fontSize: 15.5, letterSpacing: "-0.01em" },
-  ballotSubtitle: { fontSize: 12.5, color: "var(--text-muted)", fontWeight: 600, marginTop: 1 },
-  ballotInstructions: { fontSize: 12.5, color: "var(--text-secondary)", marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border)", lineHeight: 1.5 },
-  ballotPostBlock: { marginBottom: 22, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 14, padding: 16, boxShadow: "var(--shadow-sm)" },
-  ballotPostHeader: { display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12 },
-  ballotPostNumber: { flexShrink: 0, width: 24, height: 24, borderRadius: "50%", background: "var(--primary)", color: "#fff", fontSize: 12, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" },
-  ballotPostDesc: { fontSize: 12, color: "var(--text-muted)", marginTop: 2 },
-  ballotCandidateList: { display: "flex", flexDirection: "column", gap: 10 },
-  ballotRow: { display: "flex", alignItems: "flex-start", gap: 12, padding: 14, borderRadius: 12, background: "var(--card)" },
-  ballotRadio: { flexShrink: 0, width: 20, height: 20, borderRadius: "50%", border: "2px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center", marginTop: 4 },
-  ballotRadioSelected: { borderColor: "var(--primary)" },
-  ballotRadioDot: { width: 10, height: 10, borderRadius: "50%", background: "var(--primary)" },
-
-  /* ── official results ── */
-  resultsCertHeader: { display: "flex", alignItems: "center", gap: 7, fontSize: 11.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--primary)", marginBottom: 14 },
-  resultsPostBlock: { marginBottom: 18, paddingBottom: 4 },
-  resultsPostHeader: { display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6, gap: 8 },
-  resultsTotalVotes: { fontSize: 11.5, color: "var(--text-muted)", fontWeight: 600, whiteSpace: "nowrap" },
-  resultRowWinner: { background: "var(--primary-tint)", borderRadius: 10, padding: "9px 8px", margin: "2px 0" },
-  resultRank: { flexShrink: 0, width: 18, textAlign: "center", fontSize: 11.5, fontWeight: 800, color: "var(--text-muted)" },
-  resultParty: { color: "var(--text-muted)", fontWeight: 600 },
-  electedTag: { display: "inline-flex", alignItems: "center", gap: 3, background: "var(--primary)", color: "#fff", fontSize: 9.5, fontWeight: 800, letterSpacing: "0.04em", padding: "2px 7px", borderRadius: 20, whiteSpace: "nowrap" },
-  resultVoteCount: { fontSize: 11, color: "var(--text-muted)", fontWeight: 600, marginTop: 3 },
-  tieNote: { display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "var(--warning)", fontWeight: 600, marginTop: 6 },
-};

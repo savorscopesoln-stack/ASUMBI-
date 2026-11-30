@@ -10,9 +10,12 @@ import {
 import MusicAnswerBox from "../../components/music/MusicAnswerBox";
 import {
   KeyRound, PenLine, Lock, Timer, AlertTriangle, CheckCircle2,
-  ClipboardList, Sun, Moon, ArrowLeft, ShieldAlert, User, LogIn,
-  Camera, CameraOff, Eye, EyeOff, ChevronLeft, ChevronRight, MonitorUp,
+  ClipboardList, ArrowLeft, ArrowRight, ShieldAlert, LogIn, Loader2, Download, ExternalLink, RefreshCw, Send,
+  Camera, CameraOff, Eye, EyeOff, ChevronLeft, ChevronRight, MonitorUp, WifiOff, Check,
+  Undo2, Redo2, Bold, Italic, Underline, Strikethrough, Subscript, Superscript,
+  List, ListOrdered, IndentDecrease, IndentIncrease, RemoveFormatting, Table2,
 } from "lucide-react";
+import { Button, Badge, ProgressBar, ThemeToggle as KitThemeToggle, useDashboardStyles } from "../../components/dashboard/DashboardKit";
 
 // The admin's "Desktop only" switch rejects phones/tablets with a 403 whose
 // body carries this code (see backend/utils/deviceRestriction.js).
@@ -82,140 +85,242 @@ const isDeviceBlocked = (err) =>
    page inherits the same palette + dark-mode support. Injecting
    twice is a no-op if the dashboard already mounted it.
 */
-const injectStyles = () => {
-  if (document.getElementById("dash-tokens")) return;
-  const el = document.createElement("style");
-  el.id = "dash-tokens";
-  el.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+/* ─── page styles (DashboardKit tokens; no colour overrides) ─── */
+const EXAM_CSS = `
+  /* sign-in / token / status screens */
+  .te-stage {
+    min-height: calc(100vh - var(--navbar-h, 0px)); display: flex; align-items: center; justify-content: center;
+    padding: 40px 20px; background: var(--bg); color: var(--text); position: relative; box-sizing: border-box;
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  .dc-content .te-stage { min-height: calc(100vh - var(--navbar-h, 0px) - 140px); padding: 24px 0; background: transparent; }
+  .te-stage *, .te-stage *::before, .te-stage *::after,
+  .te-page *, .te-page *::before, .te-page *::after,
+  .te-lock *, .te-lock *::before, .te-lock *::after { box-sizing: border-box; }
+  .te-corner { position: absolute; top: 16px; right: 16px; }
+  .te-card {
+    width: min(460px, 100%); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 28px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; color: var(--text);
+  }
+  .te-card.is-wide { width: min(560px, 100%); }
+  .te-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .te-card-icon {
+    width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--hover); color: var(--text-secondary); flex: none;
+  }
+  .te-card-icon[data-tone='danger']  { background: var(--destructive-tint); color: var(--destructive); }
+  .te-card-icon[data-tone='success'] { background: var(--success-tint); color: var(--success); }
+  .te-card-icon[data-tone='info']    { background: var(--info-tint); color: var(--info); }
+  .te-card-icon[data-tone='primary'] { background: var(--primary-tint); color: var(--primary); }
+  .te-card-title { margin: 0 0 6px; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; color: var(--text); }
+  .te-card-desc { margin: 0 0 20px; font-size: 13.5px; line-height: 1.6; color: var(--text-secondary); }
+  .te-actions { display: grid; gap: 10px; }
+  .te-actions > .dc-btn { width: 100%; justify-content: center; height: 40px; text-decoration: none; }
+  .te-btn-off { opacity: .5; cursor: not-allowed; }
+  .te-note { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--text-muted); }
+  .te-note-row { display: flex; align-items: center; gap: 6px; }
+  .te-err { margin: 10px 0 0; font-size: 12.5px; line-height: 1.5; font-weight: 500; color: var(--destructive); }
+  .te-divider { height: 1px; background: var(--border); margin: 20px 0 16px; }
+  .te-spin { animation: teSpin .8s linear infinite; }
+  @keyframes teSpin { to { transform: rotate(360deg); } }
 
-    :root {
-      --bg: #F8FAFC;
-      --card: #FFFFFF;
-      --card-elevated: #FFFFFF;
-      --border: #E2E5EA;
-      --text: #0B0F19;
-      --text-secondary: #384152;
-      --text-muted: #64748B;
-      --primary: #8B1E2D;
-      --primary-dark: #6F1725;
-      --primary-tint: #FBEAEC;
-      --success: #15803D;
-      --success-tint: #ECFDF3;
-      --warning: #B45309;
-      --warning-tint: #FFFBEB;
-      --destructive: #DC2626;
-      --destructive-tint: #FEF2F2;
-      --info: #1D4ED8;
-      --info-tint: #EFF6FF;
-      --shadow-sm: 0 1px 2px rgba(16,24,40,0.04);
-      --shadow: 0 1px 3px rgba(16,24,40,0.06);
-      --radius: 14px;
-      --radius-sm: 10px;
-    }
-    [data-theme='dark'] {
-      --bg: #0F1115;
-      --card: #171A21;
-      --card-elevated: #1D2129;
-      --border: #323844;
-      --text: #FFFFFF;
-      --text-secondary: #C7CCD6;
-      --text-muted: #9198A6;
-      --primary: #E8A0A8;
-      --primary-dark: #F3C0C6;
-      --primary-tint: rgba(139,30,45,0.28);
-      --success: #4ADE80;
-      --success-tint: rgba(22,163,74,0.18);
-      --warning: #FBBF24;
-      --warning-tint: rgba(217,119,6,0.18);
-      --destructive: #FB7185;
-      --destructive-tint: rgba(220,38,38,0.18);
-      --info: #7DA6FF;
-      --info-tint: rgba(37,99,235,0.18);
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
-      --shadow: 0 1px 3px rgba(0,0,0,0.4);
-    }
+  .te-who {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--hover);
+  }
+  .te-who-name { font-size: 14px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+  .te-who-meta { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
 
-    body { background: var(--bg); transition: background-color .2s ease; }
+  .te-token {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 28px; font-weight: 600;
+    letter-spacing: .3em; text-align: center; padding: 18px 12px 18px calc(12px + .3em);
+    border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--hover); color: var(--text);
+    margin-bottom: 20px; overflow-wrap: anywhere;
+  }
+  .te-token-input.dc-input {
+    height: 48px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 18px;
+    font-weight: 600; letter-spacing: .25em; text-align: center; text-transform: uppercase;
+  }
+  .te-token-input.dc-input::placeholder { letter-spacing: normal; text-transform: none; font-weight: 400; font-family: inherit; font-size: 14px; }
 
-    @keyframes fadeUp { from { opacity:0; transform:translateY(10px);} to { opacity:1; transform:translateY(0);} }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    @keyframes softPulse { 0%,100% { opacity:1; } 50% { opacity:.5; } }
+  .te-check { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; margin-bottom: 14px; }
+  .te-check[data-state='done'] { border-color: color-mix(in srgb, var(--success) 40%, transparent); background: var(--success-tint); }
+  .te-check-head { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+  .te-check-head .dc-badge { margin-left: auto; }
+  .te-check-body { margin: 0 0 12px; font-size: 12.5px; line-height: 1.55; color: var(--text-secondary); }
+  .te-cam { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: var(--radius-sm); overflow: hidden; }
+  .te-cam-guide {
+    position: absolute; left: 50%; top: 46%; width: 44%; height: 72%; transform: translate(-50%, -50%);
+    border: 2px dashed rgba(255,255,255,.85); border-radius: 50%; box-shadow: 0 0 0 999px rgba(0,0,0,.38); pointer-events: none;
+  }
+  .te-cam-guide[data-good='true'] { border-color: #22c55e; border-style: solid; }
+  .te-cam-hint { margin: 10px 0 8px; font-size: 13px; font-weight: 500; line-height: 1.5; color: var(--text); }
+  .te-cam-hint[data-good='true'] { color: var(--success); }
+  .te-hold { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; }
+  .te-hold > div { height: 100%; background: var(--success); transition: width .3s ease; }
+  .te-cam-captured { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .te-cam-captured img { width: 100%; border-radius: var(--radius-sm); display: block; border: 1px solid var(--border); }
 
-    .dash-spin { animation: spin 0.8s linear infinite; }
-    .dash-skeleton { background: linear-gradient(90deg, var(--border) 25%, var(--card-elevated) 50%, var(--border) 75%); background-size: 200% 100%; animation: softPulse 1.4s ease-in-out infinite; border-radius: 8px; }
+  /* lock screens: opaque full-screen pages (reviewed exam-lock exception) */
+  .te-lock {
+    position: fixed; inset: 0; z-index: 9999; background: var(--bg); color: var(--text);
+    display: flex; align-items: center; justify-content: center; padding: 24px; overflow: auto;
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
 
-    .dash-card:hover { box-shadow: var(--shadow); }
-    .dash-icon-btn:hover { background: var(--bg); }
+  /* active exam */
+  .te-page {
+    padding: 0 32px 96px; background: var(--bg); color: var(--text); min-height: calc(100vh - var(--navbar-h, 0px));
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  .dc-content .te-page { padding: 0 0 96px; background: transparent; min-height: 0; }
+  .te-top {
+    position: sticky; top: var(--navbar-h, 0px); z-index: 5; background: var(--bg);
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap;
+    padding: 16px 0 14px; margin-bottom: 18px; border-bottom: 1px solid var(--border);
+  }
+  .te-title { margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -0.015em; color: var(--text); line-height: 1.3; }
+  .te-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--text-secondary); }
+  .te-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; font-weight: 600;
+    padding: 1px 6px; border-radius: 6px; background: var(--hover); border: 1px solid var(--border); color: var(--text); letter-spacing: .06em;
+  }
+  .te-save { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12px; color: var(--text-muted); }
+  .te-save[data-tone='ok'] svg { color: var(--success); }
+  .te-save[data-tone='danger'] { color: var(--destructive); }
+  .te-timer {
+    display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 17px; font-weight: 600;
+    font-variant-numeric: tabular-nums; color: var(--text); background: var(--card);
+    border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm);
+  }
+  .te-timer svg { color: var(--text-muted); }
+  .te-timer[data-low='warn'] { background: var(--warning-tint); border-color: color-mix(in srgb, var(--warning) 35%, transparent); }
+  .te-timer[data-low='warn'] svg { color: var(--warning); }
+  .te-timer[data-low='true'] { background: var(--destructive-tint); border-color: color-mix(in srgb, var(--destructive) 35%, transparent); color: var(--destructive); }
+  .te-timer[data-low='true'] svg { color: var(--destructive); }
 
-    button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-visible {
-      outline: 2px solid var(--primary);
-      outline-offset: 2px;
-      border-radius: 6px;
-    }
+  .te-eyes {
+    display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px;
+    padding: 12px 14px; border-radius: var(--radius-sm); background: var(--destructive-solid, var(--destructive)); color: #fff;
+    font-size: 14px; font-weight: 600; animation: teEyes 1.2s ease-in-out infinite;
+  }
+  @keyframes teEyes { 0%, 100% { opacity: 1; } 50% { opacity: .72; } }
 
-    @media (max-width: 900px) {
-      .dash-main { padding: 20px 16px 48px !important; }
-      .dash-two-col { grid-template-columns: 1fr !important; }
-    }
+  .te-instructions {
+    display: flex; gap: 12px; padding: 14px 16px; margin-bottom: 18px;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    font-size: 13.5px; line-height: 1.65; color: var(--text-secondary);
+  }
+  .te-instructions strong { display: block; font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+  .te-instructions p { margin: 0; white-space: pre-line; }
 
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-    }
-  `;
-  document.head.appendChild(el);
-};
+  .te-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  .te-q { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px 24px; box-shadow: var(--shadow-sm); }
+  .te-q-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .te-q-count { font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
+  .te-q-text { margin: 0 0 18px; font-size: 16px; font-weight: 500; line-height: 1.6; color: var(--text); white-space: pre-line; }
+  .te-q-images { display: flex; flex-wrap: wrap; gap: 10px; margin: -4px 0 18px; }
+  .te-q-images img { max-width: min(100%, 320px); max-height: 240px; object-fit: contain; border-radius: var(--radius-sm); border: 1px solid var(--border); background: #fff; }
+  .te-opts { display: grid; gap: 8px; }
+  .te-opt {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer;
+    border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card);
+    transition: border-color .15s ease, background-color .15s ease;
+  }
+  .te-opt:hover { border-color: var(--border-strong); background: var(--hover); }
+  .te-opt:focus-within { outline: 2px solid var(--ring, var(--primary)); outline-offset: 2px; }
+  .te-opt[data-on='true'] { border-color: var(--primary); background: var(--primary-tint); }
+  .te-opt-letter {
+    width: 28px; height: 28px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12.5px; font-weight: 600; color: var(--text-secondary); background: var(--hover); border: 1px solid var(--border);
+  }
+  .te-opt[data-on='true'] .te-opt-letter { background: var(--primary-solid, var(--primary)); border-color: transparent; color: #fff; }
+  .te-opt-text { font-size: 14px; line-height: 1.5; color: var(--text); }
+  .te-nav { display: flex; justify-content: space-between; gap: 10px; }
 
-/* ─── page-specific additive rules ─── */
+  .te-side {
+    position: sticky; top: calc(var(--navbar-h, 0px) + 110px);
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow-sm);
+  }
+  .te-side-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+  .te-side-label { font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
+  .te-side-value { font-size: 14px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+  .te-qnav { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 6px; }
+  .te-qnav-btn {
+    width: 100%; height: 34px; border-radius: 8px; border: 1px solid var(--border); background: var(--card);
+    color: var(--text-secondary); font-size: 12.5px; font-weight: 600; font-family: inherit; cursor: pointer;
+    font-variant-numeric: tabular-nums; transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+  }
+  .te-qnav-btn:hover { border-color: var(--border-strong); }
+  .te-qnav-btn[data-answered='true'] { background: var(--success-tint); border-color: color-mix(in srgb, var(--success) 40%, transparent); color: var(--success); }
+  .te-qnav-btn[aria-current='step'] { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-tint); color: var(--text); }
+  .te-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 12px; font-size: 11.5px; color: var(--text-muted); }
+  .te-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .te-legend i { width: 10px; height: 10px; border-radius: 3px; border: 1px solid var(--border); background: var(--card); }
+  .te-legend i[data-answered='true'] { background: var(--success-tint); border-color: var(--success); }
+  .te-legend i[data-current='true'] { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-tint); }
+
+  .te-float {
+    position: fixed; bottom: 18px; z-index: 500; background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgba(0,0,0,.14); color: var(--text-secondary);
+  }
+  .te-float-left { left: 18px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 11.5px; font-weight: 500; }
+  .te-camwidget { right: 18px; width: 156px; padding: 8px; display: grid; gap: 6px; }
+  .te-camwidget-video { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 7px; overflow: hidden; background: #000; }
+  .te-camdot { position: absolute; top: 6px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--destructive); box-shadow: 0 0 0 2px rgba(255,255,255,.9); }
+  .te-camdot[data-ok='true'] { background: var(--success); }
+  .te-camwidget-status { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 500; color: var(--text-secondary); }
+  .te-camwidget-status[data-tone='danger'] { color: var(--destructive); }
+  .te-camwidget-hint { font-size: 10.5px; line-height: 1.35; color: var(--text-muted); }
+
+  @media (max-width: 1080px) {
+    .te-body { grid-template-columns: minmax(0, 1fr); }
+    .te-side { position: static; }
+  }
+  @media (max-width: 640px) {
+    .te-page { padding: 0 16px 120px; }
+    .te-q { padding: 18px 16px; }
+    .te-card { padding: 22px 18px; }
+    .te-cam-captured { grid-template-columns: 1fr; }
+    .te-corner { top: 10px; right: 10px; }
+    .te-stage { padding-top: 64px; }
+  }
+
+  /* Rich-text essay box (EssayEditor): the empty-state placeholder needs a
+     real stylesheet rule (:empty:before), which inline styles cannot express. */
+  .essay-content:empty:before { content: attr(data-placeholder); color: var(--text-muted); }
+  .essay-content sub { vertical-align: sub; font-size: 0.75em; }
+  .essay-content sup { vertical-align: super; font-size: 0.75em; }
+  .essay-content table { border-collapse: collapse; margin: 8px 0; width: 100%; table-layout: fixed; }
+  .essay-content td, .essay-content th {
+    border: 1px solid var(--border); padding: 6px 8px; vertical-align: top;
+    min-width: 40px; word-break: break-word; overflow-wrap: anywhere;
+  }
+  .essay-content td:focus-within { background: var(--primary-tint); }
+
+  /* accessibility */
+  .sr-only {
+    position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+  }
+  .skip-link {
+    position: absolute; left: 8px; top: -60px; z-index: 10000; padding: 10px 14px;
+    background: var(--primary-solid, var(--primary)); color: #fff; border-radius: 8px; font-weight: 600; text-decoration: none;
+  }
+  .skip-link:focus { top: calc(var(--navbar-h, 0px) + 8px); }
+  [data-phase-heading]:focus, #exam-question:focus,
+  .dc-app [data-phase-heading]:focus-visible, .dc-app #exam-question:focus-visible { outline: none; }
+  [contenteditable]:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .te-qnav-btn:focus-visible, .te-timer:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .te-eyes, .te-spin { animation: none; } }
+`;
+
 const injectExamStyles = () => {
   if (document.getElementById("exam-page-styles")) return;
   const el = document.createElement("style");
   el.id = "exam-page-styles";
-  el.textContent = `
-    @media (max-width: 640px) {
-      .exam-top-bar { flex-direction: column !important; align-items: flex-start !important; }
-      .exam-top-bar > div:last-child { align-self: stretch !important; justify-content: space-between !important; }
-    }
-    .exam-option-row:hover { border-color: var(--primary) !important; }
-
-    /* Rich-text essay box (EssayEditor) — the empty-state placeholder
-       needs a real stylesheet rule (:empty:before), which an inline
-       React style object can't express. */
-    .essay-content:empty:before { content: attr(data-placeholder); color: var(--text-muted); }
-    .essay-content sub { vertical-align: sub; font-size: 0.75em; }
-    .essay-content sup { vertical-align: super; font-size: 0.75em; }
-    .essay-content table { border-collapse: collapse; margin: 8px 0; width: 100%; table-layout: fixed; }
-    .essay-content td, .essay-content th {
-      border: 1px solid var(--border); padding: 6px 8px; vertical-align: top;
-      min-width: 40px; word-break: break-word; overflow-wrap: anywhere;
-    }
-    .essay-content td:focus-within { background: var(--primary-tint); }
-
-    @keyframes eyesOffFlash {
-      0%, 100% { box-shadow: 0 0 0 0 var(--destructive); }
-      50%      { box-shadow: 0 0 14px 3px var(--destructive); }
-    }
-    .eyes-off-flash { animation: eyesOffFlash 0.6s ease-in-out infinite; }
-
-    /* ── active-exam container sizing ──
-       The question-taking view should use almost the full browser
-       width so there's room to read and work, rather than being
-       boxed into a narrow column. */
-    .exam-page-container { max-width: 95vw; }
-
-    /* ── accessibility ── */
-    .sr-only {
-      position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
-      overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
-    }
-    .skip-link {
-      position: absolute; left: 8px; top: -60px; z-index: 10000; padding: 10px 14px;
-      background: var(--primary); color: #fff; border-radius: 8px; font-weight: 700; text-decoration: none;
-    }
-    .skip-link:focus { top: 8px; }
-    [data-phase-heading]:focus, #exam-question:focus { outline: none; }
-    [contenteditable]:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-  `;
+  el.textContent = EXAM_CSS;
   document.head.appendChild(el);
 };
 
@@ -899,23 +1004,23 @@ function EssayEditor({ id, initialValue, onChange, autoCapitalize = true, autoFu
   };
 
   const TOOLBAR = [
-    { cmd: "undo", label: "↶", title: "Undo" },
-    { cmd: "redo", label: "↷", title: "Redo" },
+    { cmd: "undo", Icon: Undo2, title: "Undo" },
+    { cmd: "redo", Icon: Redo2, title: "Redo" },
     { sep: true },
-    { cmd: "bold", label: <b>B</b>, title: "Bold" },
-    { cmd: "italic", label: <i>I</i>, title: "Italic" },
-    { cmd: "underline", label: <u>U</u>, title: "Underline" },
-    { cmd: "strikeThrough", label: <s>S</s>, title: "Strikethrough" },
+    { cmd: "bold", Icon: Bold, title: "Bold" },
+    { cmd: "italic", Icon: Italic, title: "Italic" },
+    { cmd: "underline", Icon: Underline, title: "Underline" },
+    { cmd: "strikeThrough", Icon: Strikethrough, title: "Strikethrough" },
     { sep: true },
-    { cmd: "subscript", label: "X₂", title: "Subscript" },
-    { cmd: "superscript", label: "X²", title: "Superscript" },
+    { cmd: "subscript", Icon: Subscript, title: "Subscript" },
+    { cmd: "superscript", Icon: Superscript, title: "Superscript" },
     { sep: true },
-    { cmd: "insertUnorderedList", label: "•—", title: "Bulleted list" },
-    { cmd: "insertOrderedList", label: "1.—", title: "Numbered list" },
-    { cmd: "outdent", label: "⇤", title: "Decrease indent" },
-    { cmd: "indent", label: "⇥", title: "Increase indent" },
+    { cmd: "insertUnorderedList", Icon: List, title: "Bulleted list" },
+    { cmd: "insertOrderedList", Icon: ListOrdered, title: "Numbered list" },
+    { cmd: "outdent", Icon: IndentDecrease, title: "Decrease indent" },
+    { cmd: "indent", Icon: IndentIncrease, title: "Increase indent" },
     { sep: true },
-    { cmd: "removeFormat", label: "Tx", title: "Clear formatting" },
+    { cmd: "removeFormat", Icon: RemoveFormatting, title: "Clear formatting" },
   ];
 
   return (
@@ -944,7 +1049,7 @@ function EssayEditor({ id, initialValue, onChange, autoCapitalize = true, autoFu
             onFocus={() => setFocusCmd(item.cmd)}
             onClick={() => runCommand(item.cmd)}
           >
-            <span aria-hidden="true">{item.label}</span>
+            <item.Icon size={15} strokeWidth={2} aria-hidden="true" />
           </button>
         ))}
         <span style={S.essaySep} aria-hidden="true" />
@@ -961,7 +1066,7 @@ function EssayEditor({ id, initialValue, onChange, autoCapitalize = true, autoFu
           onFocus={() => setFocusCmd("table")}
           onClick={openTablePicker}
         >
-          <span aria-hidden="true">▦</span> Table
+          <Table2 size={15} strokeWidth={2} aria-hidden="true" /> Table
         </button>
       </div>
 
@@ -984,10 +1089,10 @@ function EssayEditor({ id, initialValue, onChange, autoCapitalize = true, autoFu
         <div style={S.essayTableBar} role="toolbar" aria-label="Table tools">
           <span style={S.essayTableHint}>Table</span>
           {[
-            ["rowAdd", "+ Row", "Add a row below"],
-            ["colAdd", "+ Column", "Add a column to the right"],
-            ["rowDelete", "− Row", "Delete this row"],
-            ["colDelete", "− Column", "Delete this column"],
+            ["rowAdd", "Add row", "Add a row below"],
+            ["colAdd", "Add column", "Add a column to the right"],
+            ["rowDelete", "Delete row", "Delete this row"],
+            ["colDelete", "Delete column", "Delete this column"],
             ["tableDelete", "Delete table", "Remove the whole table"],
           ].map(([op, label, title]) => (
             <button
@@ -1038,7 +1143,7 @@ function EssayEditor({ id, initialValue, onChange, autoCapitalize = true, autoFu
         onFocus={() => { setParagraphSeparator(); updateToolbarState(); }}
       />
       <div id={`essay-status-${id}`} style={S.essayStatus} aria-live="off">
-        {autoFullstop && <span style={{ marginRight: "auto", fontWeight: 500 }}>Tip: press Enter at the end of a sentence — the full stop is added for you.</span>}
+        {autoFullstop && <span style={{ marginRight: "auto", fontWeight: 500 }}>Press Enter at the end of a sentence and the full stop is added for you.</span>}
         <span>Words: {wordCount}</span>
         <span>Characters: {charCount}</span>
       </div>
@@ -1047,7 +1152,7 @@ function EssayEditor({ id, initialValue, onChange, autoCapitalize = true, autoFu
 }
 
 export default function TakeEAssessment() {
-  injectStyles();
+  useDashboardStyles();
   injectExamStyles();
 
   const { id } = useParams();
@@ -2888,23 +2993,7 @@ export default function TakeEAssessment() {
     return `${m}:${s}`;
   };
 
-  // NOTE: ThemeToggle is CALLED as functions ({ThemeToggle()})
-  // rather than rendered as <ThemeToggle />. Defined inside the render, a
-  // component gets a new identity on every render — and this page re-renders
-  // every second (timer) — so React would unmount/remount them and keyboard /
-  // screen-reader focus would be lost.
-  const ThemeToggle = () => (
-    <button
-      onClick={toggleTheme}
-      className="dash-icon-btn"
-      style={S.themeToggle}
-      aria-label="Dark mode"
-      aria-pressed={theme === "dark"}
-      title="Toggle dark mode"
-    >
-      {theme === "dark" ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
-    </button>
-  );
+  const themeToggle = <KitThemeToggle theme={theme} onToggle={toggleTheme} />;
 
 /* ═══════════════════════════════════════════════════════════
      RENDER — states
@@ -2913,137 +3002,108 @@ export default function TakeEAssessment() {
   /* ── Safe Exam Browser required: launch the installed app ── */
   if (sebGate === "checking") {
     return (
-      <div className="dash-main" role="main" style={S.stateWrap}>
-        <div className="dash-card" style={S.panelCard}><p style={{ textAlign: "center", color: "var(--text-secondary)" }}>Checking exam requirements…</p></div>
-      </div>
+      <ExamStage>
+        <ExamCard Icon={ShieldAlert} title="Checking exam requirements" desc="This takes a moment." busy />
+      </ExamStage>
     );
   }
   if (sebGate === "needed") {
-    const btnBase = { display: "flex", alignItems: "center", justifyContent: "center", width: "100%", boxSizing: "border-box", borderRadius: 12, fontWeight: 800, textDecoration: "none", cursor: "pointer", textAlign: "center", fontFamily: "inherit" };
     return (
-      <div className="dash-main" role="main" style={S.stateWrap}>
-        {/* card = 40% of the screen width (never narrower than 360px or wider than the screen) */}
-        <div className="dash-card" style={{ ...S.panelCard, border: "1px solid var(--info)", width: "min(100%, max(40vw, 360px))", maxWidth: "none", padding: "clamp(28px, 3.5vw, 52px) clamp(22px, 3vw, 44px)", boxSizing: "border-box" }}>
-          <div style={{ ...S.iconCircle, background: "var(--info-tint)", width: 72, height: 72 }}><ShieldAlert size={36} color="var(--info)" aria-hidden="true" /></div>
-          <h1 data-phase-heading tabIndex={-1} style={{ margin: "22px 0 12px", color: "var(--text)", fontSize: "clamp(22px, 2.2vw, 30px)", fontWeight: 800, textAlign: "center", lineHeight: 1.25 }}>This exam opens in Safe Exam Browser</h1>
-          <p style={{ color: "var(--text-secondary)", fontSize: "clamp(15px, 1.2vw, 17px)", lineHeight: 1.7, margin: "0 0 26px", textAlign: "center" }}>
-            {sebCustom ? (<>
-Download the exam file, then open it. Safe Exam Browser starts and loads this exam. Sign in and take the exam inside it.
-            </>) : (<>
-            We are starting Safe Exam Browser on this computer. If your browser asks, choose <b>Open Safe Exam Browser</b>. Sign in and take the exam inside it.
-            </>)}
-          </p>
+      <ExamStage>
+        <ExamCard
+          wide
+          Icon={ShieldAlert}
+          tone="info"
+          title="This exam opens in Safe Exam Browser"
+          desc={sebCustom
+            ? "Download the exam file, then open it. Safe Exam Browser starts and loads this exam. Sign in and take the exam inside it."
+            : <>We are starting Safe Exam Browser on this computer. If your browser asks, choose <b>Open Safe Exam Browser</b>. Sign in and take the exam inside it.</>}
+        >
+          <div className="te-actions">
+            {sebCustom ? (
+              <>
+                <Button variant="primary" Icon={Download} onClick={saveSebFile} loading={sebFileState.status === "saving"} disabled={sebFileState.status === "saving"}>
+                  {sebFileState.status === "saving" ? "Preparing…" : sebFileState.status === "saved" ? "Download again" : "Download exam file"}
+                </Button>
+                {sebFileState.status === "saved" && (
+                  <div className="dc-inline" data-tone="info" role="status" style={{ marginTop: 0 }}>
+                    <span className="dc-inline-text"><b>{sebFileState.name}</b> was saved to {sebFileState.where}. Double-click it now. Safe Exam Browser opens and starts the exam. You can close this tab afterwards.</span>
+                  </div>
+                )}
+                {sebFileState.status === "error" && (
+                  <p className="te-err" role="alert" style={{ margin: 0 }}>The exam file could not be downloaded. Check your internet connection and try again.</p>
+                )}
+                <p className="te-note">Make sure Safe Exam Browser is installed. To launch it directly, use the link below.</p>
+                <a className="dc-btn dc-btn-secondary" href={sebLaunchUrl(id)}><ExternalLink size={15} aria-hidden="true" />Open in Safe Exam Browser</a>
+              </>
+            ) : (
+              <>
+                <a className="dc-btn dc-btn-primary" href={sebLaunchUrl(id)}><ExternalLink size={15} aria-hidden="true" />Open in Safe Exam Browser</a>
+                <p className="te-note">Nothing opened? Make sure Safe Exam Browser is installed, then download the exam file and double-click it.</p>
+                <a className="dc-btn dc-btn-secondary" href={sebConfigHttpUrl(id)}><Download size={15} aria-hidden="true" />Download exam file</a>
+              </>
+            )}
+          </div>
 
-          {sebCustom ? (<>
-
-          <button type="button" onClick={saveSebFile} disabled={sebFileState.status === "saving"}
-            style={{ ...btnBase, padding: "22px 20px", fontSize: "clamp(18px, 1.6vw, 22px)", background: "var(--info)", color: "#fff", border: "none", boxShadow: "0 8px 22px rgba(37, 99, 235, .3)", opacity: sebFileState.status === "saving" ? 0.7 : 1 }}>
-            {sebFileState.status === "saving" ? "Preparing…" : sebFileState.status === "saved" ? "Download again" : "Download exam file"}
-          </button>
-
-          {sebFileState.status === "saved" && (
-            <div role="status" style={{ marginTop: 18, padding: "14px 16px", borderRadius: 12, background: "var(--info-tint)", color: "var(--text)", fontSize: 15, lineHeight: 1.6, textAlign: "center" }}>
-              <b>{sebFileState.name}</b> was saved to {sebFileState.where}.<br />
-              <b>Double-click it</b> now. Safe Exam Browser will open and start the exam. You can close this tab afterwards.
-            </div>
-          )}
-          {sebFileState.status === "error" && (
-            <div role="alert" style={{ marginTop: 18, color: "#dc2626", fontSize: 14, textAlign: "center" }}>
-              The exam file could not be downloaded. Check your internet connection and try again.
-            </div>
-          )}
-
-          <p style={{ color: "var(--text-muted)", fontSize: 14, lineHeight: 1.6, margin: "24px 0 10px", textAlign: "center" }}>
-            Make sure Safe Exam Browser is installed. Prefer to launch it directly?
-          </p>
-          <a href={sebLaunchUrl(id)} style={{ ...btnBase, padding: "13px 16px", fontSize: 15, background: "transparent", color: "var(--info)", border: "2px solid var(--info)" }}>
-            Open in Safe Exam Browser
-          </a>
-          </>) : (<>
-          {/* biggest button */}
-          <a href={sebLaunchUrl(id)} style={{ ...btnBase, padding: "22px 20px", fontSize: "clamp(18px, 1.6vw, 22px)", background: "var(--info)", color: "#fff", boxShadow: "0 8px 22px rgba(37, 99, 235, .3)" }}>
-            Open in Safe Exam Browser
-          </a>
-
-          <p style={{ color: "var(--text-muted)", fontSize: 14, lineHeight: 1.6, margin: "24px 0 10px", textAlign: "center" }}>
-            Nothing opened? Make sure Safe Exam Browser is installed, then download the exam file and double-click it.
-          </p>
-          <a href={sebConfigHttpUrl(id)} style={{ ...btnBase, padding: "13px 16px", fontSize: 15, background: "transparent", color: "var(--info)", border: "2px solid var(--info)" }}>
-            Download exam file
-          </a>
-          </>)}
-
-          <p style={{ color: "var(--text-muted)", fontSize: 14, lineHeight: 1.6, margin: "24px 0 10px", textAlign: "center" }}>
-            Safe Exam Browser already open or showing the wrong exam? Quit it completely (Cmd+Q), delete older exam files, then download the file again.
-          </p>
-          <p style={{ color: "var(--text-muted)", fontSize: 14, lineHeight: 1.6, margin: "14px 0 10px", textAlign: "center" }}>
-            Your invigilator allowed you to use this browser?
-          </p>
-          <button
-            type="button"
-            onClick={() => { try { sessionStorage.setItem(`doravo_seb_continue_${id}`, "1"); } catch { /* ignore */ } setSebGate("ok"); }}
-            style={{ ...btnBase, padding: "13px 16px", fontSize: 15, background: "#dc2626", color: "#fff", border: "none" }}
-          >
-            Use Chrome
-          </button>
-        </div>
-      </div>
+          <div className="te-divider" />
+          <p className="te-note">Safe Exam Browser already open or showing the wrong exam? Quit it completely (Cmd+Q), delete older exam files, then download the file again.</p>
+          <p className="te-note" style={{ marginTop: 12 }}>Has your invigilator allowed you to use this browser?</p>
+          <div className="te-actions" style={{ marginTop: 10 }}>
+            <Button
+              Icon={AlertTriangle}
+              onClick={() => { try { sessionStorage.setItem(`doravo_seb_continue_${id}`, "1"); } catch { /* ignore */ } setSebGate("ok"); }}
+            >
+              Continue in this browser
+            </Button>
+          </div>
+        </ExamCard>
+      </ExamStage>
     );
   }
 
   /* ── step 0: username + this assessment's exam password —
-       no portal account login required.
-       Deliberately styled apart from the student-portal login (info-
-       blue accent + an "EXAM ACCESS" badge instead of the app's usual
-       primary/maroon look), so a student can tell at a glance this is
-       a separate, exam-only sign-in — not their regular portal login.
-       The "log in instead" link to the portal login has been removed:
-       this screen is exam-only and shouldn't route students toward
-       their portal credentials, which must never be sufficient to
-       open an exam (see hasUsableSession above). ── */
+       no portal account login required. The "Exam access" chip and the
+       key icon set it apart from the portal sign-in; portal credentials
+       must never be enough to open an exam (see hasUsableSession above). ── */
   if (phase === "examlogin") {
     return (
-      <div className="dash-main" role="main" style={S.stateWrap}>
-        <form className="dash-card" style={{ ...S.panelCard, border: "1px solid var(--info)" }} onSubmit={handleExamLogin} aria-labelledby="examlogin-title">
-          <span style={S.examAccessBadge}>Exam Access</span>
-          <div style={{ ...S.iconCircle, background: "var(--info-tint)" }}>
-            <LogIn size={26} color="var(--info)" aria-hidden="true" />
-          </div>
-          <h1 id="examlogin-title" data-phase-heading tabIndex={-1} style={{ margin: "16px 0 8px", color: "var(--text)", fontSize: 18, fontWeight: 800, textAlign: "center" }}>Sign In to Take This Assessment</h1>
-          <p style={{ color: "var(--text-secondary)", fontSize: 13, lineHeight: 1.7, margin: "0 0 18px", textAlign: "center" }}>
-            {examIdentity
-              ? "Enter the exam password your teacher or admin gave you for this assessment."
-              : "Enter your assessment number and the exam password your teacher or admin gave you for this assessment."}
-            {" "}You don't need a student-portal password for this.
-          </p>
-
-          {examIdentity ? (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 14px", border: "1px solid var(--border)", borderRadius: 12, background: "var(--bg)" }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ color: "var(--text)", fontWeight: 800, fontSize: 15, overflowWrap: "anywhere" }}>{examIdentity.name || examIdentity.username}</div>
-                <div style={{ color: "var(--text-muted)", fontSize: 12.5, marginTop: 2 }}>
-                  No. {examIdentity.username}{examIdentity.school ? ` · ${examIdentity.school}` : ""}
+      <ExamStage corner={themeToggle}>
+        <ExamCard
+          as="form"
+          onSubmit={handleExamLogin}
+          aria-labelledby="examlogin-title"
+          Icon={LogIn}
+          tone="info"
+          chip="Exam access"
+          title="Sign in to take this assessment"
+          titleId="examlogin-title"
+          desc={`${examIdentity
+            ? "Enter the exam password your teacher or admin gave you for this assessment."
+            : "Enter your assessment number and the exam password your teacher or admin gave you for this assessment."} You do not need your student portal password.`}
+        >
+          <div style={{ display: "grid", gap: 14 }}>
+            {examIdentity ? (
+              <div className="te-who">
+                <div style={{ minWidth: 0 }}>
+                  <div className="te-who-name">{examIdentity.name || examIdentity.username}</div>
+                  <div className="te-who-meta">No. {examIdentity.username}{examIdentity.school ? ` · ${examIdentity.school}` : ""}</div>
                 </div>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    try { sessionStorage.removeItem("doravo_exam_identity"); } catch { /* ignore */ }
+                    setExamIdentity(null); setExamUsername(""); setExamLoginError("");
+                  }}
+                >
+                  Not you?
+                </Button>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  try { sessionStorage.removeItem("doravo_exam_identity"); } catch { /* ignore */ }
-                  setExamIdentity(null); setExamUsername(""); setExamLoginError("");
-                }}
-                style={{ background: "none", border: "none", color: "var(--info)", fontWeight: 700, fontSize: 12.5, cursor: "pointer", flexShrink: 0 }}
-              >
-                Not you?
-              </button>
-            </div>
-          ) : (
-            <>
-              <label htmlFor="exam-username" style={S.fieldLabel}>Assessment number (username)</label>
-              <div style={S.inputWithIcon}>
-                <User size={15} color="var(--text-muted)" aria-hidden="true" />
+            ) : (
+              <div className="dc-field">
+                <label className="dc-field-label" htmlFor="exam-username">Assessment number</label>
                 <input
                   id="exam-username"
-                  style={S.iconInput}
+                  className="dc-input"
                   value={examUsername}
                   onChange={(e) => { setExamUsername(e.target.value); setExamLoginError(""); }}
                   placeholder="Your assessment number"
@@ -3053,96 +3113,79 @@ Download the exam file, then open it. Safe Exam Browser starts and loads this ex
                   aria-describedby={examLoginError ? "exam-login-error" : undefined}
                 />
               </div>
-            </>
-          )}
+            )}
 
-          <label htmlFor="exam-password" style={{ ...S.fieldLabel, marginTop: 12 }}>Exam Password</label>
-          <div style={S.inputWithIcon}>
-            <KeyRound size={15} color="var(--text-muted)" aria-hidden="true" />
-            <input
-              id="exam-password"
-              style={S.iconInput}
-              type="password"
-              value={examPasswordInput}
-              onChange={(e) => { setExamPasswordInput(e.target.value); setExamLoginError(""); }}
-              placeholder="Exam password"
-              autoComplete="off"
-              autoFocus={!!examIdentity}
-              aria-required="true"
-              aria-invalid={!!examLoginError}
-              aria-describedby={examLoginError ? "exam-login-error" : undefined}
-            />
+            <div className="dc-field">
+              <label className="dc-field-label" htmlFor="exam-password">Exam password</label>
+              <input
+                id="exam-password"
+                className="dc-input"
+                type="password"
+                value={examPasswordInput}
+                onChange={(e) => { setExamPasswordInput(e.target.value); setExamLoginError(""); }}
+                placeholder="Exam password"
+                autoComplete="off"
+                autoFocus={!!examIdentity}
+                aria-required="true"
+                aria-invalid={!!examLoginError}
+                aria-describedby={examLoginError ? "exam-login-error" : undefined}
+              />
+            </div>
           </div>
 
-          {examLoginError && (
-            <p id="exam-login-error" role="alert" style={{ color: "var(--destructive)", fontSize: 12.5, fontWeight: 600, margin: "12px 0 0", textAlign: "center" }}>
-              {examLoginError}
-            </p>
-          )}
+          {examLoginError && <p id="exam-login-error" role="alert" className="te-err">{examLoginError}</p>}
 
-          <button
-            style={{ ...S.primaryBtn, background: "var(--info)", marginTop: 18 }}
-            type="submit"
-            disabled={examLoggingIn || !examUsername.trim() || !examPasswordInput.trim()}
-          >
-            {examLoggingIn ? "Signing in…" : "Continue to Exam"}
-          </button>
-        </form>
-        <div style={{ position: "absolute", top: 20, right: 24 }}>{ThemeToggle()}</div>
-      </div>
+          <div className="te-actions" style={{ marginTop: 20 }}>
+            <Button
+              variant="primary"
+              type="submit"
+              Icon={ArrowRight}
+              loading={examLoggingIn}
+              disabled={examLoggingIn || !examUsername.trim() || !examPasswordInput.trim()}
+            >
+              {examLoggingIn ? "Signing in…" : "Continue to exam"}
+            </Button>
+          </div>
+        </ExamCard>
+      </ExamStage>
     );
   }
 
   if (phase === "loading") {
     return (
-      <div className="dash-main" role="main" style={S.stateWrap}>
-        <div className="dash-spin" style={S.spinner} aria-hidden="true" />
-        <p role="status" data-phase-heading tabIndex={-1} style={{ color: "var(--text-secondary)", fontWeight: 600, fontSize: 13.5 }}>Preparing your exam session…</p>
-        <div style={{ position: "absolute", top: 20, right: 24 }}>{ThemeToggle()}</div>
-      </div>
+      <ExamStage corner={themeToggle}>
+        <ExamCard busy title="Preparing your exam session" desc="Your paper is being loaded. Do not close this tab." />
+      </ExamStage>
     );
   }
 
   if (phase === "devicedenied") {
     return (
-      <div className="dash-main" role="main" style={S.stateWrap}>
-        <div className="dash-card" style={{ ...S.panelCard, border: "1px solid var(--destructive)", maxWidth: 460 }}>
-          <div style={{ ...S.iconCircle, background: "var(--destructive-tint)" }}>
-            <AlertTriangle size={26} color="var(--destructive)" aria-hidden="true" />
+      <ExamStage corner={themeToggle}>
+        <ExamCard
+          Icon={AlertTriangle}
+          tone="danger"
+          title="This device is not allowed"
+          desc={errorMsg || "This exam can only be taken on a Windows or Mac laptop or desktop computer. Phones and tablets are not allowed."}
+        >
+          <p className="te-note">Open this exam link on a Windows or Mac computer and sign in again. Your answers so far were saved. If your teacher has allowed this device, select Try again.</p>
+          <div className="te-actions" style={{ marginTop: 18 }}>
+            <Button variant="primary" Icon={RefreshCw} onClick={() => window.location.reload()}>Try again</Button>
           </div>
-          <h1 data-phase-heading tabIndex={-1} style={{ margin: "16px 0 10px", color: "var(--destructive)", fontSize: 19, fontWeight: 800, textAlign: "center" }}>
-            This device isn't allowed
-          </h1>
-          <p style={{ color: "var(--text-secondary)", lineHeight: 1.7, fontSize: 13.5, textAlign: "center", margin: "0 0 8px" }}>
-            {errorMsg || "This exam can only be taken on a Windows or Mac laptop/desktop computer. Phones and tablets are not allowed."}
-          </p>
-          <p style={{ color: "var(--text-secondary)", lineHeight: 1.7, fontSize: 13, textAlign: "center", margin: "0 0 16px" }}>
-            Open this exam link on a Windows or Mac computer and sign in again. Your answers so far were saved.
-            If your teacher has allowed this device, press Try again.
-          </p>
-          <button style={S.primaryBtn} onClick={() => window.location.reload()}>
-            Try again
-          </button>
-        </div>
-        <div style={{ position: "absolute", top: 20, right: 24 }}>{ThemeToggle()}</div>
-      </div>
+        </ExamCard>
+      </ExamStage>
     );
   }
 
   if (phase === "error") {
     return (
-      <div className="dash-main" role="main" style={S.stateWrap}>
-        <div className="dash-card" style={S.panelCard}>
-          <div style={{ ...S.iconCircle, background: "var(--destructive-tint)" }}>
-            <AlertTriangle size={26} color="var(--destructive)" aria-hidden="true" />
+      <ExamStage corner={themeToggle}>
+        <ExamCard Icon={AlertTriangle} tone="danger" title="This exam could not be opened" desc={<span role="alert">{errorMsg}</span>}>
+          <div className="te-actions">
+            <Button Icon={ArrowLeft} onClick={() => navigate(-1)}>Go back</Button>
           </div>
-          <p role="alert" data-phase-heading tabIndex={-1} style={{ color: "var(--text)", fontWeight: 700, fontSize: 15, textAlign: "center", lineHeight: 1.6, margin: "16px 0 0" }}>{errorMsg}</p>
-          <button style={S.secondaryBtn} onClick={() => navigate(-1)}>
-            <ArrowLeft size={15} aria-hidden="true" /> Go Back
-          </button>
-        </div>
-        <div style={{ position: "absolute", top: 20, right: 24 }}>{ThemeToggle()}</div>
-      </div>
+        </ExamCard>
+      </ExamStage>
     );
   }
 
@@ -3153,109 +3196,80 @@ Download the exam file, then open it. Safe Exam Browser starts and loads this ex
     const wasExamOnly = !!currentUser.examOnly;
 
     return (
-      <div className="dash-main" role="main" style={S.stateWrap}>
-        <div className="dash-card" style={S.panelCard}>
-          <div style={{ ...S.iconCircle, background: "var(--success-tint)" }}>
-            <CheckCircle2 size={26} color="var(--success)" aria-hidden="true" />
-          </div>
-          <h1 role="alert" data-phase-heading tabIndex={-1} style={{ color: "var(--text)", fontWeight: 800, fontSize: "clamp(26px, 6vw, 34px)", lineHeight: 1.15, textAlign: "center", margin: "18px 0 0" }}>
-            The exam has ended
-          </h1>
-          <p style={{ color: "var(--success)", fontWeight: 700, fontSize: "clamp(18px, 4.5vw, 22px)", lineHeight: 1.3, textAlign: "center", margin: "10px 0 0" }}>
-            Your responses have been saved.
-          </p>
-          {errorMsg ? (
-            <p style={{ color: "var(--text-secondary)", fontSize: 13, textAlign: "center", margin: "12px 0 0" }}>
-              {errorMsg}
-            </p>
-          ) : null}
+      <ExamStage corner={themeToggle}>
+        <ExamCard Icon={CheckCircle2} tone="success" title="The exam has ended" titleRole="alert" desc="Your responses have been saved.">
+          {errorMsg ? <p className="te-note" style={{ marginBottom: 12 }}>{errorMsg}</p> : null}
           {loggedOut && sebQuitIn !== null ? (
-            <p style={{ color: "var(--text-secondary)", fontSize: 14, textAlign: "center", margin: "12px 0 0" }}>
-              Safe Exam Browser will close in {Math.max(sebQuitIn, 0)} second{sebQuitIn === 1 ? "" : "s"}.
-            </p>
+            <p className="te-note">Safe Exam Browser will close in {Math.max(sebQuitIn, 0)} second{sebQuitIn === 1 ? "" : "s"}.</p>
           ) : loggedOut ? (
             <>
-              <p style={{ color: "var(--text-secondary)", fontSize: 13, textAlign: "center", margin: "12px 0 0" }}>
-                You've been logged out for security. Redirecting you to the login page…
-              </p>
-              <button style={{ ...S.primaryBtn, marginTop: 18 }} onClick={() => navigate("/login")}>
-                Go to Login
-              </button>
+              <p className="te-note">You have been signed out for security. Taking you to the sign-in page…</p>
+              <div className="te-actions" style={{ marginTop: 18 }}>
+                <Button variant="primary" onClick={() => navigate("/login")}>Go to sign in</Button>
+              </div>
             </>
           ) : wasExamOnly ? (
-            <p style={{ color: "var(--text-secondary)", fontSize: 13, textAlign: "center", margin: "12px 0 0" }}>
-              You can close this tab now.
-            </p>
+            <p className="te-note">You can close this tab now.</p>
           ) : (
-            <button style={S.primaryBtn} onClick={() => navigate("/student/e-assessments")}>
-              Back to Assessments
-            </button>
+            <div className="te-actions">
+              <Button variant="primary" Icon={ArrowLeft} onClick={() => navigate("/student/e-assessments")}>Back to assessments</Button>
+            </div>
           )}
-        </div>
-        <div style={{ position: "absolute", top: 20, right: 24 }}>{ThemeToggle()}</div>
-      </div>
+        </ExamCard>
+      </ExamStage>
     );
   }
 
+  /* Exam lock screen — a reviewed §2 exception (see ALLOW in check-ui-rules),
+     now an opaque full-screen page rather than a translucent backdrop. */
   if (phase === "locked") {
     return (
-      <div style={S.lockOverlay} role="main">
-        <div
-          className="dash-card"
+      <div className="te-lock" role="main">
+        <ExamCard
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="lock-title"
           aria-describedby="lock-desc"
-          style={{ ...S.panelCard, border: "1px solid var(--destructive)", maxWidth: 440 }}
+          Icon={Lock}
+          tone="danger"
+          title="Device locked"
+          titleId="lock-title"
+          desc={lockReason}
+          descId="lock-desc"
         >
-          <div style={{ ...S.iconCircle, background: "var(--destructive-tint)" }}>
-            <Lock size={26} color="var(--destructive)" aria-hidden="true" />
-          </div>
-          <h1 id="lock-title" data-phase-heading tabIndex={-1} style={{ margin: "16px 0 10px", color: "var(--destructive)", fontSize: 19, fontWeight: 800, textAlign: "center" }}>Device Locked</h1>
-          <p id="lock-desc" style={{ color: "var(--text-secondary)", lineHeight: 1.7, fontSize: 13.5, textAlign: "center", margin: "0 0 16px" }}>{lockReason}</p>
           {canResume ? (
             <>
-              <p style={{ color: "var(--success)", fontSize: 13, fontWeight: 700, lineHeight: 1.6, textAlign: "center", margin: "0 0 12px" }}>
-                An administrator has unlocked your exam. Press Resume on this device to continue.
-              </p>
-              <button
-                onClick={handleResume}
-                disabled={resuming}
-                style={{ width: "100%", padding: "12px 16px", borderRadius: 10, border: "none", background: "var(--success)", color: "#fff", fontWeight: 800, fontSize: 14, cursor: resuming ? "wait" : "pointer", opacity: resuming ? 0.7 : 1 }}
-              >
-                {resuming ? "Resuming…" : "Resume exam"}
-              </button>
+              <div className="dc-inline" data-tone="success" style={{ marginTop: 0, marginBottom: 14 }}>
+                <CheckCircle2 size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
+                <span className="dc-inline-text">An administrator has unlocked your exam. Select Resume exam on this device to continue.</span>
+              </div>
+              <div className="te-actions">
+                <Button variant="primary" onClick={handleResume} loading={resuming} disabled={resuming}>
+                  {resuming ? "Resuming…" : "Resume exam"}
+                </Button>
+              </div>
             </>
           ) : (
             <>
-              <p style={{ color: "var(--text-muted)", fontSize: 12, lineHeight: 1.6, textAlign: "center" }}>
-                This screen will stay locked until an administrator clears it, or the exam ends.
-                Please contact your invigilator or school admin — it unlocks here automatically, no need to refresh.
+              <p className="te-note">
+                This screen stays locked until an administrator clears it or the exam ends. Contact your invigilator
+                or school admin. It unlocks here automatically, so you do not need to refresh.
               </p>
-              <button
-                onClick={handleCheckAgain}
-                disabled={resuming}
-                style={{ width: "100%", marginTop: 8, padding: "10px 16px", borderRadius: 10, border: "1px solid var(--border)", background: "transparent", color: "var(--text-secondary)", fontWeight: 700, fontSize: 13, cursor: resuming ? "wait" : "pointer" }}
-              >
-                {resuming ? "Checking…" : "Check again"}
-              </button>
+              <div className="te-actions" style={{ marginTop: 16 }}>
+                <Button Icon={RefreshCw} onClick={handleCheckAgain} loading={resuming} disabled={resuming}>
+                  {resuming ? "Checking…" : "Check again"}
+                </Button>
+              </div>
             </>
           )}
-          {resumeMsg && (
-            <p role="alert" style={{ color: "var(--destructive)", fontSize: 12, lineHeight: 1.5, textAlign: "center", margin: "10px 0 0" }}>{resumeMsg}</p>
-          )}
-          {pollNotice && (
-            <p role="alert" style={{ color: "var(--destructive)", fontSize: 12, lineHeight: 1.5, textAlign: "center", margin: "10px 0 0" }}>{pollNotice}</p>
-          )}
+          {resumeMsg && <p role="alert" className="te-err">{resumeMsg}</p>}
+          {pollNotice && <p role="alert" className="te-err">{pollNotice}</p>}
           {needsRelogin && (
-            <button
-              onClick={reloginAfterLock}
-              style={{ width: "100%", marginTop: 10, padding: "10px 16px", borderRadius: 10, border: "none", background: "var(--primary)", color: "#fff", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
-            >
-              Sign in again
-            </button>
+            <div className="te-actions" style={{ marginTop: 10 }}>
+              <Button variant="primary" Icon={LogIn} onClick={reloginAfterLock}>Sign in again</Button>
+            </div>
           )}
-        </div>
+        </ExamCard>
       </div>
     );
   }
@@ -3263,60 +3277,60 @@ Download the exam file, then open it. Safe Exam Browser starts and loads this ex
   /* ── step 1: reveal the token, force a minimum reading time ── */
   if (phase === "reveal") {
     return (
-      <div className="dash-main" role="main" style={S.stateWrap}>
-        <div className="dash-card" style={S.panelCard}>
-          <div style={{ ...S.iconCircle, background: "var(--primary-tint)" }}>
-            <KeyRound size={26} color="var(--primary)" aria-hidden="true" />
-          </div>
-          <h1 data-phase-heading tabIndex={-1} style={{ margin: "16px 0 8px", color: "var(--text)", fontSize: 18, fontWeight: 800, textAlign: "center" }}>Your Exam Token</h1>
-          <p style={{ color: "var(--text-secondary)", fontSize: 13, lineHeight: 1.7, margin: "0 0 18px", textAlign: "center" }}>
-            This token belongs only to you for this assessment. Write it down or save it somewhere
-            safe — you'll need to type it again on the next screen to open your paper, and it will
-            lock to whichever device you use first.
-          </p>
-          <div style={S.tokenDisplay} aria-hidden="true">{token}</div>
+      <ExamStage corner={themeToggle}>
+        <ExamCard
+          Icon={KeyRound}
+          tone="primary"
+          title="Your exam token"
+          desc="This token belongs only to you for this assessment. Write it down or keep it somewhere safe. You will type it on the next screen to open your paper, and it locks to the first device you use."
+        >
+          <div className="te-token" aria-hidden="true">{token}</div>
           <p className="sr-only">Your exam token is: {spellOut(token)}. Write it down; you will type it on the next screen.</p>
-          <button
-            style={{ ...S.primaryBtn, opacity: revealCountdown > 0 ? 0.55 : 1, cursor: revealCountdown > 0 ? "not-allowed" : "pointer" }}
-            onClick={confirmSaved}
-            disabled={revealCountdown > 0}
-          >
-            {revealCountdown > 0 ? `I've saved my token (${revealCountdown}s)` : "I've saved my token — Continue"}
-          </button>
-        </div>
-        <div style={{ position: "absolute", top: 20, right: 24 }}>{ThemeToggle()}</div>
-      </div>
+          <div className="te-actions">
+            <Button variant="primary" onClick={confirmSaved} disabled={revealCountdown > 0}>
+              {revealCountdown > 0 ? `I have saved my token (${revealCountdown}s)` : "I have saved my token, continue"}
+            </Button>
+          </div>
+        </ExamCard>
+      </ExamStage>
     );
   }
 
   /* ── step 2: re-enter the token to prove it was saved, then activate ── */
   if (phase === "verify") {
+    const needsCam = security.require_camera && !camTestDone;
+    const needsShare = security.require_screen_share && screenStatus !== "sharing";
     return (
-      <div className="dash-main" role="main" style={S.stateWrap}>
-        <form className="dash-card" style={S.panelCard} onSubmit={handleVerifySubmit} aria-labelledby="verify-title">
-          <div style={{ ...S.iconCircle, background: "var(--primary-tint)" }}>
-            <PenLine size={26} color="var(--primary)" aria-hidden="true" />
-          </div>
-          <h1 id="verify-title" data-phase-heading tabIndex={-1} style={{ margin: "16px 0 8px", color: "var(--text)", fontSize: 18, fontWeight: 800, textAlign: "center" }}>Enter Your Token to Begin</h1>
-          <p id="verify-help" style={{ color: "var(--text-secondary)", fontSize: 13, lineHeight: 1.7, margin: "0 0 18px", textAlign: "center" }}>
-            Type the token you just saved. Once it's accepted, your paper opens and this device
-            locks to the exam until you submit.
-          </p>
+      <ExamStage corner={themeToggle}>
+        <ExamCard
+          as="form"
+          wide
+          onSubmit={handleVerifySubmit}
+          aria-labelledby="verify-title"
+          Icon={PenLine}
+          tone="primary"
+          title="Enter your token to begin"
+          titleId="verify-title"
+          desc="Type the token you just saved. Once it is accepted, your paper opens and this device locks to the exam until you submit."
+          descId="verify-help"
+        >
           {security.require_camera ? (
-            <div style={{ margin: "0 0 16px", padding: 12, border: `1px dashed ${camTestDone ? "var(--success)" : "var(--destructive)"}`, borderRadius: "var(--radius-sm)", textAlign: "center" }}>
-              <p style={{ color: "var(--text-muted)", fontSize: 11.5, lineHeight: 1.6, margin: "0 0 10px" }}>
-                <Camera size={12} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: 4 }} />
-                <strong>Required: camera check.</strong> Sit in the middle of the frame, facing the screen. Your photo is taken
-                automatically once you are in position, and the exam cannot start until it is done.
+            <section className="te-check" data-state={camTestDone ? "done" : undefined} aria-labelledby="te-cam-head">
+              <div className="te-check-head" id="te-cam-head">
+                <Camera size={15} aria-hidden="true" />
+                Camera check
+                <Badge tone={camTestDone ? "success" : "danger"}>{camTestDone ? "Done" : "Required"}</Badge>
+              </div>
+              <p className="te-check-body">
+                Sit in the middle of the frame, facing the screen. Your photo is taken automatically once you are in position,
+                and the exam cannot start until it is done.
               </p>
 
               {camTestStage === "idle" && (
-                <button type="button" style={{ ...S.secondaryBtn, margin: "0 auto", justifyContent: "center" }} onClick={startCamTest} disabled={activating}>
-                  <Camera size={14} aria-hidden="true" /> Start camera check
-                </button>
+                <Button Icon={Camera} onClick={startCamTest} disabled={activating}>Start camera check</Button>
               )}
               {camTestStage === "starting" && (
-                <p role="status" style={{ color: "var(--text-secondary)", fontSize: 12.5, margin: 0 }}>Starting camera…</p>
+                <p role="status" className="te-note" style={{ color: "var(--text-secondary)" }}>Starting camera…</p>
               )}
               {camTestStage === "positioning" && (
                 <>
@@ -3324,7 +3338,7 @@ Download the exam file, then open it. Safe Exam Browser starts and loads this ex
                     The camera preview is visual. Spoken guidance will tell you how to position yourself.
                     Your photo is taken automatically when you hold a good position.
                   </p>
-                  <div style={{ position: "relative", width: "100%", maxWidth: 320, aspectRatio: "4 / 3", margin: "0 auto", background: "#000", borderRadius: 10, overflow: "hidden" }}>
+                  <div className="te-cam">
                     <video
                       ref={camTestVideoRef}
                       muted
@@ -3333,9 +3347,9 @@ Download the exam file, then open it. Safe Exam Browser starts and loads this ex
                       aria-hidden="true"
                       style={{ width: "100%", height: "100%", objectFit: "cover", transform: "scaleX(-1)" }}
                     />
-                    <div aria-hidden="true" style={{ position: "absolute", left: "50%", top: "46%", width: "44%", height: "72%", transform: "translate(-50%, -50%)", border: `3px dashed ${camTestGood ? "#22c55e" : "rgba(255,255,255,0.85)"}`, borderRadius: "50%", boxShadow: "0 0 0 999px rgba(0,0,0,0.38)", pointerEvents: "none" }} />
+                    <div aria-hidden="true" className="te-cam-guide" data-good={camTestGood ? "true" : undefined} />
                   </div>
-                  <p role="status" aria-live="polite" aria-atomic="true" style={{ color: camTestGood ? "var(--success)" : "var(--text)", fontSize: 13, fontWeight: 700, lineHeight: 1.5, margin: "10px 0 6px" }}>
+                  <p role="status" aria-live="polite" aria-atomic="true" className="te-cam-hint" data-good={camTestGood ? "true" : undefined}>
                     {camTestHint || "Looking for your face…"}
                   </p>
                   {!camTestManual && (
@@ -3345,121 +3359,129 @@ Download the exam file, then open it. Safe Exam Browser starts and loads this ex
                       aria-valuemin={0}
                       aria-valuemax={CAM_TEST_HOLD_TICKS}
                       aria-valuenow={camTestHold}
-                      style={{ height: 6, maxWidth: 320, margin: "0 auto", borderRadius: 3, background: "var(--border)", overflow: "hidden" }}
+                      className="te-hold"
                     >
-                      <div style={{ height: "100%", width: `${Math.min(100, (camTestHold / CAM_TEST_HOLD_TICKS) * 100)}%`, background: "var(--success)", transition: "width .3s" }} />
+                      <div style={{ width: `${Math.min(100, (camTestHold / CAM_TEST_HOLD_TICKS) * 100)}%` }} />
                     </div>
                   )}
                   {camTestManual && (
-                    <button type="button" style={{ ...S.secondaryBtn, margin: "8px auto 0", justifyContent: "center" }} onClick={() => takeCamTestPhoto(null)}>
-                      <Camera size={14} aria-hidden="true" /> Take photo
-                    </button>
+                    <div style={{ marginTop: 10 }}>
+                      <Button Icon={Camera} onClick={() => takeCamTestPhoto(null)}>Take photo</Button>
+                    </div>
                   )}
                 </>
               )}
               {camTestStage === "captured" && (
-                <>
-                  <img src={camTestPhoto} alt="Your camera check photo" style={{ width: "100%", maxWidth: 260, borderRadius: 10, display: "block", margin: "0 auto 8px" }} />
-                  {camTestSaving && <p role="status" style={{ color: "var(--text-secondary)", fontSize: 12.5, margin: "0 0 6px" }}>Saving your photo…</p>}
-                  {camTestDone && (
-                    <p role="status" style={{ color: "var(--success)", fontSize: 12.5, fontWeight: 700, lineHeight: 1.6, margin: "0 0 6px" }}>
-                      Photo saved. Keep your face in this same position, centred and facing the screen, for the whole exam.
-                    </p>
-                  )}
-                  {!camTestSaving && !camTestDone && (
-                    <button type="button" style={{ ...S.secondaryBtn, margin: "0 auto 6px", justifyContent: "center" }} onClick={() => saveCamTestPhoto(camTestPhoto)}>
-                      Try saving again
-                    </button>
-                  )}
-                  <button type="button" style={{ ...S.secondaryBtn, margin: "0 auto", justifyContent: "center" }} onClick={retakeCamTest} disabled={camTestSaving || activating}>
-                    Retake photo
-                  </button>
-                </>
+                <div className="te-cam-captured">
+                  <img src={camTestPhoto} alt="Your camera check photo" />
+                  <div style={{ display: "grid", gap: 8, alignContent: "start", minWidth: 0 }}>
+                    {camTestSaving && <p role="status" className="te-note" style={{ color: "var(--text-secondary)" }}>Saving your photo…</p>}
+                    {camTestDone && (
+                      <p role="status" className="te-note" style={{ color: "var(--success)", fontWeight: 500 }}>
+                        Photo saved. Keep your face in this position, centred and facing the screen, for the whole exam.
+                      </p>
+                    )}
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      {!camTestSaving && !camTestDone && (
+                        <Button size="sm" Icon={RefreshCw} onClick={() => saveCamTestPhoto(camTestPhoto)}>Try saving again</Button>
+                      )}
+                      <Button size="sm" Icon={Camera} onClick={retakeCamTest} disabled={camTestSaving || activating}>Retake photo</Button>
+                    </div>
+                  </div>
+                </div>
               )}
-              {camTestError && (
-                <p role="alert" style={{ color: "var(--destructive)", fontSize: 12, fontWeight: 600, lineHeight: 1.5, margin: "8px 0 0" }}>{camTestError}</p>
-              )}
-            </div>
+              {camTestError && <p role="alert" className="te-err">{camTestError}</p>}
+            </section>
           ) : (
-            <p style={{ color: "var(--text-muted)", fontSize: 11.5, lineHeight: 1.6, margin: "0 0 16px", textAlign: "center" }}>
-              <Camera size={12} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: 4 }} />
+            <p className="te-note te-note-row" style={{ marginBottom: 14 }}>
+              <CameraOff size={13} aria-hidden="true" />
               Camera monitoring is not used for this exam.
             </p>
           )}
+
           {security.require_screen_share && (
-          <div style={{ margin: "0 0 16px", padding: 12, border: `1px dashed ${screenStatus === "sharing" ? "var(--success)" : "var(--destructive)"}`, borderRadius: "var(--radius-sm)", textAlign: "center" }}>
-            <p style={{ color: "var(--text-muted)", fontSize: 11.5, lineHeight: 1.6, margin: "0 0 8px" }}>
-              <MonitorUp size={12} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: 4 }} />
-              <strong>Required:</strong> you must share your <strong>entire screen</strong> (not a single
-              window or tab) before the exam can start. When your browser asks, pick the
-              "Entire Screen" option and press Share.
-            </p>
-            {screenStatus === "sharing" ? (
-              <>
-                <p role="status" style={{ color: "var(--success)", fontSize: 12, fontWeight: 700, margin: "0 0 6px" }}>
-                  Entire screen is being shared.
-                </p>
-                <button type="button" style={{ ...S.secondaryBtn, margin: "0 auto", justifyContent: "center" }} onClick={startScreenShare} disabled={activating}>
-                  Change screen
-                </button>
-              </>
-            ) : (
-              <button type="button" style={{ ...S.secondaryBtn, margin: "0 auto", justifyContent: "center" }} onClick={startScreenShare} disabled={activating}>
-                <MonitorUp size={14} aria-hidden="true" /> {screenError ? "Try sharing screen again" : "Share my entire screen"}
-              </button>
-            )}
-            {screenError && screenStatus !== "sharing" && (
-              <p role="alert" style={{ color: "var(--destructive)", fontSize: 12, fontWeight: 600, margin: "8px 0 0" }}>{screenError}</p>
-            )}
-          </div>
+            <section className="te-check" data-state={screenStatus === "sharing" ? "done" : undefined} aria-labelledby="te-share-head">
+              <div className="te-check-head" id="te-share-head">
+                <MonitorUp size={15} aria-hidden="true" />
+                Screen sharing
+                <Badge tone={screenStatus === "sharing" ? "success" : "danger"}>{screenStatus === "sharing" ? "Sharing" : "Required"}</Badge>
+              </div>
+              <p className="te-check-body">
+                Share your <strong>entire screen</strong>, not a single window or tab, before the exam can start. When your
+                browser asks, pick Entire screen and select Share.
+              </p>
+              {screenStatus === "sharing" ? (
+                <Button size="sm" Icon={MonitorUp} onClick={startScreenShare} disabled={activating}>Change screen</Button>
+              ) : (
+                <Button Icon={MonitorUp} onClick={startScreenShare} disabled={activating}>
+                  {screenError ? "Try sharing screen again" : "Share my entire screen"}
+                </Button>
+              )}
+              {screenError && screenStatus !== "sharing" && <p role="alert" className="te-err">{screenError}</p>}
+            </section>
           )}
-          <label htmlFor="verify-token" className="sr-only">Exam token</label>
-          <input
-            id="verify-token"
-            style={S.verifyInput}
-            value={verifyInput}
-            onChange={(e) => { setVerifyInput(e.target.value); setVerifyError(""); }}
-            placeholder="Enter token"
-            autoFocus
-            autoComplete="off"
-            autoCapitalize="characters"
-            aria-invalid={!!verifyError}
-            aria-describedby={verifyError ? "verify-help verify-error" : "verify-help"}
-          />
-          {verifyError && <p id="verify-error" role="alert" style={{ color: "var(--destructive)", fontSize: 12.5, fontWeight: 600, margin: "10px 0 0", textAlign: "center" }}>{verifyError}</p>}
-          <button style={{ ...S.primaryBtn, marginTop: 18 }} type="submit" disabled={activating || !verifyInput.trim() || (security.require_camera && !camTestDone) || (security.require_screen_share && screenStatus !== "sharing")}>
-            {activating ? (startStep || "Starting…") : (security.require_camera && !camTestDone) ? "Complete the camera check to start" : (security.require_screen_share && screenStatus !== "sharing") ? "Share your screen to start" : "Start Exam"}
-          </button>
-          <button
-            type="button"
-            style={{ ...S.secondaryBtn, marginTop: 10, width: "100%", justifyContent: "center" }}
-            onClick={() => setPhase("reveal")}
-            disabled={activating}
-          >
-            Show token again
-          </button>
-        </form>
-        <div style={{ position: "absolute", top: 20, right: 24 }}>{ThemeToggle()}</div>
-      </div>
+
+          <div className="dc-field" style={{ marginTop: 4 }}>
+            <label htmlFor="verify-token" className="dc-field-label">Exam token</label>
+            <input
+              id="verify-token"
+              className="dc-input te-token-input"
+              value={verifyInput}
+              onChange={(e) => { setVerifyInput(e.target.value); setVerifyError(""); }}
+              placeholder="Enter token"
+              autoFocus
+              autoComplete="off"
+              autoCapitalize="characters"
+              aria-invalid={!!verifyError}
+              aria-describedby={verifyError ? "verify-help verify-error" : "verify-help"}
+            />
+          </div>
+          {verifyError && <p id="verify-error" role="alert" className="te-err">{verifyError}</p>}
+
+          <div className="te-actions" style={{ marginTop: 18 }}>
+            <Button
+              variant="primary"
+              type="submit"
+              loading={activating}
+              disabled={activating || !verifyInput.trim() || needsCam || needsShare}
+            >
+              {activating ? (startStep || "Starting…") : needsCam ? "Complete the camera check to start" : needsShare ? "Share your screen to start" : "Start exam"}
+            </Button>
+            <Button Icon={KeyRound} onClick={() => setPhase("reveal")} disabled={activating}>Show token again</Button>
+          </div>
+        </ExamCard>
+      </ExamStage>
     );
   }
 
   /* ── active exam ── */
+  const total = questions.length;
+  const qi = Math.min(currentQuestionIndex, Math.max(total - 1, 0));
+  const q = questions[qi];
+  const answeredCount = questions.filter(isAnswered).length;
+  const onLast = qi >= total - 1;
+  const saveTone = (!online || autosaveFailed) ? "danger" : "ok";
+
   return (
-    <main className="dash-main exam-page-container" style={S.page}>
+    <main className="te-page">
       <a className="skip-link" href="#exam-question" onClick={(e) => { e.preventDefault(); qHeadingRef.current?.focus(); }}>Skip to question</a>
-      <div className="exam-top-bar" style={S.topBar}>
-        <div>
-          <h1 style={S.examTitle}>{assessment?.title}</h1>
-          <p style={S.examMeta}>{assessment?.subject} · Token <strong style={{ color: "var(--primary)" }} aria-label={`Token ${spellOut(token)}`}>{token}</strong></p>
-          <p aria-live="off" style={{ ...S.examMeta, fontSize: 11, marginTop: 2, color: (autosaveFailed || !online) ? "var(--destructive)" : "var(--text-muted)" }}>
+
+      <div className="te-top">
+        <div style={{ minWidth: 0 }}>
+          <h1 className="te-title">{assessment?.title}</h1>
+          <div className="te-meta">
+            {assessment?.subject && <span>{assessment.subject}</span>}
+            <span>Token <code className="te-code" aria-label={`Token ${spellOut(token)}`}>{token}</code></span>
+          </div>
+          <p aria-live="off" className="te-save" data-tone={saveTone}>
+            {!online ? <WifiOff size={13} aria-hidden="true" /> : autosaveFailed ? <AlertTriangle size={13} aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
             {!online
-              ? "Offline — your answers are saved on this device and will sync when you're back online"
+              ? "Offline. Your answers are saved on this device and sync when you are back online."
               : autosaveFailed
-                ? "Couldn't reach the server — answers are safe on this device, retrying in 30 seconds"
+                ? "Could not reach the server. Answers are safe on this device; retrying in 30 seconds."
                 : lastSavedAt
-                  ? `Saved on this device · synced to the server at ${lastSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
-                  : "Answers are saved on this device and synced to the server every 30 seconds"}
+                  ? `Saved on this device · synced at ${lastSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                  : "Answers are saved on this device and synced every 30 seconds."}
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -3468,96 +3490,96 @@ Download the exam file, then open it. Safe Exam Browser starts and loads this ex
             tabIndex={0}
             aria-live="off"
             aria-label={`Time remaining: ${spokenTime(secondsLeft)}. Press Alt and T from anywhere to hear this.`}
-            style={{ ...S.timer, color: secondsLeft < 60 ? "var(--destructive)" : "var(--text)" }}
+            className="te-timer"
+            data-low={secondsLeft < 60 ? "true" : secondsLeft < 300 ? "warn" : undefined}
           >
             <Timer size={16} aria-hidden="true" /> <span aria-hidden="true">{mmss(secondsLeft)}</span>
           </div>
-          {ThemeToggle()}
+          {themeToggle}
         </div>
       </div>
 
       {cameraStatus === "active" && !faceVisible && (
-        <div className="eyes-off-flash" role="alert" style={S.eyesOffBanner}>
-          <EyeOff size={18} color="#fff" aria-hidden="true" style={{ flexShrink: 0 }} />
-          <span style={S.eyesOffBannerText}>Keep your eyes on the computer — this is being photographed for review</span>
+        <div className="te-eyes" role="alert">
+          <EyeOff size={17} aria-hidden="true" style={{ flexShrink: 0 }} />
+          <span>Keep your eyes on the computer. This is being photographed for review.</span>
         </div>
       )}
 
       {cameraStatus === "active" && faceVisible && positionDrift && (
-        <div role="status" style={S.warningStrip}>
-          <Camera size={16} color="var(--warning)" aria-hidden="true" style={{ flexShrink: 0 }} />
-          <span>Move back to the position from your camera check: face centred in the frame, looking at the screen.</span>
+        <div className="dc-inline" data-tone="warning" role="status" style={{ marginTop: 0, marginBottom: 12 }}>
+          <Camera size={15} aria-hidden="true" style={{ flexShrink: 0, color: "var(--warning)" }} />
+          <span className="dc-inline-text">Move back to the position from your camera check: face centred in the frame, looking at the screen.</span>
         </div>
       )}
 
       {violations > 0 && (
-        <div role="alert" style={S.warningStrip}>
-          <ShieldAlert size={16} color="var(--warning)" aria-hidden="true" style={{ flexShrink: 0 }} />
-          <span>Warning {violations}/{MAX_VIOLATIONS}: suspicious activity detected on this device. {security.lock_on_violations ? <>Reaching {MAX_VIOLATIONS} will lock your exam.</> : "This is being recorded."}</span>
+        <div className="dc-inline" data-tone="warning" role="alert" style={{ marginTop: 0, marginBottom: 12 }}>
+          <ShieldAlert size={15} aria-hidden="true" style={{ flexShrink: 0, color: "var(--warning)" }} />
+          <span className="dc-inline-text">
+            Warning {violations} of {MAX_VIOLATIONS}: suspicious activity detected on this device.{" "}
+            {security.lock_on_violations ? <>Reaching {MAX_VIOLATIONS} locks your exam.</> : "This is being recorded."}
+          </span>
         </div>
       )}
 
       {/* Camera monitoring is optional, so a missing/declined camera is
           just informational, not a warning — the exam is unaffected. */}
       {cameraStatus === "off" && !security.require_camera && (
-        <div role="status" style={S.infoStrip}>
-          <CameraOff size={16} color="var(--info)" aria-hidden="true" style={{ flexShrink: 0 }} />
-          <span>Camera monitoring is off for this session. Your exam will continue as normal.</span>
+        <div className="dc-inline" data-tone="info" role="status" style={{ marginTop: 0, marginBottom: 12 }}>
+          <CameraOff size={15} aria-hidden="true" style={{ flexShrink: 0, color: "var(--info)" }} />
+          <span className="dc-inline-text">Camera monitoring is off for this session. Your exam continues as normal.</span>
         </div>
       )}
 
       {security.require_camera && cameraStatus === "off" && !submitting && !security.accessibility_mode && (
-        <div style={S.lockOverlay}>
-          <div
-            className="dash-card"
+        <div className="te-lock">
+          <ExamCard
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="cam-overlay-title"
             aria-describedby="cam-overlay-desc"
-            style={{ ...S.panelCard, border: "1px solid var(--destructive)", maxWidth: 440 }}
+            level={2}
+            Icon={CameraOff}
+            tone="danger"
+            title="Camera required"
+            titleId="cam-overlay-title"
+            desc="This exam needs your camera on the whole time. Turn it back on to continue. Your timer keeps running."
+            descId="cam-overlay-desc"
           >
-            <div style={{ ...S.iconCircle, background: "var(--destructive-tint)" }}>
-              <CameraOff size={26} color="var(--destructive)" aria-hidden="true" />
+            {cameraError && <p role="alert" className="te-err" style={{ margin: "0 0 14px" }}>{cameraError}</p>}
+            <div className="te-actions">
+              <Button variant="primary" Icon={Camera} autoFocus onClick={retryCamera}>Try my camera again</Button>
             </div>
-            <h2 id="cam-overlay-title" style={{ margin: "16px 0 10px", color: "var(--destructive)", fontSize: 19, fontWeight: 800, textAlign: "center" }}>Camera required</h2>
-            <p id="cam-overlay-desc" style={{ color: "var(--text-secondary)", lineHeight: 1.7, fontSize: 13.5, textAlign: "center", margin: "0 0 16px" }}>
-              This exam requires your camera to stay on the whole time. Turn it back on to continue. Your timer keeps running.
-            </p>
-            {cameraError && <p role="alert" style={{ color: "var(--destructive)", fontSize: 12.5, fontWeight: 600, margin: "0 0 12px", textAlign: "center" }}>{cameraError}</p>}
-            <button type="button" autoFocus style={{ ...S.primaryBtn, justifyContent: "center" }} onClick={retryCamera}>
-              <Camera size={14} aria-hidden="true" /> Try my camera again
-            </button>
-          </div>
+          </ExamCard>
         </div>
       )}
 
       {security.require_screen_share && screenStatus !== "sharing" && !submitting && (
-        <div style={S.lockOverlay}>
-          <div
-            className="dash-card"
+        <div className="te-lock">
+          <ExamCard
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="screen-overlay-title"
             aria-describedby="screen-overlay-desc"
-            style={{ ...S.panelCard, border: "1px solid var(--destructive)", maxWidth: 440 }}
+            level={2}
+            Icon={MonitorUp}
+            tone="danger"
+            title="Screen sharing required"
+            titleId="screen-overlay-title"
+            desc="Your entire screen must stay shared for the whole exam. Share it again to continue. Your timer keeps running."
+            descId="screen-overlay-desc"
           >
-            <div style={{ ...S.iconCircle, background: "var(--destructive-tint)" }}>
-              <MonitorUp size={26} color="var(--destructive)" aria-hidden="true" />
+            {screenError && <p role="alert" className="te-err" style={{ margin: "0 0 14px" }}>{screenError}</p>}
+            <div className="te-actions">
+              <Button variant="primary" Icon={MonitorUp} autoFocus onClick={startScreenShare}>Share my entire screen</Button>
             </div>
-            <h2 id="screen-overlay-title" style={{ margin: "16px 0 10px", color: "var(--destructive)", fontSize: 19, fontWeight: 800, textAlign: "center" }}>Screen sharing required</h2>
-            <p id="screen-overlay-desc" style={{ color: "var(--text-secondary)", lineHeight: 1.7, fontSize: 13.5, textAlign: "center", margin: "0 0 16px" }}>
-              Your entire screen must stay shared for the whole exam. Share it again to continue. Your timer keeps running.
-            </p>
-            {screenError && <p role="alert" style={{ color: "var(--destructive)", fontSize: 12.5, fontWeight: 600, margin: "0 0 12px", textAlign: "center" }}>{screenError}</p>}
-            <button type="button" autoFocus style={{ ...S.primaryBtn, justifyContent: "center" }} onClick={startScreenShare}>
-              <MonitorUp size={14} aria-hidden="true" /> Share my entire screen
-            </button>
-          </div>
+          </ExamCard>
         </div>
       )}
 
       {screenStatus === "sharing" && (
-        <div style={{ position: "fixed", bottom: 18, left: 18, zIndex: 500, display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", fontSize: 11, fontWeight: 600, color: "var(--text-secondary)", boxShadow: "0 8px 24px rgba(0,0,0,0.18)" }}>
+        <div className="te-float te-float-left">
           <MonitorUp size={12} aria-hidden="true" /> Screen shared for review
         </div>
       )}
@@ -3567,21 +3589,20 @@ Download the exam file, then open it. Safe Exam Browser starts and loads this ex
           monitoring, not a hidden check. Only rendered when a camera is
           actually in use, since monitoring is optional. */}
       {(cameraStatus === "requesting" || cameraStatus === "active" || cameraStatus === "nomodel") && (
-        <div style={S.camWidget}>
-          <div aria-hidden="true" style={{ ...S.camDot, background: faceVisible ? "var(--success)" : "var(--destructive)" }} />
-          <video
-            ref={videoRef}
-            muted
-            autoPlay
-            playsInline
-            aria-hidden="true"
-            onLoadedMetadata={(e) => { const p = e.currentTarget.play(); if (p && p.catch) p.catch(() => {}); }}
-            style={S.camVideo}
-          />
-          <div aria-hidden="true" style={{ fontSize: 10, color: "var(--text-muted)", maxWidth: 130, textAlign: "center", lineHeight: 1.3 }}>
-            Stay in your camera-check position
+        <div className="te-float te-camwidget">
+          <div className="te-camwidget-video">
+            <video
+              ref={videoRef}
+              muted
+              autoPlay
+              playsInline
+              aria-hidden="true"
+              onLoadedMetadata={(e) => { const p = e.currentTarget.play(); if (p && p.catch) p.catch(() => {}); }}
+              style={S.camVideo}
+            />
+            <span aria-hidden="true" className="te-camdot" data-ok={faceVisible ? "true" : undefined} />
           </div>
-          <div style={S.camStatusText} aria-live="off">
+          <div className="te-camwidget-status" aria-live="off" data-tone={cameraStatus === "active" && !faceVisible ? "danger" : undefined}>
             {cameraStatus === "requesting" ? (
               <><Camera size={12} aria-hidden="true" /> Starting camera…</>
             ) : cameraStatus === "nomodel" ? (
@@ -3589,396 +3610,249 @@ Download the exam file, then open it. Safe Exam Browser starts and loads this ex
             ) : faceVisible ? (
               <><Eye size={12} aria-hidden="true" /> Looking at screen</>
             ) : (
-              <><EyeOff size={12} color="var(--destructive)" aria-hidden="true" />
-                <span style={{ color: "var(--destructive)" }}>
-                  Eyes off screen — {faceAbsentSeconds}s{photosCaptured > 0 ? ` · ${photosCaptured} photo${photosCaptured !== 1 ? "s" : ""} sent` : ""}
-                </span>
+              <><EyeOff size={12} aria-hidden="true" />
+                Eyes off screen, {faceAbsentSeconds}s{photosCaptured > 0 ? ` · ${photosCaptured} photo${photosCaptured !== 1 ? "s" : ""} sent` : ""}
               </>
             )}
           </div>
+          <div aria-hidden="true" className="te-camwidget-hint">Stay in your camera-check position</div>
         </div>
       )}
 
       {assessment?.instructions && (
-        <div className="dash-card" role="note" aria-label="Exam instructions" style={S.instructionsBox}>
-          <ClipboardList size={16} color="var(--text-secondary)" aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
-          <span><strong>Instructions:</strong> {assessment.instructions}</span>
+        <div role="note" aria-label="Exam instructions" className="te-instructions">
+          <ClipboardList size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2, color: "var(--text-muted)" }} />
+          <div><strong>Instructions</strong><p>{assessment.instructions}</p></div>
         </div>
       )}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        {questions.length > 0 && (() => {
-          const total = questions.length;
-          const qi = Math.min(currentQuestionIndex, Math.max(total - 1, 0));
-          const q = questions[qi];
-          const answeredCount = questions.filter(isAnswered).length;
-          return (
-            <>
-              <p style={S.qProgress}>
-                Question {qi + 1} of {total} &nbsp;·&nbsp; {answeredCount} of {total} answered
-              </p>
+      {total > 0 && (
+        <div className="te-body">
+          <div style={{ display: "grid", gap: 14, minWidth: 0 }}>
+            <section key={q.id} className="te-q" role="group" aria-labelledby="exam-question">
+              <div className="te-q-head">
+                <span className="te-q-count">Question {qi + 1} of {total}</span>
+                <Badge>{q.marks} mark{q.marks !== 1 ? "s" : ""}</Badge>
+              </div>
+              <h2 id="exam-question" ref={qHeadingRef} tabIndex={-1} className="te-q-text">
+                <span className="sr-only">
+                  Question {qi + 1} of {total}, {isAnswered(q) ? "answered" : "not answered"}.{" "}
+                </span>
+                {q.question_text}
+              </h2>
 
-              <div key={q.id} className="dash-card" role="group" aria-labelledby="exam-question" style={S.qCard}>
-                <h2 id="exam-question" ref={qHeadingRef} tabIndex={-1} style={S.qText}>
-                  <span className="sr-only">
-                    Question {qi + 1} of {total}, {isAnswered(q) ? "answered" : "not answered"}.{" "}
-                  </span>
-                  <span aria-hidden="true" style={{ color: "var(--primary)", marginRight: 8 }}>Q{qi + 1}.</span>{q.question_text}
-                  <span style={S.qMarks}>{q.marks} mark{q.marks !== 1 ? "s" : ""}</span>
-                </h2>
+              {Array.isArray(q.images) && q.images.length > 0 && (
+                <div className="te-q-images">
+                  {q.images.map((img) => (
+                    <img
+                      key={img.id}
+                      src={resolveFileUrl(img.image_url)}
+                      alt={img.alt_text || img.description || "Diagram for this question. No text description was provided; ask your invigilator."}
+                    />
+                  ))}
+                </div>
+              )}
 
-                {Array.isArray(q.images) && q.images.length > 0 && (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
-                    {q.images.map((img) => (
-                      <img
-                        key={img.id}
-                        src={resolveFileUrl(img.image_url)}
-                        alt={img.alt_text || img.description || "Diagram for this question. No text description was provided; ask your invigilator."}
-                        style={{ maxWidth: 260, maxHeight: 220, objectFit: "contain", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg)" }}
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {q.question_type === "essay" && (assessment?.music_paper || assessment?.art_paper) ? (
-                  // Music or Art & Craft paper: typed answer + a button that unlocks the drawing pad.
-                  <MusicAnswerBox
-                    key={q.id}
-                    kind={assessment?.art_paper && !assessment?.music_paper ? "art" : "music"}
-                    qid={q.id}
-                    value={answers[q.id] || ""}
-                    onChange={(val) => saveAnswer(q.id, val)}
-                    renderText={(p) => <EssayEditor {...p} autoCapitalize={assessment?.auto_capitalize !== false} autoFullstop={assessment?.auto_fullstop !== false} />}
-                  />
-                ) : q.question_type === "essay" ? (
-                  <EssayEditor
-                    key={q.id}
-                    id={q.id}
-                    initialValue={answers[q.id] || ""}
-                    onChange={(html) => saveAnswer(q.id, html)}
-                    autoCapitalize={assessment?.auto_capitalize !== false}
-                    autoFullstop={assessment?.auto_fullstop !== false}
-                  />
-                ) : (
-                  <div role="radiogroup" aria-labelledby="exam-question" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    {q.options.map((o) => (
-                      <label key={o.option_label} className="exam-option-row" style={{
-                        ...S.optionRow,
-                        borderColor: answers[q.id] === o.option_label ? "var(--primary)" : "var(--border)",
-                        background: answers[q.id] === o.option_label ? "var(--primary-tint)" : "var(--bg)",
-                      }}>
+              {q.question_type === "essay" && (assessment?.music_paper || assessment?.art_paper) ? (
+                // Music or Art & Craft paper: typed answer + a button that unlocks the drawing pad.
+                <MusicAnswerBox
+                  key={q.id}
+                  kind={assessment?.art_paper && !assessment?.music_paper ? "art" : "music"}
+                  qid={q.id}
+                  value={answers[q.id] || ""}
+                  onChange={(val) => saveAnswer(q.id, val)}
+                  renderText={(p) => <EssayEditor {...p} autoCapitalize={assessment?.auto_capitalize !== false} autoFullstop={assessment?.auto_fullstop !== false} />}
+                />
+              ) : q.question_type === "essay" ? (
+                <EssayEditor
+                  key={q.id}
+                  id={q.id}
+                  initialValue={answers[q.id] || ""}
+                  onChange={(html) => saveAnswer(q.id, html)}
+                  autoCapitalize={assessment?.auto_capitalize !== false}
+                  autoFullstop={assessment?.auto_fullstop !== false}
+                />
+              ) : (
+                <div role="radiogroup" aria-labelledby="exam-question" className="te-opts">
+                  {q.options.map((o) => {
+                    const on = answers[q.id] === o.option_label;
+                    return (
+                      <label key={o.option_label} className="te-opt" data-on={on ? "true" : undefined}>
                         <input
                           type="radio"
                           name={`q_${q.id}`}
-                          checked={answers[q.id] === o.option_label}
+                          checked={on}
                           onChange={() => saveAnswer(q.id, o.option_label)}
-                          style={{ accentColor: "var(--primary)" }}
+                          className="sr-only"
                         />
-                        <span aria-hidden="true" style={{ fontWeight: 700, color: "var(--primary)" }}>{o.option_label}.</span>
+                        <span aria-hidden="true" className="te-opt-letter">{o.option_label}</span>
                         <span className="sr-only">Option {o.option_label}: </span>
-                        <span style={{ color: "var(--text)" }}>{o.option_text}</span>
+                        <span className="te-opt-text">{o.option_text}</span>
                       </label>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div style={S.navButtonsRow}>
-                <button
-                  type="button"
-                  aria-label={qi === 0 ? "Previous question (you are on the first question)" : `Previous question, question ${qi}`}
-                  style={{ ...S.navBtn, opacity: qi === 0 ? 0.45 : 1, cursor: qi === 0 ? "not-allowed" : "pointer" }}
-                  onClick={() => goToQuestion(qi - 1)}
-                  disabled={qi === 0}
-                >
-                  <ChevronLeft size={15} aria-hidden="true" /> Previous
-                </button>
-                <button
-                  type="button"
-                  aria-label={qi >= total - 1 ? "Next question (you are on the last question)" : `Next question, question ${qi + 2}`}
-                  style={{ ...S.navBtn, opacity: qi >= total - 1 ? 0.45 : 1, cursor: qi >= total - 1 ? "not-allowed" : "pointer" }}
-                  onClick={() => goToQuestion(qi + 1)}
-                  disabled={qi >= total - 1}
-                >
-                  Next <ChevronRight size={15} aria-hidden="true" />
-                </button>
-              </div>
-
-              <nav style={S.qnavWrap} aria-label="Question navigator">
-                <p style={S.qnavLabel} id="qnav-label">Jump to question</p>
-                <ul style={{ ...S.qnavStrip, listStyle: "none", margin: 0, padding: 0 }} aria-labelledby="qnav-label">
-                  {questions.map((qq, i) => {
-                    const answered = isAnswered(qq);
-                    const isCurrent = i === qi;
-                    return (
-                      <li key={qq.id} style={{ margin: 0, padding: 0 }}>
-                        <button
-                          type="button"
-                          title={answered ? `Question ${i + 1} — answered` : `Question ${i + 1} — not answered yet`}
-                          aria-label={`Question ${i + 1}, ${answered ? "answered" : "not answered"}${isCurrent ? ", current" : ""}`}
-                          aria-current={isCurrent ? "step" : undefined}
-                          onClick={() => goToQuestion(i)}
-                          style={{
-                            ...S.qnavBtn,
-                            background: answered ? "var(--success)" : "var(--bg)",
-                            borderColor: isCurrent ? "var(--primary)" : answered ? "var(--success)" : "var(--border)",
-                            boxShadow: isCurrent ? "0 0 0 2px var(--primary-tint)" : "none",
-                            color: answered ? "#fff" : "var(--text-secondary)",
-                          }}
-                        >
-                          {i + 1}
-                        </button>
-                      </li>
                     );
                   })}
-                </ul>
-              </nav>
-
-              <button
-                style={{ ...S.submitBtn, opacity: (submitting || qi < total - 1) ? 0.6 : 1, cursor: (submitting || qi < total - 1) ? "not-allowed" : "pointer" }}
-                onClick={() => { if (submitting || qi < total - 1) return; handleSubmit(false); }}
-                aria-disabled={submitting || qi < total - 1}
-                aria-describedby={qi < total - 1 ? "submit-hint" : undefined}
-              >
-                {submitting ? "Submitting…" : "Submit Assessment"}
-              </button>
-              {qi < total - 1 && (
-                <span id="submit-hint" className="sr-only">Go to the last question to submit.</span>
+                </div>
               )}
-            </>
-          );
-        })()}
-      </div>
+            </section>
+
+            <div className="te-nav">
+              <Button
+                Icon={ChevronLeft}
+                aria-label={qi === 0 ? "Previous question (you are on the first question)" : `Previous question, question ${qi}`}
+                onClick={() => goToQuestion(qi - 1)}
+                disabled={qi === 0}
+              >
+                Previous
+              </Button>
+              <Button
+                variant={onLast ? "secondary" : "primary"}
+                aria-label={onLast ? "Next question (you are on the last question)" : `Next question, question ${qi + 2}`}
+                onClick={() => goToQuestion(qi + 1)}
+                disabled={onLast}
+              >
+                Next <ChevronRight size={15} aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
+          <aside className="te-side" aria-label="Exam progress">
+            <div className="te-side-row">
+              <span className="te-side-label">Answered</span>
+              <span className="te-side-value">{answeredCount} of {total}</span>
+            </div>
+            <ProgressBar value={answeredCount} max={total} tone="success" />
+
+            <nav aria-label="Question navigator" style={{ marginTop: 18 }}>
+              <p className="te-side-label" id="qnav-label" style={{ margin: "0 0 10px" }}>Jump to question</p>
+              <ul className="te-qnav" aria-labelledby="qnav-label">
+                {questions.map((qq, i) => {
+                  const answered = isAnswered(qq);
+                  const isCurrent = i === qi;
+                  return (
+                    <li key={qq.id}>
+                      <button
+                        type="button"
+                        title={answered ? `Question ${i + 1}, answered` : `Question ${i + 1}, not answered yet`}
+                        aria-label={`Question ${i + 1}, ${answered ? "answered" : "not answered"}${isCurrent ? ", current" : ""}`}
+                        aria-current={isCurrent ? "step" : undefined}
+                        onClick={() => goToQuestion(i)}
+                        className="te-qnav-btn"
+                        data-answered={answered ? "true" : undefined}
+                      >
+                        {i + 1}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="te-legend" aria-hidden="true">
+                <span><i data-answered="true" />Answered</span>
+                <span><i />Not answered</span>
+                <span><i data-current="true" />Current</span>
+              </div>
+            </nav>
+
+            <div className="te-actions" style={{ marginTop: 18 }}>
+              <Button
+                variant="primary"
+                Icon={Send}
+                loading={submitting}
+                onClick={() => { if (submitting || !onLast) return; handleSubmit(false); }}
+                aria-disabled={submitting || !onLast}
+                aria-describedby={!onLast ? "submit-hint" : undefined}
+                className={submitting || !onLast ? "te-btn-off" : ""}
+              >
+                {submitting ? "Submitting…" : "Submit assessment"}
+              </Button>
+            </div>
+            {!onLast && <p id="submit-hint" className="te-note" style={{ marginTop: 8 }}>Go to the last question to submit.</p>}
+          </aside>
+        </div>
+      )}
     </main>
   );
 }
 
+/* ── layout helpers (module level so they keep their identity across the
+   once-a-second timer re-render; focus would be lost otherwise) ── */
+function ExamStage({ children, corner }) {
+  return (
+    <div className="te-stage" role="main">
+      {corner && <div className="te-corner">{corner}</div>}
+      {children}
+    </div>
+  );
+}
+
+function ExamCard({ as: Tag = "div", Icon, tone, chip, title, titleId, titleRole, desc, descId, level = 1, busy, wide, children, ...rest }) {
+  const H = level === 2 ? "h2" : "h1";
+  return (
+    <Tag className={`te-card${wide ? " is-wide" : ""}`} {...rest}>
+      {(Icon || busy) && (
+        <div className="te-card-top">
+          <span className="te-card-icon" data-tone={tone}>
+            {busy ? <Loader2 size={20} className="te-spin" aria-hidden="true" /> : <Icon size={20} aria-hidden="true" />}
+          </span>
+          {chip && <Badge tone={tone === "info" ? "info" : undefined}>{chip}</Badge>}
+        </div>
+      )}
+      {title && (
+        <H id={titleId} role={titleRole} data-phase-heading tabIndex={-1} className="te-card-title" aria-live={busy ? "polite" : undefined}>
+          {title}
+        </H>
+      )}
+      {desc && <p id={descId} className="te-card-desc">{desc}</p>}
+      {children}
+    </Tag>
+  );
+}
+
 /* ════════════════════════════════
-   STYLES — token-driven, mirrors
-   the dashboard's "D" style object
+   STYLES — only what the EssayEditor and camera video still use inline;
+   everything else lives in EXAM_CSS above, on the DashboardKit tokens.
 ════════════════════════════════ */
 const S = {
-  page: {
-    padding: "24px 32px 90px",
-    background: "var(--bg)",
-    color: "var(--text)",
-    minHeight: "100vh",
-    fontFamily: "'Inter', system-ui, sans-serif",
-    // Static maxWidth removed — sizing is now handled by the
-    // .exam-page-container class (see injectExamStyles above), which
-    // caps the exam view at 95% of the viewport width.
-    margin: "0 auto",
-    boxSizing: "border-box",
-  },
-  topBar: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 20,
-    flexWrap: "wrap",
-    gap: 14,
-    position: "sticky",
-    top: 0,
-    background: "var(--bg)",
-    paddingTop: 8,
-    paddingBottom: 12,
-    zIndex: 5,
-  },
-  examTitle: { margin: "0 0 4px", fontSize: 22, fontWeight: 800, color: "var(--text)", letterSpacing: "-0.01em" },
-  examMeta: { margin: 0, color: "var(--text-secondary)", fontSize: 13, fontWeight: 500 },
-  timer: {
-    display: "flex", alignItems: "center", gap: 7,
-    fontSize: 16, fontWeight: 800, fontFamily: "monospace",
-    background: "var(--card)", border: "1px solid var(--border)",
-    borderRadius: "var(--radius-sm)", padding: "9px 16px",
-    boxShadow: "var(--shadow-sm)",
-  },
-  themeToggle: {
-    background: "var(--card)", border: "1px solid var(--border)", color: "var(--text-secondary)",
-    width: 34, height: 34, borderRadius: 9, display: "flex", alignItems: "center",
-    justifyContent: "center", cursor: "pointer",
-  },
-  warningStrip: {
-    display: "flex", alignItems: "center", gap: 10,
-    background: "var(--warning-tint)", border: "1px solid var(--warning)",
-    color: "var(--warning)", borderRadius: "var(--radius-sm)",
-    padding: "10px 14px", fontSize: 13, fontWeight: 600, marginBottom: 16,
-  },
-  infoStrip: {
-    display: "flex", alignItems: "center", gap: 10,
-    background: "var(--info-tint)", border: "1px solid var(--info)",
-    color: "var(--info)", borderRadius: "var(--radius-sm)",
-    padding: "10px 14px", fontSize: 13, fontWeight: 600, marginBottom: 16,
-  },
-  eyesOffBanner: {
-    display: "flex", alignItems: "center", justifyContent: "center", gap: 10,
-    background: "var(--destructive)", border: "1px solid var(--destructive)",
-    borderRadius: "var(--radius-sm)", padding: "12px 14px", marginBottom: 16,
-  },
-  eyesOffBannerText: {
-    color: "#fff", fontSize: 14, fontWeight: 800, letterSpacing: "0.01em",
-  },
-  camWidget: {
-    position: "fixed", bottom: 18, right: 18, zIndex: 500,
-    display: "flex", flexDirection: "column", alignItems: "center", gap: 6,
-    background: "var(--card)", border: "1px solid var(--border)",
-    borderRadius: "var(--radius-sm)", padding: 8,
-    boxShadow: "0 8px 24px rgba(0,0,0,0.18)",
-  },
   camVideo: {
-    width: 120, height: 90, borderRadius: 8, objectFit: "cover",
+    width: "100%", height: "100%", objectFit: "cover", display: "block",
     background: "#000", transform: "scaleX(-1)", // mirror, like a real camera preview
-  },
-  camDot: {
-    position: "absolute", top: 14, right: 14,
-    width: 9, height: 9, borderRadius: "50%",
-    boxShadow: "0 0 0 2px var(--card)",
-  },
-  camStatusText: {
-    display: "flex", alignItems: "center", gap: 5,
-    fontSize: 11, fontWeight: 600, color: "var(--text-secondary)",
-  },
-  instructionsBox: {
-    display: "flex", gap: 10,
-    border: "1px solid var(--border)", borderRadius: "var(--radius)",
-    padding: "14px 16px", fontSize: 13, color: "var(--text-secondary)",
-    lineHeight: 1.7, marginBottom: 20, boxShadow: "var(--shadow-sm)",
-  },
-  qCard: {
-    border: "1px solid var(--border)", borderRadius: "var(--radius)",
-    padding: 20, boxShadow: "var(--shadow-sm)", transition: "box-shadow 0.15s ease",
-  },
-  qText: { margin: "0 0 14px", fontSize: 15, fontWeight: 600, color: "var(--text)", lineHeight: 1.6 },
-  qMarks: { float: "right", fontSize: 11, color: "var(--text-muted)", fontWeight: 700 },
-  // One-question-at-a-time nav (ported from exam.html's .q-progress /
-  // .nav-buttons-row / .qnav-wrap / .qnav-btn).
-  qProgress: { margin: 0, fontSize: 12.5, fontWeight: 700, color: "var(--text-muted)", letterSpacing: "0.02em" },
-  navButtonsRow: { display: "flex", gap: 10 },
-  navBtn: {
-    flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-    padding: 12, borderRadius: "var(--radius-sm)", border: "1px solid var(--border)",
-    background: "var(--card)", color: "var(--text)", fontSize: 13.5, fontWeight: 700,
-  },
-  qnavWrap: { marginTop: 4, paddingTop: 16, borderTop: "1px solid var(--border)" },
-  qnavLabel: { margin: "0 0 10px", fontSize: 11.5, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" },
-  qnavStrip: { display: "flex", flexWrap: "wrap", gap: 8 },
-  qnavBtn: {
-    width: 34, height: 34, borderRadius: 8, border: "1.5px solid var(--border)",
-    fontSize: 12.5, fontWeight: 800, cursor: "pointer",
-    display: "flex", alignItems: "center", justifyContent: "center",
-    transition: "background .15s ease, border-color .15s ease, color .15s ease",
-  },
-  optionRow: {
-    display: "flex", alignItems: "center", gap: 10, padding: "10px 14px",
-    borderRadius: "var(--radius-sm)", border: "1px solid", cursor: "pointer",
-    transition: "border-color 0.15s ease, background 0.15s ease",
   },
   essayBox: {
     border: "1px solid var(--border)", borderRadius: "var(--radius-sm)",
-    background: "var(--bg)", overflow: "hidden",
+    background: "var(--card)", overflow: "hidden",
   },
   essayToolbar: {
     display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap",
-    padding: "6px 8px", borderBottom: "1px solid var(--border)", background: "var(--card)",
+    padding: "6px 8px", borderBottom: "1px solid var(--border)", background: "var(--hover)",
   },
   essayToolbarBtn: {
-    width: 30, height: 30, borderRadius: 6, border: "1px solid transparent",
+    height: 30, minWidth: 30, borderRadius: 7, border: "1px solid transparent",
     background: "transparent", color: "var(--text-secondary)", cursor: "pointer",
-    fontWeight: 700, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center",
+    fontWeight: 500, fontSize: 12.5, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5,
+    fontFamily: "inherit",
   },
   essayToolbarBtnActive: {
-    background: "var(--primary-tint)", color: "var(--primary)", borderColor: "var(--primary)",
+    background: "var(--card)", color: "var(--primary)", borderColor: "var(--border)",
   },
   essaySep: { width: 1, height: 18, background: "var(--border)", margin: "0 4px", flexShrink: 0 },
-  essayTextBtn: { width: "auto", padding: "0 10px", fontSize: 12, whiteSpace: "nowrap" },
+  essayTextBtn: { padding: "0 9px", whiteSpace: "nowrap" },
   essayTableBar: {
     display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap",
-    padding: "6px 8px", borderBottom: "1px solid var(--border)", background: "var(--bg)",
+    padding: "6px 8px", borderBottom: "1px solid var(--border)", background: "var(--card)",
   },
-  essayTableLabel: { display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: "var(--text-secondary)" },
+  essayTableLabel: { display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 500, color: "var(--text-secondary)" },
   essayTableInput: {
-    width: 56, padding: "5px 8px", borderRadius: 6, border: "1px solid var(--border)",
+    width: 56, height: 28, padding: "0 8px", borderRadius: 7, border: "1px solid var(--border)",
     background: "var(--card)", color: "var(--text)", fontSize: 13, fontFamily: "inherit",
   },
-  essayTableHint: { fontSize: 11, fontWeight: 700, color: "var(--text-muted)", margin: "0 4px" },
+  essayTableHint: { fontSize: 11.5, fontWeight: 500, color: "var(--text-muted)", margin: "0 4px" },
   // Look (ruled lines, margin, font size, line height) comes from the shared
   // .ruled-paper class in src/ruled-paper.css — only scrolling is set here.
   essayContent: {
-    maxHeight: 520, overflowY: "auto", outline: "none",
+    minHeight: 220, maxHeight: 520, overflowY: "auto", outline: "none",
   },
   essayStatus: {
-    display: "flex", justifyContent: "flex-end", gap: 10, padding: "5px 12px",
-    fontSize: 11, color: "var(--text-muted)", fontWeight: 600,
-    borderTop: "1px solid var(--border)", background: "var(--card)",
-  },
-  submitBtn: {
-    width: "100%", padding: 15, marginTop: 24, border: "none", borderRadius: "var(--radius-sm)",
-    background: "var(--success)", color: "#fff", fontSize: 15, fontWeight: 800, cursor: "pointer",
-    boxShadow: "var(--shadow-sm)",
-  },
-
-  stateWrap: {
-    minHeight: "100vh", background: "var(--bg)", display: "flex", flexDirection: "column",
-    alignItems: "center", justifyContent: "center", gap: 16, padding: 24, position: "relative",
-    fontFamily: "'Inter', system-ui, sans-serif",
-  },
-  spinner: {
-    width: 40, height: 40, border: "4px solid var(--border)", borderTop: "4px solid var(--primary)",
-    borderRadius: "50%",
-  },
-  panelCard: {
-    background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius)",
-    padding: "34px 30px", maxWidth: 420, width: "100%", display: "flex", flexDirection: "column",
-    alignItems: "center", boxShadow: "var(--shadow)",
-  },
-  // Small pill badge shown only on the exam-login screen so it reads
-  // as visually distinct from the regular student-portal login.
-  examAccessBadge: {
-    display: "inline-flex", alignItems: "center",
-    background: "var(--info-tint)", color: "var(--info)",
-    border: "1px solid var(--info)", borderRadius: 999,
-    padding: "3px 10px", fontSize: 10.5, fontWeight: 800,
-    letterSpacing: "0.06em", textTransform: "uppercase",
-    marginBottom: 14,
-  },
-  iconCircle: {
-    width: 54, height: 54, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
-  },
-  primaryBtn: {
-    width: "100%", padding: "13px 18px", border: "none", borderRadius: "var(--radius-sm)",
-    background: "var(--primary)", color: "#fff", fontSize: 14.5, fontWeight: 800, cursor: "pointer",
-    marginTop: 8,
-  },
-  secondaryBtn: {
-    display: "flex", alignItems: "center", gap: 6, justifyContent: "center",
-    padding: "10px 20px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)",
-    background: "var(--bg)", color: "var(--text-secondary)", cursor: "pointer", fontWeight: 700,
-    fontSize: 13.5, marginTop: 14,
-  },
-  tokenDisplay: {
-    background: "var(--bg)", border: "1px dashed var(--border)", borderRadius: "var(--radius-sm)",
-    padding: "18px 14px", fontFamily: "monospace", fontSize: 30, fontWeight: 800, letterSpacing: 6,
-    color: "var(--primary)", margin: "0 0 20px", width: "100%", textAlign: "center", boxSizing: "border-box",
-  },
-  verifyInput: {
-    width: "100%", padding: "13px 16px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)",
-    background: "var(--bg)", color: "var(--text)", fontSize: 19, fontWeight: 700, letterSpacing: 4,
-    textAlign: "center", fontFamily: "monospace", boxSizing: "border-box",
-  },
-  fieldLabel: {
-    display: "block", fontSize: 11.5, fontWeight: 700, color: "var(--text-secondary)", marginBottom: 6,
-  },
-  inputWithIcon: {
-    display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "11px 14px",
-    borderRadius: "var(--radius-sm)", border: "1px solid var(--border)", background: "var(--bg)",
-    boxSizing: "border-box",
-  },
-  iconInput: {
-    flex: 1, border: "none", outline: "none", background: "transparent", color: "var(--text)",
-    fontSize: 14, fontFamily: "inherit",
-  },
-  lockOverlay: {
-    position: "fixed", inset: 0, zIndex: 9999, background: "rgba(5,8,14,0.85)",
-    display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(8px)", padding: 24,
+    display: "flex", justifyContent: "flex-end", flexWrap: "wrap", gap: "4px 12px", padding: "6px 12px",
+    fontSize: 11.5, color: "var(--text-muted)", fontWeight: 500,
+    borderTop: "1px solid var(--border)", background: "var(--hover)",
   },
 };

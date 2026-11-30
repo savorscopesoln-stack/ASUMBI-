@@ -247,7 +247,8 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-date { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
 .dc-menu-btn { display: none !important; }
 .dc-content { flex: 1; padding: 12px 32px 64px; min-width: 0; }
-.dc-route { animation: dcRise .5s var(--ease) both; }
+/* fill "backwards": no transform is left behind after the entrance, so position:fixed children (exam lock screens, overlays) stay viewport-relative */
+.dc-route { animation: dcRise .5s var(--ease) backwards; }
 
 .dc-backdrop {
   position: fixed; top: var(--navbar-h, 0px); left: 0; right: 0; bottom: 0; z-index: 45;
@@ -484,8 +485,11 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin-top: 14px; padding: 10px 12px 10px 14px; border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--card) 96%, var(--text)); border: 1px solid var(--border);
+  font-size: 13px; line-height: 1.5; color: var(--text);
   animation: dcSlideDown .3s var(--ease) both;
 }
+.dc-inline[data-tone='info'] { background: var(--info-tint); border-color: color-mix(in srgb, var(--info) 35%, transparent); }
+.dc-inline[data-tone='success'] { background: var(--success-tint); border-color: color-mix(in srgb, var(--success) 35%, transparent); }
 .dc-inline[data-tone='danger'] { background: var(--destructive-tint); border-color: color-mix(in srgb, var(--destructive) 35%, transparent); }
 .dc-inline[data-tone='warning'] { background: var(--warning-tint); border-color: color-mix(in srgb, var(--warning) 35%, transparent); }
 .dc-inline-text { flex: 1; min-width: 200px; font-size: 13px; font-weight: 500; color: var(--text); }
@@ -532,7 +536,8 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 }
 /* Full-page view that replaces a modal: opaque, sits under the global NavBar (§2/§3). */
 .dc-overlay-page { position: fixed; top: var(--navbar-h, 0px); left: 0; right: 0; bottom: 0; z-index: 900; overflow-y: auto; background: var(--bg); color: var(--text); animation: dcRise .3s var(--ease) backwards; }
-.dc-overlay-page > .dc-screen { min-height: 100%; }
+.dc-overlay-page > .dc-screen, .dc-content .dc-overlay-page > .dc-screen { min-height: 100%; padding: 28px 32px 64px; background: var(--bg); }
+@media (max-width: 960px) { .dc-overlay-page > .dc-screen, .dc-content .dc-overlay-page > .dc-screen { padding: 20px 16px 48px; } }
 /* Non-blocking confirm: toast-positioned, no backdrop. */
 .dc-confirm { position: fixed; top: calc(var(--navbar-h, 0px) + 16px); right: 16px; z-index: 10000; width: min(420px, calc(100vw - 32px));
   padding: 16px; background: var(--card-elevated); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg);

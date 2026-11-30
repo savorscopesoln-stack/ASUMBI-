@@ -1,95 +1,40 @@
 import React, { useEffect, useState } from "react";
 import API from "../../api";
-import { Bell, Inbox, CheckCheck, Loader2, Archive } from "lucide-react";
+import { Bell, Inbox, CheckCheck, Archive, Loader2 } from "lucide-react";
+import { Screen, PageHeader, Panel, Button, Tabs, EmptyState, Badge } from "../../components/dashboard/DashboardKit";
 
-/* ─── shared design-token stylesheet — identical id/tokens to the
-   rest of the app; a no-op if already mounted by the layout or
-   another page. ─── */
-const injectStyles = () => {
-  if (document.getElementById("dash-tokens")) return;
-  const el = document.createElement("style");
-  el.id = "dash-tokens";
-  el.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-    :root {
-      --bg: #F8FAFC;
-      --card: #FFFFFF;
-      --card-elevated: #FFFFFF;
-      --border: #E2E5EA;
-      --text: #0B0F19;
-      --text-secondary: #384152;
-      --text-muted: #64748B;
-      --primary: #8B1E2D;
-      --primary-dark: #6F1725;
-      --primary-tint: #FBEAEC;
-      --success: #15803D;
-      --success-tint: #ECFDF3;
-      --warning: #B45309;
-      --warning-tint: #FFFBEB;
-      --destructive: #DC2626;
-      --destructive-tint: #FEF2F2;
-      --info: #1D4ED8;
-      --info-tint: #EFF6FF;
-      --shadow-sm: 0 1px 2px rgba(16,24,40,0.04);
-      --shadow: 0 1px 3px rgba(16,24,40,0.06);
-      --radius: 14px;
-      --radius-sm: 10px;
-    }
-    [data-theme='dark'] {
-      --bg: #0F1115;
-      --card: #171A21;
-      --card-elevated: #1D2129;
-      --border: #323844;
-      --text: #FFFFFF;
-      --text-secondary: #C7CCD6;
-      --text-muted: #9198A6;
-      --primary: #E8A0A8;
-      --primary-dark: #F3C0C6;
-      --primary-tint: rgba(139,30,45,0.28);
-      --success: #4ADE80;
-      --success-tint: rgba(22,163,74,0.18);
-      --warning: #FBBF24;
-      --warning-tint: rgba(217,119,6,0.18);
-      --destructive: #FB7185;
-      --destructive-tint: rgba(220,38,38,0.18);
-      --info: #7DA6FF;
-      --info-tint: rgba(37,99,235,0.18);
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
-      --shadow: 0 1px 3px rgba(0,0,0,0.4);
-    }
-
-    body { background: var(--bg); transition: background-color .2s ease; }
-
-    button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
-      outline: 2px solid var(--primary);
-      outline-offset: 2px;
-      border-radius: 6px;
-    }
-
-    @media (max-width: 900px) {
-      .dash-main { padding: 20px 16px 48px !important; }
-    }
-  `;
-  document.head.appendChild(el);
-};
+const NOTIF_CSS = `
+.sn-list { display: grid; }
+.sn-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; width: 100%; text-align: left; font: inherit; color: inherit;
+  background: transparent; border: 0; border-bottom: 1px solid var(--border); padding: 14px 4px; }
+.sn-row:last-child { border-bottom: 0; }
+.sn-row[data-unread="true"] { cursor: pointer; }
+.sn-row[data-unread="true"]:hover { background: var(--hover); }
+.sn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); align-self: center; }
+.sn-title { font-size: 14px; font-weight: 500; color: var(--text); min-width: 0; }
+.sn-row[data-unread="true"] .sn-title { font-weight: 600; }
+.sn-time { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.sn-msg { grid-column: 2 / 4; font-size: 13.5px; line-height: 1.55; color: var(--text-secondary); }
+@media (max-width: 640px) { .sn-row { grid-template-columns: 10px minmax(0, 1fr); } .sn-time { grid-column: 2; } .sn-msg { grid-column: 2; } }
+`;
 
 export default function StudentNotifications() {
-  injectStyles();
-
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [markingAll, setMarkingAll] = useState(false);
   // Read notifications are archived server-side the moment they're read.
   // A row you just read stays visible until you reload or switch tabs.
   const [view, setView] = useState("inbox"); // "inbox" | "archived"
 
   const loadNotifications = async (which = view) => {
+    setError("");
     try {
       const res = await API.get("/notifications", which === "archived" ? { params: { archived: 1 } } : undefined);
       setNotifications(res.data || []);
     } catch (err) {
       console.log(err);
+      setError("Notifications could not be loaded. Try again in a moment.");
     } finally {
       setLoading(false);
     }
@@ -103,10 +48,7 @@ export default function StudentNotifications() {
   }, [view]);
 
   const markRead = async (id) => {
-    // instant UI update
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
-    );
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
     try {
       await API.put(`/notifications/${id}/read`);
     } catch (err) {
@@ -131,169 +73,77 @@ export default function StudentNotifications() {
   const formatTime = (d) => {
     if (!d) return "";
     try {
-      return new Date(d).toLocaleString();
+      return new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
     } catch {
       return "";
     }
   };
 
   return (
-    <main className="dash-main" style={D.main}>
-      <header style={D.pageHeader}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <Bell size={20} color="var(--primary)" />
-          <div>
-            <h1 style={D.pageTitle}>Notifications</h1>
-            <p style={D.pageSub}>Alerts and updates from the campus system</p>
-          </div>
-        </div>
-
-        {unreadCount > 0 && (
-          <button style={D.markAllBtn} onClick={markAllRead} disabled={markingAll}>
-            <CheckCheck size={14} />
-            {markingAll ? "Marking…" : `Mark all ${unreadCount} as read`}
-          </button>
+    <Screen>
+      <style>{NOTIF_CSS}</style>
+      <PageHeader
+        title="Notifications"
+        desc="Alerts and updates from the college."
+        Icon={Bell}
+        actions={unreadCount > 0 && (
+          <Button Icon={CheckCheck} onClick={markAllRead} loading={markingAll}>
+            Mark all {unreadCount} as read
+          </Button>
         )}
-      </header>
+      />
 
-<div style={D.tabs}>
-        {[["inbox", "Inbox"], ["archived", "Archived"]].map(([key, label]) => (
-          <button
-            key={key}
-            style={{ ...D.tab, ...(view === key ? D.tabActive : {}) }}
-            onClick={() => setView(key)}
-          >
-            {key === "archived" && <Archive size={13} />}
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        tabs={[
+          { key: "inbox", label: "Inbox", Icon: Inbox, count: unreadCount || undefined },
+          { key: "archived", label: "Archived", Icon: Archive },
+        ]}
+        value={view}
+        onChange={setView}
+      />
 
-      <section style={D.panel}>
+      <Panel>
         {loading ? (
-          <div style={D.emptyState}>
-            <Loader2 size={22} className="dash-spin" color="var(--text-muted)" style={{ marginBottom: 8 }} />
-            <div>Loading notifications…</div>
+          <div className="dc-muted" style={{ display: "flex", alignItems: "center", gap: 8, padding: "24px 4px", fontSize: 13.5 }}>
+            <Loader2 size={16} className="dc-spin" /> Loading notifications…
           </div>
+        ) : error ? (
+          <div className="dc-inline" style={{ marginTop: 0 }} data-tone="danger">{error}</div>
         ) : notifications.length === 0 ? (
-          <div style={D.emptyState}>
-            <Inbox size={22} color="var(--text-muted)" style={{ marginBottom: 8 }} />
-            <div>{view === "archived" ? "No archived notifications" : "No notifications yet"}</div>
-          </div>
+          <EmptyState
+            Icon={view === "archived" ? Archive : Inbox}
+            title={view === "archived" ? "No archived notifications" : "You're all caught up"}
+            hint={view === "archived" ? "Notifications you have read appear here." : "New notifications from the college will appear here."}
+          />
         ) : (
-          notifications.map((n) => (
-            <div
-              key={n.id}
-              style={{ ...D.row, ...(n.isRead ? {} : D.rowUnread) }}
-              onClick={() => view === "inbox" && !n.isRead && markRead(n.id)}
-              role={view === "inbox" && !n.isRead ? "button" : undefined}
-            >
-              <div style={D.rowTop}>
-                <span style={D.rowTitle}>
-                  {!n.isRead && <span style={D.dot} />}
-                  {n.title || "Notification"}
-                </span>
-                <span style={D.rowTime}>{formatTime(n.createdAt)}</span>
-              </div>
-              <div style={D.rowMessage}>{n.message}</div>
-            </div>
-          ))
+          <div className="sn-list">
+            {notifications.map((n) => {
+              const unread = view === "inbox" && !n.isRead;
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  className="sn-row"
+                  data-unread={unread ? "true" : undefined}
+                  onClick={() => unread && markRead(n.id)}
+                  title={unread ? "Mark as read" : undefined}
+                  tabIndex={unread ? 0 : -1}
+                >
+                  {unread ? <span className="sn-dot" aria-label="Unread" /> : <span />}
+                  <span className="sn-title">{n.title || "Notification"}</span>
+                  <span className="sn-time">{formatTime(n.createdAt)}</span>
+                  {n.message && <span className="sn-msg">{n.message}</span>}
+                </button>
+              );
+            })}
+          </div>
         )}
-      </section>
-    </main>
+      </Panel>
+      {view === "inbox" && !loading && notifications.length > 0 && unreadCount === 0 && (
+        <p className="dc-muted" style={{ fontSize: 12.5, margin: "12px 2px 0" }}>
+          Read notifications move to <Badge>Archived</Badge> the next time you open this page.
+        </p>
+      )}
+    </Screen>
   );
 }
-
-const D = {
-  tabs: { display: "flex", gap: 6, marginBottom: 12 },
-  tab: {
-    display: "flex", alignItems: "center", gap: 6,
-    background: "transparent", border: "1px solid var(--border)", color: "var(--text-secondary)",
-    padding: "6px 14px", borderRadius: 999, cursor: "pointer", fontWeight: 700, fontSize: 12.5,
-  },
-  tabActive: { background: "var(--primary-tint)", color: "var(--primary)", borderColor: "var(--primary)" },
-  main: {
-    padding: "24px 32px 56px",
-    background: "var(--bg)",
-    color: "var(--text)",
-    minHeight: "100vh",
-    fontFamily: "'Inter', system-ui, sans-serif",
-    boxSizing: "border-box",
-  },
-  pageHeader: {
-    marginBottom: 22,
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-  pageTitle: { margin: 0, fontSize: 22, fontWeight: 800, color: "var(--text)", letterSpacing: "-0.01em" },
-  pageSub: { margin: "3px 0 0", fontSize: 13, color: "var(--text-secondary)", fontWeight: 500 },
-  markAllBtn: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    background: "var(--card)",
-    border: "1px solid var(--border)",
-    color: "var(--text-secondary)",
-    padding: "8px 14px",
-    borderRadius: "var(--radius-sm)",
-    cursor: "pointer",
-    fontWeight: 700,
-    fontSize: 12.5,
-  },
-  panel: {
-    background: "var(--card)",
-    border: "1px solid var(--border)",
-    borderRadius: "var(--radius)",
-    padding: "20px 22px",
-    boxShadow: "var(--shadow-sm)",
-  },
-  emptyState: {
-    padding: "36px 0",
-    textAlign: "center",
-    color: "var(--text-secondary)",
-    fontSize: 13.5,
-    fontWeight: 600,
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-  },
-  row: {
-    padding: "12px 0",
-    borderBottom: "1px solid var(--border)",
-    fontSize: 13.5,
-    color: "var(--text)",
-    cursor: "pointer",
-  },
-  rowUnread: {
-    background: "var(--primary-tint)",
-    borderRadius: "var(--radius-sm)",
-    padding: "12px 14px",
-    marginBottom: 2,
-  },
-  rowTop: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 10,
-    marginBottom: 3,
-  },
-  rowTitle: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    fontWeight: 700,
-    color: "var(--text)",
-  },
-  rowTime: { fontSize: 11.5, color: "var(--text-muted)", flexShrink: 0 },
-  rowMessage: { color: "var(--text-secondary)", fontSize: 13, lineHeight: 1.5 },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: "50%",
-    background: "var(--primary)",
-    display: "inline-block",
-  },
-};

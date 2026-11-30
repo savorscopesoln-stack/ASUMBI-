@@ -15,6 +15,8 @@ import {
 } from "recharts";
 import { useTheme } from "../../context/ThemeContext";
 import ThemeToggle from "../../components/ThemeToggle";
+import { Screen, PageHeader, Panel, Button, EmptyState } from "../../components/dashboard/DashboardKit";
+import { FileText, Download, AlertTriangle, RefreshCw, Camera, FileX2 } from "lucide-react";
 import useSchoolSettings from "../../hooks/useSchoolSettings";
 import useReportTheme from "../../hooks/useReportTheme";
 import useGradingSystem from "../../hooks/useGradingSystem";
@@ -67,57 +69,11 @@ function useReportGlobalStyles() {
         "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap";
       document.head.appendChild(link);
     }
-    const styleId = "sr-style-block";
+    const styleId = "sr-print-rules";
     if (!document.getElementById(styleId)) {
       const style = document.createElement("style");
       style.id = styleId;
       style.textContent = `
-        :root {
-          --bg: #F8FAFC;
-          --card: #FFFFFF;
-          --border: #E2E5EA;
-          --text: #0B0F19;
-          --text-secondary: #384152;
-          --text-muted: #64748B;
-          --primary: #8B1E2D;
-          --primary-dark: #6F1725;
-          --primary-tint: #FBEAEC;
-          --success: #15803D;
-          --danger: #B91C1C;
-          --shadow-sm: 0 1px 2px rgba(16,24,40,0.04);
-          --shadow: 0 1px 3px rgba(16,24,40,0.06);
-          --radius: 14px;
-          --radius-sm: 10px;
-        }
-        [data-theme='dark'] {
-          --bg: #0F1115;
-          --card: #171A21;
-          --border: #323844;
-          --text: #FFFFFF;
-          --text-secondary: #C7CCD6;
-          --text-muted: #9198A6;
-          --primary: #E8A0A8;
-          --primary-dark: #F3C0C6;
-          --primary-tint: rgba(139,30,45,0.28);
-          --success: #4ADE80;
-          --danger: #F87171;
-          --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
-          --shadow: 0 1px 3px rgba(0,0,0,0.4);
-        }
-
-        @keyframes sr-spin { to { transform: rotate(360deg); } }
-        @keyframes sr-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-        .sr-card { animation: sr-fade-up .35s cubic-bezier(.2,.8,.3,1) both; }
-        .sr-btn { transition: transform .15s ease, box-shadow .2s ease, background .2s ease, filter .2s ease, border-color .2s ease; }
-        .sr-btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
-        .sr-btn:active { transform: translateY(0); }
-        .sr-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none !important; }
-        .sr-btn:focus-visible, .theme-toggle-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-
-        .sr-btn-outline:hover { background: var(--bg) !important; }
-        .sr-btn-primary:hover { background: var(--primary-dark) !important; }
-
         /* Force background colours to actually print */
         .sr-sheet, .sr-sheet * {
           -webkit-print-color-adjust: exact !important;
@@ -130,9 +86,6 @@ function useReportGlobalStyles() {
           .sr-scroll-hint { display: block !important; }
         }
 
-        @media (prefers-reduced-motion: reduce) {
-          .sr-card, .sr-btn { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-        }
 
         @page { size: A4; margin: 0; }
 
@@ -183,43 +136,9 @@ const IconCap = (p) => (
     <path d="M21.5 8.1v6" />
   </Icon>
 );
-const IconPrinter = (p) => (
-  <Icon {...p}>
-    <path d="M7 8.5V4h10v4.5" />
-    <rect x="4" y="8.5" width="16" height="7.5" rx="1.3" />
-    <rect x="7" y="13.5" width="10" height="6.5" rx="0.8" />
-    <path d="M7.5 12h1.2" />
-  </Icon>
-);
-const IconDownload = (p) => (
-  <Icon {...p}>
-    <path d="M12 4v11.5M8 12l4 4 4-4" />
-    <path d="M4.5 17v2a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2" />
-  </Icon>
-);
 const IconScan = (p) => (
   <Icon {...p}>
     <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" />
-  </Icon>
-);
-const IconAlert = (p) => (
-  <Icon {...p}>
-    <path d="M12 8.5v5" />
-    <circle cx="12" cy="16.3" r="0.4" fill="currentColor" stroke="none" />
-    <path d="M10.6 3.6 2.9 17.4a1.7 1.7 0 0 0 1.5 2.5h15.2a1.7 1.7 0 0 0 1.5-2.5L13.4 3.6a1.7 1.7 0 0 0-2.8 0Z" />
-  </Icon>
-);
-const IconDocEmpty = (p) => (
-  <Icon {...p}>
-    <path d="M7 3.5h7L19 8v12.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" />
-    <path d="M14 3.5V8h5" />
-    <path d="M9 13h6M9 16.5h6" />
-  </Icon>
-);
-const IconRefresh = (p) => (
-  <Icon {...p}>
-    <path d="M20 11.5A8 8 0 1 0 18.3 16" />
-    <path d="M20 5.5v6h-6" />
   </Icon>
 );
 
@@ -283,16 +202,6 @@ const getScoreBadgeStyle = (score, gradingSystem) => {
   const colors = BADGE_COLORS[Math.min(idx, BADGE_COLORS.length - 1)] || BADGE_COLORS[BADGE_COLORS.length - 1];
   return { ...colors, text: sorted[idx]?.label || "—" };
 };
-
-/* ================= SCREEN-CHROME STATES (loading / error / empty) ================= */
-const ScreenState = ({ icon, title, text, action, styles }) => (
-  <div style={styles.stateWrap} className="sr-card">
-    <div style={styles.stateIconCircle}>{icon}</div>
-    <h3 style={styles.stateTitle}>{title}</h3>
-    <p style={styles.stateText}>{text}</p>
-    {action}
-  </div>
-);
 
 /* ================= MAIN COMPONENT ================= */
 /* The download page / report link tells us (in the "downloads" answer it saves with the session) whether the
@@ -777,50 +686,50 @@ export default function StudentReport() {
   /* ================= PRINT (unchanged) ================= */
 
   /* ================= LOADING ================= */
+  const onReportLink = isReportLinkPath(window.location.pathname);
+  const header = (actions) => (
+    <PageHeader
+      title="Report card"
+      desc="Your official academic report for the current examination."
+      Icon={FileText}
+      actions={actions}
+    />
+  );
+
   if (loading) {
     return (
-      <div style={styles.loadingWrap}>
-        <div style={styles.loadingSpinner} />
-        <p style={styles.loadingText}>Preparing your report card…</p>
-      </div>
+      <Screen>
+        {header()}
+        <Panel><p className="dc-muted" style={{ margin: 0, fontSize: 13.5 }}>Preparing your report card…</p></Panel>
+      </Screen>
     );
   }
 
   /* ================= ERROR ================= */
   if (loadError) {
     return (
-      <div style={styles.page} className="sr-page-chrome">
-        <ScreenState
-          icon={<IconAlert size={26} style={{ color: "var(--danger)" }} />}
-          title="Unable to load your report card"
-          text="Something went wrong while fetching your academic results. Kindly check your connection and try again."
-          action={
-            <button onClick={retry} className="sr-btn sr-btn-primary" style={styles.downloadBtn}>
-              <IconRefresh size={15} /> Try again
-            </button>
-          }
-          styles={styles}
-        />
-      </div>
+      <Screen>
+        {header()}
+        <Panel>
+          <EmptyState Icon={AlertTriangle} title="Report card could not be loaded" hint="Check your connection and try again.">
+            <Button Icon={RefreshCw} onClick={retry}>Try again</Button>
+          </EmptyState>
+        </Panel>
+      </Screen>
     );
   }
 
   /* ================= EMPTY ================= */
   if (!hasResults) {
     return (
-      <div style={styles.page} className="sr-page-chrome">
-        <ScreenState
-          icon={<IconDocEmpty size={26} style={{ color: "var(--text-muted)" }} />}
-          title="Report card unavailable"
-          text="Your academic results have not yet been published. Kindly check back once your subjects have been assessed."
-          action={
-            <button onClick={retry} className="sr-btn sr-btn-outline" style={styles.printBtn}>
-              <IconRefresh size={15} /> Refresh
-            </button>
-          }
-          styles={styles}
-        />
-      </div>
+      <Screen>
+        {header()}
+        <Panel>
+          <EmptyState Icon={FileX2} title="No report card yet" hint="Your results have not been published. Check back once your subjects have been assessed.">
+            <Button Icon={RefreshCw} onClick={retry}>Refresh</Button>
+          </EmptyState>
+        </Panel>
+      </Screen>
     );
   }
 
@@ -839,42 +748,29 @@ export default function StudentReport() {
     .join(" | ");
 
   return (
-    <div style={styles.page} className="sr-page-chrome">
+    <Screen className="sr-page-chrome">
+      <div className="no-print">
+        {header(
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <Button variant="primary" Icon={Download} loading={isExporting} disabled={isExporting} onClick={downloadPDF}>Download PDF</Button>
+            {onReportLink && <ThemeToggle />}
+          </div>
+        )}
 
-      {/* ── TOP BAR (screen only) ── */}
-      <div style={styles.topBar} className="no-print">
-        <div>
-          <h2 style={styles.portalTitle}>Student Report Card</h2>
-          <p style={styles.portalSub}>Official academic performance report</p>
-        </div>
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <button onClick={downloadPDF} className="sr-btn sr-btn-primary" style={styles.downloadBtn}>
-            <IconDownload size={15} /> Download PDF
-          </button>
-          <ThemeToggle />
-        </div>
+        {(photoNotice || photoMissing) && (
+          <div role="alert" className="dc-inline" data-tone="warning" style={{ marginTop: 0, marginBottom: 16 }}>
+            <Camera size={15} style={{ flexShrink: 0 }} />
+            <span className="dc-inline-text">
+              Upload a clear passport photo to your profile before you download or print your report form.
+            </span>
+            {!onReportLink && <a href="/student/profile" className="dc-btn dc-btn-secondary dc-btn-sm" style={{ textDecoration: "none" }}>Go to my profile</a>}
+          </div>
+        )}
+
+        <p className="sr-scroll-hint dc-muted" style={{ display: "none", fontSize: 12.5, margin: "0 0 8px" }}>
+          Scroll sideways to see the whole report card.
+        </p>
       </div>
-
-      {(photoNotice || photoMissing) && (
-        <div
-          role="alert"
-          className="no-print"
-          style={{
-            margin: "0 0 12px", padding: "12px 16px", borderRadius: 10,
-            background: "#fef3c7", border: "1px solid #f59e0b", color: "#78350f",
-            fontSize: 13.5, fontWeight: 600,
-          }}
-        >
-          📷 Kindly upload a clear, official passport photo to your profile before downloading or printing your report form.
-          {!isReportLinkPath(window.location.pathname) && (
-            <> <a href="/student/profile" style={{ color: "#92400e", textDecoration: "underline" }}>Go to my profile</a></>
-          )}
-        </div>
-      )}
-
-      <p style={styles.scrollHint} className="no-print sr-scroll-hint">
-        ↔ Scroll to view the full report card
-      </p>
 
       {/* ── A4 STAGE ── */}
       <div style={styles.a4Stage} className="sr-stage">
@@ -885,7 +781,8 @@ export default function StudentReport() {
           <div
             ref={reportRef}
             style={{ ...styles.reportCard, transform: `scale(${effectiveScale})`, transformOrigin: "top left", position: "absolute", top: 0, left: 0 }}
-            className={`sr-sheet sr-card${isExporting ? " sr-exporting" : ""}`}
+            className={`sr-sheet${isExporting ? " sr-exporting" : ""}`}
+            data-no-export
           >
 
             {/* ── ANTI-FORGERY: tiled security pantograph ──
@@ -1386,7 +1283,7 @@ export default function StudentReport() {
           </div>
         </div>
       </div>
-    </div>
+    </Screen>
   );
 }
 
@@ -1432,70 +1329,8 @@ function getStyles(theme) {
 
   return {
   /* ── Page shell (screen chrome only, stripped for print) ── */
-  page: {
-    background: "var(--bg)",
-    minHeight: "100%",
-    width: "100%",
-    padding: "18px 16px 32px",
-    color: "var(--text)",
-    boxSizing: "border-box",
-    fontFamily: "'Inter', 'Segoe UI', sans-serif",
-  },
 
   /* ── Top control bar ── */
-  topBar: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 14,
-    padding: "0 4px",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-  portalTitle: {
-    margin: 0,
-    fontSize: 19,
-    fontWeight: 800,
-    color: "var(--text)",
-    letterSpacing: "0.01em",
-  },
-  portalSub: {
-    marginTop: 4,
-    color: "var(--text-secondary)",
-    fontSize: 13,
-  },
-  printBtn: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 7,
-    background: "var(--card)",
-    color: "var(--text-secondary)",
-    padding: "9px 16px",
-    border: "1px solid var(--border)",
-    borderRadius: 8,
-    cursor: "pointer",
-    fontWeight: 600,
-    fontSize: 13,
-  },
-  downloadBtn: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 7,
-    background: "var(--primary)",
-    color: "#fff",
-    padding: "9px 16px",
-    border: "1px solid var(--primary)",
-    borderRadius: 8,
-    cursor: "pointer",
-    fontWeight: 700,
-    fontSize: 13,
-  },
-  scrollHint: {
-    display: "none",
-    fontSize: 12,
-    color: "var(--text-muted)",
-    margin: "0 4px 8px",
-  },
 
   /* ── A4 stage: centers the (scaled) sheet ── */
   a4Stage: {
@@ -1522,7 +1357,7 @@ function getStyles(theme) {
     borderRadius: 3,
     overflow: "visible",
     boxSizing: "border-box",
-    boxShadow: "0 20px 50px rgba(0,0,0,0.45)",
+    boxShadow: "0 1px 3px rgba(16,24,40,0.10)",
     border: "1px solid #e5e0d8",
     position: "relative",
   },
@@ -2015,63 +1850,7 @@ function getStyles(theme) {
   },
 
   /* ── Loading ── */
-  loadingWrap: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: "40vh",
-    gap: 14,
-    background: "var(--bg)",
-  },
-  loadingSpinner: {
-    width: 36,
-    height: 36,
-    border: "3px solid var(--border)",
-    borderTop: "3px solid var(--primary)",
-    borderRadius: "50%",
-    animation: "sr-spin 0.9s linear infinite",
-  },
-  loadingText: {
-    color: "var(--text-secondary)",
-    fontSize: 14,
-    fontFamily: "Inter, sans-serif",
-  },
 
   /* ── Error / empty state ── */
-  stateWrap: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    textAlign: "center",
-    minHeight: "50vh",
-    gap: 10,
-    maxWidth: 420,
-    margin: "0 auto",
-  },
-  stateIconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: "50%",
-    background: "var(--card)",
-    border: "1px solid var(--border)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 4,
-  },
-  stateTitle: {
-    margin: 0,
-    fontSize: 17,
-    fontWeight: 800,
-    color: "var(--text)",
-  },
-  stateText: {
-    margin: "0 0 8px",
-    fontSize: 13.5,
-    color: "var(--text-secondary)",
-    lineHeight: 1.5,
-  },
   };
 }
