@@ -1,17 +1,19 @@
 import React, { useState, useEffect } from "react";
 import API from "../api";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, Fingerprint, ArrowLeft, LogIn } from "lucide-react";
+import { AlertTriangle, Fingerprint, ArrowLeft, LogIn, GraduationCap } from "lucide-react";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import { useTheme } from "../context/ThemeContext";
 import { getDefaultRoute } from "../permissions";
 import { passkeysAvailable, signInWithPasskey } from "../utils/passkey";
-import { AuthScreen, PasswordField, Button, ThemeToggle } from "../components/dashboard/DashboardKit";
+import { PasswordField, Button, ThemeToggle, useDashboardStyles } from "../components/dashboard/DashboardKit";
+import LoginShowcase from "../components/auth/LoginShowcase";
 
 /*
   Hero photo: a PUBLIC path (not a static import) so a missing file
   simply leaves the solid brand panel instead of breaking the build.
   Add the real photo at: frontend/public/assets/student-hero.jpg
+  It sits faintly behind the animated showcase (components/auth/LoginShowcase.jsx).
 */
 const HERO_IMAGE_SRC = "/assets/student-hero.jpg";
 
@@ -303,14 +305,38 @@ export default function Login() {
   };
 
   const { theme, toggleTheme } = useTheme();
-  
+  useDashboardStyles();
+  const [photoOk, setPhotoOk] = useState(true);
+  const [logoOk, setLogoOk] = useState(true);
+
+  /* Same layout and classes as the kit's <AuthScreen>, with the animated
+     LoginShowcase filling the left panel instead of a single statement. */
   return (
-    <AuthScreen
-      logoSrc="/assets/doravo-icon.png"
-      photoSrc={HERO_IMAGE_SRC}
-      statement={"One sign-in for Admin, students, staff "}
-      top={<ThemeToggle theme={theme} onToggle={toggleTheme} />}
-    >
+    <div className="dc-auth">
+      <aside className="dc-auth-side">
+        {photoOk && (
+          <img className="dc-auth-photo" src={HERO_IMAGE_SRC} alt="" aria-hidden="true"
+            onError={() => setPhotoOk(false)} style={{ opacity: 0.16 }} />
+        )}
+        <div className="dc-auth-brand">
+          <div className="dc-auth-logo">
+            {logoOk
+              ? <img src="/assets/doravo-icon.png" alt="" onError={() => setLogoOk(false)} style={{ width: 26, height: 26, objectFit: "contain" }} />
+              : <GraduationCap size={20} color="#8B1E2D" />}
+          </div>
+          <div>
+            <div className="dc-auth-brand-name">DORAVO CORE</div>
+            <div className="dc-auth-brand-sub">Moving Education Forward</div>
+          </div>
+        </div>
+        <LoginShowcase kicker="One sign-in for admin, students and staff" />
+        <div className="dc-auth-meta">© {new Date().getFullYear()} Doravocore. All rights reserved.</div>
+      </aside>
+
+      <main className="dc-auth-main">
+        <div className="dc-auth-top"><ThemeToggle theme={theme} onToggle={toggleTheme} /></div>
+        <div className="dc-auth-body">
+          <div className="dc-auth-form">
       <div>
         <h1 className="dc-auth-title">{mfaStep ? "Two-step verification" : "Sign in"}</h1>
         <p className="dc-auth-desc">
@@ -392,6 +418,9 @@ export default function Login() {
       )}
 
       <p className="dc-auth-foot">Forgot your password? Ask your school administrator to reset it.</p>
-    </AuthScreen>
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }
