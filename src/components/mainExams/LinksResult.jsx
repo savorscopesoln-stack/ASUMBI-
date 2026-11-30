@@ -1,7 +1,7 @@
 import React from "react";
 import { Copy, Download, MessageCircle } from "lucide-react";
 import { useC } from "./shared";
-import { downloadCsv as lhDownloadCsv } from "../../utils/tableExport";
+import { downloadCsv as lhDownloadCsv, downloadPdf as lhDownloadPdf } from "../../utils/tableExport";
 
 /* The list shown after student download links were created / sent
    (report forms or transcripts): a summary, copy-all / CSV buttons, and one row
@@ -41,13 +41,17 @@ export default function LinksResult({ result, noun = "link", csvName = "links.cs
     const ok = await copyText(links.map((l) => `${l.name}\t${l.url}`).join("\n"));
     onToast?.(ok ? "All links copied" : "Could not copy", ok ? "success" : "error");
   };
+  const exportSpec = () => ({
+    title: noun === "link" ? "Report Links" : `${noun[0].toUpperCase()}${noun.slice(1)}s`,
+    subtitle: `${links.length} ${noun}(s)`,
+    head: ["Name", "Class", "Phone", "Link", "Message"],
+    body: links.map((l) => [l.name, l.class, l.phone, l.url, l.message]),
+    filename: String(csvName).replace(/\.csv$/i, ""),
+    orientation: "landscape",
+  });
+  const downloadPdf = () => lhDownloadPdf(exportSpec());
   const downloadCsv = () => {
-    lhDownloadCsv({
-      title: noun === "link" ? "Report Links" : `${noun[0].toUpperCase()}${noun.slice(1)}s`,
-      head: ["Name", "Class", "Phone", "Link", "Message"],
-      body: links.map((l) => [l.name, l.class, l.phone, l.url, l.message]),
-      filename: String(csvName).replace(/\.csv$/i, ""),
-    });
+    lhDownloadCsv(exportSpec());
   };
   const chip = (text, tone) => (
     <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, whiteSpace: "nowrap",
@@ -70,6 +74,7 @@ export default function LinksResult({ result, noun = "link", csvName = "links.cs
       )}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
         <button type="button" onClick={copyAll} className="btn-hover" style={miniBtn(C)}><Copy size={13} /> Copy all links</button>
+        <button type="button" onClick={downloadPdf} className="btn-hover" style={miniBtn(C)}><Download size={13} /> Download PDF</button>
         <button type="button" onClick={downloadCsv} className="btn-hover" style={miniBtn(C)}><Download size={13} /> Download CSV</button>
       </div>
       <div style={{ maxHeight: 360, overflowY: "auto", border: `1px solid ${C.border}`, borderRadius: 10 }}>

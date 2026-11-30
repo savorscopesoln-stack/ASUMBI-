@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import API from "../../api";
+import ExportButtons from "../ExportButtons";
 import { Copy, ExternalLink, MessageCircle, History } from "lucide-react";
 import QRCode from "../../utils/QRCode";
 import { useC, Modal, FieldLabel, ModalTextarea, SaveButton, fmtDateTime } from "./shared";
@@ -99,6 +100,26 @@ export default function ReportDownloadLinkModal({ onClose, onToast }) {
   const [histError, setHistError] = useState("");
   const [histKind, setHistKind] = useState("all");
   const [histSearch, setHistSearch] = useState("");
+  // Export = every download matching the current filter (not just the 100 shown), with the school letterhead.
+  const getHistoryExport = async () => {
+    const base = { kind: histKind === "all" ? undefined : histKind, search: histSearch.trim() || undefined, limit: 500 };
+    const all = [];
+    for (let offset = 0; offset < 20000; offset += 500) {
+      const r = await API.get("/main-exams/download-history", { params: { ...base, offset } });
+      const items = r.data?.items || [];
+      all.push(...items);
+      if (items.length < 500 || all.length >= (r.data?.total ?? Infinity)) break;
+    }
+    return {
+      head: ["Student", "Username", "Class", "Document", "Method", "How", "When"],
+      body: all.map((row) => [
+        row.studentName || row.username || `#${row.studentId}`, row.username || "", row.studentClass || "",
+        KIND_LABEL[row.kind] || row.kind || "", METHOD_LABEL[row.method] || row.method || "", SOURCE_LABEL[row.source] || row.source || "",
+        fmtDateTime(row.createdAt),
+      ]),
+    };
+  };
+
   const loadHistory = async (kind = histKind, search = histSearch) => {
     try {
       setHistLoading(true); setHistError("");
@@ -242,12 +263,14 @@ export default function ReportDownloadLinkModal({ onClose, onToast }) {
                   style={{ flex: 1, minWidth: 0, padding: "6px 10px", fontSize: 12.5, borderRadius: 9, border: `1px solid ${C.border}`, background: C.bgAlt, color: C.textPri }} />
                 <button type="submit" style={btn}>Search</button>
               </form>
+              <ExportButtons title="Report & Transcript Downloads" subtitle={`${history.total} download(s) by ${history.students} student(s)`}
+                filename="report-transcript-downloads" orientation="landscape" disabled={histLoading || !history.total} getData={getHistoryExport} />
             </div>
             {histError && <p style={{ margin: "0 0 8px", fontSize: 12.5, color: C.danger }}>{histError}</p>}
             <p style={{ margin: "0 0 8px", fontSize: 12, color: C.textMuted }}>
               {histLoading ? "Loading…" : `${history.total} download${history.total === 1 ? "" : "s"} by ${history.students} student${history.students === 1 ? "" : "s"}${history.total > history.items.length ? ` (showing the latest ${history.items.length})` : ""}`}
             </p>
-            <div style={{ maxHeight: 280, overflow: "auto", border: `1px solid ${C.border}`, borderRadius: 9 }}>
+            <div data-no-export style={{ maxHeight: 280, overflow: "auto", border: `1px solid ${C.border}`, borderRadius: 9 }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, color: C.textPri }}>
                 <thead>
                   <tr style={{ textAlign: "left", background: C.bgAlt, position: "sticky", top: 0 }}>
