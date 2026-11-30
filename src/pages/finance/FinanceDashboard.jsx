@@ -1,11 +1,19 @@
 import React, { useEffect, useMemo, useState } from "react";
+import {
+  Landmark, Building2, Search, BarChart3, Coins, Lock, ShoppingCart, CheckCircle2, AlertTriangle, RefreshCw,
+  LayoutGrid, FileText, BadgeCheck, Receipt, Undo2, History, ScrollText, Hourglass, GraduationCap, KeyRound,
+  Wallet, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban,
+} from "lucide-react";
 import API from "../../api";
-import { useTheme } from "../../context/ThemeContext";
 import AiFinanceWalletPanel from "../../components/aiMarking/AiFinanceWalletPanel";
 import AiFinanceAnalyticsPanel from "../../components/aiMarking/AiFinanceAnalyticsPanel";
 import TrialPanel from "../../components/finance/TrialPanel";
 import PageAccessPanel from "../../components/finance/PageAccessPanel";
 import ModulesPanel from "../../components/finance/ModulesPanel";
+import {
+  Screen, PageHeader, Panel, Button, Badge, EmptyState, Skeleton, Tabs, MetricStrip, Toast,
+  ConfirmProvider, useConfirm, useDashboardStyles,
+} from "../../components/dashboard/DashboardKit";
 
 /* =========================================================================
    DORAVO FINANCE DASHBOARD
@@ -18,144 +26,63 @@ import ModulesPanel from "../../components/finance/ModulesPanel";
    through a :tenantKey in the URL, because Finance (unlike every
    other role in this app) isn't scoped to one institution; it picks
    one from the list on the left and acts on that institution's
-   wallet specifically. See finance.controller.js's header comment
-   for why that's the one deliberate exception to "always use the
-   logged-in user's own tenant" in this codebase.
+   wallet specifically. See finance.controller.js's header comment.
 
-   Reuses the same CSS-variable design-token system as
-   AdminPasswordReset.jsx / Users.jsx (`injectDesignTokens`, toggled
-   by ThemeContext) so this looks like part of the same product
-   instead of a bolted-on tool.
+   Uses the shared DashboardKit (Screen / PageHeader / Panel / Tabs /
+   MetricStrip) so it matches the rest of the product. Invoice and
+   receipt PDFs are rendered by backend/utils/financeDocuments.js
+   (letterhead layout) and downloaded automatically.
 ========================================================================= */
 
-const injectDesignTokens = () => {
-  if (document.getElementById("dash-tokens")) return;
-  const el = document.createElement("style");
-  el.id = "dash-tokens";
-  el.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-    :root {
-      --bg: #F4F6FA; --card: #FFFFFF; --card-elevated: #F8F9FC; --border: #E6E9F0;
-      --text: #0F172A; --text-secondary: #334155; --text-muted: #6B7686;
-      --primary: #8B1E2D; --primary-dark: #6F1725; --primary-tint: #FBEAEC;
-      --success: #15803D; --success-tint: #E8F7EE; --warning: #B45309; --warning-tint: #FEF3E2;
-      --destructive: #DC2626; --destructive-tint: #FEECEC; --info: #1D4ED8; --info-tint: #EAF1FF;
-      --shadow-sm: 0 1px 2px rgba(15,23,42,0.05);
-      --shadow: 0 4px 16px rgba(15,23,42,0.07);
-      --radius: 16px; --radius-sm: 10px;
-    }
-    [data-theme='dark'] {
-      --bg: #0C0E13; --card: #151922; --card-elevated: #1C212C; --border: #2A303D;
-      --text: #F5F7FA; --text-secondary: #C7CCD6; --text-muted: #8B93A3;
-      --primary: #E8A0A8; --primary-dark: #F3C0C6; --primary-tint: rgba(139,30,45,0.30);
-      --success: #4ADE80; --success-tint: rgba(22,163,74,0.18); --warning: #FBBF24; --warning-tint: rgba(217,119,6,0.18);
-      --destructive: #FB7185; --destructive-tint: rgba(220,38,38,0.18); --info: #7DA6FF; --info-tint: rgba(37,99,235,0.18);
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.35);
-      --shadow: 0 6px 20px rgba(0,0,0,0.45);
-    }
-    body { background: var(--bg); transition: background-color .2s ease; }
-
-    .fin-page * { box-sizing: border-box; }
-    .fin-page ::-webkit-scrollbar { width: 8px; height: 8px; }
-    .fin-page ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
-
-    .fin-row { transition: background .15s ease, border-color .15s ease; }
-    .fin-row:hover { background: var(--card-elevated) !important; }
-
-    .fin-tab { transition: background .15s ease, color .15s ease, transform .1s ease; user-select: none; }
-    .fin-tab:hover { transform: translateY(-1px); }
-
-    .fin-page button { transition: filter .15s ease, transform .1s ease, box-shadow .15s ease; font-family: inherit; }
-    .fin-page button:hover:not(:disabled) { filter: brightness(1.08); }
-    .fin-page button:active:not(:disabled) { transform: scale(0.98); }
-    .fin-page button:disabled { opacity: .55; cursor: not-allowed; }
-
-    .fin-page input, .fin-page select { font-family: inherit; transition: border-color .15s ease, box-shadow .15s ease; }
-    .fin-page input:focus, .fin-page select:focus {
-      outline: none; border-color: var(--primary);
-      box-shadow: 0 0 0 3px var(--primary-tint);
-    }
-
-    .fin-page tbody tr { transition: background .12s ease; }
-    .fin-page tbody tr:hover { background: var(--card-elevated); }
-  `;
-  document.head.appendChild(el);
-};
-
-const s = {
-  page: { fontFamily: "Inter, sans-serif", background: "var(--bg)", color: "var(--text)", minHeight: "100vh", display: "flex" },
-  sidebar: {
-    width: 304, borderRight: "1px solid var(--border)", background: "var(--card)", padding: 20, overflowY: "auto",
-    boxShadow: "var(--shadow-sm)",
-  },
-  main: { flex: 1, padding: 32, overflowY: "auto", maxWidth: 1280 },
-  h1: { fontSize: 19, fontWeight: 800, margin: 0, letterSpacing: "-0.02em" },
-  muted: { color: "var(--text-muted)", fontSize: 13, lineHeight: 1.5 },
-  card: {
-    background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius)",
-    padding: 24, boxShadow: "var(--shadow)", marginBottom: 18,
-  },
-  instRow: (active) => ({
-    padding: "11px 14px", borderRadius: "var(--radius-sm)", cursor: "pointer", marginBottom: 6,
-    background: active ? "var(--primary-tint)" : "transparent",
-    border: "1px solid transparent",
-    borderLeft: active ? "3px solid var(--primary)" : "3px solid transparent",
-  }),
-  tabs: {
-    display: "flex", gap: 4, marginBottom: 22, flexWrap: "wrap", padding: 4,
-    background: "var(--card-elevated)", border: "1px solid var(--border)", borderRadius: 999, width: "fit-content", maxWidth: "100%",
-  },
-  tab: (active) => ({
-    padding: "7px 14px", borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: "pointer",
-    background: active ? "var(--primary)" : "transparent",
-    color: active ? "#fff" : "var(--text-secondary)",
-    boxShadow: active ? "0 2px 8px rgba(139,30,45,0.35)" : "none",
-    border: "1px solid transparent",
-  }),
-  statGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginBottom: 20 },
-  stat: {
-    background: "var(--card)", border: "1px solid var(--border)",
-    borderRadius: "var(--radius-sm)", padding: "14px 16px", boxShadow: "var(--shadow-sm)",
-  },
-  statVal: { fontSize: 26, fontWeight: 800, letterSpacing: "-0.02em", marginTop: 2 },
-  input: {
-    width: "100%", padding: "10px 12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)",
-    background: "var(--card-elevated)", color: "var(--text)", fontSize: 14, marginBottom: 12,
-  },
-  label: {
-    fontSize: 11, fontWeight: 700, color: "var(--text-muted)", marginBottom: 5, display: "block",
-    textTransform: "uppercase", letterSpacing: "0.04em",
-  },
-  btn: {
-    padding: "10px 18px", borderRadius: "var(--radius-sm)", border: "none", background: "var(--primary)", color: "#fff",
-    fontWeight: 700, cursor: "pointer", fontSize: 14, boxShadow: "0 2px 8px rgba(139,30,45,0.28)",
-  },
-  btnSmall: {
-    padding: "5px 11px", borderRadius: 999, border: "1px solid var(--border)", background: "var(--card)",
-    color: "var(--text-secondary)", fontWeight: 600, cursor: "pointer", fontSize: 12, marginRight: 6,
-  },
-  pill: (status) => ({
-    display: "inline-block", padding: "3px 10px", borderRadius: 999, fontSize: 10.5, fontWeight: 700,
-    textTransform: "uppercase", letterSpacing: "0.04em",
-    background: status === "paid" ? "var(--success-tint)" : status === "void" ? "var(--destructive-tint)" : "var(--warning-tint)",
-    color: status === "paid" ? "var(--success)" : status === "void" ? "var(--destructive)" : "var(--warning)",
-  }),
-  btnDanger: {
-    padding: "10px 18px", borderRadius: "var(--radius-sm)", border: "none", background: "var(--destructive)", color: "#fff",
-    fontWeight: 700, cursor: "pointer", fontSize: 14, boxShadow: "0 2px 8px rgba(220,38,38,0.28)",
-  },
-  table: { width: "100%", borderCollapse: "collapse", fontSize: 13 },
-  th: {
-    textAlign: "left", padding: "10px 8px", color: "var(--text-muted)", borderBottom: "1px solid var(--border)",
-    fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em",
-  },
-  td: { padding: "11px 8px", borderBottom: "1px solid var(--border)" },
-  banner: (tone) => ({
-    padding: "11px 14px", borderRadius: "var(--radius-sm)", marginBottom: 16, fontSize: 13, fontWeight: 500,
-    background: tone === "error" ? "var(--destructive-tint)" : "var(--success-tint)",
-    color: tone === "error" ? "var(--destructive)" : "var(--success)",
-  }),
-};
+/* Page-specific layout on top of the kit. Tokens only (light + dark). */
+const FIN_CSS = `
+.fin-layout { display: grid; grid-template-columns: minmax(250px, 300px) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 1080px) { .fin-layout { grid-template-columns: minmax(0, 1fr); } }
+.fin-side { position: sticky; top: calc(var(--navbar-h, 0px) + 16px); }
+@media (max-width: 1080px) { .fin-side { position: static; } }
+.fin-inst-list { display: grid; gap: 4px; max-height: calc(100vh - var(--navbar-h, 0px) - 260px); overflow: auto; margin: 0 -4px; padding: 0 4px; }
+@media (max-width: 1080px) { .fin-inst-list { max-height: 320px; } }
+.fin-inst { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 9px 11px; border-radius: var(--radius-sm, 10px);
+  border: 1px solid transparent; background: transparent; color: var(--text); cursor: pointer; font: inherit; transition: background .15s, border-color .15s; }
+.fin-inst:hover { background: var(--hover, var(--card-elevated)); }
+.fin-inst.is-active { background: var(--primary-tint); border-color: color-mix(in srgb, var(--primary) 35%, transparent); }
+.fin-inst-icon { width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid var(--border); color: var(--text-muted); background: var(--card); }
+.fin-inst-name { display: block; font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-inst-sub { display: block; font-size: 12px; color: var(--text-muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-h { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+.fin-p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+.fin-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.fin-tabbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0 4px; flex-wrap: wrap; }
+.fin-step { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; text-align: left; font: inherit; color: var(--text);
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm, 10px); cursor: pointer; transition: border-color .15s, background .15s; }
+.fin-step:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); background: var(--hover, var(--card-elevated)); }
+.fin-step-title { font-weight: 600; font-size: 14px; }
+.fin-step-go { margin-top: auto; display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; font-weight: 500; color: var(--primary); }
+.fin-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); gap: 24px; align-items: start; }
+@media (max-width: 860px) { .fin-split { grid-template-columns: minmax(0, 1fr); } }
+.fin-summary { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius-sm, 10px); background: var(--card-elevated, var(--bg)); position: sticky; top: calc(var(--navbar-h, 0px) + 16px); }
+.fin-summary-head { display: grid; gap: 2px; }
+.fin-summary-head strong { font-size: 14px; font-weight: 600; }
+.fin-dl { margin: 0; display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.fin-dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.fin-dl dt { color: var(--text-muted); }
+.fin-dl dd { margin: 0; font-weight: 500; text-align: right; }
+.fin-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.fin-total span { font-size: 13px; font-weight: 600; }
+.fin-total strong { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.fin-seg { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm, 10px); background: var(--card-elevated, var(--bg)); width: fit-content; }
+.fin-seg button { border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 500; padding: 6px 14px; border-radius: 8px; cursor: pointer; }
+.fin-seg button.is-active { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.fin-items { display: grid; gap: 8px; }
+.fin-item { display: grid; grid-template-columns: minmax(0, 3fr) minmax(70px, 0.8fr) minmax(100px, 1.2fr) 36px; gap: 8px; align-items: center; }
+.fin-item-head span { font-size: 12px; color: var(--text-muted); font-weight: 500; }
+@media (max-width: 640px) { .fin-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; } .fin-item > :first-child { grid-column: 1 / -1; } .fin-item-head { display: none; } }
+.fin-form-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 860px) { .fin-form-3 { grid-template-columns: minmax(0, 1fr); } }
+.fin-callout { display: grid; gap: 16px; padding: 18px; border-radius: var(--radius-sm, 10px); border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border)); background: var(--warning-tint); }
+.fin-callout[data-tone="danger"] { border-color: color-mix(in srgb, var(--destructive) 40%, var(--border)); background: var(--destructive-tint); }
+.fin-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+`;
 
 const TABS = ["Overview", "Invoices", "Verify Payment", "Receipts", "Issue Credits", "Reverse Credits", "Ledger", "Audit Log", "Trial Period", "LMS Licence", "Page Access", "AI Marking Wallet", "AI Marking Analytics"];
 
@@ -174,11 +101,44 @@ const invoiceFor = (inv) => {
   const first = items[0]?.description || "Other charges";
   return items.length > 1 ? `${first} + ${items.length - 1} more` : first;
 };
-const money = (currency, n) => `${currency} ${Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (currency, n) => `${currency || ""} ${Number(n || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim();
 
-export default function FinanceDashboard() {
-  injectDesignTokens();
-  const { theme, toggleTheme } = useTheme();
+const TAB_GROUPS = [
+  { key: "billing", label: "Credits & billing", tabs: ["Overview", "Invoices", "Verify Payment", "Receipts", "Issue Credits", "Reverse Credits", "Ledger", "Audit Log"] },
+  { key: "access", label: "Access & licensing", tabs: ["Trial Period", "LMS Licence", "Page Access"] },
+  { key: "ai", label: "AI marking", tabs: ["AI Marking Wallet", "AI Marking Analytics"] },
+];
+const TAB_LABELS = {
+  "Verify Payment": "Verify payment", "Issue Credits": "Issue credits", "Reverse Credits": "Reverse credits", "Audit Log": "Audit log",
+  "Trial Period": "Trial period", "LMS Licence": "LMS licence", "Page Access": "Page access",
+  "AI Marking Wallet": "AI marking wallet", "AI Marking Analytics": "AI marking analytics",
+};
+const TAB_ICONS = {
+  Overview: LayoutGrid, Invoices: FileText, "Verify Payment": BadgeCheck, Receipts: Receipt, "Issue Credits": Coins,
+  "Reverse Credits": Undo2, Ledger: History, "Audit Log": ScrollText, "Trial Period": Hourglass, "LMS Licence": GraduationCap,
+  "Page Access": KeyRound, "AI Marking Wallet": Wallet, "AI Marking Analytics": LineChart,
+};
+const statusTone = (st) => (st === "paid" ? "success" : st === "void" ? "danger" : "warning");
+const fmtDay = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—");
+const fmtDateTime = (d) => (d ? new Date(d).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
+const EmptyRow = ({ cols, text }) => (
+  <tr><td colSpan={cols} style={{ textAlign: "center", padding: "28px 12px", color: "var(--text-muted)" }}>{text}</td></tr>
+);
+
+function useFinanceStyles() {
+  useDashboardStyles();
+  useEffect(() => {
+    if (document.getElementById("fin-page-css")) return;
+    const el = document.createElement("style");
+    el.id = "fin-page-css";
+    el.textContent = FIN_CSS;
+    document.head.appendChild(el);
+  }, []);
+}
+
+function FinanceDashboardPage() {
+  useFinanceStyles();
+  const askConfirm = useConfirm();
 
   const [institutions, setInstitutions] = useState([]);
   const [loadingInstitutions, setLoadingInstitutions] = useState(true);
@@ -193,6 +153,10 @@ export default function FinanceDashboard() {
   const [auditLog, setAuditLog] = useState([]);
   const [message, setMessage] = useState(null); // { tone, text }
   const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [instSearch, setInstSearch] = useState("");
+  const [voidTarget, setVoidTarget] = useState(null); // invoice being voided (inline reason form, no browser prompt)
+  const [voidReason, setVoidReason] = useState("");
 
   // ---- form state ----
   const [payForm, setPayForm] = useState(EMPTY_PAY_FORM);
@@ -273,6 +237,7 @@ export default function FinanceDashboard() {
     setTab("Overview");
     setWallet(null);
     setConfirmTarget(null);
+    setVoidTarget(null);
     await loadWallet(tenantKey);
   };
 
@@ -373,14 +338,15 @@ export default function FinanceDashboard() {
     }
   };
 
-  const submitVoidInvoice = async (inv) => {
-    const reason = window.prompt(`Void invoice ${inv.invoice_number}? Enter a reason (required):`);
+  const submitVoidInvoice = async (inv, reason) => {
     if (!reason || !reason.trim()) return;
     setBusy(true);
     setMessage(null);
     try {
       await API.post(`/finance/institutions/${selected}/invoices/${inv.id}/void`, { reason: reason.trim() });
       setMessage({ tone: "success", text: `Invoice ${inv.invoice_number} voided.` });
+      setVoidTarget(null);
+      setVoidReason("");
       loadTabData(selected, "Invoices");
     } catch (err) {
       setMessage({ tone: "error", text: err.response?.data?.message || "Failed to void invoice" });
@@ -485,7 +451,8 @@ export default function FinanceDashboard() {
   const submitReverseCredits = async (e) => {
     e.preventDefault();
     if (!selected) return;
-    if (!window.confirm(`Reverse ${reverseForm.quantity} credit(s) from issuance #${reverseForm.issuanceId}? This cannot be undone.`)) return;
+    const iss = issuances.find((i) => String(i.id) === String(reverseForm.issuanceId));
+    if (!(await askConfirm(`Reverse ${reverseForm.quantity} credit(s) from ${iss?.issuance_reference || `issuance #${reverseForm.issuanceId}`}? This cannot be undone.`, { confirmLabel: "Reverse credits", danger: true }))) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -507,394 +474,638 @@ export default function FinanceDashboard() {
 
   const selectedRow = useMemo(() => institutions.find((i) => i.tenantKey === selected), [institutions, selected]);
 
+  const filteredInstitutions = useMemo(() => {
+    const q = instSearch.trim().toLowerCase();
+    if (!q) return institutions;
+    return institutions.filter((i) => `${i.institutionName} ${i.tenantKey}`.toLowerCase().includes(q));
+  }, [institutions, instSearch]);
+
+  // success messages show as a toast; errors stay on the page until the next action
+  useEffect(() => {
+    if (message?.tone === "success") {
+      setToast({ msg: message.text, type: "success", id: Date.now() });
+      const t = setTimeout(() => setToast(null), 3200);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [message]);
+
+  // bring the inline confirm / void form into view when it opens from a table row
+  const revealCallout = () => setTimeout(() => document.getElementById("fin-callout")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+  const switchTab = (t) => { setTab(t); setIssueConfirming(false); setVoidTarget(null); };
+  const group = TAB_GROUPS.find((g) => g.tabs.includes(tab)) || TAB_GROUPS[0];
+
+  const invoiceSubtotal = invoicePreviewTotal === null ? null : invoicePreviewTotal / (1 + (Number(invoiceForm.taxRate || 0) || 0) / 100);
+  const instName = institutionProfile?.schoolName || selectedRow?.institutionName || selected;
+
   return (
-    <div className="fin-page" style={s.page}>
-      {/* INSTITUTIONS SIDEBAR */}
-      <div style={s.sidebar}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-          <h1 style={s.h1}>💳 Doravo Finance</h1>
-          <button onClick={toggleTheme} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 16 }}>
-            {theme === "dark" ? "☀" : "🌙"}
-          </button>
-        </div>
-        <div
-          className="fin-row"
-          style={s.instRow(platformView)}
-          onClick={() => setPlatformView(true)}
-        >
-          <div style={{ fontWeight: 600, fontSize: 14 }}>AI marking — all institutions</div>
-          <div style={s.muted}>Cost, charges and margin</div>
-        </div>
-        <p style={s.muted}>Institutions</p>
-        {loadingInstitutions && <p style={s.muted}>Loading…</p>}
-        {institutions.map((inst) => (
-          <div
-            key={inst.tenantKey}
-            className="fin-row"
-            style={s.instRow(selected === inst.tenantKey)}
-            onClick={() => selectInstitution(inst.tenantKey)}
+    <Screen>
+      <PageHeader
+        title="Finance"
+        Icon={Landmark}
+        desc={platformView
+          ? "AI marking cost, charges and margin across every institution."
+          : selected
+            ? [instName, institutionProfile?.email, institutionProfile?.phone].filter(Boolean).join(" · ")
+            : "Credits, invoices, payments and receipts for every institution."}
+        actions={selected && !platformView ? (
+          <Button Icon={RefreshCw} onClick={() => { refreshWallet(); loadTabData(selected, tab); refreshInstitutions(); }}>Refresh</Button>
+        ) : null}
+      />
+
+      <Toast toast={toast} />
+
+      <div className="fin-layout">
+        {/* ── INSTITUTIONS ── */}
+        <Panel title="Institutions" Icon={Building2} className="fin-side" bodyStyle={{ paddingTop: 4 }}>
+          <button
+            type="button"
+            className={`fin-inst${platformView ? " is-active" : ""}`}
+            onClick={() => { setPlatformView(true); setMessage(null); }}
           >
-            <div style={{ fontWeight: 600, fontSize: 14 }}>{inst.institutionName}</div>
-            {inst.error ? (
-              <div style={{ fontSize: 12, color: "var(--destructive)" }}>{inst.error}</div>
-            ) : (
-              <div style={s.muted}>
-                {inst.availableCredits} available · {inst.reservedCredits} reserved
+            <span className="fin-inst-icon"><BarChart3 size={15} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span className="fin-inst-name">AI marking — all institutions</span>
+              <span className="fin-inst-sub">Cost, charges and margin</span>
+            </span>
+          </button>
+
+          <label className="dc-field" style={{ margin: "12px 0 8px" }}>
+            <span className="dc-input-wrap" style={{ position: "relative" }}>
+              <Search size={15} style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
+              <input
+                className="dc-input"
+                style={{ paddingLeft: 34 }}
+                placeholder="Search institutions"
+                aria-label="Search institutions"
+                value={instSearch}
+                onChange={(e) => setInstSearch(e.target.value)}
+              />
+            </span>
+          </label>
+
+          {loadingInstitutions && (
+            <div style={{ display: "grid", gap: 8 }}>
+              {[0, 1, 2, 3].map((i) => <Skeleton key={i} h={46} r={10} />)}
+            </div>
+          )}
+
+          <div className="fin-inst-list">
+            {filteredInstitutions.map((inst) => (
+              <button
+                key={inst.tenantKey}
+                type="button"
+                className={`fin-inst${!platformView && selected === inst.tenantKey ? " is-active" : ""}`}
+                onClick={() => selectInstitution(inst.tenantKey)}
+              >
+                <span style={{ minWidth: 0, flex: 1 }}>
+                  <span className="fin-inst-name">{inst.institutionName}</span>
+                  {inst.error ? (
+                    <span className="fin-inst-sub" style={{ color: "var(--destructive)" }}>{inst.error}</span>
+                  ) : (
+                    <span className="fin-inst-sub">
+                      <span className="dc-num">{inst.availableCredits}</span> available · <span className="dc-num">{inst.reservedCredits}</span> reserved
+                    </span>
+                  )}
+                </span>
                 {inst.trial?.hasTrial && (
-                  <span style={{ color: inst.trial.active ? "var(--info)" : "var(--destructive)", fontWeight: 600 }}>
-                    {" · "}{inst.trial.active ? `trial ${inst.trial.daysLeft}d left` : "trial ended"}
-                  </span>
+                  <Badge tone={inst.trial.active ? "info" : "danger"} style={{ flexShrink: 0 }}>
+                    {inst.trial.active ? `Trial · ${inst.trial.daysLeft}d` : "Trial ended"}
+                  </Badge>
                 )}
-              </div>
+              </button>
+            ))}
+            {!loadingInstitutions && !filteredInstitutions.length && (
+              <p className="dc-muted" style={{ fontSize: 13, margin: "8px 2px" }}>{institutions.length ? "No institution matches your search." : "No institutions found."}</p>
             )}
           </div>
-        ))}
-      </div>
+        </Panel>
 
-      {/* MAIN PANEL */}
-      <div style={s.main}>
-        {platformView && (
-          <>
-            <h2 style={{ marginTop: 0 }}>AI marking — all institutions</h2>
-            <AiFinanceAnalyticsPanel api={API} />
-          </>
-        )}
-
-        {!platformView && !selected && <p style={s.muted}>Select an institution to view its wallet.</p>}
-
-        {!platformView && selected && (
-          <>
-            <div style={{ marginBottom: 16 }}>
-              <h2 style={{ margin: 0 }}>{institutionProfile?.schoolName || selectedRow?.institutionName || selected}</h2>
-              <p style={s.muted}>{institutionProfile?.email || ""} {institutionProfile?.phone ? `· ${institutionProfile.phone}` : ""}</p>
+        {/* ── MAIN ── */}
+        <div style={{ minWidth: 0 }}>
+          {message?.tone === "error" && (
+            <div className="dc-alert" role="alert">
+              <AlertTriangle size={16} />
+              <span style={{ flex: 1 }}>{message.text}</span>
+              <Button size="sm" variant="ghost" onClick={() => setMessage(null)}>Dismiss</Button>
             </div>
+          )}
 
-            {message && <div style={s.banner(message.tone)}>{message.text}</div>}
+          {platformView && (
+            <Panel title="AI marking — all institutions" Icon={BarChart3}>
+              <AiFinanceAnalyticsPanel api={API} />
+            </Panel>
+          )}
 
-            <div style={s.statGrid}>
-              <div style={s.stat}><div style={s.muted}>Available</div><div style={s.statVal}>{wallet?.available_credits ?? "—"}</div></div>
-              <div style={s.stat}><div style={s.muted}>Reserved</div><div style={s.statVal}>{wallet?.reserved_credits ?? "—"}</div></div>
-              <div style={s.stat}><div style={s.muted}>Total purchased</div><div style={s.statVal}>{wallet?.total_purchased ?? "—"}</div></div>
-              <div style={s.stat}><div style={s.muted}>Total allocated</div><div style={s.statVal}>{wallet?.total_allocated ?? "—"}</div></div>
-            </div>
+          {!platformView && !selected && (
+            <Panel>
+              <EmptyState Icon={Building2} title="Select an institution" hint="Choose an institution on the left to see its wallet, invoices, payments and receipts." />
+            </Panel>
+          )}
 
-            <div style={s.tabs}>
-              {TABS.map((t) => (
-                <div key={t} className="fin-tab" style={s.tab(tab === t)} onClick={() => { setTab(t); setIssueConfirming(false); }}>
-                  {t}
-                </div>
-              ))}
-            </div>
+          {!platformView && selected && (
+            <>
+              <MetricStrip
+                loading={!wallet}
+                items={[
+                  { label: "Available", value: wallet?.available_credits ?? 0, Icon: Coins, foot: "Ready to allocate" },
+                  { label: "Reserved", value: wallet?.reserved_credits ?? 0, Icon: Lock, foot: "Held for examinations" },
+                  { label: "Total purchased", value: wallet?.total_purchased ?? 0, Icon: ShoppingCart, foot: "All-time" },
+                  { label: "Total allocated", value: wallet?.total_allocated ?? 0, Icon: CheckCircle2, foot: "All-time" },
+                ]}
+              />
 
-            {tab === "Trial Period" && (
-              <TrialPanel key={selected} api={API} tenantKey={selected} onChanged={refreshInstitutions} />
-            )}
-
-            {tab === "LMS Licence" && (
-              <ModulesPanel key={selected} api={API} tenantKey={selected} />
-            )}
-
-            {tab === "Page Access" && (
-              <PageAccessPanel key={selected} api={API} tenantKey={selected} />
-            )}
-
-            {tab === "AI Marking Wallet" && (
-              <AiFinanceWalletPanel key={selected} api={API} tenantKey={selected} />
-            )}
-
-            {tab === "AI Marking Analytics" && (
-              <AiFinanceAnalyticsPanel key={selected} api={API} tenantKey={selected} />
-            )}
-
-            {tab === "Overview" && (
-              <div style={s.card}>
-                <p style={s.muted}>
-                  Create an invoice under "Invoices" (the PDF downloads automatically). When the institution pays, confirm the payment
-                  — from the invoice or under "Verify Payment" — and its receipt is generated and downloaded automatically.
-                  "Verify Payment" records a manually-confirmed institutional payment, then "Issue Credits"
-                  to deposit credits into this wallet against it. "Reverse Credits" corrects an unused, already-delivered
-                  issuance with a mandatory reason — it never touches credits already reserved for a funded examination.
-                </p>
-              </div>
-            )}
-
-            {tab === "Invoices" && (
-              <div style={s.card}>
-                <h3 style={{ marginTop: 0, fontSize: 14 }}>New invoice</h3>
-                <p style={s.muted}>The PDF downloads automatically as soon as the invoice is created.</p>
-                <form onSubmit={submitCreateInvoice}>
-                  <label style={s.label}>What is this invoice for?</label>
-                  <div style={{ ...s.tabs, marginBottom: 14 }}>
-                    {[["credits", "Exam credits"], ["custom", "Other charges"]].map(([val, text]) => (
-                      <div key={val} className="fin-tab" style={s.tab(invoiceForm.invoiceType === val)}
-                        onClick={() => setInvoiceForm({ ...invoiceForm, invoiceType: val })}>{text}</div>
+              <Panel bodyStyle={{ paddingTop: 0 }}>
+                <div className="fin-tabbar">
+                  <div className="fin-seg" role="radiogroup" aria-label="Section">
+                    {TAB_GROUPS.map((g) => (
+                      <button key={g.key} type="button" role="radio" aria-checked={group.key === g.key}
+                        className={group.key === g.key ? "is-active" : ""} onClick={() => switchTab(g.tabs[0])}>{g.label}</button>
                     ))}
                   </div>
+                </div>
+                <Tabs value={tab} onChange={switchTab} tabs={group.tabs.map((t) => ({ key: t, label: TAB_LABELS[t] || t, Icon: TAB_ICONS[t] }))} />
 
-                  {invoiceForm.invoiceType === "credits" ? (
-                    <>
-                      <label style={s.label}>Credit quantity</label>
-                      <input style={s.input} type="number" min="1" step="1" required
-                        value={invoiceForm.creditQuantity} onChange={(e) => setInvoiceForm({ ...invoiceForm, creditQuantity: e.target.value })} />
-                      <label style={s.label}>Unit price</label>
-                      <input style={s.input} type="number" min="0.01" step="0.01" required
-                        value={invoiceForm.unitPrice} onChange={(e) => setInvoiceForm({ ...invoiceForm, unitPrice: e.target.value })} />
-                    </>
-                  ) : (
-                    <>
-                      <p style={{ ...s.muted, marginTop: 0 }}>Type what you are charging for. These lines are printed on the invoice; no exam credits are involved.</p>
-                      {invoiceForm.items.map((it, idx) => (
-                        <div key={idx} style={{ display: "grid", gridTemplateColumns: "minmax(160px, 3fr) minmax(70px, 1fr) minmax(100px, 1.4fr) auto", gap: 8, alignItems: "start" }}>
-                          <input style={s.input} maxLength={200} required placeholder="Description (e.g. Setup and training fee)"
-                            value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} />
-                          <input style={s.input} type="number" min="0.01" step="0.01" required placeholder="Qty"
-                            value={it.quantity} onChange={(e) => setItem(idx, { quantity: e.target.value })} />
-                          <input style={s.input} type="number" min="0.01" step="0.01" required placeholder="Unit price"
-                            value={it.unitPrice} onChange={(e) => setItem(idx, { unitPrice: e.target.value })} />
-                          <button type="button" style={{ ...s.btnSmall, marginTop: 2 }} disabled={invoiceForm.items.length <= 1}
-                            onClick={() => removeItem(idx)} aria-label={`Remove item ${idx + 1}`}>Remove</button>
-                        </div>
+                <div key={tab} className="dc-route">
+                  {tab === "Trial Period" && <TrialPanel key={selected} api={API} tenantKey={selected} onChanged={refreshInstitutions} />}
+                  {tab === "LMS Licence" && <ModulesPanel key={selected} api={API} tenantKey={selected} />}
+                  {tab === "Page Access" && <PageAccessPanel key={selected} api={API} tenantKey={selected} />}
+                  {tab === "AI Marking Wallet" && <AiFinanceWalletPanel key={selected} api={API} tenantKey={selected} />}
+                  {tab === "AI Marking Analytics" && <AiFinanceAnalyticsPanel key={selected} api={API} tenantKey={selected} />}
+
+                  {/* ── OVERVIEW ── */}
+                  {tab === "Overview" && (
+                    <div className="fin-steps">
+                      {[
+                        [FileText, "1. Invoice", "Create an invoice under Invoices. The letterhead PDF downloads automatically.", "Invoices"],
+                        [BadgeCheck, "2. Confirm payment", "When the money is in the bank or M-Pesa statement, confirm it from the invoice or under Verify payment.", "Verify Payment"],
+                        [Receipt, "3. Receipt", "A receipt is generated and downloaded automatically for every confirmed payment.", "Receipts"],
+                        [Coins, "4. Issue credits", "Deposit credits into this wallet against the confirmed payment.", "Issue Credits"],
+                        [Undo2, "Corrections", "Reverse credits fixes an unused, delivered issuance with a mandatory reason. Reserved credits are never touched.", "Reverse Credits"],
+                      ].map(([Icon, t, d, go]) => (
+                        <button key={t} type="button" className="fin-step" onClick={() => switchTab(go)}>
+                          <span className="dc-head-icon" style={{ width: 32, height: 32 }}><Icon size={16} /></span>
+                          <span className="fin-step-title">{t}</span>
+                          <span className="dc-muted" style={{ fontSize: 13, lineHeight: 1.5 }}>{d}</span>
+                          <span className="fin-step-go">Open <ChevronRight size={14} /></span>
+                        </button>
                       ))}
-                      <button type="button" style={{ ...s.btnSmall, marginBottom: 14 }} disabled={invoiceForm.items.length >= 20} onClick={addItem}>+ Add another item</button>
-                    </>
-                  )}
-                  <label style={s.label}>Currency</label>
-                  <input style={s.input} maxLength={3} value={invoiceForm.currency} onChange={(e) => setInvoiceForm({ ...invoiceForm, currency: e.target.value.toUpperCase() })} />
-                  <label style={s.label}>Tax rate % (optional)</label>
-                  <input style={s.input} type="number" min="0" max="100" step="0.01"
-                    value={invoiceForm.taxRate} onChange={(e) => setInvoiceForm({ ...invoiceForm, taxRate: e.target.value })} />
-                  <label style={s.label}>Due date (optional)</label>
-                  <input style={s.input} type="date" value={invoiceForm.dueDate} onChange={(e) => setInvoiceForm({ ...invoiceForm, dueDate: e.target.value })} />
-                  <label style={s.label}>Notes (optional, printed on the invoice)</label>
-                  <input style={s.input} maxLength={500} value={invoiceForm.notes} onChange={(e) => setInvoiceForm({ ...invoiceForm, notes: e.target.value })} />
-                  {invoicePreviewTotal !== null && (
-                    <p style={{ ...s.muted, marginTop: 0 }}>Invoice total: <strong>{money(invoiceForm.currency || "KES", invoicePreviewTotal)}</strong></p>
-                  )}
-                  <button style={s.btn} disabled={busy} type="submit">{busy ? "Creating…" : "Create invoice & download"}</button>
-                </form>
-
-                {confirmTarget && (
-                  <form onSubmit={submitConfirmInvoicePayment} style={{ ...s.stat, marginTop: 24 }}>
-                    <h3 style={{ marginTop: 0, fontSize: 14 }}>
-                      Confirm payment for {confirmTarget.invoice_number} — {money(confirmTarget.currency, confirmTarget.total_amount)}
-                    </h3>
-                    <p style={s.muted}>Only confirm once you have reconciled the money in the bank / M-Pesa statement. This marks the invoice paid and downloads the receipt.</p>
-                    <label style={s.label}>Method (bank transfer, M-Pesa, etc.)</label>
-                    <input style={s.input} value={confirmForm.method} onChange={(e) => setConfirmForm({ ...confirmForm, method: e.target.value })} />
-                    <label style={s.label}>Payment reference (bank / M-Pesa code — leave blank to auto-generate)</label>
-                    <input style={s.input} value={confirmForm.paymentReference} onChange={(e) => setConfirmForm({ ...confirmForm, paymentReference: e.target.value })} />
-                    <label style={s.label}>Notes</label>
-                    <input style={s.input} value={confirmForm.notes} onChange={(e) => setConfirmForm({ ...confirmForm, notes: e.target.value })} />
-                    <button style={s.btn} disabled={busy} type="submit">{busy ? "Confirming…" : "Confirm payment & download receipt"}</button>{" "}
-                    <button style={s.btnSmall} type="button" onClick={() => setConfirmTarget(null)}>Cancel</button>
-                  </form>
-                )}
-
-                <h3 style={{ marginTop: 24, fontSize: 14 }}>Invoices</h3>
-                <table style={s.table}>
-                  <thead><tr><th style={s.th}>Number</th><th style={s.th}>For</th><th style={s.th}>Total</th><th style={s.th}>Status</th><th style={s.th}>Due</th><th style={s.th}></th></tr></thead>
-                  <tbody>
-                    {invoices.map((inv) => (
-                      <tr key={inv.id}>
-                        <td style={s.td}>{inv.invoice_number}</td>
-                        <td style={s.td}>{invoiceFor(inv)}</td>
-                        <td style={s.td}>{money(inv.currency, inv.total_amount)}</td>
-                        <td style={s.td}><span style={s.pill(inv.status)}>{inv.status}</span></td>
-                        <td style={s.td}>{inv.due_date ? new Date(inv.due_date).toLocaleDateString(undefined, { timeZone: "UTC" }) : "—"}</td>
-                        <td style={s.td}>
-                          <button style={s.btnSmall} type="button" onClick={() => manualDownload(invoicePath(inv), `${inv.invoice_number}.pdf`)}>Download PDF</button>
-                          {inv.status === "issued" && (
-                            <>
-                              <button style={s.btnSmall} type="button" onClick={() => { setConfirmTarget(inv); setConfirmForm({ method: "", paymentReference: "", notes: "" }); }}>Confirm payment</button>
-                              <button style={s.btnSmall} type="button" disabled={busy} onClick={() => submitVoidInvoice(inv)}>Void</button>
-                            </>
-                          )}
-                          {inv.status === "paid" && inv.receipt_id && (
-                            <button style={s.btnSmall} type="button" onClick={() => manualDownload(receiptPath({ id: inv.receipt_id }), "receipt.pdf")}>Receipt</button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                    {!invoices.length && <tr><td style={s.td} colSpan={6}><span style={s.muted}>No invoices yet.</span></td></tr>}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {tab === "Receipts" && (
-              <div style={s.card}>
-                <p style={s.muted}>A receipt is generated automatically each time a payment is confirmed. Payments confirmed before receipts existed can still get one from the Verify Payment tab.</p>
-                <table style={s.table}>
-                  <thead><tr><th style={s.th}>Receipt</th><th style={s.th}>Payment ref</th><th style={s.th}>Invoice</th><th style={s.th}>Amount</th><th style={s.th}>Date</th><th style={s.th}></th></tr></thead>
-                  <tbody>
-                    {receipts.map((r) => (
-                      <tr key={r.id}>
-                        <td style={s.td}>{r.receipt_number}</td>
-                        <td style={s.td}>{r.payment_reference}</td>
-                        <td style={s.td}>{r.invoice_number || "—"}</td>
-                        <td style={s.td}>{money(r.currency, r.amount)}</td>
-                        <td style={s.td}>{new Date(r.issued_at).toLocaleDateString()}</td>
-                        <td style={s.td}><button style={s.btnSmall} type="button" onClick={() => manualDownload(receiptPath(r), `${r.receipt_number}.pdf`)}>Download PDF</button></td>
-                      </tr>
-                    ))}
-                    {!receipts.length && <tr><td style={s.td} colSpan={6}><span style={s.muted}>No receipts yet.</span></td></tr>}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {tab === "Verify Payment" && (
-              <div style={s.card}>
-                <form onSubmit={submitVerifyPayment}>
-                  <label style={s.label}>Settles invoice (optional)</label>
-                  <select style={s.input} value={payForm.invoiceId} onChange={(e) => selectInvoiceForPayment(e.target.value)}>
-                    <option value="">— payment not tied to an invoice —</option>
-                    {invoices.filter((i) => i.status === "issued").map((i) => (
-                      <option key={i.id} value={i.id}>{i.invoice_number} · {money(i.currency, i.total_amount)}</option>
-                    ))}
-                  </select>
-                  <label style={s.label}>Amount{payForm.invoiceId ? " (defaults to the invoice total)" : ""}</label>
-                  <input style={s.input} type="number" min="0.01" step="0.01" required={!payForm.invoiceId}
-                    value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} />
-                  <label style={s.label}>Currency</label>
-                  <input style={s.input} value={payForm.currency} onChange={(e) => setPayForm({ ...payForm, currency: e.target.value })} />
-                  <label style={s.label}>Method (bank transfer, M-Pesa, etc.)</label>
-                  <input style={s.input} value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })} />
-                  <label style={s.label}>Payment reference (leave blank to auto-generate)</label>
-                  <input style={s.input} value={payForm.paymentReference} onChange={(e) => setPayForm({ ...payForm, paymentReference: e.target.value })} />
-                  <label style={s.label}>Notes</label>
-                  <input style={s.input} value={payForm.notes} onChange={(e) => setPayForm({ ...payForm, notes: e.target.value })} />
-                  <button style={s.btn} disabled={busy} type="submit">{busy ? "Verifying…" : "Verify payment & download receipt"}</button>
-                </form>
-
-                <h3 style={{ marginTop: 24, fontSize: 14 }}>Verified payments</h3>
-                <table style={s.table}>
-                  <thead><tr><th style={s.th}>Reference</th><th style={s.th}>Amount</th><th style={s.th}>Method</th><th style={s.th}>Verified</th><th style={s.th}></th></tr></thead>
-                  <tbody>
-                    {payments.map((p) => (
-                      <tr key={p.id}>
-                        <td style={s.td}>{p.payment_reference}</td>
-                        <td style={s.td}>{p.currency} {Number(p.amount).toLocaleString()}</td>
-                        <td style={s.td}>{p.method || "—"}</td>
-                        <td style={s.td}>{new Date(p.verified_at).toLocaleString()}</td>
-                        <td style={s.td}>
-                          <button style={s.btnSmall} type="button"
-                            onClick={() => manualDownload(`/finance/institutions/${selected}/payments/${p.id}/receipt`, `receipt-${p.payment_reference}.pdf`)}>
-                            Receipt
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {tab === "Issue Credits" && (
-              <div style={s.card}>
-                <form onSubmit={submitIssueCredits}>
-                  <label style={s.label}>Linked payment (optional)</label>
-                  <select style={s.input} value={issueForm.paymentId} onChange={(e) => setIssueForm({ ...issueForm, paymentId: e.target.value })}>
-                    <option value="">— none —</option>
-                    {payments.map((p) => (
-                      <option key={p.id} value={p.id}>{p.payment_reference} · {p.currency} {Number(p.amount).toLocaleString()}</option>
-                    ))}
-                  </select>
-                  <label style={s.label}>Credit quantity</label>
-                  <input style={s.input} type="number" min="1" step="1" required
-                    value={issueForm.creditQuantity} onChange={(e) => setIssueForm({ ...issueForm, creditQuantity: e.target.value })} />
-                  <label style={s.label}>Unit price (wholesale credit price snapshot)</label>
-                  <input style={s.input} type="number" min="0" step="0.01"
-                    value={issueForm.unitPrice} onChange={(e) => setIssueForm({ ...issueForm, unitPrice: e.target.value })} />
-                  <label style={s.label}>Notes</label>
-                  <input style={s.input} value={issueForm.notes} onChange={(e) => setIssueForm({ ...issueForm, notes: e.target.value })} />
-                  {issueConfirming && (
-                    <div style={s.banner("error")}>
-                      Confirm: issue {issueForm.creditQuantity || 0} credit(s) to this institution? This cannot be undone except by a reversal.
                     </div>
                   )}
-                  <button style={s.btn} disabled={busy} type="submit">
-                    {busy ? "Issuing…" : issueConfirming ? "Confirm & issue" : "Review & issue"}
-                  </button>
-                </form>
-              </div>
-            )}
 
-            {tab === "Reverse Credits" && (
-              <div style={s.card}>
-                <form onSubmit={submitReverseCredits}>
-                  <label style={s.label}>Issuance</label>
-                  <select style={s.input} required value={reverseForm.issuanceId} onChange={(e) => setReverseForm({ ...reverseForm, issuanceId: e.target.value })}>
-                    <option value="">— select —</option>
-                    {issuances.filter((i) => i.state === "delivered" || i.state === "reconciled").map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.issuance_reference} · {i.credit_quantity - i.reversed_quantity} reversible of {i.credit_quantity}
-                      </option>
-                    ))}
-                  </select>
-                  <label style={s.label}>Quantity to reverse</label>
-                  <input style={s.input} type="number" min="1" step="1" required
-                    value={reverseForm.quantity} onChange={(e) => setReverseForm({ ...reverseForm, quantity: e.target.value })} />
-                  <label style={s.label}>Reason (required)</label>
-                  <input style={s.input} required value={reverseForm.reason} onChange={(e) => setReverseForm({ ...reverseForm, reason: e.target.value })} />
-                  <button style={s.btnDanger} disabled={busy} type="submit">{busy ? "Reversing…" : "Reverse credits"}</button>
-                </form>
+                  {/* ── INVOICES ── */}
+                  {tab === "Invoices" && (
+                    <div style={{ display: "grid", gap: 24 }}>
+                      <form onSubmit={submitCreateInvoice} className="fin-split">
+                        <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
+                          <div>
+                            <h3 className="fin-h">New invoice</h3>
+                            <p className="dc-muted fin-p">The letterhead PDF downloads as soon as the invoice is created.</p>
+                          </div>
 
-                <h3 style={{ marginTop: 24, fontSize: 14 }}>Issuances</h3>
-                <table style={s.table}>
-                  <thead><tr><th style={s.th}>Reference</th><th style={s.th}>Qty</th><th style={s.th}>Reversed</th><th style={s.th}>State</th></tr></thead>
-                  <tbody>
-                    {issuances.map((i) => (
-                      <tr key={i.id}>
-                        <td style={s.td}>{i.issuance_reference}</td>
-                        <td style={s.td}>{i.credit_quantity}</td>
-                        <td style={s.td}>{i.reversed_quantity}</td>
-                        <td style={s.td}>{i.state}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                          <div className="dc-field">
+                            <span className="dc-field-label">What is this invoice for?</span>
+                            <div className="fin-seg" role="radiogroup" aria-label="Invoice type">
+                              {[["credits", "Exam credits"], ["custom", "Other charges"]].map(([val, text]) => (
+                                <button key={val} type="button" role="radio" aria-checked={invoiceForm.invoiceType === val}
+                                  className={invoiceForm.invoiceType === val ? "is-active" : ""}
+                                  onClick={() => setInvoiceForm({ ...invoiceForm, invoiceType: val })}>{text}</button>
+                              ))}
+                            </div>
+                          </div>
 
-            {tab === "Ledger" && (
-              <div style={s.card}>
-                <table style={s.table}>
-                  <thead><tr><th style={s.th}>Type</th><th style={s.th}>Δ</th><th style={s.th}>Available after</th><th style={s.th}>Reserved after</th><th style={s.th}>When</th></tr></thead>
-                  <tbody>
-                    {ledger.map((l) => (
-                      <tr key={l.id}>
-                        <td style={s.td}>{l.entry_type}</td>
-                        <td style={s.td}>{l.credit_delta > 0 ? `+${l.credit_delta}` : l.credit_delta}</td>
-                        <td style={s.td}>{l.available_after}</td>
-                        <td style={s.td}>{l.reserved_after}</td>
-                        <td style={s.td}>{new Date(l.createdAt).toLocaleString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                          {invoiceForm.invoiceType === "credits" ? (
+                            <div className="dc-form-2">
+                              <label className="dc-field">
+                                <span className="dc-field-label">Credit quantity</span>
+                                <input className="dc-input" type="number" min="1" step="1" required placeholder="e.g. 250"
+                                  value={invoiceForm.creditQuantity} onChange={(e) => setInvoiceForm({ ...invoiceForm, creditQuantity: e.target.value })} />
+                              </label>
+                              <label className="dc-field">
+                                <span className="dc-field-label">Unit price</span>
+                                <input className="dc-input" type="number" min="0.01" step="0.01" required placeholder="e.g. 350"
+                                  value={invoiceForm.unitPrice} onChange={(e) => setInvoiceForm({ ...invoiceForm, unitPrice: e.target.value })} />
+                              </label>
+                            </div>
+                          ) : (
+                            <div className="dc-field">
+                              <span className="dc-field-label">Line items</span>
+                              <span className="dc-field-hint" style={{ marginTop: -2 }}>Printed on the invoice. No exam credits are involved.</span>
+                              <div className="fin-items">
+                                <div className="fin-item fin-item-head" aria-hidden="true">
+                                  <span>Description</span><span>Qty</span><span>Unit price</span><span />
+                                </div>
+                                {invoiceForm.items.map((it, idx) => (
+                                  <div key={idx} className="fin-item">
+                                    <input className="dc-input" maxLength={200} required placeholder="e.g. Setup and training fee" aria-label={`Item ${idx + 1} description`}
+                                      value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} />
+                                    <input className="dc-input" type="number" min="0.01" step="0.01" required placeholder="Qty" aria-label={`Item ${idx + 1} quantity`}
+                                      value={it.quantity} onChange={(e) => setItem(idx, { quantity: e.target.value })} />
+                                    <input className="dc-input" type="number" min="0.01" step="0.01" required placeholder="0.00" aria-label={`Item ${idx + 1} unit price`}
+                                      value={it.unitPrice} onChange={(e) => setItem(idx, { unitPrice: e.target.value })} />
+                                    <button type="button" className="dc-icon-btn" disabled={invoiceForm.items.length <= 1}
+                                      onClick={() => removeItem(idx)} aria-label={`Remove item ${idx + 1}`} title="Remove item"><Trash2 size={15} /></button>
+                                  </div>
+                                ))}
+                              </div>
+                              <div>
+                                <Button size="sm" Icon={Plus} disabled={invoiceForm.items.length >= 20} onClick={addItem}>Add item</Button>
+                              </div>
+                            </div>
+                          )}
 
-            {tab === "Audit Log" && (
-              <div style={s.card}>
-                <table style={s.table}>
-                  <thead><tr><th style={s.th}>Action</th><th style={s.th}>Actor</th><th style={s.th}>When</th></tr></thead>
-                  <tbody>
-                    {auditLog.map((a) => (
-                      <tr key={a.id}>
-                        <td style={s.td}>{a.action}</td>
-                        <td style={s.td}>{a.actor_role || "—"} #{a.actor_id ?? "—"}</td>
-                        <td style={s.td}>{new Date(a.createdAt).toLocaleString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </>
-        )}
+                          <div className="dc-form-2">
+                            <label className="dc-field">
+                              <span className="dc-field-label">Currency</span>
+                              <input className="dc-input" maxLength={3} value={invoiceForm.currency} onChange={(e) => setInvoiceForm({ ...invoiceForm, currency: e.target.value.toUpperCase() })} />
+                            </label>
+                            <label className="dc-field">
+                              <span className="dc-field-label">Tax rate % <span className="dc-muted">(optional)</span></span>
+                              <input className="dc-input" type="number" min="0" max="100" step="0.01" placeholder="e.g. 16"
+                                value={invoiceForm.taxRate} onChange={(e) => setInvoiceForm({ ...invoiceForm, taxRate: e.target.value })} />
+                            </label>
+                            <label className="dc-field">
+                              <span className="dc-field-label">Due date <span className="dc-muted">(optional)</span></span>
+                              <input className="dc-input" type="date" value={invoiceForm.dueDate} onChange={(e) => setInvoiceForm({ ...invoiceForm, dueDate: e.target.value })} />
+                            </label>
+                            <label className="dc-field">
+                              <span className="dc-field-label">Notes <span className="dc-muted">(printed on the invoice)</span></span>
+                              <input className="dc-input" maxLength={500} value={invoiceForm.notes} onChange={(e) => setInvoiceForm({ ...invoiceForm, notes: e.target.value })} />
+                            </label>
+                          </div>
+                        </div>
+
+                        {/* live summary */}
+                        <aside className="fin-summary" aria-label="Invoice summary">
+                          <div className="fin-summary-head">
+                            <span className="dc-eyebrow" style={{ margin: 0 }}>Bill to</span>
+                            <strong>{instName}</strong>
+                          </div>
+                          <dl className="fin-dl">
+                            <div><dt>Type</dt><dd>{invoiceForm.invoiceType === "custom" ? `Other charges · ${invoiceForm.items.length} item${invoiceForm.items.length === 1 ? "" : "s"}` : "Exam credits"}</dd></div>
+                            <div><dt>Due</dt><dd>{invoiceForm.dueDate ? new Date(invoiceForm.dueDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "On receipt"}</dd></div>
+                            <div><dt>Subtotal</dt><dd className="dc-num">{invoiceSubtotal === null ? "—" : money(invoiceForm.currency || "KES", invoiceSubtotal)}</dd></div>
+                            <div><dt>Tax{invoiceForm.taxRate ? ` (${invoiceForm.taxRate}%)` : ""}</dt><dd className="dc-num">{invoiceSubtotal === null ? "—" : money(invoiceForm.currency || "KES", invoicePreviewTotal - invoiceSubtotal)}</dd></div>
+                          </dl>
+                          <div className="fin-total">
+                            <span>Total</span>
+                            <strong className="dc-num">{invoicePreviewTotal === null ? "—" : money(invoiceForm.currency || "KES", invoicePreviewTotal)}</strong>
+                          </div>
+                          <Button type="submit" variant="primary" Icon={FileDown} loading={busy} disabled={busy} style={{ width: "100%", justifyContent: "center" }}>
+                            {busy ? "Creating…" : "Create invoice & download"}
+                          </Button>
+                        </aside>
+                      </form>
+
+                      {confirmTarget && (
+                        <form id="fin-callout" onSubmit={submitConfirmInvoicePayment} className="fin-callout">
+                          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
+                            <div>
+                              <h3 className="fin-h">Confirm payment for {confirmTarget.invoice_number}</h3>
+                              <p className="dc-muted fin-p">
+                                {money(confirmTarget.currency, confirmTarget.total_amount)} · Only confirm once the money shows in the bank or M-Pesa statement. This marks the invoice paid and downloads the receipt.
+                              </p>
+                            </div>
+                            <Badge tone="warning">Awaiting confirmation</Badge>
+                          </div>
+                          <div className="fin-form-3">
+                            <label className="dc-field">
+                              <span className="dc-field-label">Method</span>
+                              <input className="dc-input" placeholder="Bank transfer, M-Pesa…" value={confirmForm.method} onChange={(e) => setConfirmForm({ ...confirmForm, method: e.target.value })} />
+                            </label>
+                            <label className="dc-field">
+                              <span className="dc-field-label">Payment reference</span>
+                              <input className="dc-input" placeholder="Leave blank to auto-generate" value={confirmForm.paymentReference} onChange={(e) => setConfirmForm({ ...confirmForm, paymentReference: e.target.value })} />
+                            </label>
+                            <label className="dc-field">
+                              <span className="dc-field-label">Notes</span>
+                              <input className="dc-input" value={confirmForm.notes} onChange={(e) => setConfirmForm({ ...confirmForm, notes: e.target.value })} />
+                            </label>
+                          </div>
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            <Button type="submit" variant="primary" Icon={BadgeCheck} loading={busy} disabled={busy}>{busy ? "Confirming…" : "Confirm payment & download receipt"}</Button>
+                            <Button onClick={() => setConfirmTarget(null)}>Cancel</Button>
+                          </div>
+                        </form>
+                      )}
+
+                      {voidTarget && (
+                        <form id="fin-callout" onSubmit={(e) => { e.preventDefault(); submitVoidInvoice(voidTarget, voidReason); }} className="fin-callout" data-tone="danger">
+                          <div>
+                            <h3 className="fin-h">Void invoice {voidTarget.invoice_number}</h3>
+                            <p className="dc-muted fin-p">{money(voidTarget.currency, voidTarget.total_amount)} · A voided invoice is cancelled and can no longer be paid. The reason is recorded in the audit log.</p>
+                          </div>
+                          <label className="dc-field" style={{ maxWidth: 560 }}>
+                            <span className="dc-field-label">Reason (required)</span>
+                            <input className="dc-input" required autoFocus value={voidReason} onChange={(e) => setVoidReason(e.target.value)} placeholder="e.g. Duplicate of INV-2026-0008" />
+                          </label>
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            <Button type="submit" variant="danger" Icon={Ban} loading={busy} disabled={busy || !voidReason.trim()}>Void invoice</Button>
+                            <Button onClick={() => setVoidTarget(null)}>Cancel</Button>
+                          </div>
+                        </form>
+                      )}
+
+                      <div>
+                        <h3 className="fin-h" style={{ marginBottom: 10 }}>Invoices</h3>
+                        <div className="dc-table-wrap" style={{ maxHeight: "none" }}>
+                          <table className="dc-table" aria-label="Invoices">
+                            <thead>
+                              <tr><th>Number</th><th>For</th><th style={{ textAlign: "right" }}>Total</th><th>Status</th><th>Due</th><th style={{ textAlign: "right" }}>Actions</th></tr>
+                            </thead>
+                            <tbody>
+                              {invoices.map((inv) => (
+                                <tr key={inv.id}>
+                                  <td className="dc-num" style={{ fontWeight: 500 }}>{inv.invoice_number}</td>
+                                  <td>{invoiceFor(inv)}</td>
+                                  <td className="dc-num" style={{ textAlign: "right" }}>{money(inv.currency, inv.total_amount)}</td>
+                                  <td><Badge tone={statusTone(inv.status)} style={{ textTransform: "capitalize" }}>{inv.status}</Badge></td>
+                                  <td className="dc-num">{inv.due_date ? new Date(inv.due_date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "On receipt"}</td>
+                                  <td>
+                                    <div className="fin-actions">
+                                      <Button size="sm" Icon={Download} onClick={() => manualDownload(invoicePath(inv), `${inv.invoice_number}.pdf`)}>PDF</Button>
+                                      {inv.status === "issued" && (
+                                        <>
+                                          <Button size="sm" Icon={BadgeCheck} onClick={() => { setVoidTarget(null); setConfirmTarget(inv); setConfirmForm({ method: "", paymentReference: "", notes: "" }); revealCallout(); }}>Confirm payment</Button>
+                                          <Button size="sm" variant="ghost" Icon={Ban} disabled={busy} onClick={() => { setConfirmTarget(null); setVoidReason(""); setVoidTarget(inv); revealCallout(); }}>Void</Button>
+                                        </>
+                                      )}
+                                      {inv.status === "paid" && inv.receipt_id && (
+                                        <Button size="sm" Icon={Receipt} onClick={() => manualDownload(receiptPath({ id: inv.receipt_id }), "receipt.pdf")}>Receipt</Button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                              {!invoices.length && <EmptyRow cols={6} text="No invoices yet." />}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ── RECEIPTS ── */}
+                  {tab === "Receipts" && (
+                    <div style={{ display: "grid", gap: 12 }}>
+                      <p className="dc-muted fin-p">A receipt is generated automatically each time a payment is confirmed. Payments confirmed before receipts existed can still get one from Verify payment.</p>
+                      <div className="dc-table-wrap" style={{ maxHeight: "none" }}>
+                        <table className="dc-table" aria-label="Receipts">
+                          <thead>
+                            <tr><th>Receipt</th><th>Payment ref</th><th>Invoice</th><th style={{ textAlign: "right" }}>Amount</th><th>Date</th><th style={{ textAlign: "right" }}>Actions</th></tr>
+                          </thead>
+                          <tbody>
+                            {receipts.map((r) => (
+                              <tr key={r.id}>
+                                <td className="dc-num" style={{ fontWeight: 500 }}>{r.receipt_number}</td>
+                                <td className="dc-num">{r.payment_reference}</td>
+                                <td className="dc-num">{r.invoice_number || "—"}</td>
+                                <td className="dc-num" style={{ textAlign: "right" }}>{money(r.currency, r.amount)}</td>
+                                <td className="dc-num">{fmtDay(r.issued_at)}</td>
+                                <td><div className="fin-actions"><Button size="sm" Icon={Download} onClick={() => manualDownload(receiptPath(r), `${r.receipt_number}.pdf`)}>PDF</Button></div></td>
+                              </tr>
+                            ))}
+                            {!receipts.length && <EmptyRow cols={6} text="No receipts yet." />}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ── VERIFY PAYMENT ── */}
+                  {tab === "Verify Payment" && (
+                    <div style={{ display: "grid", gap: 24 }}>
+                      <form onSubmit={submitVerifyPayment} style={{ display: "grid", gap: 16 }}>
+                        <div>
+                          <h3 className="fin-h">Record a payment</h3>
+                          <p className="dc-muted fin-p">Records a manually confirmed payment, issues its receipt and downloads it. Attach an invoice to mark it paid.</p>
+                        </div>
+                        <div className="dc-form-2">
+                          <label className="dc-field is-full">
+                            <span className="dc-field-label">Settles invoice <span className="dc-muted">(optional)</span></span>
+                            <select className="dc-select" value={payForm.invoiceId} onChange={(e) => selectInvoiceForPayment(e.target.value)}>
+                              <option value="">Payment not tied to an invoice</option>
+                              {invoices.filter((i) => i.status === "issued").map((i) => (
+                                <option key={i.id} value={i.id}>{i.invoice_number} · {money(i.currency, i.total_amount)}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="dc-field">
+                            <span className="dc-field-label">Amount{payForm.invoiceId ? " (defaults to the invoice total)" : ""}</span>
+                            <input className="dc-input" type="number" min="0.01" step="0.01" required={!payForm.invoiceId}
+                              value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} />
+                          </label>
+                          <label className="dc-field">
+                            <span className="dc-field-label">Currency</span>
+                            <input className="dc-input" value={payForm.currency} onChange={(e) => setPayForm({ ...payForm, currency: e.target.value })} />
+                          </label>
+                          <label className="dc-field">
+                            <span className="dc-field-label">Method</span>
+                            <input className="dc-input" placeholder="Bank transfer, M-Pesa…" value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })} />
+                          </label>
+                          <label className="dc-field">
+                            <span className="dc-field-label">Payment reference</span>
+                            <input className="dc-input" placeholder="Leave blank to auto-generate" value={payForm.paymentReference} onChange={(e) => setPayForm({ ...payForm, paymentReference: e.target.value })} />
+                          </label>
+                          <label className="dc-field is-full">
+                            <span className="dc-field-label">Notes</span>
+                            <input className="dc-input" value={payForm.notes} onChange={(e) => setPayForm({ ...payForm, notes: e.target.value })} />
+                          </label>
+                        </div>
+                        <div>
+                          <Button type="submit" variant="primary" Icon={BadgeCheck} loading={busy} disabled={busy}>{busy ? "Verifying…" : "Verify payment & download receipt"}</Button>
+                        </div>
+                      </form>
+
+                      <div>
+                        <h3 className="fin-h" style={{ marginBottom: 10 }}>Verified payments</h3>
+                        <div className="dc-table-wrap" style={{ maxHeight: "none" }}>
+                          <table className="dc-table" aria-label="Verified payments">
+                            <thead><tr><th>Reference</th><th style={{ textAlign: "right" }}>Amount</th><th>Method</th><th>Verified</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+                            <tbody>
+                              {payments.map((p) => (
+                                <tr key={p.id}>
+                                  <td className="dc-num" style={{ fontWeight: 500 }}>{p.payment_reference}</td>
+                                  <td className="dc-num" style={{ textAlign: "right" }}>{money(p.currency, p.amount)}</td>
+                                  <td>{p.method || "—"}</td>
+                                  <td className="dc-num">{fmtDateTime(p.verified_at)}</td>
+                                  <td>
+                                    <div className="fin-actions">
+                                      <Button size="sm" Icon={Receipt}
+                                        onClick={() => manualDownload(`/finance/institutions/${selected}/payments/${p.id}/receipt`, `receipt-${p.payment_reference}.pdf`)}>
+                                        Receipt
+                                      </Button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                              {!payments.length && <EmptyRow cols={5} text="No verified payments yet." />}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ── ISSUE CREDITS ── */}
+                  {tab === "Issue Credits" && (
+                    <form onSubmit={submitIssueCredits} style={{ display: "grid", gap: 16 }}>
+                      <div>
+                        <h3 className="fin-h">Issue credits</h3>
+                        <p className="dc-muted fin-p">Deposits credits into this institution's wallet, normally against a verified payment.</p>
+                      </div>
+                      <div className="dc-form-2">
+                        <label className="dc-field is-full">
+                          <span className="dc-field-label">Linked payment <span className="dc-muted">(optional)</span></span>
+                          <select className="dc-select" value={issueForm.paymentId} onChange={(e) => { setIssueForm({ ...issueForm, paymentId: e.target.value }); setIssueConfirming(false); }}>
+                            <option value="">None</option>
+                            {payments.map((p) => (
+                              <option key={p.id} value={p.id}>{p.payment_reference} · {money(p.currency, p.amount)}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="dc-field">
+                          <span className="dc-field-label">Credit quantity</span>
+                          <input className="dc-input" type="number" min="1" step="1" required
+                            value={issueForm.creditQuantity} onChange={(e) => { setIssueForm({ ...issueForm, creditQuantity: e.target.value }); setIssueConfirming(false); }} />
+                        </label>
+                        <label className="dc-field">
+                          <span className="dc-field-label">Unit price <span className="dc-muted">(wholesale price snapshot)</span></span>
+                          <input className="dc-input" type="number" min="0" step="0.01"
+                            value={issueForm.unitPrice} onChange={(e) => setIssueForm({ ...issueForm, unitPrice: e.target.value })} />
+                        </label>
+                        <label className="dc-field is-full">
+                          <span className="dc-field-label">Notes</span>
+                          <input className="dc-input" value={issueForm.notes} onChange={(e) => setIssueForm({ ...issueForm, notes: e.target.value })} />
+                        </label>
+                      </div>
+                      {issueConfirming && (
+                        <div className="dc-inline" data-tone="warning" style={{ marginTop: 0 }}>
+                          <AlertTriangle size={16} color="var(--warning)" />
+                          <span>Issue <strong>{issueForm.creditQuantity || 0}</strong> credit(s) to {instName}? This can only be undone with a reversal.</span>
+                        </div>
+                      )}
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <Button type="submit" variant="primary" Icon={Coins} loading={busy} disabled={busy}>
+                          {busy ? "Issuing…" : issueConfirming ? "Confirm & issue" : "Review & issue"}
+                        </Button>
+                        {issueConfirming && <Button onClick={() => setIssueConfirming(false)}>Cancel</Button>}
+                      </div>
+                    </form>
+                  )}
+
+                  {/* ── REVERSE CREDITS ── */}
+                  {tab === "Reverse Credits" && (
+                    <div style={{ display: "grid", gap: 24 }}>
+                      <form onSubmit={submitReverseCredits} style={{ display: "grid", gap: 16 }}>
+                        <div>
+                          <h3 className="fin-h">Reverse credits</h3>
+                          <p className="dc-muted fin-p">Corrects an unused, already-delivered issuance. Credits reserved for a funded examination are never touched.</p>
+                        </div>
+                        <div className="dc-form-2">
+                          <label className="dc-field is-full">
+                            <span className="dc-field-label">Issuance</span>
+                            <select className="dc-select" required value={reverseForm.issuanceId} onChange={(e) => setReverseForm({ ...reverseForm, issuanceId: e.target.value })}>
+                              <option value="">Select an issuance</option>
+                              {issuances.filter((i) => i.state === "delivered" || i.state === "reconciled").map((i) => (
+                                <option key={i.id} value={i.id}>
+                                  {i.issuance_reference} · {i.credit_quantity - i.reversed_quantity} reversible of {i.credit_quantity}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="dc-field">
+                            <span className="dc-field-label">Quantity to reverse</span>
+                            <input className="dc-input" type="number" min="1" step="1" required
+                              value={reverseForm.quantity} onChange={(e) => setReverseForm({ ...reverseForm, quantity: e.target.value })} />
+                          </label>
+                          <label className="dc-field">
+                            <span className="dc-field-label">Reason (required)</span>
+                            <input className="dc-input" required value={reverseForm.reason} onChange={(e) => setReverseForm({ ...reverseForm, reason: e.target.value })} />
+                          </label>
+                        </div>
+                        <div>
+                          <Button type="submit" variant="danger" Icon={Undo2} loading={busy} disabled={busy}>{busy ? "Reversing…" : "Reverse credits"}</Button>
+                        </div>
+                      </form>
+
+                      <div>
+                        <h3 className="fin-h" style={{ marginBottom: 10 }}>Issuances</h3>
+                        <div className="dc-table-wrap" style={{ maxHeight: "none" }}>
+                          <table className="dc-table" aria-label="Issuances">
+                            <thead><tr><th>Reference</th><th style={{ textAlign: "right" }}>Qty</th><th style={{ textAlign: "right" }}>Reversed</th><th>State</th></tr></thead>
+                            <tbody>
+                              {issuances.map((i) => (
+                                <tr key={i.id}>
+                                  <td className="dc-num" style={{ fontWeight: 500 }}>{i.issuance_reference}</td>
+                                  <td className="dc-num" style={{ textAlign: "right" }}>{i.credit_quantity}</td>
+                                  <td className="dc-num" style={{ textAlign: "right" }}>{i.reversed_quantity}</td>
+                                  <td><Badge tone={i.state === "delivered" || i.state === "reconciled" ? "success" : i.state === "reversed" ? "danger" : undefined} style={{ textTransform: "capitalize" }}>{i.state}</Badge></td>
+                                </tr>
+                              ))}
+                              {!issuances.length && <EmptyRow cols={4} text="No issuances yet." />}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ── LEDGER ── */}
+                  {tab === "Ledger" && (
+                    <div className="dc-table-wrap" style={{ maxHeight: "none" }}>
+                      <table className="dc-table" aria-label="Credit ledger">
+                        <thead><tr><th>Type</th><th style={{ textAlign: "right" }}>Change</th><th style={{ textAlign: "right" }}>Available after</th><th style={{ textAlign: "right" }}>Reserved after</th><th>When</th></tr></thead>
+                        <tbody>
+                          {ledger.map((l) => (
+                            <tr key={l.id}>
+                              <td style={{ textTransform: "capitalize" }}>{String(l.entry_type || "").replace(/_/g, " ")}</td>
+                              <td className="dc-num" style={{ textAlign: "right", fontWeight: 600, color: l.credit_delta > 0 ? "var(--success)" : l.credit_delta < 0 ? "var(--destructive)" : undefined }}>
+                                {l.credit_delta > 0 ? `+${l.credit_delta}` : l.credit_delta}
+                              </td>
+                              <td className="dc-num" style={{ textAlign: "right" }}>{l.available_after}</td>
+                              <td className="dc-num" style={{ textAlign: "right" }}>{l.reserved_after}</td>
+                              <td className="dc-num">{fmtDateTime(l.createdAt)}</td>
+                            </tr>
+                          ))}
+                          {!ledger.length && <EmptyRow cols={5} text="No ledger entries yet." />}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {/* ── AUDIT LOG ── */}
+                  {tab === "Audit Log" && (
+                    <div className="dc-table-wrap" style={{ maxHeight: "none" }}>
+                      <table className="dc-table" aria-label="Audit log">
+                        <thead><tr><th>Action</th><th>Actor</th><th>When</th></tr></thead>
+                        <tbody>
+                          {auditLog.map((a) => (
+                            <tr key={a.id}>
+                              <td>{a.action}</td>
+                              <td><span style={{ textTransform: "capitalize" }}>{a.actor_role || "—"}</span> <span className="dc-muted dc-num">#{a.actor_id ?? "—"}</span></td>
+                              <td className="dc-num">{fmtDateTime(a.createdAt)}</td>
+                            </tr>
+                          ))}
+                          {!auditLog.length && <EmptyRow cols={3} text="No audit entries yet." />}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </Panel>
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </Screen>
+  );
+}
+
+export default function FinanceDashboard() {
+  return (
+    <ConfirmProvider>
+      <FinanceDashboardPage />
+    </ConfirmProvider>
   );
 }
