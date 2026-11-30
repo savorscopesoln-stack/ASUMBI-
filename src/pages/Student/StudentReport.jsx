@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { sortSubjectsByCode } from "../../utils/subjectOrder";
 import API, { resolveFileUrl, isReportLinkPath } from "../../api";
 import html2canvas from "html2canvas";
@@ -108,8 +108,30 @@ function useReportGlobalStyles() {
             box-shadow: none !important;
             margin: 0 !important;
             width: 210mm !important;
-            min-height: 297mm !important;
+            height: 297mm !important;
+            overflow: hidden !important;
             page-break-after: avoid;
+            page-break-inside: avoid;
+          }
+
+          /* Exactly ONE printed page: only the report sheet prints (the
+             portal's navigation, header and notices are hidden), pinned to
+             the top-left of a single A4 page. */
+          html, body {
+            height: 297mm !important;
+            min-height: 0 !important;
+            overflow: hidden !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+          body * { visibility: hidden !important; }
+          .sr-sheet, .sr-sheet * { visibility: visible !important; }
+          .sr-sheet {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            border: 0 !important;
+            border-radius: 0 !important;
           }
         }
       `;
@@ -146,10 +168,10 @@ const IconScan = (p) => (
    These are defined at module scope (outside StudentReport), so they
    have no access to the component's local `styles` variable — it has
    to be passed in explicitly as a prop from every call site. */
-const InfoItem = ({ label, value, styles }) => (
-  <div style={styles.plainInfoItem}>
-    <span style={styles.plainInfoLabel}>{label}:</span>{" "}
-    <span style={styles.plainInfoValue}>{value ?? "—"}</span>
+const InfoItem = ({ label, value }) => (
+  <div className="srx-info-item">
+    <span className="srx-label">{label}</span>
+    <span className="srx-info-v">{value ?? "—"}</span>
   </div>
 );
 
@@ -586,6 +608,23 @@ export default function StudentReport() {
     return digits.map((c) => 2 + (parseInt(c, 36) % 5));
   }, [verificationCode, documentId]);
 
+  /* ================= ONE-PAGE FIT =================
+     The sheet is exactly one A4 page (210mm × 297mm, overflow hidden).
+     The printed content sits in one column; if a long subject list or
+     several signatories would run past the bottom edge, that column is
+     scaled down as a whole (never cropped, never split onto a second
+     page). Short reports are left at full size. */
+  const contentRef = useRef(null);
+  const [fit, setFit] = useState(1);
+  const fitKey = [subjectMap.length, signatories.length, generalRemarks, optionalNames.size, loading, hasResults, !!studentPhotoSrc].join("|");
+  useLayoutEffect(() => { setFit(1); }, [fitKey]);
+  useLayoutEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const h = el.offsetHeight; // layout height, unaffected by transforms
+    if (h * fit > A4_HEIGHT_PX + 1) setFit(Math.max(0.55, A4_HEIGHT_PX / h));
+  });
+
   /* ================= PDF DOWNLOAD =================
      Always exactly one PDF page. The report card is an A4 document,
      so the target is 210mm × 297mm; if the captured content is
@@ -781,17 +820,15 @@ export default function StudentReport() {
           <div
             ref={reportRef}
             style={{ ...styles.reportCard, transform: `scale(${effectiveScale})`, transformOrigin: "top left", position: "absolute", top: 0, left: 0 }}
-            className={`sr-sheet${isExporting ? " sr-exporting" : ""}`}
+            className={`sr-sheet srx${isExporting ? " sr-exporting" : ""}`}
             data-no-export
           >
+            <style>{SR_SHEET_CSS}</style>
 
             {/* ── ANTI-FORGERY: tiled security pantograph ──
-                A grid of repeated, low-opacity watermarks rather than
-                one centred mark. Tiling (a) survives cropping/partial
-                photocopies better than a single watermark, and (b) is
-                the same technique used on cheques/certificates where a
-                faint repeating pattern is deliberately hard for a
-                photocopier to reproduce at matching contrast. */}
+                Repeated, very faint watermarks behind the content. Tiling
+                survives cropping and partial photocopies better than one
+                centred mark. */}
             <div style={styles.pantograph} aria-hidden="true">
               {Array.from({ length: 24 }).map((_, i) => (
                 <span key={i} style={styles.pantographItem}>
@@ -800,486 +837,350 @@ export default function StudentReport() {
               ))}
             </div>
 
-            {/* ── ANTI-FORGERY: guilloche-style border frame ──
-                A continuous woven double-wave border traced around the
-                sheet edge, in the style of banknote/certificate
-                guilloche patterns — simple to verify by eye (an even,
-                interlocking weave) but fiddly to redraw convincingly by
-                hand or reconstruct from a low-resolution scan. */}
-            <svg
-              style={styles.guillocheBorder}
-              aria-hidden="true"
-              viewBox="0 0 800 1131"
-              preserveAspectRatio="none"
-            >
+            {/* ── ANTI-FORGERY: guilloche frame ──
+                A woven double-wave line around all four edges, easy to
+                check by eye and hard to redraw from a scan. */}
+            <svg style={styles.guillocheBorder} aria-hidden="true" viewBox="0 0 800 1131" preserveAspectRatio="none">
               <defs>
-                {/* Two phase-offset sine paths woven together per tile —
-                    this is what actually reads as "guilloche" rather
-                    than a single wavy line. Repeated along the top/
-                    bottom edges. */}
                 <pattern id="srGuillocheH" width="24" height="14" patternUnits="userSpaceOnUse">
-                  <path d="M-2,7 C1,1 5,1 8,7 C11,13 15,13 18,7 C21,1 25,1 28,7"
-                        fill="none" stroke={withAlpha(reportTheme.primary, 0.4)} strokeWidth="0.6" />
-                  <path d="M-2,7 C1,13 5,13 8,7 C11,1 15,1 18,7 C21,13 25,13 28,7"
-                        fill="none" stroke={withAlpha(reportTheme.primary, 0.4)} strokeWidth="0.6" />
+                  <path d="M-2,7 C1,1 5,1 8,7 C11,13 15,13 18,7 C21,1 25,1 28,7" fill="none" stroke={withAlpha(reportTheme.primary, 0.28)} strokeWidth="0.5" />
+                  <path d="M-2,7 C1,13 5,13 8,7 C11,1 15,1 18,7 C21,13 25,13 28,7" fill="none" stroke={withAlpha(reportTheme.primary, 0.28)} strokeWidth="0.5" />
                 </pattern>
-                {/* Same weave, transposed for the left/right edges. */}
                 <pattern id="srGuillocheV" width="14" height="24" patternUnits="userSpaceOnUse">
-                  <path d="M7,-2 C1,1 1,5 7,8 C13,11 13,15 7,18 C1,21 1,25 7,28"
-                        fill="none" stroke={withAlpha(reportTheme.primary, 0.4)} strokeWidth="0.6" />
-                  <path d="M7,-2 C13,1 13,5 7,8 C1,11 1,15 7,18 C13,21 13,25 7,28"
-                        fill="none" stroke={withAlpha(reportTheme.primary, 0.4)} strokeWidth="0.6" />
+                  <path d="M7,-2 C1,1 1,5 7,8 C13,11 13,15 7,18 C1,21 1,25 7,28" fill="none" stroke={withAlpha(reportTheme.primary, 0.28)} strokeWidth="0.5" />
+                  <path d="M7,-2 C13,1 13,5 7,8 C1,11 1,15 7,18 C13,21 13,25 7,28" fill="none" stroke={withAlpha(reportTheme.primary, 0.28)} strokeWidth="0.5" />
                 </pattern>
               </defs>
-              <rect x="4" y="4" width="792" height="9" fill="url(#srGuillocheH)" />
-              <rect x="4" y="1118" width="792" height="9" fill="url(#srGuillocheH)" />
-              <rect x="4" y="4" width="9" height="1123" fill="url(#srGuillocheV)" />
-              <rect x="791" y="4" width="9" height="1123" fill="url(#srGuillocheV)" />
+              <rect x="4" y="4" width="792" height="7" fill="url(#srGuillocheH)" />
+              <rect x="4" y="1120" width="792" height="7" fill="url(#srGuillocheH)" />
+              <rect x="4" y="4" width="7" height="1123" fill="url(#srGuillocheV)" />
+              <rect x="789" y="4" width="7" height="1123" fill="url(#srGuillocheV)" />
             </svg>
 
-            {/* ══════════════════════════════════════════════
-                OFFICIAL HEADER BAND
-            ══════════════════════════════════════════════ */}
-            <div style={styles.headerBand}>
-              <div style={styles.headerBandInner}>
-                {/* Crest / Logo */}
-                <div style={styles.crestBox}>
+            {/* Everything printed sits in this column. If a long subject list
+                would run past the page, it is scaled down as a whole so the
+                report always stays on ONE A4 page (see the fit effect). */}
+            <div className="srx-clip">
+            <div
+              ref={contentRef}
+              className="srx-content"
+              style={{
+                width: `${100 / fit}%`,
+                minHeight: A4_HEIGHT_PX / fit,
+                transform: fit < 1 ? `scale(${fit})` : undefined,
+                transformOrigin: "top left",
+              }}
+            >
+
+              {/* ══ HEADER ══ */}
+              <header className="srx-head">
+                <div className="srx-crest">
                   {logoSrc
-                    ? <img src={logoSrc} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", borderRadius: "50%" }} />
-                    : <IconCap size={34} style={{ color: "#fff" }} />}
+                    ? <img src={logoSrc} alt="" />
+                    : <IconCap size={30} style={{ color: reportTheme.primary }} />}
                 </div>
-
-                {/* Centre text */}
-                <div style={{ flex: 1, textAlign: "center" }}>
-                  {school?.motto && <p style={styles.collegeTagline}>{school.motto}</p>}
-                  <h1 style={styles.collegeName}>{school?.schoolName || "—"}</h1>
-                  <p style={styles.collegeAddress}>{contactLine || "—"}</p>
-                  <div style={styles.slipTitleBox}>
-                    <p style={styles.slipTitle}>Student Academic Report Card</p>
-                    <p style={styles.slipSubtitle}>{examName}</p>
-                  </div>
+                <div className="srx-school">
+                  {school?.motto && <p className="srx-motto">{school.motto}</p>}
+                  <h1 className="srx-name">{school?.schoolName || "—"}</h1>
+                  <p className="srx-contact">{contactLine || "—"}</p>
                 </div>
-
-                {/* Right block */}
-                <div style={styles.headerMeta}>
-                  <div style={styles.metaRow}><span style={styles.metaKey}>Date</span><span style={styles.metaVal}>{new Date().toLocaleDateString("en-KE", { day: "2-digit", month: "short", year: "numeric" })}</span></div>
-                  <div style={styles.metaRow}><span style={styles.metaKey}>Class</span><span style={styles.metaVal}>{studentClass}</span></div>
-                  <div style={styles.metaRow}><span style={styles.metaKey}>Year</span><span style={styles.metaVal}>{yearOfStudy || "—"}</span></div>
-                  <div style={{ ...styles.metaRow, marginTop: 4, gap: 6, justifyContent: "center" }}>
-                    <div style={{ textAlign: "center" }}>
-                      <span style={styles.positionCircle}>#{classPosition}</span>
-                      <p style={{ margin: "3px 0 0", fontSize: 8, color: "#64748b" }}>Class Position</p>
-                    </div>
-                    <div style={{ textAlign: "center" }}>
-                      <span style={styles.positionCircle}>#{overallPosition}</span>
-                      <p style={{ margin: "3px 0 0", fontSize: 8, color: "#64748b" }}>Overall Position</p>
-                    </div>
-                  </div>
-                  <p style={styles.verifyCodeHeader}>VERIFY: {verificationCode}</p>
-                </div>
-
-                {/* Government logo — top right */}
                 {govLogoSrc && (
-                  <div style={styles.crestBox}>
-                    <img src={govLogoSrc} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", borderRadius: "50%" }} />
+                  <div className="srx-crest">
+                    <img src={govLogoSrc} alt="" />
                   </div>
                 )}
+              </header>
+
+              <div className="srx-titlebar">
+                <div>
+                  <p className="srx-doc-title">Student Academic Report Card</p>
+                  <p className="srx-doc-sub">{examName}</p>
+                </div>
+                <dl className="srx-meta">
+                  <div><dt>Date</dt><dd>{new Date().toLocaleDateString("en-KE", { day: "2-digit", month: "short", year: "numeric" })}</dd></div>
+                  <div><dt>Class</dt><dd>{studentClass}</dd></div>
+                  <div><dt>Year</dt><dd>{yearOfStudy || "—"}</dd></div>
+                  <div className="srx-pos"><dt>Class Position</dt><dd>#{classPosition}</dd></div>
+                  <div className="srx-pos"><dt>Overall Position</dt><dd>#{overallPosition}</dd></div>
+                </dl>
               </div>
-              <div style={styles.headerBandFoot} />
+
               {/* ── ANTI-FORGERY: microprint line ──
-                  Tiny repeated text reads as a plain rule at normal
-                  viewing distance, but a photocopier or phone-camera
-                  rescan cannot resolve it — it turns to a grey smear
-                  or drops out entirely, which is an easy naked-eye
-                  authenticity check on the original. */}
-              <div style={styles.microprint} aria-hidden="true">
+                  Reads as a plain rule at normal distance; a photocopier or
+                  phone re-scan cannot resolve it. */}
+              <div className="srx-micro" aria-hidden="true">
                 {Array.from({ length: 6 }).map((_, i) => (
                   <span key={i}>{documentId} • AUTHENTIC ORIGINAL DOCUMENT • DO NOT PHOTOCOPY • </span>
                 ))}
               </div>
-            </div>
+              <p className="srx-verify-head">VERIFY: {verificationCode}</p>
 
-            {/* ══════════════════════════════════════════════
-                STUDENT INFORMATION GRID
-            ══════════════════════════════════════════════ */}
-            <div style={styles.section}>
-              <div style={styles.sectionLabelBar}>
-                <span style={styles.sectionLabel}>Student Information</span>
-              </div>
-              <div style={{ display: "flex", alignItems: "flex-start", gap: 16 }}>
-              {studentPhotoSrc && (
-                <img
-                  src={studentPhotoSrc}
-                  alt={user.name ? `${user.name} — photo` : "Student photo"}
-                  crossOrigin="anonymous"
-                  style={{
-                    width: 78, height: 98, objectFit: "cover", flexShrink: 0,
-                    border: "1px solid #94a3b8", borderRadius: 4, background: "#f1f5f9",
-                  }}
-                  onError={(e) => { e.currentTarget.style.display = "none"; }}
-                />
-              )}
-              <div style={{ ...styles.plainInfoGrid, flex: 1 }}>
-                <InfoItem label="Student Name" value={user.name} styles={styles} />
-                <InfoItem label="Assessment Number" value={student?.username || user.username || student?.assessmentNumber} styles={styles} />
-                <InfoItem label="Class / Stream" value={studentClass} styles={styles} />
-                <InfoItem label="Year of Study" value={yearOfStudy || null} styles={styles} />
-                <InfoItem label="Gender" value={user.gender || student?.gender} styles={styles} />
-                <InfoItem label="Email" value={student?.email || user.email} styles={styles} />
-              </div>
-              </div>
-            </div>
-
-            {/* ══════════════════════════════════════════════
-                PERFORMANCE SUMMARY
-            ══════════════════════════════════════════════ */}
-            <div style={styles.section}>
-              <div style={styles.sectionLabelBar}>
-                <span style={styles.sectionLabel}>Performance Summary</span>
-              </div>
-              <div style={styles.summaryRow}>
-                {[
-                  { label: "Total Marks", value: `${Math.floor(Number(analytics.totalMarks) + 1e-9)}/${analytics.maximumMarks}`, color: "#0369a1" },
-                  { label: "Average Score", value: `${Math.floor(Number(analytics.avg)+1e-9)}%`, color: "#1d4ed8" },
-                  { label: "Overall Result", value: analytics.result || "—", color: "#15803d" },
-                  { label: "Class Position", value: `#${classPosition}`, color: "#b45309" },
-                  { label: "Overall Position", value: `#${overallPosition}`, color: "#7c3aed" },
-                  { label: "Learning Areas", value: analytics.assessedCount, color: "#0f766e" },
-                  { label: "Highest Score", value: analytics.highest != null ? `${Math.floor(Number(analytics.highest)+1e-9)}%` : "—", color: "#15803d" },
-                  { label: "Lowest Score", value: analytics.lowest != null ? `${Math.floor(Number(analytics.lowest)+1e-9)}%` : "—", color: "#b91c1c" },
-                ].map((m, i, arr) => (
-                  <div
-                    key={m.label}
-                    style={{ ...styles.summaryItem, borderRight: i === arr.length - 1 ? "none" : "1px solid #e2e8f0" }}
-                  >
-                    <p style={styles.summaryLabel}>{m.label}</p>
-                    <p style={{ ...styles.summaryValue, color: m.color }}>{m.value}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* ══════════════════════════════════════════════
-                RESULTS TABLE
-            ══════════════════════════════════════════════ */}
-            <div style={styles.section}>
-              <div style={styles.sectionLabelBar}>
-                <span style={styles.sectionLabel}>Academic Performance</span>
-              </div>
-              <table style={styles.table}>
-                <thead>
-                  <tr style={styles.theadRow}>
-                    <th style={{ ...styles.th, textAlign: "left", width: "35%" }}>Learning Area / Subject</th>
-                    <th style={{ ...styles.th, width: "12%" }}>Score</th>
-                    <th style={{ ...styles.th, width: "16%" }}>Points</th>
-                    <th style={{ ...styles.th, width: "17%" }}>Description</th>
-                    <th style={{ ...styles.th, textAlign: "left", width: "20%" }}>Remarks</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {reportBlank && (
-                    <tr>
-                      <td colSpan={5} style={{ ...styles.td, padding: "28px 12px", color: "#64748b", fontStyle: "italic" }}>
-                        No assessment or examination has been selected for the report card yet.
-                      </td>
-                    </tr>
+              {/* ══ STUDENT INFORMATION ══ */}
+              <section className="srx-sec">
+                <h2 className="srx-h"><span>Student Information</span></h2>
+                <div className="srx-student">
+                  {studentPhotoSrc && (
+                    <img
+                      className="srx-photo"
+                      src={studentPhotoSrc}
+                      alt={user.name ? `${user.name} — photo` : "Student photo"}
+                      crossOrigin="anonymous"
+                      onError={(e) => { e.currentTarget.style.display = "none"; }}
+                    />
                   )}
-                  {subjectMap.map((s, i) => {
-                    const valid = s.score !== null && s.score !== undefined;
-                    const badge = valid ? getScoreBadgeStyle(s.score, gradingSystem) : null;
-                    const remark = valid ? getRemarkForScore(s.score, gradingSystem) : "";
-                    // GRADE = the band's grade, POINTS = the band's label,
-                    // RESULT = the result label — all from the Grading System.
-                    const band = valid ? getGradeForScore(s.score, gradingSystem) : null;
-                    const resultLabel = valid ? getOverallResultForScore(s.score, gradingSystem) : "";
-                    // the unsat paper of a split subject whose other paper was sat: nothing is missing
-                    const splitSpare = !!s.splitGroup && subjectMap.some((o) => o.splitGroup === s.splitGroup && o.score !== null && o.score !== undefined);
-                    const notRequired = s.optional || splitSpare || isOptionalSubject(s.subject);
-                    // Paper finished and no mark: the student was absent -> AB. Not finished yet -> CRNM as before.
-                    // No mark in the marks table (compulsory subject) = AB / ABSENT / CRNM + remark, whether or not marks have been released.
-                    const isAbsent = !valid && !notRequired;
-                    const crnmOrDash = notRequired || isAbsent ? <span style={{ color: "#64748b" }}>—</span> : <span style={styles.crnmTag}>CRNM</span>;
-                    return (
-                      <tr key={s.code || i} style={{ background: i % 2 === 0 ? "#ffffff" : reportTheme.zebra }}>
-                        <td style={{ ...styles.td, textAlign: "left", fontWeight: 500 }}>
-                          {s.subject}
-                          {s.split && (
-                            <span title="Split paper: listed with its other paper(s), but the subject counts once in the total and average" style={{ marginLeft: 6, fontSize: 7, fontWeight: 700, letterSpacing: "0.04em", color: "#1d4ed8", border: "1px solid #bfdbfe", borderRadius: 10, padding: "1px 6px" }}>
-                              SPLIT{s.paperLabel ? ` · ${s.paperLabel}` : ""}
-                            </span>
-                          )}
-                          {s.optional && (
-                            <span style={{ marginLeft: 6, fontSize: 7, fontWeight: 700, letterSpacing: "0.04em", color: "#64748b", border: "1px solid #cbd5e1", borderRadius: 10, padding: "1px 6px" }}>OPTIONAL</span>
-                          )}
-                        </td>
-                        <td style={{ ...styles.td, textAlign: "center" }}>
-                          {valid ? (
-                            <span style={{
-                              fontWeight: 700,
-                              fontSize: 8,
-                              color: s.score >= 70 ? "#15803d" : s.score >= 50 ? "#b45309" : "#b91c1c"
-                            }}>{Math.floor(Number(s.score)+1e-9)}%</span>
-                          ) : isAbsent ? <span style={{ fontWeight: 700, fontSize: 8, color: "#b91c1c" }}>AB</span>
-                            : notRequired ? <span style={{ color: "#64748b" }}>—</span> : <span style={styles.crnmTag}>CRNM</span>}
-                        </td>
-                        <td style={{ ...styles.td, textAlign: "center" }}>
-                          {valid ? (
-                            <span style={{
-                              background: badge.bg,
-                              color: badge.color,
-                              padding: "3px 10px",
-                              borderRadius: 20,
-                              fontWeight: 600,
-                              fontSize: 8,
-                              display: "inline-block",
-                              letterSpacing: "0.02em",
-                            }}>{badge.text}</span>
-                          ) : isAbsent ? <span style={{ fontWeight: 700, fontSize: 8, color: "#b91c1c" }}>ABSENT</span> : crnmOrDash}
-                        </td>
-                        <td style={{ ...styles.td, textAlign: "center", fontWeight: 600, fontSize: 8 }}>
-                          {valid ? (resultLabel || "—") : isAbsent ? <span style={styles.crnmTag}>CRNM</span> : crnmOrDash}
-                        </td>
-                        <td style={{ ...styles.td, textAlign: "left", color: isAbsent ? "#b91c1c" : "#64748b", fontWeight: isAbsent ? 700 : 400 }}>{isAbsent ? "DID NOT ATTEMPT THIS ASSESSMENT" : (remark || "—")}</td>
+                  <div className="srx-info">
+                    <InfoItem label="Student Name" value={user.name} />
+                    <InfoItem label="Assessment Number" value={student?.username || user.username || student?.assessmentNumber} />
+                    <InfoItem label="Class / Stream" value={studentClass} />
+                    <InfoItem label="Year of Study" value={yearOfStudy || null} />
+                    <InfoItem label="Gender" value={user.gender || student?.gender} />
+                    <InfoItem label="Email" value={student?.email || user.email} />
+                  </div>
+                </div>
+              </section>
+
+              {/* ══ PERFORMANCE SUMMARY ══ */}
+              <section className="srx-sec">
+                <h2 className="srx-h"><span>Performance Summary</span></h2>
+                <div className="srx-summary">
+                  {[
+                    { label: "Total Marks", value: `${Math.floor(Number(analytics.totalMarks) + 1e-9)}/${analytics.maximumMarks}` },
+                    { label: "Average Score", value: `${Math.floor(Number(analytics.avg) + 1e-9)}%` },
+                    { label: "Overall Result", value: analytics.result || "—" },
+                    { label: "Class Position", value: `#${classPosition}` },
+                    { label: "Overall Position", value: `#${overallPosition}` },
+                    { label: "Learning Areas", value: analytics.assessedCount },
+                    { label: "Highest Score", value: analytics.highest != null ? `${Math.floor(Number(analytics.highest) + 1e-9)}%` : "—" },
+                    { label: "Lowest Score", value: analytics.lowest != null ? `${Math.floor(Number(analytics.lowest) + 1e-9)}%` : "—" },
+                  ].map((m) => (
+                    <div key={m.label} className="srx-sum">
+                      <p className="srx-sum-l">{m.label}</p>
+                      <p className="srx-sum-v">{m.value}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* ══ RESULTS TABLE ══ */}
+              <section className="srx-sec">
+                <h2 className="srx-h"><span>Academic Performance</span></h2>
+                <table className="srx-table">
+                  <colgroup>
+                    <col style={{ width: "36%" }} />
+                    <col style={{ width: "11%" }} />
+                    <col style={{ width: "15%" }} />
+                    <col style={{ width: "16%" }} />
+                    <col style={{ width: "22%" }} />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th className="l">Learning Area / Subject</th>
+                      <th>Score</th>
+                      <th>Points</th>
+                      <th>Description</th>
+                      <th className="l">Remarks</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportBlank && (
+                      <tr>
+                        <td colSpan={5} className="srx-blank">No assessment or examination has been selected for the report card yet.</td>
                       </tr>
-                    );
-                  })}
-
-                  {/* TOTAL MARKS ROW — sum of graded subject percentages,
-                      shown against the Grading System's "Total Marks That Can Be Achieved". */}
-                  <tr style={styles.totalRow}>
-                    <td style={styles.td}>TOTAL MARKS</td>
-                    <td style={{ ...styles.td, textAlign: "center", fontWeight: 800, color: "#ffffff", fontSize: 9 }}>
-                      {Math.floor(analytics.totalMarks + 1e-9)} / {analytics.maximumMarks}
-                    </td>
-                    <td style={styles.td}></td>
-                    <td style={styles.td}></td>
-                  </tr>
-
-                  {/* AVERAGE ROW — a mean of percentages, correctly
-                      labelled (this used to be a mis-labelled sum). */}
-                  <tr style={styles.totalRow}>
-                    <td style={styles.td}>AVERAGE</td>
-                    <td style={{ ...styles.td, textAlign: "center", fontWeight: 700, color: "#93c5fd" }}>{Math.floor(Number(analytics.avg)+1e-9)}%</td>
-                    <td style={{ ...styles.td, textAlign: "center" }}>
-                      <span style={{
-                        background: "#dbeafe",
-                        color: "#1e3a8a",
-                        padding: "3px 10px",
-                        borderRadius: 20,
-                        fontWeight: 700,
-                        fontSize: 8,
-                        display: "inline-block",
-                      }}>{analytics.grade.label || "—"}</span>
-                    </td>
-                    <td style={{ ...styles.td, textAlign: "center", fontWeight: 700, color: "#ffffff", fontSize: 8 }}>
-                      {analytics.result || "—"}
-                    </td>
-                    <td style={styles.td}></td>
-                  </tr>
-                  <tr>
-                    <td colSpan={5} style={{ ...styles.td, textAlign: "left", fontSize: 7.5, color: "#334155", fontWeight: 700 }}>
-                      Key: CRNM = Course Requirement Not Met; AB = Absent.
-                    </td>
-                  </tr>
-                  {optionalNames.size > 0 && (
-                    <tr>
-                      <td colSpan={5} style={{ ...styles.td, textAlign: "left", fontSize: 7.5, color: "#64748b", fontStyle: "italic" }}>
-                        Optional subjects count toward the total, average, grade and position only for students who took them; a dash (—) means the student did not take that subject.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* ══════════════════════════════════════════════
-                PERFORMANCE ANALYSIS
-            ══════════════════════════════════════════════ */}
-            {(highestSubject || lowestSubject) && (
-              <div style={styles.section}>
-                <div style={styles.sectionLabelBar}>
-                  <span style={styles.sectionLabel}>Performance Analysis</span>
-                </div>
-                <div style={styles.authGrid}>
-                  <div style={styles.authCard}>
-                    <p style={styles.authCardTitle}>Highest Performing Area</p>
-                    {highestSubject ? (
-                      <p style={{ margin: "4px 0 0", fontSize: 13, fontWeight: 700, color: "#0f172a" }}>
-                        {highestSubject.subject} — {highestSubject.score}%
-                      </p>
-                    ) : <p style={{ margin: "4px 0 0", fontSize: 12, color: "#94a3b8" }}>Not enough data</p>}
-                  </div>
-                  <div style={styles.authCard}>
-                    <p style={styles.authCardTitle}>Area Requiring Attention</p>
-                    {lowestSubject ? (
-                      <p style={{ margin: "4px 0 0", fontSize: 13, fontWeight: 700, color: "#0f172a" }}>
-                        {lowestSubject.subject} — {lowestSubject.score}%
-                      </p>
-                    ) : <p style={{ margin: "4px 0 0", fontSize: 12, color: "#94a3b8" }}>Not enough data</p>}
-                  </div>
-                </div>
-                <p style={{ margin: "8px 2px 0", fontSize: 9.5, color: "#64748b" }}>
-                  {analytics.assessedCount} learning area{analytics.assessedCount === 1 ? "" : "s"} assessed, average {Math.floor(Number(analytics.avg)+1e-9)}%.
-                  {attentionSubjects.length > 0
-                    ? ` ${attentionSubjects.length} learning area${attentionSubjects.length === 1 ? "" : "s"} fell below the ${passMark}% pass mark.`
-                    : " All assessed learning areas met the configured pass mark."}
-                </p>
-              </div>
-            )}
-
-            {/* ══════════════════════════════════════════════
-                REMARKS & APPROVAL
-            ══════════════════════════════════════════════ */}
-            <div style={styles.section}>
-              <div style={styles.sectionLabelBar}>
-                <span style={styles.sectionLabel}>Official Authorisation</span>
-              </div>
-              <div style={styles.authGrid}>
-
-                {/* General Remarks — automatic (replaces the class teacher's remarks): the subjects
-                    that fell below the pass mark, advice to work on them, and any paper missed (AB). */}
-                <div style={styles.authCard}>
-                  <p style={styles.authCardTitle}>General Remarks</p>
-                  <p style={{ margin: 0, fontSize: 10.5, lineHeight: 1.5, color: "#334155" }}>
-                    {reportBlank ? "—" : (generalRemarks || "No remarks.")}
-                  </p>
-                </div>
-
-                {/* Approval — one card per official flagged as a
-                    signatory in School Settings (in rank/order), or the
-                    single dean/principal fallback if none are set. Each
-                    signatory's OWN uploaded stamp is shown — no two
-                    officials share the same image unless neither has
-                    uploaded a personal one, in which case the shared
-                    school-wide stamp is used as a fallback so the box
-                    isn't left blank. */}
-                {signatories.length > 0 ? (
-                  signatories.map((s) => {
-                    const sStampSrc = resolveFileUrl(s.stampUrl) || schoolStampSrc;
-                    return (
-                      <div style={styles.authCard} key={s.id}>
-                        {/* Stamp floats large over the card's previously-
-                            empty upper-right space (between the name/title
-                            and the Signature/Official Stamp row), rather
-                            than sitting small and confined to its own
-                            column. It's deliberately on top (high z-index)
-                            so it reads like a real stamp pressed onto the
-                            printed page — overlapping the title text is
-                            fine and expected. */}
-                        {sStampSrc && (
-                          <img src={sStampSrc} alt="" style={styles.stampOverlayImage} />
-                        )}
-                        <p style={styles.authCardTitle}>Approved By</p>
-                        <div style={{ padding: "4px 0" }}>
-                          <p style={{ margin: "0 0 2px", fontWeight: 700, fontSize: 14, color: "#0f172a" }}>{s.name || "—"}</p>
-                          <p style={{ margin: "0 0 2px", color: "#64748b", fontSize: 12 }}>{s.title || "—"}</p>
-                        </div>
-                        <div style={styles.sigGrid}>
-                          <div style={styles.sigItem}>
-                            <p style={styles.sigLabel}>Signature</p>
-                            {s.signatureUrl ? (
-                              <img src={resolveFileUrl(s.signatureUrl)} alt="" style={styles.sigImage} />
-                            ) : (
-                              <div style={styles.sigLine} />
+                    )}
+                    {subjectMap.map((s, i) => {
+                      const valid = s.score !== null && s.score !== undefined;
+                      const badge = valid ? getScoreBadgeStyle(s.score, gradingSystem) : null;
+                      const remark = valid ? getRemarkForScore(s.score, gradingSystem) : "";
+                      // GRADE = the band's grade, POINTS = the band's label,
+                      // RESULT = the result label — all from the Grading System.
+                      const resultLabel = valid ? getOverallResultForScore(s.score, gradingSystem) : "";
+                      // the unsat paper of a split subject whose other paper was sat: nothing is missing
+                      const splitSpare = !!s.splitGroup && subjectMap.some((o) => o.splitGroup === s.splitGroup && o.score !== null && o.score !== undefined);
+                      const notRequired = s.optional || splitSpare || isOptionalSubject(s.subject);
+                      // No mark in the marks table (compulsory subject) = AB / ABSENT / CRNM + remark.
+                      const isAbsent = !valid && !notRequired;
+                      const dash = <span className="srx-muted">—</span>;
+                      const crnmOrDash = notRequired || isAbsent ? dash : <span className="srx-crnm">CRNM</span>;
+                      return (
+                        <tr key={s.code || i}>
+                          <td className="l srx-subj">
+                            {s.subject}
+                            {s.split && (
+                              <span className="srx-tag" title="Split paper: listed with its other paper(s), but the subject counts once in the total and average">
+                                SPLIT{s.paperLabel ? ` · ${s.paperLabel}` : ""}
+                              </span>
                             )}
-                          </div>
-                          <div style={styles.sigItem}>
-                            <p style={styles.sigLabel}>Official Stamp</p>
-                            {!sStampSrc && <div style={styles.stampBox} />}
+                            {s.optional && <span className="srx-tag">OPTIONAL</span>}
+                          </td>
+                          <td className={`srx-num${valid && s.score < 50 ? " srx-bad" : ""}`}>
+                            {valid ? `${Math.floor(Number(s.score) + 1e-9)}%`
+                              : isAbsent ? <span className="srx-bad">AB</span>
+                              : notRequired ? dash : <span className="srx-crnm">CRNM</span>}
+                          </td>
+                          <td>
+                            {valid ? <span className="srx-band">{badge.text}</span>
+                              : isAbsent ? <span className="srx-bad">ABSENT</span> : crnmOrDash}
+                          </td>
+                          <td className="srx-strong">
+                            {valid ? (resultLabel || "—") : isAbsent ? <span className="srx-crnm">CRNM</span> : crnmOrDash}
+                          </td>
+                          <td className={`l ${isAbsent ? "srx-bad" : "srx-muted"}`}>
+                            {isAbsent ? "DID NOT ATTEMPT THIS ASSESSMENT" : (remark || "—")}
+                          </td>
+                        </tr>
+                      );
+                    })}
+
+                    {/* TOTAL MARKS — sum of graded subject percentages against the
+                        Grading System's "Total Marks That Can Be Achieved". */}
+                    <tr className="srx-total">
+                      <td className="l">Total Marks</td>
+                      <td className="srx-num">{Math.floor(analytics.totalMarks + 1e-9)} / {analytics.maximumMarks}</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                    </tr>
+                    {/* AVERAGE — a mean of percentages. */}
+                    <tr className="srx-total srx-avg">
+                      <td className="l">Average</td>
+                      <td className="srx-num">{Math.floor(Number(analytics.avg) + 1e-9)}%</td>
+                      <td><span className="srx-band">{analytics.grade.label || "—"}</span></td>
+                      <td>{analytics.result || "—"}</td>
+                      <td></td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p className="srx-key">
+                  <b>Key:</b> CRNM = Course Requirement Not Met; AB = Absent.
+                  {optionalNames.size > 0 && (
+                    <em> Optional subjects count toward the total, average, grade and position only for students who took them; a dash (—) means the student did not take that subject.</em>
+                  )}
+                </p>
+              </section>
+
+              {/* ══ PERFORMANCE ANALYSIS ══ */}
+              {(highestSubject || lowestSubject) && (
+                <section className="srx-sec">
+                  <h2 className="srx-h"><span>Performance Analysis</span></h2>
+                  <div className="srx-analysis">
+                    <div>
+                      <p className="srx-label">Highest Performing Area</p>
+                      <p className="srx-val">{highestSubject ? `${highestSubject.subject} — ${highestSubject.score}%` : <span className="srx-muted">Not enough data</span>}</p>
+                    </div>
+                    <div>
+                      <p className="srx-label">Area Requiring Attention</p>
+                      <p className="srx-val">{lowestSubject ? `${lowestSubject.subject} — ${lowestSubject.score}%` : <span className="srx-muted">Not enough data</span>}</p>
+                    </div>
+                    <p className="srx-analysis-note">
+                      {analytics.assessedCount} learning area{analytics.assessedCount === 1 ? "" : "s"} assessed, average {Math.floor(Number(analytics.avg) + 1e-9)}%.
+                      {attentionSubjects.length > 0
+                        ? ` ${attentionSubjects.length} learning area${attentionSubjects.length === 1 ? "" : "s"} fell below the ${passMark}% pass mark.`
+                        : " All assessed learning areas met the configured pass mark."}
+                    </p>
+                  </div>
+                </section>
+              )}
+
+              {/* ══ REMARKS & APPROVAL ══ */}
+              <section className="srx-sec">
+                <h2 className="srx-h"><span>Official Authorisation</span></h2>
+                {(() => {
+                  // One block per official flagged as a signatory in School Settings
+                  // (in order), or the single dean / principal fallback. Each official's
+                  // OWN stamp is used; the school-wide stamp is only a fallback.
+                  const signers = signatories.length > 0
+                    ? signatories.map((s) => ({
+                        key: s.id,
+                        name: s.name,
+                        title: s.title,
+                        signatureUrl: s.signatureUrl,
+                        stampSrc: resolveFileUrl(s.stampUrl) || schoolStampSrc,
+                      }))
+                    : [{
+                        key: "fallback",
+                        name: dean?.name || principal?.name || signatory?.name,
+                        title: dean?.title || principal?.title || signatory?.title,
+                        signatureUrl: dean?.signatureUrl || principal?.signatureUrl || signatory?.signatureUrl,
+                        stampSrc: resolveFileUrl(dean?.stampUrl || principal?.stampUrl || signatory?.stampUrl) || schoolStampSrc,
+                      }];
+                  const inline = signers.length <= 2;
+                  return (
+                    <div
+                      className="srx-auth"
+                      style={{ gridTemplateColumns: inline ? `1.25fr ${signers.map(() => "1fr").join(" ")}` : `repeat(${Math.min(signers.length, 4)}, minmax(0, 1fr))` }}
+                    >
+                      {/* General remarks — automatic: subjects below the pass mark,
+                          advice to work on them, and any paper missed (AB). */}
+                      <div className="srx-box" style={inline ? undefined : { gridColumn: "1 / -1", minHeight: 0 }}>
+                        <p className="srx-label">General Remarks</p>
+                        <p className="srx-remarks">{reportBlank ? "—" : (generalRemarks || "No remarks.")}</p>
+                      </div>
+                      {signers.map((s) => (
+                        <div className="srx-box srx-signer" key={s.key}>
+                          {/* Stamp pressed over the block, like real ink on the page. */}
+                          {s.stampSrc && <img src={s.stampSrc} alt="" className="srx-stamp-img" />}
+                          <p className="srx-label">Approved By</p>
+                          <p className="srx-signer-name">{s.name || "—"}</p>
+                          <p className="srx-signer-title">{s.title || "—"}</p>
+                          <div className="srx-sig">
+                            <div>
+                              {s.signatureUrl
+                                ? <img src={resolveFileUrl(s.signatureUrl)} alt="" className="srx-sig-img" />
+                                : <div className="srx-sig-line" />}
+                              <p>Signature</p>
+                            </div>
+                            <div>
+                              {!s.stampSrc ? <div className="srx-stamp-box" /> : <div className="srx-stamp-space" />}
+                              <p>Official Stamp</p>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div style={styles.authCard}>
-                    {(() => {
-                      const fbStampSrc = resolveFileUrl(dean?.stampUrl || principal?.stampUrl || signatory?.stampUrl) || schoolStampSrc;
-                      return fbStampSrc ? (
-                        <img src={fbStampSrc} alt="" style={styles.stampOverlayImage} />
-                      ) : null;
-                    })()}
-                    <p style={styles.authCardTitle}>Approved By</p>
-                    <div style={{ padding: "4px 0" }}>
-                      <p style={{ margin: "0 0 2px", fontWeight: 700, fontSize: 14, color: "#0f172a" }}>{dean?.name || principal?.name || signatory?.name || "—"}</p>
-                      <p style={{ margin: "0 0 2px", color: "#64748b", fontSize: 12 }}>{dean?.title || principal?.title || signatory?.title || "—"}</p>
+                      ))}
                     </div>
-                    <div style={styles.sigGrid}>
-                      <div style={styles.sigItem}>
-                        <p style={styles.sigLabel}>Signature</p>
-                        {(dean?.signatureUrl || principal?.signatureUrl || signatory?.signatureUrl) ? (
-                          <img src={resolveFileUrl(dean?.signatureUrl || principal?.signatureUrl || signatory?.signatureUrl)} alt="" style={styles.sigImage} />
-                        ) : (
-                          <div style={styles.sigLine} />
-                        )}
-                      </div>
-                      <div style={styles.sigItem}>
-                        <p style={styles.sigLabel}>Official Stamp</p>
-                        {!(resolveFileUrl(dean?.stampUrl || principal?.stampUrl || signatory?.stampUrl) || schoolStampSrc) && <div style={styles.stampBox} />}
-                      </div>
-                    </div>
+                  );
+                })()}
+              </section>
+
+              {/* ══ FOOTER + QR ══ */}
+              <footer className="srx-foot">
+                <div className="srx-qr">
+                  <div className="srx-qr-frame">
+                    <QRCode
+                      value={JSON.stringify({
+                        name: user.name,
+                        admissionNo,
+                        class: studentClass,
+                        average: analytics.avg,
+                        grade: analytics.grade.label,
+                        documentId,
+                        verificationCode,
+                      })}
+                      size={58}
+                    />
                   </div>
-                )}
-
-              </div>
-            </div>
-
-            {/* ══════════════════════════════════════════════
-                FOOTER + QR
-            ══════════════════════════════════════════════ */}
-            <div style={styles.footerSection}>
-              <div style={styles.footerLeft}>
-                <div style={styles.qrFrame}>
-                  <QRCode
-                    value={JSON.stringify({
-                      name: user.name,
-                      admissionNo,
-                      class: studentClass,
-                      average: analytics.avg,
-                      grade: analytics.grade.label,
-                      documentId,
-                      verificationCode,
-                    })}
-                    size={64}
-                  />
+                  <p><IconScan size={10} /> Scan to verify</p>
                 </div>
-                <p style={{ fontSize: 8.5, color: "#94a3b8", marginTop: 5, display: "flex", alignItems: "center", gap: 4 }}>
-                  <IconScan size={11} style={{ color: "#94a3b8" }} /> Scan to verify
-                </p>
-              </div>
-              <div style={styles.footerCenter}>
-                <p style={styles.footerDisclaimer}>
-                  This report card is computer-generated and reflects the results on record at the time of printing.
-                  It is valid without a handwritten signature unless otherwise indicated by the institution.
-                </p>
-                <p style={styles.footerCredits}>
-                  Generated via the Doravo Core Student Portal
-                </p>
-                {/* ── ANTI-FORGERY: verification code + security strip ──
-                    The code is re-derivable from the visible result
-                    fields (see checksumHash above); the bar strip is a
-                    visual companion to the QR, in the style of a
-                    certificate serial/barcode, making the document read
-                    unmistakably as a controlled, numbered original. */}
-                <div style={styles.securityRow}>
-                  <div style={styles.securityBars} aria-hidden="true">
-                    {securityBars.map((w, i) => (
-                      <span key={i} style={{ ...styles.securityBar, width: w }} />
-                    ))}
-                  </div>
-                  <p style={styles.verifyCodeFooter}>
-                    Doc ID {documentId} &nbsp;·&nbsp; Verification Code <strong>{verificationCode}</strong>
+                <div className="srx-foot-mid">
+                  <p className="srx-disclaimer">
+                    This report card is computer-generated and reflects the results on record at the time of printing.
+                    It is valid without a handwritten signature unless otherwise indicated by the institution.
                   </p>
+                  <p className="srx-credits">Generated via the Doravo Core Student Portal</p>
+                  {/* ── ANTI-FORGERY: verification code + security strip ── */}
+                  <div className="srx-security">
+                    <div className="srx-bars" aria-hidden="true">
+                      {securityBars.map((w, i) => <span key={i} style={{ width: w }} />)}
+                    </div>
+                    <p>Doc ID {documentId} &nbsp;·&nbsp; Verification Code <strong>{verificationCode}</strong></p>
+                  </div>
                 </div>
-              </div>
-              <div style={styles.footerRight}>
-                <div style={styles.resultRibbon}>
-                  <p style={styles.ribbonLabel}>Overall Result</p>
-                  <p style={styles.ribbonValue}>{analytics.result || "—"}</p>
+                <div className="srx-result">
+                  <p>Overall Result</p>
+                  <strong>{analytics.result || "—"}</strong>
                 </div>
-              </div>
+              </footer>
             </div>
-
+            </div>
           </div>
         </div>
       </div>
@@ -1321,64 +1222,33 @@ function withAlpha(hex, alpha) {
 
 function getStyles(theme) {
   const primary = theme?.primary || "#7f1d1d";
-  const onPrimary = theme?.onPrimary || "#ffffff";
-  const zebra = theme?.zebra || "#f8fafc";
-  const rule = theme?.rule || "#b45309";
-  const tagline = lighten(primary, 0.68);
-  const subtitleTint = lighten(primary, 0.55);
-
   return {
-  /* ── Page shell (screen chrome only, stripped for print) ── */
-
-  /* ── Top control bar ── */
-
-  /* ── A4 stage: centers the (scaled) sheet ── */
+  /* ── A4 stage: centres the (scaled) sheet on screen ── */
   a4Stage: {
     display: "flex",
     justifyContent: "center",
     overflowX: "auto",
     padding: "4px 0 16px",
   },
-
-  /* ── The literal A4 sheet — 210mm × 297mm, identical for
-       screen preview, browser print, and PDF export. Fixed
-       colours by design (official printed document). Needs
-       position: relative so the pantograph/guilloche overlays
-       (position: absolute) anchor to the sheet itself rather
-       than the nearest positioned ancestor up the tree. ── */
+  /* ── The literal A4 sheet: 210mm × 297mm for screen, print and PDF.
+       Exactly one page — anything taller is scaled to fit (see ONE-PAGE FIT). ── */
   reportCard: {
     width: "210mm",
-    minHeight: "297mm",
+    height: "297mm",
     flexShrink: 0,
     display: "flex",
     flexDirection: "column",
     background: "#ffffff",
     color: "#0f172a",
-    borderRadius: 3,
-    overflow: "visible",
+    overflow: "hidden",
     boxSizing: "border-box",
     boxShadow: "0 1px 3px rgba(16,24,40,0.10)",
-    border: "1px solid #e5e0d8",
+    border: "1px solid #e5e7eb",
     position: "relative",
+    "--sr-primary": primary,
+    "--sr-primary-soft": withAlpha(primary, 0.07),
   },
-
-  watermark: {
-    position: "absolute",
-    top: "42%",
-    left: "50%",
-    transform: "translate(-50%,-50%) rotate(-32deg)",
-    fontSize: 64,
-    fontWeight: 800,
-    letterSpacing: "0.12em",
-    color: withAlpha(primary, 0.04),
-    whiteSpace: "nowrap",
-    pointerEvents: "none",
-    userSelect: "none",
-    zIndex: 0,
-  },
-
-  /* ── ANTI-FORGERY: tiled pantograph watermark ──
-     Sits behind all content (zIndex 0), spans the full sheet. ── */
+  /* ── ANTI-FORGERY: tiled pantograph watermark, behind everything ── */
   pantograph: {
     position: "absolute",
     inset: 0,
@@ -1390,7 +1260,8 @@ function getStyles(theme) {
     pointerEvents: "none",
     userSelect: "none",
     zIndex: 0,
-    opacity: 0.045,
+    overflow: "hidden",
+    opacity: 0.03,
   },
   pantographItem: {
     fontSize: 20,
@@ -1400,10 +1271,7 @@ function getStyles(theme) {
     whiteSpace: "nowrap",
     letterSpacing: "0.08em",
   },
-
-  /* ── ANTI-FORGERY: guilloche border SVG overlay ──
-     Sits above the header band (zIndex 2) so the woven frame traces
-     over the sheet edge on top of everything else. ── */
+  /* ── ANTI-FORGERY: guilloche frame overlay ── */
   guillocheBorder: {
     position: "absolute",
     top: 0,
@@ -1413,444 +1281,114 @@ function getStyles(theme) {
     pointerEvents: "none",
     zIndex: 2,
   },
-
-  /* ── ANTI-FORGERY: microprint strip under the header band ── */
-  microprint: {
-    overflow: "hidden",
-    whiteSpace: "nowrap",
-    fontSize: 3.2,
-    lineHeight: 1,
-    color: withAlpha(onPrimary, 0.55),
-    background: primary,
-    padding: "1.5px 3mm 2.5px",
-    letterSpacing: "0.02em",
-  },
-
-  /* ── ANTI-FORGERY: verification code, header + footer ── */
-  verifyCodeHeader: {
-    marginTop: 6,
-    fontSize: 6.5,
-    fontWeight: 700,
-    color: withAlpha(onPrimary, 0.7),
-    letterSpacing: "0.06em",
-  },
-  securityRow: {
-    marginTop: 8,
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-  },
-  securityBars: {
-    display: "flex",
-    alignItems: "flex-end",
-    gap: 1.5,
-    height: 14,
-  },
-  securityBar: {
-    display: "inline-block",
-    height: "100%",
-    background: "#0f172a",
-  },
-  verifyCodeFooter: {
-    margin: 0,
-    fontSize: 8.5,
-    color: "#64748b",
-  },
-
-  /* ── Header band (flat fill, no gradient) ── */
-  headerBand: {
-    position: "relative",
-    zIndex: 1,
-  },
-  headerBandInner: {
-    display: "flex",
-    alignItems: "center",
-    gap: 14,
-    padding: "2mm 3mm 2px",
-    background: primary,
-  },
-  headerBandFoot: {
-    height: 3,
-    background: rule,
-  },
-  crestBox: {
-    width: 66,
-    height: 66,
-    minWidth: 66,
-    borderRadius: "50%",
-    background: "rgba(255,255,255,0.14)",
-    border: "2px solid rgba(255,255,255,0.4)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  collegeTagline: {
-    margin: "0 0 2px",
-    fontSize: 9.5,
-    letterSpacing: "0.1em",
-    color: tagline,
-    fontWeight: 600,
-    textTransform: "uppercase",
-  },
-  collegeName: {
-    margin: "0 0 3px",
-    fontSize: 18,
-    fontWeight: 800,
-    color: onPrimary,
-    letterSpacing: "0.015em",
-    lineHeight: 1.15,
-    fontFamily: "'Playfair Display', 'Georgia', serif",
-  },
-  collegeAddress: {
-    margin: "0 0 8px",
-    fontSize: 10.5,
-    color: subtitleTint,
-  },
-  slipTitleBox: {
-    background: "rgba(0,0,0,0.22)",
-    border: "1px solid rgba(255,255,255,0.14)",
-    borderRadius: 6,
-    padding: "6px 12px",
-  },
-  slipTitle: {
-    margin: 0,
-    fontSize: 11.5,
-    fontWeight: 800,
-    color: onPrimary,
-    letterSpacing: "0.05em",
-    textTransform: "uppercase",
-  },
-  slipSubtitle: {
-    margin: "2px 0 0",
-    fontSize: 11,
-    color: onPrimary,
-    fontWeight: 700,
-    textTransform: "uppercase",
-    letterSpacing: "0.04em",
-  },
-  headerMeta: {
-    minWidth: 50,
-    textAlign: "right",
-  },
-  metaRow: {
-    display: "flex",
-    justifyContent: "flex-end",
-    alignItems: "center",
-    gap: 0.5,
-    marginBottom: 4,
-  },
-  metaKey: {
-    fontSize: 10.5,
-    color: subtitleTint,
-    fontWeight: 600,
-    textTransform: "uppercase",
-    letterSpacing: "0.06em",
-  },
-  metaVal: {
-    fontSize: 8,
-    color: onPrimary,
-    fontWeight: 700,
-    background: "rgba(255,255,255,0.12)",
-    padding: "2px 7px",
-    borderRadius: 4,
-  },
-  positionCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: "50%",
-    background: "#fff",
-    color: primary,
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontWeight: 900,
-    fontSize: 14,
-    border: "3px solid rgba(255,255,255,0.55)",
-    letterSpacing: "-0.02em",
-  },
-
-  /* ── Sections ── */
-  section: {
-    position: "relative",
-    zIndex: 1,
-    padding: "0 12mm 8px",
-    marginTop: 1,
-  },
-  sectionLabelBar: {
-    paddingLeft: 9,
-    marginBottom: 8,
-  },
-  sectionLabel: {
-    fontSize: 9.5,
-    fontWeight: 800,
-    letterSpacing: "0.12em",
-    color: primary,
-    textTransform: "uppercase",
-  },
-
-  /* ── Student info: plain professional text, no boxes ──
-     A single quiet rule under the whole block does the work a
-     bordered card used to do, at a fraction of the vertical space. */
-  plainInfoGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(3, 1fr)",
-    rowGap: 7,
-    columnGap: 16,
-    paddingBottom: 8,
-    borderBottom: "1px solid #e2e8f0",
-  },
-  plainInfoItem: {
-    fontSize: 10.5,
-  },
-  plainInfoLabel: {
-    fontWeight: 700,
-    color: "#64748b",
-    fontSize: 9,
-    textTransform: "uppercase",
-    letterSpacing: "0.05em",
-  },
-  plainInfoValue: {
-    fontWeight: 600,
-    color: "#0f172a",
-  },
-
-  /* ── Performance summary: a single thin-divided stat line
-     instead of seven separate boxed cards — same figures, far
-     less vertical real estate, and reads like a printed ledger
-     rather than a dashboard. ── */
-  summaryRow: {
-    display: "flex",
-    flexWrap: "wrap",
-    borderTop: "1px solid #e2e8f0",
-    borderBottom: "1px solid #e2e8f0",
-    padding: "8px 0",
-  },
-  summaryItem: {
-    flex: "1 1 0",
-    minWidth: 84,
-    textAlign: "center",
-    padding: "0 6px",
-  },
-  summaryLabel: {
-    margin: "0 0 4px",
-    fontSize: 7.5,
-    fontWeight: 700,
-    color: "#64748b",
-    textTransform: "uppercase",
-    letterSpacing: "0.06em",
-  },
-  summaryValue: {
-    margin: 0,
-    fontSize: 12.5,
-    fontWeight: 800,
-    lineHeight: 1.3,
-  },
-
-  /* ── Chart ── */
-  chartWrap: {
-    background: "#f8fafc",
-    border: "1px solid #e2e8f0",
-    borderRadius: 10,
-    padding: "6px 8px",
-  },
-
-  /* ── Table ── */
-  table: {
-    width: "100%",
-    borderCollapse: "collapse",
-    fontSize: 8,
-    tableLayout: "fixed",
-  },
-  theadRow: {
-    background: primary,
-  },
-  th: {
-    padding: "7px 6px",
-    fontSize: 9.5,
-    fontWeight: 700,
-    color: withAlpha(onPrimary, 0.72),
-    textTransform: "uppercase",
-    letterSpacing: "0.08em",
-    textAlign: "center",
-    borderBottom: "2px solid rgba(0,0,0,0.18)",
-  },
-  td: {
-    padding: "5px 10px",
-    borderBottom: "1px solid #f1f5f9",
-    color: "#334155",
-    fontSize: 8,
-    textAlign: "center",
-    verticalAlign: "middle",
-  },
-  crnmTag: {
-    background: "#fee2e2",
-    color: "#991b1b",
-    padding: "3px 9px",
-    borderRadius: 12,
-    fontWeight: 700,
-    fontSize: 5,
-  },
-  totalRow: {
-    background: primary,
-    color: onPrimary,
-    fontWeight: 700,
-    fontSize: 8,
-  },
-
-  /* ── Auth grid ── */
-  authGrid: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    gap: 6,
-  },
-  authCard: {
-    border: "1px solid #e2e8f0",
-    borderRadius: 10,
-    padding: "8px 12px",
-    position: "relative",
-    overflow: "visible",
-  },
-  authCardTitle: {
-    margin: "0 0 9px",
-    fontSize: 10.5,
-    fontWeight: 800,
-    color: primary,
-    textTransform: "uppercase",
-    letterSpacing: "0.1em",
-  },
-  remarksBox: {
-    border: "1px dashed #cbd5e1",
-    borderRadius: 8,
-    minHeight: 22,
-    padding: 8,
-    background: "#f8fafc",
-    display: "flex",
-    alignItems: "center",
-  },
-  sigGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(3, 1fr)",
-    gap: 6,
-    marginTop: 6,
-  },
-  sigItem: { textAlign: "center" },
-  sigLabel: {
-    margin: "0 0 5px",
-    fontSize: 9.5,
-    color: "#64748b",
-    fontWeight: 600,
-  },
-  sigLine: {
-    borderBottom: "1px solid #334155",
-    width: "80%",
-    margin: "0 auto",
-  },
-  // Placeholder shown when no stamp has been uploaded yet. Sized to
-  // roughly match the stamp image footprint so layout doesn't
-  // shift once a real stamp is added from School Settings.
-  stampBox: {
-    width: "1.4in",
-    height: "0.7in",
-    margin: "0 auto",
-    border: "1.5px dashed #94a3b8",
-    borderRadius: 4,
-  },
-  // Real signature images, shown in place of sigLine above whenever
-  // the person has actually uploaded one from School Settings.
-  sigImage: {
-    display: "block",
-    maxWidth: "80%",
-    maxHeight: 32,
-    margin: "0 auto",
-    objectFit: "contain",
-  },
-  // Official stamp — floats large over the card's previously-empty
-  // upper-right area (name/title down to the Signature row), instead
-  // of being squeezed into its own small column. High z-index brings
-  // it in front of the title/name text (overlapping is intentional —
-  // it's meant to read like a real stamp pressed onto the page), with
-  // a slight rotation and multiply blend so it still looks like ink
-  // rather than a flat logo sitting on top.
-  stampOverlayImage: {
-    position: "absolute",
-    top: 2,
-    right: 4,
-    width: "2in",
-    height: "1in",
-    objectFit: "contain",
-    opacity: 0.85,
-    transform: "rotate(-8deg)",
-    mixBlendMode: "multiply",
-    pointerEvents: "none",
-    zIndex: 5,
-  },
-
-  /* ── Footer ── */
-  footerSection: {
-    position: "relative",
-    zIndex: 1,
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 12,
-    padding: "10px 12mm 10mm",
-    marginTop: "auto",
-  },
-  footerLeft: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    minWidth: 74,
-  },
-  qrFrame: {
-    padding: 7,
-    background: "#fff",
-    border: "1px solid #e2e8f0",
-    borderRadius: 8,
-  },
-  footerCenter: {
-    flex: 1,
-  },
-  footerDisclaimer: {
-    margin: "0 0 6px",
-    fontSize: 9.5,
-    color: "#64748b",
-    lineHeight: 1.5,
-    fontStyle: "italic",
-  },
-  footerCredits: {
-    margin: 0,
-    fontSize: 9.5,
-    color: "#94a3b8",
-    fontWeight: 600,
-  },
-  footerRight: {
-    minWidth: 100,
-  },
-  resultRibbon: {
-    background: primary,
-    borderRadius: 8,
-    padding: "8px 12px",
-    textAlign: "center",
-  },
-  ribbonLabel: {
-    margin: "0 0 3px",
-    fontSize: 8.5,
-    color: subtitleTint,
-    fontWeight: 700,
-    textTransform: "uppercase",
-    letterSpacing: "0.1em",
-  },
-  ribbonValue: {
-    margin: 0,
-    fontSize: 10.5,
-    fontWeight: 900,
-    color: onPrimary,
-    lineHeight: 1.3,
-  },
-
-  /* ── Loading ── */
-
-  /* ── Error / empty state ── */
   };
 }
+
+/* The printed sheet — white, neutral, 1px rules, one accent colour taken
+   from the school's Report Theme (--sr-primary). */
+const SR_SHEET_CSS = `
+.srx { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 9.5px; line-height: 1.4; color: #0f172a; }
+.srx p { margin: 0; }
+.srx-clip { position: relative; z-index: 1; flex: none; height: 100%; overflow: hidden; }
+.srx-content { position: relative; z-index: 1; box-sizing: border-box; flex: none; display: flex; flex-direction: column; padding: 11mm 12mm 9mm; }
+
+/* Header */
+.srx-head { display: flex; align-items: center; gap: 14px; padding-bottom: 8px; }
+.srx-crest { width: 58px; height: 58px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid #e2e8f0; overflow: hidden; }
+.srx-crest img { width: 100%; height: 100%; object-fit: contain; }
+.srx-school { flex: 1; text-align: center; min-width: 0; }
+.srx-motto { font-size: 7.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #64748b; margin-bottom: 2px !important; }
+.srx-name { margin: 0; font-family: 'Playfair Display', Georgia, serif; font-size: 21px; font-weight: 700; line-height: 1.15; color: var(--sr-primary); letter-spacing: .01em; }
+.srx-contact { font-size: 8.5px; color: #475569; margin-top: 3px !important; }
+
+.srx-titlebar { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid #0f172a; border-bottom: 1px solid #0f172a; padding: 6px 0; }
+.srx-doc-title { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #0f172a; }
+.srx-doc-sub { font-size: 9px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: #475569; margin-top: 1px !important; }
+.srx-meta { display: flex; margin: 0; gap: 0; }
+.srx-meta > div { padding: 0 9px; border-left: 1px solid #e2e8f0; text-align: center; }
+.srx-meta > div:first-child { border-left: 0; }
+.srx-meta dt { font-size: 6.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #64748b; }
+.srx-meta dd { margin: 1px 0 0; font-size: 9.5px; font-weight: 600; color: #0f172a; white-space: nowrap; }
+.srx-meta .srx-pos dd { font-size: 12px; font-weight: 700; color: var(--sr-primary); }
+
+.srx-micro { overflow: hidden; white-space: nowrap; font-size: 3.2px; line-height: 1; color: #94a3b8; letter-spacing: .02em; padding: 1.5px 0; }
+.srx-verify-head { text-align: right; font-size: 6.5px; font-weight: 600; letter-spacing: .08em; color: #64748b; margin-top: 1px !important; }
+
+/* Sections */
+.srx-sec { margin-top: 9px; }
+.srx-h { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 8px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--sr-primary); }
+.srx-h::after { content: ""; flex: 1; height: 1px; background: #e2e8f0; }
+.srx-label { display: block; font-size: 6.8px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #64748b; }
+.srx-muted { color: #64748b; }
+.srx-strong { font-weight: 600; }
+.srx-bad, .srx-table td.srx-bad { color: #b91c1c; font-weight: 600; }
+
+/* Student */
+.srx-student { display: flex; gap: 14px; align-items: flex-start; }
+.srx-photo { width: 66px; height: 82px; object-fit: cover; flex: none; border: 1px solid #cbd5e1; border-radius: 2px; background: #f1f5f9; }
+.srx-info { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 16px; }
+.srx-info-v { display: block; font-size: 10px; font-weight: 600; color: #0f172a; margin-top: 1px; overflow-wrap: anywhere; }
+
+/* Summary */
+.srx-summary { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); border: 1px solid #e2e8f0; border-radius: 4px; }
+.srx-sum { padding: 6px 4px; text-align: center; border-left: 1px solid #e2e8f0; }
+.srx-sum:first-child { border-left: 0; }
+.srx-sum-l { font-size: 6.3px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #64748b; line-height: 1.25; min-height: 16px; display: flex; align-items: center; justify-content: center; }
+.srx-sum-v { font-size: 12px; font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; margin-top: 2px !important; }
+
+/* Table */
+.srx-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9px; }
+.srx-table th { padding: 5px 6px; font-size: 7px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #334155; text-align: center; background: var(--sr-primary-soft); border-top: 1px solid #0f172a; border-bottom: 1px solid #0f172a; }
+.srx-table td { padding: 3.6px 6px; text-align: center; vertical-align: middle; border-bottom: 1px solid #e5e7eb; color: #1e293b; }
+.srx-table .l { text-align: left; }
+.srx-subj { font-weight: 500; }
+.srx-num { font-variant-numeric: tabular-nums; font-weight: 600; }
+.srx-band { font-weight: 600; }
+.srx-tag { display: inline-block; margin-left: 6px; padding: 0 5px; font-size: 6px; font-weight: 700; letter-spacing: .06em; color: #475569; border: 1px solid #cbd5e1; border-radius: 8px; vertical-align: 1px; }
+.srx-crnm { display: inline-block; padding: 0 5px; font-size: 6.5px; font-weight: 700; letter-spacing: .04em; color: #b91c1c; border: 1px solid #fecaca; border-radius: 8px; }
+.srx-blank { padding: 18px 10px !important; color: #64748b !important; font-style: italic; }
+.srx-total td { font-weight: 700; color: #0f172a; background: #f8fafc; border-bottom: 1px solid #e5e7eb; }
+.srx-total:first-of-type td, .srx-table tbody tr.srx-total:not(.srx-avg) td { border-top: 1px solid #0f172a; }
+.srx-avg td { border-bottom: 1px solid #0f172a; }
+.srx-key { margin-top: 4px !important; font-size: 7px; color: #475569; line-height: 1.45; }
+.srx-key em { color: #64748b; }
+
+/* Analysis */
+.srx-analysis { display: grid; grid-template-columns: 1fr 1fr 1.3fr; border: 1px solid #e2e8f0; border-radius: 4px; }
+.srx-analysis > * { padding: 6px 10px; border-left: 1px solid #e2e8f0; }
+.srx-analysis > :first-child { border-left: 0; }
+.srx-val { font-size: 10px; font-weight: 600; color: #0f172a; margin-top: 2px !important; }
+.srx-analysis-note { font-size: 8px; color: #475569; display: flex; align-items: center; line-height: 1.45; }
+
+/* Authorisation */
+.srx-auth { display: grid; gap: 8px; }
+.srx-box { position: relative; border: 1px solid #e2e8f0; border-radius: 4px; padding: 7px 10px; min-height: 92px; box-sizing: border-box; }
+.srx-remarks { font-size: 9px; line-height: 1.5; color: #334155; margin-top: 4px !important; }
+.srx-signer { display: flex; flex-direction: column; }
+.srx-signer-name { font-size: 10.5px; font-weight: 700; color: #0f172a; margin-top: 4px !important; }
+.srx-signer-title { font-size: 8.5px; color: #64748b; }
+.srx-sig { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: auto; padding-top: 8px; align-items: end; }
+.srx-sig > div { text-align: center; }
+.srx-sig p { font-size: 7px; font-weight: 500; color: #64748b; margin-top: 3px !important; }
+.srx-sig-line { border-bottom: 1px solid #334155; height: 22px; }
+.srx-sig-img { display: block; max-width: 100%; max-height: 26px; margin: 0 auto; object-fit: contain; }
+.srx-stamp-box { height: 34px; border: 1px dashed #cbd5e1; border-radius: 3px; }
+.srx-stamp-space { height: 34px; }
+.srx-stamp-img { position: absolute; top: 4px; right: 6px; width: 1.6in; height: 0.85in; object-fit: contain; opacity: .85; transform: rotate(-8deg); mix-blend-mode: multiply; pointer-events: none; z-index: 5; }
+
+/* Footer */
+.srx-foot { margin-top: auto; padding-top: 9px; border-top: 1px solid #e2e8f0; display: flex; align-items: center; gap: 12px; }
+.srx-qr { display: flex; flex-direction: column; align-items: center; flex: none; }
+.srx-qr-frame { padding: 4px; border: 1px solid #e2e8f0; border-radius: 3px; background: #fff; line-height: 0; }
+.srx-qr p { display: flex; align-items: center; gap: 3px; font-size: 6.5px; color: #64748b; margin-top: 3px !important; }
+.srx-foot-mid { flex: 1; min-width: 0; }
+.srx-disclaimer { font-size: 7.5px; line-height: 1.5; color: #475569; }
+.srx-credits { font-size: 7px; font-weight: 600; color: #94a3b8; margin-top: 2px !important; }
+.srx-security { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+.srx-bars { display: flex; align-items: flex-end; gap: 1.5px; height: 12px; }
+.srx-bars span { display: inline-block; height: 100%; background: #0f172a; }
+.srx-security p { font-size: 7.5px; color: #475569; }
+.srx-result { flex: none; min-width: 92px; text-align: center; border: 1px solid #0f172a; border-radius: 4px; padding: 6px 10px; }
+.srx-result p { font-size: 6.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #64748b; }
+.srx-result strong { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--sr-primary); }
+`;
