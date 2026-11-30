@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ImagePlus, Trash2, Save, FileText, Receipt, RotateCcw, Building2, Landmark, Smartphone, PenLine,
-  ScrollText, Palette, ShieldCheck, Upload,
+  ScrollText, Palette, ShieldCheck, Upload, ServerCrash, RefreshCw,
 } from "lucide-react";
 import API from "../../api";
 import { Button, Badge, Skeleton, Switch, useConfirm, useDashboardStyles } from "../dashboard/DashboardKit";
@@ -302,6 +302,9 @@ export default function IssuerProfileSettings({ onNotice, onDirtyChange }) {
   const [logoWide, setLogoWide] = useState(false);
   const [busy, setBusy] = useState(""); // "save" | "logo" | "signature" | "preview-invoice" | ...
   const [error, setError] = useState("");
+  const [missingApi, setMissingApi] = useState(false); // backend routes not mounted / not deployed
+  const [diag, setDiag] = useState(null); // what the server actually answered, shown on the setup screen
+  const [reloadKey, setReloadKey] = useState(0);
 
   const urlsRef = useRef({});
   useEffect(() => () => Object.values(urlsRef.current).forEach((u) => u && URL.revokeObjectURL(u)), []);
@@ -335,19 +338,39 @@ export default function IssuerProfileSettings({ onNotice, onDirtyChange }) {
   useEffect(() => {
     let alive = true;
     (async () => {
+      setLoading(true);
+      setError("");
+      setMissingApi(false);
       try {
         const res = await API.get("/finance/issuer-profile");
         if (!alive) return;
+        if (!res.data || typeof res.data !== "object" || !res.data.profile) {
+          setDiag({ status: res.status || 200, url: `${res.config?.baseURL || ""}${res.config?.url || ""}`, body: typeof res.data === "string" ? res.data.slice(0, 300) : JSON.stringify(res.data).slice(0, 300) });
+          setMissingApi(true);
+          return;
+        }
         applySnapshot(res.data);
         await Promise.all([loadImage("logo", res.data.images?.logo), loadImage("signature", res.data.images?.signature)]);
       } catch (err) {
-        if (alive) setError(await errText(err, "Could not load the invoice details."));
+        if (!alive) return;
+        const r = err?.response;
+        let body = r?.data;
+        if (body instanceof Blob) { try { body = await body.text(); } catch { body = ""; } }
+        if (body && typeof body === "object") body = JSON.stringify(body);
+        const info = {
+          status: r?.status || "no response",
+          url: `${err?.config?.baseURL || ""}${err?.config?.url || "/finance/issuer-profile"}`,
+          body: String(body || err?.message || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300),
+        };
+        setDiag(info);
+        if (r?.status === 404) setMissingApi(true);
+        else setError(`${await errText(err, "Could not load the invoice details.")} (HTTP ${info.status})`);
       } finally {
         if (alive) setLoading(false);
       }
     })();
     return () => { alive = false; };
-  }, [applySnapshot, loadImage]);
+  }, [applySnapshot, loadImage, reloadKey]);
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(savedForm), [form, savedForm]);
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
@@ -445,6 +468,38 @@ export default function IssuerProfileSettings({ onNotice, onDirtyChange }) {
         <Skeleton h={48} />
         <Skeleton h={180} />
         <Skeleton h={180} />
+      </div>
+    );
+  }
+
+  if (missingApi) {
+    return (
+      <div style={{ display: "grid", gap: 16 }}>
+        <div className="ips-row" style={{ alignItems: "flex-start", justifyContent: "flex-start", padding: 16 }}>
+          <span className="dc-head-icon" style={{ width: 34, height: 34, flexShrink: 0 }}><ServerCrash size={16} /></span>
+          <div style={{ display: "grid", gap: 4 }}>
+            <div className="ips-sec-title">The server does not have the invoice details routes yet</div>
+            <div className="ips-sec-desc">
+              The API answered <b>404</b> for <code>/finance/issuer-profile</code>. Invoices and receipts still work and keep using the
+              built-in details. To turn this page on, finish the backend setup and redeploy.
+            </div>
+          </div>
+        </div>
+        <ol className="ips-sec-desc" style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 8, color: "var(--text)" }}>
+          <li>Copy <code>services/issuerProfile.service.js</code>, <code>controllers/financeIssuer.controller.js</code> and <code>routes/financeIssuer.routes.js</code> into the backend.</li>
+          <li>In <code>routes/finance.js</code>, after the line that creates <code>router</code>, add:<br />
+            <code>require("./financeIssuer.routes")(router, protect, financeOnly);</code></li>
+          <li>Commit, push and redeploy the backend. Check the deploy log for errors.</li>
+        </ol>
+        {diag && (
+          <div className="ips-row" style={{ display: "grid", gap: 6, justifyContent: "stretch" }}>
+            <div className="ips-row-sub" style={{ marginTop: 0 }}>What the server answered (send this to your developer)</div>
+            <code style={{ fontSize: 12.5, overflowWrap: "anywhere", whiteSpace: "pre-wrap", color: "var(--text)" }}>
+              {`GET ${diag.url}\nHTTP ${diag.status}\n${diag.body || "(empty body)"}`}
+            </code>
+          </div>
+        )}
+        <div><Button Icon={RefreshCw} onClick={() => setReloadKey((k) => k + 1)}>Check again</Button></div>
       </div>
     );
   }
