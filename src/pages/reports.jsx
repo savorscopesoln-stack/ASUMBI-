@@ -2,7 +2,6 @@ import { round2, fmt2 } from "../utils/format";
 import { sortSubjectsByCode } from "../utils/subjectOrder";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import API, { resolveFileUrl } from "../api";
-import QRCode from "qrcode";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import useSchoolSettings from "../hooks/useSchoolSettings";
@@ -10,84 +9,190 @@ import useGradingSystem from "../hooks/useGradingSystem";
 import useReportTheme from "../hooks/useReportTheme";
 import OfficialAuthorisation from "../components/OfficialAuthorisation";
 import { getGradeForScore, getOverallResultForScore, getOverallResult, getRemarkForScore, getPassMark, getTotalMarksPossible } from "../utils/grading";
+import { downloadCsv } from "../utils/tableExport";
 import {
   ResponsiveContainer,
   BarChart,
   LineChart,
+  CartesianGrid,
   XAxis,
   YAxis,
   Tooltip,
   Bar,
   Line,
-  PieChart,
-  Pie,
-  Cell
 } from "recharts";
+import {
+  BarChart3, Trophy, FileText, Printer, Download, TrendingUp, AlertTriangle,
+  ClipboardList, Layers, Award, FileSpreadsheet, UserRound,
+} from "lucide-react";
+import {
+  Screen, PageHeader, Panel, MetricStrip, Tabs, Button, Badge, EmptyState, Toast, ProgressBar,
+} from "../components/dashboard/DashboardKit";
 
+/* ================= DTE GRADING MODE =================
+   DTE1 / DTE2 only changes the label printed on documents. */
+const GRADING_MODES = ["DTE1", "DTE2"];
 
+/* Grade, points, result and remark come from Admin → E-Assessments →
+   Grading System (hooks/useGradingSystem.js + utils/grading.js). */
 
-/* ================= DTE GRADING SYSTEM SWITCH ================= */
-const GRADING_SYSTEMS = {
-  DTE1: { total: 1900, referredLimit: 4 },
-  DTE2: { total: 1700, referredLimit: 3 },
+const TABS = [
+  { key: "dashboard", label: "Overview", Icon: BarChart3 },
+  { key: "merit", label: "Merit list", Icon: Trophy },
+  { key: "reports", label: "Report cards", Icon: FileText },
+];
+
+const scoreTone = (avg) => (avg >= 75 ? "success" : avg >= 60 ? "info" : avg >= 40 ? "warning" : "danger");
+
+const resultTone = (result = "") => {
+  const r = String(result).toUpperCase();
+  if (r.includes("DISTINCTION")) return "success";
+  if (r.includes("CREDIT")) return "info";
+  if (r.includes("PASS")) return "warning";
+  return "danger";
 };
 
-/* ================= GRADE SYSTEM =================
-   Now sourced from Admin → E-Assessments → Grading System
-   (see hooks/useGradingSystem.js + utils/grading.js) instead of
-   being hard-coded here. */
+/* ================= PRINTABLE SHEETS (neutral, A4) ================= */
+const RP_CSS = `
+.rp-toolbar { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.rp-toolbar .dc-field { min-width: 200px; }
+.rp-list { display: grid; gap: 4px; }
+.rp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.rp-row:last-child { border-bottom: 0; }
+.rp-row-name { color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-row-sub { color: var(--text-muted); font-size: 12px; }
+.rp-heat { display: grid; grid-template-columns: minmax(0, 1fr) 90px 52px; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.rp-heat:last-child { border-bottom: 0; }
+.rp-insights { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rp-insight { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; }
+.rp-insight-label { font-size: 12px; color: var(--text-muted); }
+.rp-insight-value { font-size: 15px; font-weight: 600; color: var(--text); margin-top: 4px; }
+.rp-chart { height: 240px; }
+.rp-chart-title { font-size: 13px; font-weight: 600; color: var(--text); margin: 0 0 8px; }
+.rp-chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; }
+.rp-print-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rp-print-actions .dc-btn { justify-content: flex-start; }
+.rp-cards { display: grid; gap: 20px; }
+.rp-card-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+.rp-card-bar-title { font-size: 13.5px; font-weight: 600; color: var(--text); }
+
+.rp-sheet { background: #fff; color: #111; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 36px 40px; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.5; }
+.rp-sheet * { box-sizing: border-box; }
+.rp-lh { display: flex; align-items: center; gap: 20px; padding-bottom: 16px; border-bottom: 1px solid #999; margin-bottom: 20px; }
+.rp-lh-logo { width: 72px; height: 72px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid #ddd; border-radius: 6px; font-weight: 600; font-size: 20px; color: #444; overflow: hidden; }
+.rp-lh-logo img { width: 100%; height: 100%; object-fit: contain; }
+.rp-lh-main { flex: 1; min-width: 0; text-align: center; }
+.rp-lh-name { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: .02em; color: #111; }
+.rp-lh-sub { margin: 4px 0 0; font-size: 13px; color: #444; }
+.rp-lh-doc { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: #111; }
+.rp-lh-meta { flex: none; font-size: 12px; color: #444; text-align: right; line-height: 1.7; }
+.rp-lh-meta b { color: #111; font-weight: 600; }
+.rp-lh-gov { width: 72px; height: 72px; flex: none; display: flex; align-items: center; justify-content: center; }
+.rp-lh-gov img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.rp-doc-title { margin: 0 0 14px; font-size: 15px; font-weight: 600; color: #111; text-align: center; }
+.rp-profile { display: flex; gap: 20px; align-items: flex-start; margin-bottom: 20px; }
+.rp-photo { width: 96px; height: 120px; object-fit: cover; flex: none; border: 1px solid #ddd; border-radius: 4px; background: #f2f2f2; }
+.rp-facts { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid #ddd; border-radius: 4px; }
+.rp-fact { padding: 10px 12px; border-right: 1px solid #ddd; border-bottom: 1px solid #ddd; }
+.rp-fact:nth-child(3n) { border-right: 0; }
+.rp-fact:nth-last-child(-n+3) { border-bottom: 0; }
+.rp-fact-label { font-size: 11px; color: #666; }
+.rp-fact-value { font-size: 14px; font-weight: 600; color: #111; margin-top: 2px; }
+.rp-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }
+.rp-sum { border: 1px solid #ddd; border-radius: 4px; padding: 12px; text-align: center; }
+.rp-sum-label { font-size: 11px; color: #666; }
+.rp-sum-value { font-size: 20px; font-weight: 600; color: #111; margin-top: 4px; }
+.rp-table-title { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; }
+.rp-table-title h3 { margin: 0; font-size: 14px; font-weight: 600; color: #111; }
+.rp-table-title span { font-size: 11px; color: #666; }
+.rp-doc-table { width: 100%; border-collapse: collapse; font-size: 12.5px; color: #111; }
+.rp-doc-table th { background: #f2f2f2; font-weight: 600; text-align: left; padding: 8px 10px; border: 1px solid #999; }
+.rp-doc-table td { padding: 7px 10px; border: 1px solid #ddd; }
+.rp-doc-table tr.rp-total td { font-weight: 600; background: #f7f7f7; border-color: #999; }
+.rp-doc-table .rp-c { text-align: center; }
+.rp-optional { margin-left: 8px; font-size: 10px; color: #666; border: 1px solid #ccc; border-radius: 999px; padding: 0 7px; }
+.rp-note { margin: 8px 0 0; font-size: 11px; color: #666; }
+.rp-auth { margin: 24px 0; }
+.rp-security { margin: 0; font-size: 11.5px; color: #666; line-height: 1.6; padding-top: 12px; border-top: 1px solid #ddd; }
+.rp-signs { display: flex; justify-content: space-between; gap: 24px; margin-top: 32px; flex-wrap: wrap; }
+.rp-sign { min-width: 160px; font-size: 12px; color: #444; }
+.rp-sign p { margin: 0 0 22px; color: #111; }
+.rp-sign-line { border-bottom: 1px solid #111; margin-bottom: 6px; }
+.rp-stamp { margin: 24px auto 0; width: 200px; height: 130px; display: flex; align-items: center; justify-content: center; text-align: center; border: 1px dashed #bbb; border-radius: 6px; font-size: 11px; color: #999; }
+.rp-stamp-img { display: block; margin: 24px auto 0; width: 200px; height: 140px; object-fit: contain; }
+
+@media (max-width: 900px) {
+  .rp-insights, .rp-print-actions { grid-template-columns: 1fr; }
+  .rp-lh { flex-wrap: wrap; }
+  .rp-lh-meta { text-align: left; }
+  .rp-facts { grid-template-columns: 1fr 1fr; }
+  .rp-fact:nth-child(3n) { border-right: 1px solid #ddd; }
+  .rp-fact:nth-child(2n) { border-right: 0; }
+  .rp-summary { grid-template-columns: 1fr 1fr; }
+  .rp-sheet { padding: 20px; }
+}
+`;
 
 /* ================= OFFICIAL LETTERHEAD ================= */
-const LetterHead = ({ mode, school }) => (
-  <div style={styles.letterheadBox}>
-
-    <div style={styles.letterheadInner}>
-
-      {/* LEFT SIDE - INSTITUTION INFO */}
-      <div style={styles.schoolBlock}>
-        <h1 style={styles.schoolName}>
-          {school?.schoolName || "ASUMBI TEACHERS TRAINING COLLEGE"}
-        </h1>
-
-        <h3 style={styles.subTitle}>
-          DIPLOMA IN TEACHER EDUCATION (DTE)
-        </h3>
-
-        <p style={styles.subTitleSmall}>
-          INTERNAL FORMATIVE ASSESSMENT REPORT (IFA) — 2026
-        </p>
-
-        <p style={styles.metaLine}>
-          OFFICIAL ACADEMIC TRANSCRIPT SYSTEM
-        </p>
-      </div>
-
-      {/* RIGHT SIDE - META INFO */}
-      <div style={styles.letterMetaRight}>
-
-        <div style={styles.dateBox}>
-          <p><b>DATE OF ISSUE:</b></p>
-          <span>{new Date().toLocaleDateString()}</span>
-        </div>
-
-        <div style={styles.modeBox}>
-          <p><b>GRADING MODE</b></p>
-          <span>{mode}</span>
-        </div>
-
-        
-
-      </div>
-
+const LetterHead = ({ school, docName, meta = [] }) => (
+  <div className="rp-lh">
+    <div className="rp-lh-logo">
+      {school?.logoUrl
+        ? <img src={resolveFileUrl(school.logoUrl)} alt="" crossOrigin="anonymous" />
+        : (school?.shortName || "TTC").split(/\s+/).map((w) => w[0]).join("").slice(0, 3)}
     </div>
-
-    
-
+    <div className="rp-lh-main">
+      <h1 className="rp-lh-name">{school?.schoolName || "ASUMBI TEACHERS TRAINING COLLEGE"}</h1>
+      <p className="rp-lh-sub">Diploma in Teacher Education (DTE)</p>
+      {[school?.address, school?.phone && `Tel: ${school.phone}`].filter(Boolean).length > 0 && (
+        <p className="rp-lh-sub">{[school?.address, school?.phone && `Tel: ${school.phone}`].filter(Boolean).join(" | ")}</p>
+      )}
+      <p className="rp-lh-doc">{docName}</p>
+    </div>
+    {meta.length > 0 && (
+      <div className="rp-lh-meta">
+        {meta.map(([k, v]) => <div key={k}><b>{k}:</b> {v}</div>)}
+      </div>
+    )}
+    {school?.governmentLogoUrl && (
+      <div className="rp-lh-gov">
+        <img src={resolveFileUrl(school.governmentLogoUrl)} alt="" crossOrigin="anonymous" />
+      </div>
+    )}
   </div>
-  
 );
 
-const COLORS = ["#16a34a", "#facc15", "#f97316", "#dc2626"];
+/* ================= PDF CAPTURE =================
+   Renders one element at A4 width and adds it to the PDF, keeping its
+   aspect ratio and continuing onto extra pages when it is taller than A4. */
+const addElementToPdf = async (pdf, el, isFirst) => {
+  const originalStyle = el.style.cssText;
+  el.style.width = "210mm";
+  el.style.minHeight = "297mm";
+  el.style.padding = "12mm";
+  el.style.border = "0";
+  el.style.borderRadius = "0";
+  el.style.boxSizing = "border-box";
+  el.style.background = "#ffffff";
+  let canvas;
+  try {
+    canvas = await html2canvas(el, { scale: 2.5, useCORS: true, backgroundColor: "#ffffff" });
+  } finally {
+    el.style.cssText = originalStyle;
+  }
+  const img = canvas.toDataURL("image/png");
+  const pageW = 210;
+  const pageH = 297;
+  const imgH = (canvas.height * pageW) / canvas.width;
+  let offset = 0;
+  let first = isFirst;
+  while (offset < imgH - 0.5) {
+    if (!first) pdf.addPage();
+    pdf.addImage(img, "PNG", 0, -offset, pageW, imgH);
+    offset += pageH;
+    first = false;
+  }
+};
 
 export default function Reports() {
   const { settings: school, getOfficial, signatory, signatories, getClassTeachers } = useSchoolSettings();
@@ -102,58 +207,87 @@ export default function Reports() {
   const [students, setStudents] = useState([]);
   const [subjects, setSubjects] = useState([]);
   // E-Assessments → "Report Form Subjects": which subjects the report form shows
-  // and which of them are optional (shown, but never averaged).
+  // and which of them are optional (shown, but only counted for students who took them).
   const [reportForm, setReportForm] = useState({ configured: false, subjects: [] });
   const [assessments, setAssessments] = useState([]);
 
   const [mode, setMode] = useState("DTE1");
   const [tab, setTab] = useState("dashboard");
+  const [booting, setBooting] = useState(true);
+  const [loadingMarks, setLoadingMarks] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [toast, setToast] = useState(null);
+  // Average mark per assessment, remembered as each assessment is opened,
+  // so the trend chart compares every assessment viewed in this session.
+  const [trendCache, setTrendCache] = useState({});
 
   const reportRefs = useRef({});
   const meritRef = useRef();
-  const allReportsRef = useRef();
 
-  const config = GRADING_SYSTEMS[mode];
+  const notify = (msg, type = "success") => {
+    setToast({ msg, type, id: Date.now() });
+    setTimeout(() => setToast(null), 3200);
+  };
+
   const classOptions = useMemo(() => {
-  const set = new Set();
-
-  students.forEach((s) => {
-    if (s.studentClass) set.add(s.studentClass);
-  });
-
-  return ["ALL", ...Array.from(set)];
-}, [students]);
+    const set = new Set();
+    students.forEach((s) => {
+      if (s.studentClass) set.add(s.studentClass);
+    });
+    return ["ALL", ...Array.from(set)];
+  }, [students]);
 
   /* ================= LOAD ================= */
   useEffect(() => {
     (async () => {
-      const [a, s, sub] = await Promise.all([
-        API.get("/assessments"),
-        API.get("/students"),
-        API.get("/subjects"),
-      ]);
-
-      setAssessments(a.data || []);
-      setStudents(s.data || []);
-      setSubjects(sortSubjectsByCode(sub.data || []));
-
+      try {
+        const [a, s, sub] = await Promise.all([
+          API.get("/assessments"),
+          API.get("/students"),
+          API.get("/subjects"),
+        ]);
+        setAssessments(a.data || []);
+        setStudents(s.data || []);
+        setSubjects(sortSubjectsByCode(sub.data || []));
+      } catch {
+        notify("Could not load assessments, students or subjects.", "error");
+      }
       try {
         const src = await API.get("/report-card-source");
         setReportForm({ configured: !!src.data?.configured, subjects: src.data?.subjects || [] });
       } catch {
         setReportForm({ configured: false, subjects: [] });
+      } finally {
+        setBooting(false);
       }
     })();
   }, []);
 
   const load = async () => {
-    if (!assessmentId) return;
-    const res = await API.get(`/marks/${assessmentId}`);
-    setMarks(res.data || []);
+    if (!assessmentId) {
+      setMarks([]);
+      return;
+    }
+    setLoadingMarks(true);
+    try {
+      const res = await API.get(`/marks/${assessmentId}`);
+      const rows = res.data || [];
+      setMarks(rows);
+      if (rows.length) {
+        const avg = rows.reduce((s, m) => s + Number(m.score), 0) / rows.length;
+        setTrendCache((c) => ({ ...c, [assessmentId]: round2(avg) }));
+      }
+    } catch {
+      setMarks([]);
+      notify("Could not load marks for this assessment.", "error");
+    } finally {
+      setLoadingMarks(false);
+    }
   };
 
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assessmentId]);
 
   /* ================= MAP ================= */
@@ -165,72 +299,72 @@ export default function Reports() {
 
   /* ================= REPORTS (UNCHANGED LOGIC) ================= */
   const reports = useMemo(() => {
-  const map = {};
+    const map = {};
 
-  marks.forEach((m) => {
-    if (!map[m.studentId]) map[m.studentId] = {};
-    map[m.studentId][m.subjectId] = Number(m.score);
-  });
+    marks.forEach((m) => {
+      if (!map[m.studentId]) map[m.studentId] = {};
+      map[m.studentId][m.subjectId] = Number(m.score);
+    });
 
-  const list = Object.keys(map).map((studentId) => {
-    const studentScores = map[studentId];
+    const list = Object.keys(map).map((studentId) => {
+      const studentScores = map[studentId];
 
-    let total = 0;
-    let count = 0;
-    let failedCount = 0; // counted subjects below the pass mark (Grading System "minimum failed subjects" rule)
+      let total = 0;
+      let count = 0;
+      let failedCount = 0; // counted subjects below the pass mark (Grading System "minimum failed subjects" rule)
 
-    // Configured Report Form Subjects replace the full subject list; an optional
-    // one counts toward the total, the count and so the average ONLY if this
-    // student did it (has a mark) — otherwise it is left out for them alone.
-    const listedSubjects = reportForm.configured
-      ? reportForm.subjects.map((ss) => {
-          const full = subjects.find((x) => x.id === ss.id || x.name === ss.name);
-          return { ...(full || { id: ss.id, name: ss.name, code: ss.code }), optional: !!ss.optional };
-        })
-      : subjects;
+      // Configured Report Form Subjects replace the full subject list; an optional
+      // one counts toward the total, the count and so the average ONLY if this
+      // student did it (has a mark) — otherwise it is left out for them alone.
+      const listedSubjects = reportForm.configured
+        ? reportForm.subjects.map((ss) => {
+            const full = subjects.find((x) => x.id === ss.id || x.name === ss.name);
+            return { ...(full || { id: ss.id, name: ss.name, code: ss.code }), optional: !!ss.optional };
+          })
+        : subjects;
 
-    const subjectBreakdown = listedSubjects.map((sub) => {
-      const marked = studentScores[sub.id] !== undefined;
-      const score = marked ? Number(studentScores[sub.id]) : 0;
+      const subjectBreakdown = listedSubjects.map((sub) => {
+        const marked = studentScores[sub.id] !== undefined;
+        const score = marked ? Number(studentScores[sub.id]) : 0;
 
-      if (!sub.optional || marked) {
-        total += score;
-        count++;
-        if (score < getPassMark(gradingSystem)) failedCount++;
-      }
+        if (!sub.optional || marked) {
+          total += score;
+          count++;
+          if (score < getPassMark(gradingSystem)) failedCount++;
+        }
 
-      const grade = getGradeForScore(score, gradingSystem);
+        const grade = getGradeForScore(score, gradingSystem);
+
+        return {
+          subject: sub.name,
+          optional: !!sub.optional,
+          marked,
+          score,
+          grade: grade.grade,                      // GRADE  = grade from the Grading System
+          points: grade.label,                     // POINTS = band label
+          result: getOverallResultForScore(score, gradingSystem), // RESULT = result label
+          remark: getRemarkForScore(score, gradingSystem),
+        };
+      });
+
+      const avg = round2(total / (count || 1));
 
       return {
-        subject: sub.name,
-        optional: !!sub.optional,
-        marked,
-        score,
-        grade: grade.grade,                      // GRADE  = grade from the Grading System
-        points: grade.label,                     // POINTS = band label
-        result: getOverallResultForScore(score, gradingSystem), // RESULT = result label
-        remark: getRemarkForScore(score, gradingSystem),
+        studentId,
+        student: studentMap[studentId],
+        total,                 // sum of subject marks
+        possible: getTotalMarksPossible(gradingSystem, count), // Grading System "Total Marks That Can Be Achieved" (blank → count × 100)
+        avg,
+        subjects: subjectBreakdown,
+        grade: getGradeForScore(avg, gradingSystem),
+        failedCount,
+        result: getOverallResult(avg, failedCount, gradingSystem),
       };
     });
 
-    const avg = round2(total / (count || 1));
-
-    return {
-      studentId,
-      student: studentMap[studentId],
-      total,                 // sum of subject marks
-      possible: getTotalMarksPossible(gradingSystem, count), // Grading System "Total Marks That Can Be Achieved" (blank → count × 100)
-      avg,
-      subjects: subjectBreakdown,
-      grade: getGradeForScore(avg, gradingSystem),
-      failedCount,
-      result: getOverallResult(avg, failedCount, gradingSystem),
-    };
-  });
-
-  // 🔥 SORT BY PERFORMANCE (THIS FIXES EVERYTHING)
-  return list.sort((a, b) => b.avg - a.avg);
-}, [marks, students, subjects, studentMap, gradingSystem, reportForm]);
+    // Sorted by performance: positions everywhere follow this order.
+    return list.sort((a, b) => b.avg - a.avg);
+  }, [marks, subjects, studentMap, gradingSystem, reportForm]);
 
   /* ================= MERIT LIST ================= */
   const meritList = useMemo(() => {
@@ -239,7 +373,6 @@ export default function Reports() {
       .map((r, i) => ({
         ...r,
         position: i + 1,
-        medal: i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : "",
       }));
   }, [reports]);
 
@@ -247,9 +380,7 @@ export default function Reports() {
   const analytics = useMemo(() => {
     if (!meritList.length) return {};
 
-    const avg =
-      meritList.reduce((a, b) => a + b.avg, 0) / meritList.length;
-
+    const avg = meritList.reduce((a, b) => a + b.avg, 0) / meritList.length;
     const pass = meritList.filter((s) => s.avg >= passMark).length;
 
     return {
@@ -261,2136 +392,648 @@ export default function Reports() {
     };
   }, [meritList, passMark]);
 
-  /* ================= DISTRIBUTION CHART ================= */
-  const distribution = useMemo(() => {
-    // Buckets follow whatever overall-result bands are configured
-    // (Admin → E-Assessments → Grading System) instead of a fixed
-    // Distinction/Credit/Pass/Fail split, so the chart always matches
-    // the labels used everywhere else on this page.
-    const bands = gradingSystem?.overallBands?.length
-      ? [...gradingSystem.overallBands].sort((a, b) => b.minScore - a.minScore)
-      : [];
-    if (!bands.length) return [];
-
-    return bands.map((band, i) => {
-      const upper = i > 0 ? bands[i - 1].minScore : Infinity;
-      return {
-        name: band.label,
-        value: meritList.filter((s) => s.avg >= band.minScore && s.avg < upper).length,
-      };
-    });
-  }, [meritList, gradingSystem]);
-
-
-const printPDF = async (ref, name) => {
-  const element = ref.current;
-
-  if (!element) return;
-
-  // 🔥 Backup original styles
-  const originalStyle = element.style.cssText;
-
-  // 🔥 FORCE A4 LAYOUT BEFORE CAPTURE
-  element.style.width = "210mm";
-  element.style.minHeight = "297mm";
-  element.style.padding = "15mm";
-  element.style.boxSizing = "border-box";
-  element.style.background = "#ffffff";
-
-  const canvas = await html2canvas(element, {
-    scale: 3,
-    useCORS: true,
-    backgroundColor: "#ffffff",
-  });
-
-  // 🔥 Restore original styles
-  element.style.cssText = originalStyle;
-
-  const imgData = canvas.toDataURL("image/png");
-
-  const pdf = new jsPDF("p", "mm", "a4");
-
-  // 🔥 FULL PAGE (NO MARGINS, NO CENTERING)
-  pdf.addImage(imgData, "PNG", 0, 0, 210, 297);
-
-  pdf.save(name);
-};
-/* ================= MASTER PRINT (CLASS FILTER + EXACT A4 MARGINS) ================= */
-const printAllReports = async (fileLabel = "REPORTS") => {
-  const pdf = new jsPDF("p", "mm", "a4");
-
-  const filteredReports =
-    printClass === "ALL"
-      ? reports
-      : reports.filter((r) => r.student?.studentClass === printClass);
-
-  for (let i = 0; i < filteredReports.length; i++) {
-    const r = filteredReports[i];
-    const el = reportRefs.current[r.studentId];
-    if (!el) continue;
-
-    // 🔥 Backup styles
-    const originalStyle = el.style.cssText;
-
-    // 🔥 FORCE A4 LAYOUT
-    el.style.width = "210mm";
-    el.style.minHeight = "297mm";
-    el.style.padding = "15mm";
-    el.style.boxSizing = "border-box";
-    el.style.background = "#ffffff";
-
-    const canvas = await html2canvas(el, {
-      scale: 3,
-      useCORS: true,
-      backgroundColor: "#ffffff",
-    });
-
-    // 🔥 Restore styles
-    el.style.cssText = originalStyle;
-
-    const imgData = canvas.toDataURL("image/png");
-
-    if (i !== 0) pdf.addPage();
-
-    // 🔥 FULL PAGE FIT
-    pdf.addImage(imgData, "PNG", 0, 0, 210, 297);
-  }
-
-  pdf.save(
-    printClass === "ALL"
-      ? `ALL_STUDENT_${fileLabel}.pdf`
-      : `${printClass}_${fileLabel}.pdf`
+  /* Average per subject across every student in the assessment. */
+  const subjectAverages = useMemo(
+    () =>
+      subjects.map((sub) => {
+        const avg =
+          reports.reduce((sum, r) => {
+            const s = r.subjects.find((x) => x.subject === sub.name);
+            return sum + (s ? s.score : 0);
+          }, 0) / (reports.length || 1);
+        return { name: sub.name, avg: round2(avg) };
+      }),
+    [subjects, reports]
   );
-};
 
-/* ================= TRANSCRIPTS (same per-student cards as the
-   "Reports" tab, saved with a transcript filename) =================
-   The dashboard's "📄 Transcripts" quick-action lives outside the
-   "reports" tab, so the per-student cards it needs to capture aren't
-   mounted yet — switch to that tab first and give React a moment to
-   render them before reusing the same capture/export logic. */
-const printAllTranscripts = async () => {
-  if (tab !== "reports") {
-    setTab("reports");
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  }
-  await printAllReports("TRANSCRIPTS");
-};
+  const classAverages = useMemo(
+    () =>
+      classOptions
+        .filter((c) => c !== "ALL")
+        .map((cls) => {
+          const rows = reports.filter((r) => r.student?.studentClass === cls);
+          return { name: cls, avg: round2(rows.reduce((s, r) => s + r.avg, 0) / (rows.length || 1)), count: rows.length };
+        })
+        .filter((c) => c.count > 0),
+    [classOptions, reports]
+  );
+
+  const trend = useMemo(
+    () =>
+      assessments
+        .filter((a) => trendCache[a.id] !== undefined)
+        .map((a) => ({ name: a.name, avg: trendCache[a.id] })),
+    [assessments, trendCache]
+  );
+
+  const strengths = useMemo(() => [...subjectAverages].sort((a, b) => b.avg - a.avg).slice(0, 3), [subjectAverages]);
+  const weaknesses = useMemo(() => [...subjectAverages].sort((a, b) => a.avg - b.avg).slice(0, 3), [subjectAverages]);
+  const atRisk = useMemo(() => reports.filter((r) => r.avg < 40), [reports]);
+  const bestClass = useMemo(() => [...classAverages].sort((a, b) => b.avg - a.avg)[0], [classAverages]);
+  const bestSubject = strengths[0];
+
+  const filteredReports = useMemo(
+    () => (printClass === "ALL" ? reports : reports.filter((r) => r.student?.studentClass === printClass)),
+    [reports, printClass]
+  );
+
+  const assessmentName = assessments.find((a) => String(a.id) === String(assessmentId))?.name || "";
+  const classLabel = (c) => (c === "ALL" ? "All classes" : c);
+  const today = new Date().toLocaleDateString();
+
+  /* ================= EXPORTS ================= */
+  const printPDF = async (ref, name) => {
+    const element = ref.current;
+    if (!element) return;
+    const pdf = new jsPDF("p", "mm", "a4");
+    await addElementToPdf(pdf, element, true);
+    pdf.save(name);
+  };
+
+  /* Wait for a tab switch to render the sheets that are about to be captured. */
+  const showTab = async (key) => {
+    if (tab !== key) {
+      setTab(key);
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+  };
+
+  const printAllReports = async (fileLabel = "REPORTS") => {
+    if (!filteredReports.length) {
+      notify("There are no report cards to print for this selection.", "error");
+      return;
+    }
+    setBusy(fileLabel);
+    try {
+      await showTab("reports");
+      const pdf = new jsPDF("p", "mm", "a4");
+      let first = true;
+      for (const r of filteredReports) {
+        const el = reportRefs.current[r.studentId];
+        if (!el) continue;
+        await addElementToPdf(pdf, el, first);
+        first = false;
+      }
+      pdf.save(printClass === "ALL" ? `ALL_STUDENT_${fileLabel}.pdf` : `${printClass}_${fileLabel}.pdf`);
+      notify(`${filteredReports.length} ${fileLabel === "TRANSCRIPTS" ? "transcripts" : "report cards"} saved as PDF.`);
+    } catch {
+      notify("The PDF could not be generated.", "error");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const printAllTranscripts = () => printAllReports("TRANSCRIPTS");
+
+  const printMeritList = async () => {
+    if (!meritList.length) {
+      notify("There is no merit list for this assessment yet.", "error");
+      return;
+    }
+    setBusy("MERIT");
+    try {
+      await showTab("merit");
+      await printPDF(meritRef, "MERIT.pdf");
+    } catch {
+      notify("The PDF could not be generated.", "error");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const downloadTranscript = async (r) => {
+    setBusy(`T-${r.studentId}`);
+    try {
+      await printPDF({ current: reportRefs.current[r.studentId] }, `${r.student?.name || "student"}_TRANSCRIPT.pdf`);
+    } catch {
+      notify("The PDF could not be generated.", "error");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const exportMeritCsv = async () => {
+    try {
+      await downloadCsv({
+        title: "Merit list",
+        subtitle: `${assessmentName} · ${mode} · ${meritList.length} student(s)`,
+        head: ["Position", "Name", "Class", "Average", "Result"],
+        body: meritList.map((r) => [r.position, r.student?.name || "", r.student?.studentClass || "", fmt2(r.avg), r.result]),
+        filename: "merit-list",
+      });
+    } catch {
+      notify("The CSV could not be generated.", "error");
+    }
+  };
+
   /* ================= UI ================= */
+  const chartTick = { fontSize: 11, fill: "var(--text-muted)" };
+  const tooltipStyle = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12, color: "var(--text)" };
+
+  const noAssessment = (
+    <EmptyState Icon={ClipboardList} title="Choose an assessment" hint="Pick an assessment at the top of the page to see results, the merit list and report cards." />
+  );
+
+  const noMarks = (
+    <EmptyState Icon={ClipboardList} title="No marks yet" hint="No marks have been entered for this assessment." />
+  );
+
+  const classSelect = (
+    <div className="dc-field">
+      <label className="dc-field-label" htmlFor="rp-class">Class</label>
+      <select id="rp-class" className="dc-select" value={printClass} onChange={(e) => setPrintClass(e.target.value)}>
+        {classOptions.map((cls) => (
+          <option key={cls} value={cls}>{classLabel(cls)}</option>
+        ))}
+      </select>
+    </div>
+  );
+
+  const metricItems = [
+    { label: "Students", value: analytics.total ?? "—", Icon: UserRound, foot: assessmentName || "No assessment selected" },
+    { label: "Average", value: analytics.avg != null ? fmt2(analytics.avg) : "—", suffix: analytics.avg != null ? "%" : "", Icon: BarChart3, foot: "Mean of student averages" },
+    { label: "Pass rate", value: analytics.passRate ?? "—", suffix: analytics.passRate != null ? "%" : "", Icon: Award, foot: `Pass mark ${passMark}%` },
+    { label: "Highest", value: analytics.highest != null ? fmt2(analytics.highest) : "—", Icon: TrendingUp, foot: meritList[0]?.student?.name || "—" },
+    { label: "Lowest", value: analytics.lowest != null ? fmt2(analytics.lowest) : "—", Icon: AlertTriangle, foot: meritList[meritList.length - 1]?.student?.name || "—" },
+  ];
+
+  const hasData = !!assessmentId && !loadingMarks && reports.length > 0;
+
   return (
-    <div style={styles.page}>
+    <Screen>
+      <style>{RP_CSS}</style>
+      <Toast toast={toast} />
 
-      {/* TOPBAR */}
-      <div style={styles.topbar}>
-        <h2>📘 DORAVO CORE EXAM SYSTEM</h2>
-
-        <div style={{ display: "flex", gap: 10 }}>
-          <select value={assessmentId} onChange={(e) => setAssessmentId(e.target.value)}>
-            <option value="">Select Assessment</option>
-            {assessments.map((a) => (
-              <option key={a.id} value={a.id}>{a.name}</option>
-            ))}
-          </select>
-
-          <button onClick={() => setMode("DTE1")}>DTE1</button>
-          <button onClick={() => setMode("DTE2")}>DTE2</button>
-        </div>
-      </div>
-
-      {/* NAV */}
-      <div style={styles.nav}>
-        <button onClick={() => setTab("dashboard")}>Dashboard</button>
-        <button onClick={() => setTab("merit")}>Merit</button>
-        <button onClick={() => setTab("reports")}>Reports</button>
-      </div>
-{/* ================= DASHBOARD ================= */}
-{tab === "dashboard" && (
-  <div
-    style={{
-      ...styles.dashboardWrapper,
-      paddingLeft: 28,
-      paddingRight: 20,
-      height: "100vh",
-      overflow: "hidden",
-      display: "flex",
-      flexDirection: "column",
-      gap: 12,
-      background: "#ffffff"
-    }}
-  >
-
-    {/* ================= HEADER ================= */}
-    <div style={styles.dashboardHeader}>
-      <div>
-        <h2 style={styles.pageTitle}>
-          Academic Performance Dashboard
-        </h2>
-        <p style={styles.pageSubTitle}>
-          {school?.shortName || "ASUMBI TTC"} • Examination & Results Analysis System
-        </p>
-      </div>
-    </div>
-
-    {/* ================= KPI STRIP ================= */}
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(5, 1fr)",
-        gap: 10
-      }}
-    >
-      {[
-        ["Students", analytics.total],
-        ["Average", analytics.avg],
-        ["Pass Rate", `${analytics.passRate}%`],
-        ["Highest", analytics.highest],
-        ["Lowest", analytics.lowest]
-      ].map(([label, value], i) => (
-        <div
-          key={i}
-          style={{
-            background: "#fff",
-            borderRadius: 10,
-            padding: "10px 12px",
-            border: "1px solid #eee",
-            boxShadow: "0 1px 2px rgba(0, 0, 0, 0.04)"
-          }}
-        >
-          <p style={{ margin: 0, fontSize: 12, color: "#000000" }}>
-            {label}
-          </p>
-          <h2 style={{ margin: "4px 0 0", fontSize: 18, color: "#7f1d1d" }}>
-            {value}
-          </h2>
-        </div>
-      ))}
-    </div>
-
-    {/* ================= MAIN GRID ================= */}
-    <div
-      style={{
-        flex: 1,
-        display: "grid",
-        gridTemplateColumns: "2fr 1fr",
-        gap: 12,
-        minHeight: 0
-      }}
-    >{/* ================= LEFT COLUMN ================= */}
-<div
-  style={{
-    display: "flex",
-    flexDirection: "column",
-    gap: 12
-  }}
->
-
-  {/* ================= PERFORMANCE OVERVIEW ================= */}
-  <div
-    style={{
-      background: "#fff",
-      borderRadius: 12,
-      padding: 12,
-      border: "1px solid #eee"
-    }}
-  >
-    <h4 style={{ marginBottom: 10, color: "#7f1d1d" }}>
-      Academic Performance Intelligence
-    </h4>
-
-    {!assessmentId ? (
-      <p style={{ color: "#6b7280" }}>
-        Select an assessment to view analytics
-      </p>
-    ) : (
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-          gap: 12
-        }}
-      >
-
-        {/* ================= SUBJECT PERFORMANCE ================= */}
-        <div style={{ height: 220 }}>
-          <h5 style={{ margin: "0 0 6px", color: "#111827" }}>
-            Subject Performance
-          </h5>
-
-          <ResponsiveContainer width="100%" height="90%">
-            <BarChart
-              data={subjects.map((sub) => {
-                const avg =
-                  reports.reduce((sum, r) => {
-                    const s = r.subjects.find(x => x.subject === sub.name);
-                    return sum + (s ? s.score : 0);
-                  }, 0) / (reports.length || 1);
-
-                return {
-                  name: sub.name,
-                  avg: round2(avg)
-                };
-              })}
+      <PageHeader
+        title="Results and reports"
+        desc={`${school?.shortName || "ASUMBI TTC"} · Examination results, merit lists and report cards.`}
+        Icon={FileSpreadsheet}
+        actions={
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <select
+              className="dc-select"
+              aria-label="Assessment"
+              value={assessmentId}
+              onChange={(e) => setAssessmentId(e.target.value)}
+              disabled={booting}
+              style={{ width: 260 }}
             >
-              <XAxis dataKey="name" />
-              <YAxis />
-              <Tooltip />
-              <Bar dataKey="avg" fill="#7f1d1d" radius={[6, 6, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* ================= CLASS PERFORMANCE ================= */}
-        <div style={{ height: 220 }}>
-          <h5 style={{ margin: "0 0 6px", color: "#111827" }}>
-            Class Performance
-          </h5>
-
-          <ResponsiveContainer width="100%" height="90%">
-            <BarChart
-              data={[
-                {
-                  name: "DTE1",
-                  avg:
-                    reports
-                      .filter(r => r.student?.studentClass === "DTE1")
-                      .reduce((s, r) => s + r.avg, 0) /
-                    (reports.filter(r => r.student?.studentClass === "DTE1").length || 1)
-                },
-                {
-                  name: "DTE2",
-                  avg:
-                    reports
-                      .filter(r => r.student?.studentClass === "DTE2")
-                      .reduce((s, r) => s + r.avg, 0) /
-                    (reports.filter(r => r.student?.studentClass === "DTE2").length || 1)
-                }
-              ]}
-            >
-              <XAxis dataKey="name" />
-              <YAxis />
-              <Tooltip />
-              <Bar dataKey="avg" fill="#0ea5e9" radius={[6, 6, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-      </div>
-    )}
-  </div>
-
-  {/* ================= GENERAL TREND ================= */}
-  <div
-    style={{
-      background: "#fff",
-      borderRadius: 12,
-      padding: 12,
-      border: "1px solid #eee"
-    }}
-  >
-    <h4 style={{ marginBottom: 10, color: "#7f1d1d" }}>
-      General Performance Trend
-    </h4>
-
-    <div style={{ height: 220 }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart
-          data={assessments.map((a) => {
-            const related = marks.filter(m => m.assessmentId === a.id);
-
-            const avg =
-              related.reduce((s, m) => s + Number(m.score), 0) /
-              (related.length || 1);
-
-            return {
-              name: a.name,
-              avg: round2(avg)
-            };
-          })}
-        >
-          <XAxis dataKey="name" />
-          <YAxis />
-          <Tooltip />
-          <Line
-            type="monotone"
-            dataKey="avg"
-            stroke="#16a34a"
-            strokeWidth={2}
-          />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
-  </div>
-
-  {/* ================= STRENGTHS & WEAKNESSES ================= */}
-  <div
-    style={{
-      background: "#fff",
-      borderRadius: 12,
-      padding: 12,
-      border: "1px solid #eee"
-    }}
-  >
-    <h4 style={{ marginBottom: 10, color: "#7f1d1d" }}>
-      Strengths & Weaknesses
-    </h4>
-
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "1fr 1fr",
-        gap: 10
-      }}
-    >
-
-      {/* STRENGTHS */}
-      <div
-        style={{
-          background: "#ecfdf5",
-          padding: 10,
-          borderRadius: 10,
-          border: "1px solid #a7f3d0"
-        }}
-      >
-        <h5 style={{ color: "#16a34a", margin: "0 0 6px" }}>
-          Strengths
-        </h5>
-
-        {subjects
-          .map(sub => {
-            const avg =
-              reports.reduce((sum, r) => {
-                const s = r.subjects.find(x => x.subject === sub.name);
-                return sum + (s ? s.score : 0);
-              }, 0) / (reports.length || 1);
-
-            return { name: sub.name, avg };
-          })
-          .sort((a, b) => b.avg - a.avg)
-          .slice(0, 3)
-          .map((s, i) => (
-            <p key={i} style={{ margin: 0, fontSize: 12 }}>
-              ✔ {s.name} ({fmt2(s.avg)})
-            </p>
-          ))}
-      </div>
-
-      {/* WEAKNESSES */}
-      <div
-        style={{
-          background: "#fef2f2",
-          padding: 10,
-          borderRadius: 10,
-          border: "1px solid #fecaca"
-        }}
-      >
-        <h5 style={{ color: "#dc2626", margin: "0 0 6px" }}>
-          Weaknesses
-        </h5>
-
-        {subjects
-          .map(sub => {
-            const avg =
-              reports.reduce((sum, r) => {
-                const s = r.subjects.find(x => x.subject === sub.name);
-                return sum + (s ? s.score : 0);
-              }, 0) / (reports.length || 1);
-
-            return { name: sub.name, avg };
-          })
-          .sort((a, b) => a.avg - b.avg)
-          .slice(0, 3)
-          .map((s, i) => (
-            <p key={i} style={{ margin: 0, fontSize: 12 }}>
-              ⚠ {s.name} ({fmt2(s.avg)})
-            </p>
-          ))}
-      </div>
-
-    </div>
-  </div>
-{/* ================= PRINTING CENTER ================= */}
-<div
-  style={{
-    background: "#fff",
-    borderRadius: 12,
-    padding: 10,
-    border: "1px solid #eee",
-    display: "flex",
-    flexDirection: "column",
-    gap: 8
-  }}
->
-  <h4 style={{ marginBottom: 4, color: "#7f1d1d" }}>
-    Printing Center
-  </h4>
-
-  <p style={{ fontSize: 11, color: "#6b7280", margin: 0 }}>
-    Generate official academic documents for exams, administration, and student reporting.
-  </p>
-
-  {/* ================= CLASS OPTIONS (DYNAMIC) ================= */}
-  <div>
-    <label style={{ fontSize: 11, color: "#374151" }}>
-      Print per Class:
-    </label>
-
-    <select
-      value={printClass}
-      onChange={(e) => setPrintClass(e.target.value)}
-      style={{
-        width: "100%",
-        padding: "8px",
-        borderRadius: 8,
-        border: "1px solid #ddd",
-        fontSize: 12,
-        marginTop: 4
-      }}
-    >
-      {classOptions.map((cls) => (
-        <option key={cls} value={cls}>
-          {cls}
-        </option>
-      ))}
-    </select>
-  </div>
-
-  {/* ================= BUTTON GRID ================= */}
-  <div
-    style={{
-      display: "grid",
-      gridTemplateColumns: "1fr 1fr",
-      gap: 8
-    }}
-  >
-    {/* MERIT LIST */}
-    <button
-      onClick={() => printMeritList()}
-      style={{
-        padding: "8px 10px",
-        borderRadius: 8,
-        border: "1px solid #7f1d1d",
-        background: "#7f1d1d",
-        color: "#fff",
-        fontSize: 12,
-        fontWeight: 600,
-        cursor: "pointer"
-      }}
-    >
-      🏆 Merit List
-    </button>
-
-    {/* TRANSCRIPTS */}
-    <button
-      onClick={() => printAllTranscripts()}
-      style={{
-        padding: "8px 10px",
-        borderRadius: 8,
-        border: "1px solid #0ea5e9",
-        background: "#0ea5e9",
-        color: "#fff",
-        fontSize: 12,
-        fontWeight: 600,
-        cursor: "pointer"
-      }}
-    >
-      📄 Transcripts
-    </button>
-
-    {/* INDIVIDUAL REPORT */}
-    <button
-      onClick={() => setTab("reports")}
-      style={{
-        padding: "8px 10px",
-        borderRadius: 8,
-        border: "1px solid #16a34a",
-        background: "#16a34a",
-        color: "#fff",
-        fontSize: 12,
-        fontWeight: 600,
-        cursor: "pointer"
-      }}
-    >
-      👤 Student Report
-    </button>
-
-    {/* CLASS PRINT */}
-    <button
-      onClick={() => printAllReports()}
-      style={{
-        padding: "8px 10px",
-        borderRadius: 8,
-        border: "1px solid #f59e0b",
-        background: "#f59e0b",
-        color: "#fff",
-        fontSize: 12,
-        fontWeight: 600,
-        cursor: "pointer"
-      }}
-    >
-      🏫 Print Class
-    </button>
-  </div>
-
-  {/* ================= STATUS ================= */}
-  <div
-    style={{
-      marginTop: 4,
-      padding: 6,
-      borderRadius: 6,
-      background: "#f8fafc",
-      border: "1px solid #e5e7eb",
-      fontSize: 11,
-      color: "#374151"
-    }}
-  >
-    📌 Printing:{" "}
-    <b>
-      {printClass === "ALL" ? "All Classes" : printClass}
-    </b>{" "}
-    • PDF generation enabled • Doravo Core Exam System
-  </div>
-</div>
-</div>
-      {/* ================= RIGHT COLUMN ================= */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 12,
-          minHeight: 0,
-          overflow: "hidden"
-        }}
-      >
-
-        {/* HEATMAP */}
-        <div
-        
-          style={{
-            background: "#fff",
-            borderRadius: 12,
-            padding: 12,
-            border: "1px solid #eee",
-            flex: 1,
-            overflow: "auto"
-            
-          }}
-        >
-          <h4 style={{ marginBottom: 8, color: "#7f1d1d" }}>
-            Subject Heatmap
-            
-          </h4>
-          
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-            {subjects.map((sub, i) => {
-              const avg =
-                reports.reduce((sum, r) => {
-                  const s = r.subjects.find(x => x.subject === sub.name);
-                  return sum + (s ? s.score : 0);
-                }, 0) / (reports.length || 1);
-                
-
-              return (
-                <div
-                  key={i}
-                  style={{
-                    padding: 8,
-                    borderRadius: 8,
-                    color: "#680606",
-                    fontSize: 12,
-                    background:
-                      avg >= 75 ? "#16a34a"
-                      : avg >= 60 ? "#0ea5e9"
-                      : avg >= 40 ? "#f59e0b"
-                      : "#dc2626"
-                  }}
-                >
-                  <b>{sub.name}</b>
-                  <div>{fmt2(avg)}</div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* TOP STUDENTS */}
-        <div
-          style={{
-            background: "#fff",
-            borderRadius: 12,
-            padding: 12,
-            border: "1px solid #7a0f0f"
-          }}
-        >
-          <h4 style={{ marginBottom: 8, color: "#000000", fontWeight: 700 }}>
-  Top Students
-</h4>
-
-          {[...reports]
-            .sort((a, b) => b.avg - a.avg)
-            .slice(0, 5)
-            .map((s, i) => (
-              <div
-                key={i}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  padding: 8,
-                  borderBottom: "1px solid #000000"
-                }}
-              >
-                <span>{s.student?.name}</span>
-                <b style={{ color: "#7f1d1d" }}>{fmt2(s.avg)}</b>
-              </div>
-            ))}
-        </div>
-
-        {/* ================= AT RISK ================= */}
-<div
-  style={{
-    background: "#fff",
-    borderRadius: 12,
-    padding: 12,
-    border: "1px solid #eee"
-  }}
->
-  <h4 style={{ marginBottom: 8, color: "#820909" }}>
-    At Risk
-  </h4>
-
-  {reports.filter(r => r.avg < 40).length === 0 ? (
-    <p style={{ color: "#16a34a", fontWeight: 600 }}>
-      No at-risk students
-    </p>
-  ) : (
-    reports
-      .filter(r => r.avg < 40)
-      .slice(0, 5)
-      .map((s, i) => (
-        <div
-          key={i}
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            padding: 8,
-            background: "#fff5f5",
-            borderRadius: 8,
-            marginBottom: 6,
-            border: "1px solid #fee2e2"
-          }}
-        >
-          <span style={{ color: "#111827", fontSize: 13 }}>
-            {s.student?.name}
-          </span>
-
-          <b style={{ color: "#dc2626", fontSize: 13 }}>
-            {fmt2(s.avg)}
-          </b>
-        </div>
-      ))
-  )}
-</div>
-
-      </div>
-
-    </div>
-  </div>
-)}
-{/* ================= BEST INSIGHTS ================= */}
-<div
-  style={{
-    background: "#fff",
-    borderRadius: 12,
-    padding: 12,
-    border: "1px solid #eee",
-    display: "flex",
-    flexDirection: "column",
-    gap: 12
-  }}
->
-
-  <h4 style={{ margin: 0, color: "#7f1d1d" }}>
-    Performance Insights
-  </h4>
-
-  {/* ================= CARDS GRID ================= */}
-  <div
-    style={{
-      display: "grid",
-      gridTemplateColumns: "1fr 1fr",
-      gap: 10
-    }}
-  >
-
-    {/* BEST CLASS CARD */}
-    <div
-      style={{
-        padding: 12,
-        borderRadius: 10,
-        background: "#f8fafc",
-        border: "1px solid #e5e7eb"
-      }}
-    >
-      <p style={{ margin: 0, fontSize: 12, color: "#111827" }}>
-        Best Performing Class
-      </p>
-
-      <b style={{ fontSize: 14, color: "#7f1d1d" }}>
-        {(() => {
-          const classes = {};
-
-          reports.forEach(r => {
-            const cls = r.student?.studentClass || "Unknown";
-            if (!classes[cls]) classes[cls] = { total: 0, count: 0 };
-
-            classes[cls].total += r.avg;
-            classes[cls].count += 1;
-          });
-
-          const best = Object.entries(classes)
-            .map(([name, v]) => ({
-              name,
-              avg: v.total / v.count
-            }))
-            .sort((a, b) => b.avg - a.avg)[0];
-
-          return best ? `${best.name} (${fmt2(best.avg)})` : "N/A";
-        })()}
-      </b>
-    </div>
-
-    {/* BEST SUBJECT CARD */}
-    <div
-      style={{
-        padding: 12,
-        borderRadius: 10,
-        background: "#f8fafc",
-        border: "1px solid #e5e7eb"
-      }}
-    >
-      <p style={{ margin: 0, fontSize: 12, color: "#111827" }}>
-        Best Performing Subject
-      </p>
-
-      <b style={{ fontSize: 14, color: "#7f1d1d" }}>
-        {(() => {
-          const subjectScores = {};
-
-          reports.forEach(r => {
-            r.subjects.forEach(s => {
-              if (!subjectScores[s.subject]) {
-                subjectScores[s.subject] = { total: 0, count: 0 };
-              }
-
-              subjectScores[s.subject].total += s.score;
-              subjectScores[s.subject].count += 1;
-            });
-          });
-
-          const best = Object.entries(subjectScores)
-            .map(([name, v]) => ({
-              name,
-              avg: v.total / v.count
-            }))
-            .sort((a, b) => b.avg - a.avg)[0];
-
-          return best ? `${best.name} (${fmt2(best.avg)})` : "N/A";
-        })()}
-      </b>
-    </div>
-
-  </div>
-
-  {/* ================= BOTTOM 5 STUDENTS ================= */}
-  <div
-    style={{
-      marginTop: 10,
-      padding: 12,
-      borderRadius: 10,
-      border: "1px solid #e5e7eb",
-      background: "#fff"
-    }}
-  >
-    <h4 style={{ margin: "0 0 8px", color: "#111827" }}>
-      Bottom 5 Students
-    </h4>
-
-    {[...reports]
-      .sort((a, b) => a.avg - b.avg)
-      .slice(0, 5)
-      .map((s, i) => (
-        <div
-          key={i}
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            padding: "6px 0",
-            borderBottom: "1px solid #f1f5f9"
-          }}
-        >
-          <span style={{ fontSize: 13, color: "#111827" }}>
-            {s.student?.name}
-          </span>
-
-          <b style={{ color: "#dc2626", fontSize: 13 }}>
-            {fmt2(s.avg)}
-          </b>
-        </div>
-      ))}
-  </div>
-
-</div>
-      {/* ================= MERIT ================= */}
-      {tab === "merit" && (
-        <div style={styles.card} ref={meritRef}>
-          <LetterHead mode={mode} school={school} />
-
-          <h2>MERIT LIST</h2>
-
-          <table style={styles.table}>
-            <thead>
-              <tr>
-                <th>Pos</th>
-                <th>Name</th>
-                <th>Avg</th>
-                <th>Result</th>
-                <th>Medal</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {meritList.map((r) => (
-                <tr key={r.studentId}>
-                  <td>{r.position}</td>
-                  <td>{r.student?.name}</td>
-                  <td>{fmt2(r.avg)}</td>
-                  <td>{r.result}</td>
-                  <td>{r.medal}</td>
-                </tr>
+              <option value="">{booting ? "Loading assessments…" : "Select assessment"}</option>
+              {assessments.map((a) => (
+                <option key={a.id} value={a.id}>{a.name}</option>
               ))}
-            </tbody>
-          </table>
-          <div style={styles.signatureBox}>
-              <div>
-                <p>Prepared by</p>
-                <div style={styles.signLine}></div>
-                <small>Assessment Officer</small>
-              </div>
-
-              {/* One "Approved by" box per official flagged as a signatory
-                  in School Settings (in their configured rank/order) —
-                  falls back to the single generic line if none are set. */}
-              {signatories.length > 0 ? (
-                signatories.map((s) => (
-                  <div key={s.id}>
-                    <p>Approved by</p>
-                    <div style={styles.signLine}></div>
-                    <small>{s.title}</small>
-                  </div>
-                ))
-              ) : (
-                <div>
-                  <p>Approved by</p>
-                  <div style={styles.signLine}></div>
-                  <small>{principal?.title || "Chief Principal"}</small>
-                </div>
-              )}
-            </div>
-          {(() => {
-            // Individual stamp uploaded for a signatory in School
-            // Settings (dean/principal/first configured signatory, in
-            // that order) — falls back to the plain placeholder only
-            // when nobody has uploaded one yet.
-            const meritStampSrc = resolveFileUrl(dean?.stampUrl || principal?.stampUrl || signatory?.stampUrl);
-            return meritStampSrc ? (
-              <img src={meritStampSrc} alt="Official stamp" style={styles.stampImage} />
-            ) : (
-              <div style={styles.stampBox}>
-                OFFICIAL<br />COLLEGE<br />STAMP
-              </div>
-            );
-          })()}
-{/* 🔥 SECURITY LINE (adds authenticity feel) */}
-    <div style={styles.securityLine}>
-      This document is system-generated and valid only when verified by {school?.shortName || "Asumbi TTC"} Examination Office
-    </div>
-
-          <button onClick={() => printPDF(meritRef, "MERIT.pdf")}>
-            Download Merit PDF
-          </button>
-        </div>
-      )}
-
-   {/* ================= REPORTS ================= */}
-{tab === "reports" && (
-  <div style={styles.card}>
-
-    {/* ================= MASTER WRAPPER ================= */}
-    <div ref={allReportsRef}>
-
-      {/* ================= LETTERHEAD ================= */}
-      <div style={styles.letterheadBox}>
-        <div style={styles.letterheadInner}>
-
-          {/* LEFT SIDE */}
-          <div style={styles.schoolBlock}>
-            <h1 style={styles.schoolName}>
-              {school?.schoolName || "ASUMBI TEACHERS TRAINING COLLEGE"}
-            </h1>
-
-            <h3 style={styles.subTitle}>
-              DIPLOMA IN TEACHER EDUCATION (DTE)
-            </h3>
-
-            <p style={styles.subTitleSmall}>
-              INTERNAL FORMATIVE ASSESSMENT REPORT (IFA) — 2026
-            </p>
-
-            <p style={styles.metaLine}>
-              {[school?.address, school?.phone && `Tel: ${school.phone}`]
-                .filter(Boolean)
-                .join(" | ") || "Address not configured — set it in School Settings"}
-            </p>
+            </select>
+            <select className="dc-select" aria-label="Grading mode" value={mode} onChange={(e) => setMode(e.target.value)} style={{ width: 110 }}>
+              {GRADING_MODES.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
           </div>
-
-          {/* RIGHT SIDE */}
-          <div style={styles.letterMetaRight}>
-
-            <div style={styles.dateBox}>
-              <b>DATE OF ISSUE</b>
-              <div>{new Date().toLocaleDateString()}</div>
-            </div>
-
-            <div style={styles.modeBox}>
-              <b>EXAM MODE</b>
-              <div>{mode}</div>
-            </div>
-
-
-          </div>
-
-        </div>
-
-        
-      </div>
-
-      {/* ================= CLASS SELECT ================= */}
-<div>
-  <label style={{ fontSize: 11, color: "#374151" }}>
-    Select Class:
-  </label>
-
-  <select
-    value={printClass}
-    onChange={(e) => setPrintClass(e.target.value)}
-    style={{
-      width: "100%",
-      padding: "8px",
-      borderRadius: 8,
-      border: "1px solid #ddd",
-      fontSize: 12,
-      marginTop: 4
-    }}
-  >
-    {classOptions.map((cls) => (
-      <option key={cls} value={cls}>
-        {cls === "ALL" ? "All Classes" : cls}
-      </option>
-    ))}
-  </select>
-</div>
-
-<button
-onClick={() => printAllReports()}
-  style={{
-    ...styles.masterBtn,
-
-    /* ================= SIZE ================= */
-    width: "100%",
-    minHeight: 120,
-
-    /* ================= LAYOUT ================= */
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-
-    /* ================= SPACING ================= */
-    padding: "24px 30px",
-
-    /* ================= DESIGN ================= */
-    borderRadius: 24,
-    border: "none",
-
-    background:
-      "linear-gradient(135deg,#7f1d1d 0%, #991b1b 40%, #dc2626 100%)",
-
-    color: "#ffffff",
-
-    boxShadow:
-      "0 12px 30px rgba(127,29,29,0.28)",
-
-    /* ================= TYPOGRAPHY ================= */
-    fontSize: 20,
-    fontWeight: 800,
-    letterSpacing: 0.5,
-
-    /* ================= EFFECTS ================= */
-    transition: "all 0.25s ease",
-    transform: "scale(1)",
-
-    cursor: "pointer",
-    userSelect: "none",
-    position: "relative",
-    overflow: "hidden",
-  }}
-
-  /* ================= HOVER ================= */
-  onMouseEnter={(e) => {
-    e.currentTarget.style.transform =
-      "translateY(-3px) scale(1.02)";
-
-    e.currentTarget.style.boxShadow =
-      "0 18px 40px rgba(127,29,29,0.38)";
-  }}
-
-  /* ================= LEAVE ================= */
-  onMouseLeave={(e) => {
-    e.currentTarget.style.transform =
-      "translateY(0px) scale(1)";
-
-    e.currentTarget.style.boxShadow =
-      "0 12px 30px rgba(127,29,29,0.28)";
-  }}
-
-  /* ================= CLICK ================= */
-  onMouseDown={(e) => {
-    e.currentTarget.style.transform =
-      "scale(0.98)";
-  }}
-
-  /* ================= RELEASE ================= */
-  onMouseUp={(e) => {
-    e.currentTarget.style.transform =
-      "translateY(-3px) scale(1.02)";
-  }}
->
-  {/* ================= ICON ================= */}
-  <div
-    style={{
-      fontSize: 34,
-      lineHeight: 1,
-      filter: "drop-shadow(0 4px 10px rgba(0,0,0,0.2))",
-    }}
-  >
-    🖨
-  </div>
-
-  {/* ================= TITLE ================= */}
-  <span
-    style={{
-      fontSize: 24,
-      fontWeight: 900,
-      letterSpacing: 1,
-      textTransform: "uppercase",
-    }}
-  >
-    MASTER PRINT
-  </span>
-
-  {/* ================= SUBTITLE ================= */}
-  <span
-    style={{
-      fontSize: 13,
-      opacity: 0.9,
-      fontWeight: 500,
-      letterSpacing: 1.2,
-    }}
-  >
-    {printClass === "ALL"
-      ? "PRINTING ALL CLASSES"
-      : `PRINTING ${printClass}`}
-  </span>
-
-  {/* ================= GLOW EFFECT ================= */}
-  <div
-    style={{
-      position: "absolute",
-      top: -40,
-      right: -40,
-      width: 120,
-      height: 120,
-      borderRadius: "50%",
-      background: "rgba(255,255,255,0.08)",
-    }}
-  />
-</button>
-
-
-
-
-{/* ================= INDIVIDUAL CARDS ================= */}
-      {/* ================= REPORT GRID ================= */}
-<div
-  style={{
-    ...styles.reportGrid,
-    gridTemplateColumns: "1fr",
-    gap: 40,
-    padding: 30,
-    background: "#f1f5f9",
-  }}
->
-  {(printClass === "ALL"
-    ? reports
-    : reports.filter((r) => r.student?.studentClass === printClass)
-  ).map((r, index) => (
-    <div
-      key={r.studentId}
-      ref={(el) => (reportRefs.current[r.studentId] = el)}
-      style={{
-        background: "#ffffff",
-        borderRadius: 28,
-        overflow: "hidden",
-        border: "1px solid #dbe4ee",
-        boxShadow: "0 15px 40px rgba(15,23,42,0.08)",
-        maxWidth: 1100,
-        margin: "0 auto",
-        position: "relative",
-      }}
-    >
-
-      {/* =========================================================
-          TOP ACCENT BAR
-      ========================================================= */}
-      <div
-        style={{
-          height: 10,
-          background:
-            "linear-gradient(90deg,#7f1d1d,#991b1b,#dc2626)",
-        }}
+        }
       />
 
-      {/* =========================================================
-          HEADER
-      ========================================================= */}
-      <div
-        style={{
-          padding: "30px 35px 20px",
-          borderBottom: "1px solid #e2e8f0",
-          display: "flex",
-          alignItems: "center",
-          gap: 24,
-        }}
-      >
+      <Tabs
+        tabs={TABS.map((t) => ({ ...t, count: t.key === "reports" && reports.length ? filteredReports.length : undefined }))}
+        value={tab}
+        onChange={setTab}
+      />
 
-        {/* LOGO */}
-        <div
-          style={{
-            width: 95,
-            height: 95,
-            borderRadius: 24,
-            background: "#7f1d1d",
-            color: "#fff",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 42,
-            fontWeight: 800,
-            boxShadow: "0 10px 25px rgba(127,29,29,0.25)",
-          }}
-        >
-          {school?.logoUrl
-            ? <img src={resolveFileUrl(school.logoUrl)} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", borderRadius: 24 }} />
-            : "🎓"}
-        </div>
+      {/* ================= OVERVIEW ================= */}
+      {tab === "dashboard" && (
+        <>
+          <MetricStrip items={metricItems} loading={loadingMarks} />
+          <div style={{ height: 20 }} />
 
-        {/* CENTER */}
-        <div style={{ flex: 1, textAlign: "center" }}>
+          <div className="dc-grid dc-grid-main">
+            <div style={{ display: "grid", gap: 20, alignContent: "start", minWidth: 0 }}>
+              <Panel title="Performance" Icon={BarChart3} desc="Average score per subject and per class for the selected assessment.">
+                {!assessmentId ? noAssessment : !hasData ? (loadingMarks ? <p className="dc-muted">Loading marks…</p> : noMarks) : (
+                  <div className="rp-chart-grid">
+                    <div className="rp-chart">
+                      <p className="rp-chart-title">By subject</p>
+                      <ResponsiveContainer width="100%" height="88%">
+                        <BarChart data={subjectAverages}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                          <XAxis dataKey="name" tick={chartTick} interval={0} angle={-20} textAnchor="end" height={54} />
+                          <YAxis tick={chartTick} domain={[0, 100]} width={32} />
+                          <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--hover)" }} formatter={(v) => [`${fmt2(v)}%`, "Average"]} />
+                          <Bar dataKey="avg" fill="var(--primary)" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="rp-chart">
+                      <p className="rp-chart-title">By class</p>
+                      <ResponsiveContainer width="100%" height="88%">
+                        <BarChart data={classAverages}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                          <XAxis dataKey="name" tick={chartTick} height={54} />
+                          <YAxis tick={chartTick} domain={[0, 100]} width={32} />
+                          <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--hover)" }} formatter={(v) => [`${fmt2(v)}%`, "Average"]} />
+                          <Bar dataKey="avg" fill="var(--text-muted)" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                )}
+              </Panel>
 
-          <h1
-            style={{
-              margin: 0,
-              fontSize: 32,
-              fontWeight: 900,
-              color: "#7f1d1d",
-              letterSpacing: 1,
-            }}
-          >
-            {school?.schoolName || "ASUMBI TEACHERS TRAINING COLLEGE"}
-          </h1>
+              <Panel title="Trend across assessments" Icon={TrendingUp} desc="Average mark in each assessment opened on this page.">
+                {trend.length < 2 ? (
+                  <p className="dc-muted" style={{ margin: 0 }}>
+                    {trend.length === 0 ? "The trend appears once marks are loaded." : "Open another assessment above to compare it with this one."}
+                  </p>
+                ) : (
+                  <div className="rp-chart">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={trend}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                        <XAxis dataKey="name" tick={chartTick} />
+                        <YAxis tick={chartTick} width={32} />
+                        <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmt2(v), "Average"]} />
+                        <Line type="monotone" dataKey="avg" stroke="var(--primary)" strokeWidth={2} dot={{ r: 3 }} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </Panel>
 
-          <p
-            style={{
-              marginTop: 8,
-              marginBottom: 8,
-              color: "#475569",
-              fontSize: 15,
-              fontWeight: 600,
-              letterSpacing: 0.5,
-            }}
-          >
-            DIPLOMA IN TEACHER EDUCATION (DTE)
-          </p>
+              <Panel title="Strengths and weaknesses" Icon={Layers} desc="Highest and lowest subject averages.">
+                {!hasData ? (
+                  <p className="dc-muted" style={{ margin: 0 }}>No results to compare yet.</p>
+                ) : (
+                  <div className="rp-insights">
+                    <div>
+                      <p className="rp-chart-title">Strongest subjects</p>
+                      <div className="rp-list">
+                        {strengths.map((s) => (
+                          <div className="rp-row" key={s.name}>
+                            <span className="rp-row-name">{s.name}</span>
+                            <Badge tone="success">{fmt2(s.avg)}</Badge>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <p className="rp-chart-title">Weakest subjects</p>
+                      <div className="rp-list">
+                        {weaknesses.map((s) => (
+                          <div className="rp-row" key={s.name}>
+                            <span className="rp-row-name">{s.name}</span>
+                            <Badge tone="danger">{fmt2(s.avg)}</Badge>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </Panel>
 
-          <div
-            style={{
-              display: "inline-block",
-              background: "#0f172a",
-              padding: "10px 22px",
-              borderRadius: 999,
-              color: "#fff",
-              fontSize: 13,
-              fontWeight: 700,
-              letterSpacing: 0.5,
-            }}
-          >
-            {assessments.find((a) => String(a.id) === String(assessmentId))?.name || "INTERNAL FORMATIVE ASSESSMENT REPORT (IFA)"}
-          </div>
-        </div>
-
-        {/* RIGHT INFO */}
-        <div
-          style={{
-            minWidth: 220,
-            background: "#f8fafc",
-            border: "1px solid #e2e8f0",
-            borderRadius: 18,
-            padding: 18,
-            lineHeight: 1.9,
-            fontSize: 13,
-            color: "#0f172a",
-          }}
-        >
-          <div>
-            <b>Date:</b>{" "}
-            {new Date().toLocaleDateString()}
-          </div>
-
-          <div>
-            <b>Class:</b>{" "}
-            {r.student?.studentClass || "N/A"}
-          </div>
-
-          <div>
-            <b>Admission:</b>{" "}
-            {r.student?.id || "N/A"}
-          </div>
-
-          <div>
-            <b>Position:</b> #{index + 1}
-          </div>
-        </div>
-
-        {/* GOVERNMENT LOGO — top right, balancing the school logo (top left) */}
-        {school?.governmentLogoUrl && (
-          <div style={{ width: 95, height: 95, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-            <img src={resolveFileUrl(school.governmentLogoUrl)} alt="" crossOrigin="anonymous" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
-          </div>
-        )}
-      </div>
-
-      {/* =========================================================
-          BODY
-      ========================================================= */}
-      <div style={{ padding: 35 }}>
-
-        {/* =========================================================
-            STUDENT PROFILE
-        ========================================================= */}
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 20, marginBottom: 30 }}>
-        {resolveFileUrl(r.student?.photoUrl) && (
-          <img
-            src={resolveFileUrl(r.student?.photoUrl)}
-            alt={r.student?.name ? `${r.student.name} — photo` : "Student photo"}
-            crossOrigin="anonymous"
-            style={{
-              width: 110, height: 138, objectFit: "cover", flexShrink: 0,
-              border: "1px solid #cbd5e1", borderRadius: 8, background: "#f1f5f9",
-            }}
-            onError={(e) => { e.currentTarget.style.display = "none"; }}
-          />
-        )}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns:
-              "repeat(auto-fit,minmax(220px,1fr))",
-            gap: 18,
-            flex: 1,
-          }}
-        >
-
-          {[
-            ["Student Name", r.student?.name],
-            ["Admission Number", r.student?.id],
-            ["Class", r.student?.studentClass],
-            ["Total Marks", `${Math.floor(Number(r.total) + 1e-9)}/${r.possible}`],
-            ["Average Score", `${fmt2(r.avg)}%`],
-            ["Final Result", r.result],
-          ].map(([label, value], i) => (
-            <div
-              key={i}
-              style={{
-                background: "#f8fafc",
-                border: "1px solid #e2e8f0",
-                borderRadius: 18,
-                padding: 18,
-              }}
-            >
-              <div
-                style={{
-                  fontSize: 12,
-                  color: "#64748b",
-                  marginBottom: 8,
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  letterSpacing: 0.5,
-                }}
-              >
-                {label}
-              </div>
-
-              <div
-                style={{
-                  fontSize: 16,
-                  color: "#0f172a",
-                  fontWeight: 800,
-                }}
-              >
-                {value || "N/A"}
-              </div>
+              <Panel title="Insights" Icon={Award}>
+                {!hasData ? (
+                  <p className="dc-muted" style={{ margin: 0 }}>Insights appear once marks are loaded.</p>
+                ) : (
+                  <>
+                    <div className="rp-insights" style={{ marginBottom: 16 }}>
+                      <div className="rp-insight">
+                        <div className="rp-insight-label">Best performing class</div>
+                        <div className="rp-insight-value">{bestClass ? `${bestClass.name} · ${fmt2(bestClass.avg)}` : "—"}</div>
+                      </div>
+                      <div className="rp-insight">
+                        <div className="rp-insight-label">Best performing subject</div>
+                        <div className="rp-insight-value">{bestSubject ? `${bestSubject.name} · ${fmt2(bestSubject.avg)}` : "—"}</div>
+                      </div>
+                    </div>
+                    <p className="rp-chart-title">Bottom 5 students</p>
+                    <div className="rp-list">
+                      {[...reports].sort((a, b) => a.avg - b.avg).slice(0, 5).map((s) => (
+                        <div className="rp-row" key={s.studentId}>
+                          <span className="rp-row-name">
+                            {s.student?.name || "Unknown student"}
+                            <span className="rp-row-sub"> · {s.student?.studentClass || "—"}</span>
+                          </span>
+                          <Badge tone={scoreTone(s.avg)}>{fmt2(s.avg)}</Badge>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </Panel>
             </div>
-          ))}
-        </div>
-        </div>
 
-        {/* =========================================================
-            PERFORMANCE SUMMARY
-        ========================================================= */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns:
-              "repeat(auto-fit,minmax(180px,1fr))",
-            gap: 18,
-            marginBottom: 35,
-          }}
-        >
+            <div style={{ display: "grid", gap: 20, alignContent: "start", minWidth: 0 }}>
+              <Panel title="Printing" Icon={Printer} desc="Official documents for the selected assessment.">
+                <div style={{ display: "grid", gap: 14 }}>
+                  {classSelect}
+                  <div className="rp-print-actions">
+                    <Button Icon={Trophy} onClick={printMeritList} loading={busy === "MERIT"} disabled={!hasData || !!busy}>Merit list</Button>
+                    <Button Icon={FileText} onClick={printAllTranscripts} loading={busy === "TRANSCRIPTS"} disabled={!hasData || !!busy}>Transcripts</Button>
+                    <Button Icon={UserRound} onClick={() => setTab("reports")} disabled={!hasData}>Report cards</Button>
+                    <Button Icon={Printer} variant="primary" onClick={() => printAllReports()} loading={busy === "REPORTS"} disabled={!hasData || !!busy}>Print class</Button>
+                  </div>
+                  <div className="dc-inline" data-tone="info">
+                    Printing {classLabel(printClass).toLowerCase()} · {hasData ? `${filteredReports.length} student(s)` : "no results loaded"}
+                  </div>
+                </div>
+              </Panel>
 
-          {/* TOTAL MARKS */}
-          <div
-            style={{
-              background: "#334155",
-              color: "#fff",
-              padding: 24,
-              borderRadius: 22,
-              textAlign: "center",
-            }}
-          >
-            <p style={{ margin: 0, fontSize: 12, opacity: 0.8, letterSpacing: 1 }}>
-              TOTAL MARKS
-            </p>
-            <h1 style={{ margin: "12px 0 0", fontSize: 34 }}>
-              {Math.floor(Number(r.total) + 1e-9)}/{r.possible}
-            </h1>
+              <Panel title="Subject averages" Icon={BarChart3}>
+                {!hasData ? <p className="dc-muted" style={{ margin: 0 }}>No subject averages yet.</p> : (
+                  <div>
+                    {subjectAverages.map((s) => (
+                      <div className="rp-heat" key={s.name}>
+                        <span className="rp-row-name">{s.name}</span>
+                        <ProgressBar value={s.avg} max={100} tone={scoreTone(s.avg)} height={6} />
+                        <span className="dc-num" style={{ textAlign: "right", fontWeight: 600 }}>{fmt2(s.avg)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Panel>
+
+              <Panel title="Top students" Icon={Trophy}>
+                {!hasData ? <p className="dc-muted" style={{ margin: 0 }}>No ranking yet.</p> : (
+                  <div className="rp-list">
+                    {meritList.slice(0, 5).map((s) => (
+                      <div className="rp-row" key={s.studentId}>
+                        <span className="rp-row-name">
+                          <span className="dc-muted dc-num" style={{ marginRight: 8 }}>{s.position}.</span>
+                          {s.student?.name || "Unknown student"}
+                        </span>
+                        <b className="dc-num">{fmt2(s.avg)}</b>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Panel>
+
+              <Panel title="Needs support" Icon={AlertTriangle} desc="Students averaging below 40%.">
+                {!hasData ? <p className="dc-muted" style={{ margin: 0 }}>No results yet.</p> : atRisk.length === 0 ? (
+                  <div className="dc-inline" data-tone="success">No students are below 40%.</div>
+                ) : (
+                  <div className="rp-list">
+                    {atRisk.slice(0, 5).map((s) => (
+                      <div className="rp-row" key={s.studentId}>
+                        <span className="rp-row-name">{s.student?.name || "Unknown student"}</span>
+                        <Badge tone="danger">{fmt2(s.avg)}</Badge>
+                      </div>
+                    ))}
+                    {atRisk.length > 5 && <div className="rp-row-sub" style={{ paddingTop: 6 }}>and {atRisk.length - 5} more</div>}
+                  </div>
+                )}
+              </Panel>
+            </div>
           </div>
+        </>
+      )}
 
-          {/* MEAN */}
-          <div
-            style={{
-              background: "#0f172a",
-              color: "#fff",
-              padding: 24,
-              borderRadius: 22,
-              textAlign: "center",
-            }}
-          >
-            <p
-              style={{
-                margin: 0,
-                fontSize: 12,
-                opacity: 0.8,
-                letterSpacing: 1,
-              }}
-            >
-              MEAN SCORE
-            </p>
-
-            <h1
-              style={{
-                margin: "12px 0 0",
-                fontSize: 34,
-              }}
-            >
-              {fmt2(r.avg)}%
-            </h1>
-          </div>
-
-          {/* RESULT */}
-          <div
-            style={{
-              background:
-                r.result === "DISTINCTION"
-                  ? "#dcfce7"
-                  : r.result === "CREDIT"
-                  ? "#dbeafe"
-                  : r.result === "PASS"
-                  ? "#fef9c3"
-                  : "#fee2e2",
-
-              color:
-                r.result === "DISTINCTION"
-                  ? "#166534"
-                  : r.result === "CREDIT"
-                  ? "#1d4ed8"
-                  : r.result === "PASS"
-                  ? "#92400e"
-                  : "#b91c1c",
-
-              padding: 24,
-              borderRadius: 22,
-              textAlign: "center",
-              border: "1px solid rgba(0,0,0,0.05)",
-            }}
-          >
-            <p
-              style={{
-                margin: 0,
-                fontSize: 12,
-                letterSpacing: 1,
-                fontWeight: 700,
-              }}
-            >
-              RESULT STATUS
-            </p>
-
-            <h2
-              style={{
-                margin: "12px 0 0",
-                fontSize: 28,
-              }}
-            >
-              {r.result}
-            </h2>
-          </div>
-
-          {/* POSITION */}
-          <div
-            style={{
-              background: "#f8fafc",
-              color: "#0f172a",
-              padding: 24,
-              borderRadius: 22,
-              textAlign: "center",
-              border: "1px solid #e2e8f0",
-            }}
-          >
-            <p
-              style={{
-                margin: 0,
-                fontSize: 12,
-                letterSpacing: 1,
-                fontWeight: 700,
-              }}
-            >
-              CLASS POSITION
-            </p>
-
-            <h1
-              style={{
-                margin: "12px 0 0",
-                fontSize: 34,
-              }}
-            >
-              #{index + 1}
-            </h1>
-          </div>
-        </div>
-
-        {/* =========================================================
-            SUBJECT TABLE
-        ========================================================= */}
-        <div
-          style={{
-            borderRadius: 24,
-            overflow: "hidden",
-            border: "1px solid #e2e8f0",
-            marginBottom: 35,
-          }}
-        >
-
-          {/* TABLE HEADER */}
-          <div
-            style={{
-              background: "#0f172a",
-              color: "#fff",
-              padding: "18px 24px",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <h3
-              style={{
-                margin: 0,
-                fontSize: 18,
-              }}
-            >
-              Subject Performance Analysis
-            </h3>
-
-            <span
-              style={{
-                fontSize: 12,
-                opacity: 0.8,
-              }}
-            >
-              Official Examination Record
-            </span>
-          </div>
-
-          {/* TABLE (printable result slip — not exported as a data table) */}
-          <table
-            data-no-export
-            style={{
-              width: "100%",
-              borderCollapse: "collapse",
-              fontSize: 14,
-            }}
-          >
-            <thead
-              style={{
-                background: "#f8fafc",
-              }}
-            >
-              <tr>
-                <th style={styles.proTableHead}>Subject</th>
-                <th style={styles.proTableHead}>Score</th>
-                <th style={styles.proTableHead}>Points</th>
-                <th style={styles.proTableHead}>Result</th>
-                <th style={styles.proTableHead}>Remark</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {r.subjects.map((s, i) => (
-                <tr
-                  key={i}
-                  style={{
-                    background:
-                      i % 2 === 0
-                        ? "#ffffff"
-                        : "#f8fafc",
-                  }}
-                >
-                  <td style={styles.proTableCell}>
-                    {s.subject}
-                    {s.optional && (
-                      <span style={{ marginLeft: 8, fontSize: 10, fontWeight: 700, color: "#64748b", border: "1px solid #cbd5e1", borderRadius: 999, padding: "1px 8px" }}>OPTIONAL</span>
-                    )}
-                  </td>
-
-                  <td
-                    style={{
-                      ...styles.proTableCell,
-                      fontWeight: 700,
-                    }}
-                  >
-                    {s.optional && !s.marked ? "—" : `${s.score}%`}
-                  </td>
-
-                  <td style={styles.proTableCell}>
-                    {s.points}
-                  </td>
-
-                  <td style={styles.proTableCell}>
-                    {s.result}
-                  </td>
-
-                  <td style={styles.proTableCell}>
-                    {s.remark}
-                  </td>
-                </tr>
-              ))}
-
-              {/* TOTAL MARKS — sits above the mean */}
-              <tr style={{ background: "#cbd5e1", fontWeight: 800 }}>
-                <td style={styles.proTableCell}>TOTAL MARKS</td>
-                <td style={styles.proTableCell}>{Math.floor(Number(r.total) + 1e-9)}/{r.possible}</td>
-                <td style={styles.proTableCell}></td>
-                <td style={styles.proTableCell}></td>
-                <td style={styles.proTableCell}></td>
-              </tr>
-
-              {/* TOTAL */}
-              <tr
-                style={{
-                  background: "#e2e8f0",
-                  fontWeight: 800,
-                }}
-              >
-                <td style={styles.proTableCell}>
-                  OVERALL AVERAGE
-                </td>
-
-                <td style={styles.proTableCell}>
-                  {fmt2(r.avg)}%
-                </td>
-
-                <td style={styles.proTableCell}>
-                  {r.grade?.label}
-                </td>
-
-                <td style={styles.proTableCell}>
-                  {r.result}
-                </td>
-
-                <td style={styles.proTableCell}></td>
-              </tr>
-            </tbody>
-          </table>
-          {r.subjects.some((x) => x.optional) && (
-            <p style={{ margin: "8px 0 0", fontSize: 11, color: "#64748b", fontStyle: "italic" }}>
-              Optional subjects count toward the total, average, grade and position only for students who took them; a dash (—) means the student did not take that subject.
-            </p>
+      {/* ================= MERIT ================= */}
+      {tab === "merit" && (
+        <Panel
+          title="Merit list"
+          Icon={Trophy}
+          desc={assessmentName ? `${assessmentName} · ${mode} · ${meritList.length} student(s), ranked by average.` : "Ranked by average score."}
+          actions={hasData && (
+            <>
+              <Button size="sm" Icon={Download} onClick={exportMeritCsv}>CSV</Button>
+              <Button size="sm" variant="primary" Icon={FileText} onClick={printMeritList} loading={busy === "MERIT"} disabled={!!busy}>Download PDF</Button>
+            </>
           )}
-        </div>
-
-        {/* =========================================================
-            OFFICIAL AUTHORISATION — identical to the Report Form's
-            (components/OfficialAuthorisation.jsx is a 1:1 copy of it)
-        ========================================================= */}
-        <div style={{ marginBottom: 35 }}>
-          <OfficialAuthorisation
-            primary={reportTheme?.primary}
-            classTeachers={getClassTeachers(r.student?.studentClass)}
-            signatories={signatories}
-            dean={dean}
-            principal={principal}
-            signatory={signatory}
-            schoolStampUrl={school?.stampUrl}
-          />
-        </div>
-
-        {/* =========================================================
-            FOOTER SECTION
-        ========================================================= */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 30,
-            flexWrap: "wrap",
-          }}
         >
+          {!assessmentId ? noAssessment : loadingMarks ? <p className="dc-muted">Loading marks…</p> : !hasData ? noMarks : (
+            <div className="rp-sheet" ref={meritRef} data-no-export>
+              <LetterHead
+                school={school}
+                docName={`Merit list${assessmentName ? ` — ${assessmentName}` : ""}`}
+                meta={[["Date of issue", today], ["Grading mode", mode]]}
+              />
+              <table className="rp-doc-table">
+                <thead>
+                  <tr>
+                    <th className="rp-c" style={{ width: 60 }}>Pos</th>
+                    <th>Name</th>
+                    <th>Class</th>
+                    <th className="rp-c">Average</th>
+                    <th>Result</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {meritList.map((r) => (
+                    <tr key={r.studentId}>
+                      <td className="rp-c">{r.position}</td>
+                      <td>{r.student?.name}</td>
+                      <td>{r.student?.studentClass || "—"}</td>
+                      <td className="rp-c">{fmt2(r.avg)}</td>
+                      <td>{r.result}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
 
-          {/* SECURITY TEXT */}
-          <div
-            style={{
-              flex: 1,
-              minWidth: 250,
-            }}
+              <div className="rp-signs">
+                <div className="rp-sign">
+                  <p>Prepared by</p>
+                  <div className="rp-sign-line" />
+                  <small>Assessment Officer</small>
+                </div>
+                {/* One "Approved by" line per official flagged as a signatory
+                    in School Settings (in their configured order); falls back
+                    to a single generic line if none are set. */}
+                {signatories.length > 0 ? (
+                  signatories.map((s) => (
+                    <div className="rp-sign" key={s.id}>
+                      <p>Approved by</p>
+                      <div className="rp-sign-line" />
+                      <small>{s.title}</small>
+                    </div>
+                  ))
+                ) : (
+                  <div className="rp-sign">
+                    <p>Approved by</p>
+                    <div className="rp-sign-line" />
+                    <small>{principal?.title || "Chief Principal"}</small>
+                  </div>
+                )}
+              </div>
+
+              {(() => {
+                // Stamp uploaded for a signatory in School Settings (dean,
+                // principal, then first configured signatory); a plain
+                // placeholder is shown until one is uploaded.
+                const meritStampSrc = resolveFileUrl(dean?.stampUrl || principal?.stampUrl || signatory?.stampUrl);
+                return meritStampSrc ? (
+                  <img src={meritStampSrc} alt="Official stamp" className="rp-stamp-img" />
+                ) : (
+                  <div className="rp-stamp">Official<br />college<br />stamp</div>
+                );
+              })()}
+
+              <p className="rp-security" style={{ marginTop: 24 }}>
+                This document is system-generated and valid only when verified by the {school?.shortName || "Asumbi TTC"} Examination Office.
+              </p>
+            </div>
+          )}
+        </Panel>
+      )}
+
+      {/* ================= REPORT CARDS ================= */}
+      {tab === "reports" && (
+        <>
+          <Panel
+            title="Report cards"
+            Icon={FileText}
+            desc={assessmentName ? `${assessmentName} · ${mode}. Download one transcript or print every card for a class.` : "One card per student, in merit order."}
+            style={{ marginBottom: 20 }}
           >
-            <p
-              style={{
-                margin: 0,
-                color: "#64748b",
-                fontSize: 13,
-                lineHeight: 1.8,
-              }}
-            >
-              This transcript is an official academic
-              document generated by the {school?.shortName || "Asumbi TTC"}
-              Examination Management System. Any
-              alteration renders this document invalid.
-            </p>
-          </div>
+            <div className="rp-toolbar">
+              {classSelect}
+              <Button variant="primary" Icon={Printer} onClick={() => printAllReports()} loading={busy === "REPORTS"} disabled={!hasData || !!busy}>
+                Print {printClass === "ALL" ? "all classes" : printClass}
+              </Button>
+              <Button Icon={FileText} onClick={printAllTranscripts} loading={busy === "TRANSCRIPTS"} disabled={!hasData || !!busy}>
+                Save as transcripts
+              </Button>
+              {hasData && <span className="dc-muted" style={{ fontSize: 13, paddingBottom: 9 }}>{filteredReports.length} card(s)</span>}
+            </div>
+          </Panel>
 
-          {/* DOWNLOAD */}
-          <button
-            onClick={() =>
-              printPDF(
-                {
-                  current:
-                    reportRefs.current[r.studentId],
-                },
-                `${r.student?.name}_TRANSCRIPT.pdf`
-              )
-            }
-            style={{
-              background:
-                "linear-gradient(135deg,#7f1d1d,#991b1b)",
-              color: "#fff",
-              border: "none",
-              padding: "16px 26px",
-              borderRadius: 18,
-              fontWeight: 700,
-              fontSize: 15,
-              cursor: "pointer",
-              boxShadow:
-                "0 10px 25px rgba(127,29,29,0.25)",
-            }}
-          >
-            📥 Download Transcript
-          </button>
-        </div>
+          {!assessmentId ? <Panel>{noAssessment}</Panel> : loadingMarks ? <Panel><p className="dc-muted" style={{ margin: 0 }}>Loading marks…</p></Panel> : !hasData ? <Panel>{noMarks}</Panel> : filteredReports.length === 0 ? (
+            <Panel><EmptyState Icon={UserRound} title="No students in this class" hint="Choose another class or all classes." /></Panel>
+          ) : (
+            <div className="rp-cards">
+              {filteredReports.map((r, index) => (
+                <div key={r.studentId}>
+                  <div className="rp-card-bar">
+                    <span className="rp-card-bar-title">
+                      {r.student?.name || "Unknown student"}
+                      <span className="dc-muted" style={{ fontWeight: 400 }}> · {r.student?.studentClass || "—"} · position {index + 1}</span>
+                    </span>
+                    <Button size="sm" Icon={Download} onClick={() => downloadTranscript(r)} loading={busy === `T-${r.studentId}`} disabled={!!busy}>
+                      Download transcript
+                    </Button>
+                  </div>
 
-      </div>
-    </div>
-  ))}
-</div>
-    </div>
-  </div>
-)}
+                  <div className="rp-sheet" data-no-export ref={(el) => (reportRefs.current[r.studentId] = el)}>
+                    <LetterHead
+                      school={school}
+                      docName={assessmentName || "Internal Formative Assessment Report (IFA)"}
+                      meta={[["Date", today], ["Class", r.student?.studentClass || "N/A"], ["Admission", r.student?.admissionNo || r.student?.id || "N/A"], ["Mode", mode]]}
+                    />
 
-    </div>
+                    <div className="rp-profile">
+                      {resolveFileUrl(r.student?.photoUrl) && (
+                        <img
+                          className="rp-photo"
+                          src={resolveFileUrl(r.student?.photoUrl)}
+                          alt={r.student?.name ? `${r.student.name} — photo` : "Student photo"}
+                          crossOrigin="anonymous"
+                          onError={(e) => { e.currentTarget.style.display = "none"; }}
+                        />
+                      )}
+                      <div className="rp-facts">
+                        {[
+                          ["Student name", r.student?.name],
+                          ["Admission number", r.student?.admissionNo || r.student?.id],
+                          ["Class", r.student?.studentClass],
+                        ].map(([label, value]) => (
+                          <div className="rp-fact" key={label}>
+                            <div className="rp-fact-label">{label}</div>
+                            <div className="rp-fact-value">{value || "N/A"}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rp-summary">
+                      <div className="rp-sum">
+                        <div className="rp-sum-label">Total marks</div>
+                        <div className="rp-sum-value">{Math.floor(Number(r.total) + 1e-9)}/{r.possible}</div>
+                      </div>
+                      <div className="rp-sum">
+                        <div className="rp-sum-label">Mean score</div>
+                        <div className="rp-sum-value">{fmt2(r.avg)}%</div>
+                      </div>
+                      <div className="rp-sum">
+                        <div className="rp-sum-label">Result</div>
+                        <div className="rp-sum-value">{r.result}</div>
+                      </div>
+                      <div className="rp-sum">
+                        <div className="rp-sum-label">Class position</div>
+                        <div className="rp-sum-value">{index + 1}</div>
+                      </div>
+                    </div>
+
+                    <div className="rp-table-title">
+                      <h3>Subject performance</h3>
+                      <span>Official examination record</span>
+                    </div>
+                    <table className="rp-doc-table">
+                      <thead>
+                        <tr>
+                          <th>Subject</th>
+                          <th className="rp-c">Score</th>
+                          <th className="rp-c">Points</th>
+                          <th>Result</th>
+                          <th>Remark</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {r.subjects.map((s, i) => (
+                          <tr key={i}>
+                            <td>
+                              {s.subject}
+                              {s.optional && <span className="rp-optional">Optional</span>}
+                            </td>
+                            <td className="rp-c" style={{ fontWeight: 600 }}>{s.optional && !s.marked ? "—" : `${s.score}%`}</td>
+                            <td className="rp-c">{s.points}</td>
+                            <td>{s.result}</td>
+                            <td>{s.remark}</td>
+                          </tr>
+                        ))}
+                        <tr className="rp-total">
+                          <td>Total marks</td>
+                          <td className="rp-c">{Math.floor(Number(r.total) + 1e-9)}/{r.possible}</td>
+                          <td />
+                          <td />
+                          <td />
+                        </tr>
+                        <tr className="rp-total">
+                          <td>Overall average</td>
+                          <td className="rp-c">{fmt2(r.avg)}%</td>
+                          <td className="rp-c">{r.grade?.label}</td>
+                          <td>{r.result}</td>
+                          <td />
+                        </tr>
+                      </tbody>
+                    </table>
+                    {r.subjects.some((x) => x.optional) && (
+                      <p className="rp-note">
+                        Optional subjects count toward the total, average, grade and position only for students who took them; a dash (—) means the student did not take that subject.
+                      </p>
+                    )}
+
+                    {/* Official authorisation: identical to the Report Form
+                        (components/OfficialAuthorisation.jsx). */}
+                    <div className="rp-auth">
+                      <OfficialAuthorisation
+                        primary={reportTheme?.primary}
+                        classTeachers={getClassTeachers(r.student?.studentClass)}
+                        signatories={signatories}
+                        dean={dean}
+                        principal={principal}
+                        signatory={signatory}
+                        schoolStampUrl={school?.stampUrl}
+                      />
+                    </div>
+
+                    <p className="rp-security">
+                      This transcript is an official academic document generated by the {school?.shortName || "Asumbi TTC"} Examination
+                      Management System. Any alteration renders this document invalid.
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </Screen>
   );
 }
-const styles = {
-  /* ================= APP LAYOUT ================= */
-  page: {
-    background: "#0b0b0b",
-    color: "#fff",
-    minHeight: "100vh",
-  },
-
-  topbar: {
-    display: "flex",
-    justifyContent: "space-between",
-    padding: 15,
-    background: "#7f1d1d",
-    color: "#fff",
-  },
-
-  nav: {
-    display: "flex",
-    gap: 10,
-    padding: 10,
-    background: "#111",
-    color: "#fff",
-  },
-
-  /* ================= DASHBOARD ================= */
-  dashboardWrapper: {
-    padding: 20,
-    display: "flex",
-    flexDirection: "column",
-    gap: 20,
-    color: "#111",
-  },
-
-  kpiGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-    gap: 15,
-  },
-
-  kpiCard: {
-    background: "#fff",
-    color: "#111",
-    padding: 15,
-    borderRadius: 12,
-    boxShadow: "0 4px 10px rgba(0,0,0,0.08)",
-  },
-
-  analyticsGrid: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    gap: 15,
-    color: "#111",
-  },
-
-  insightGrid: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr 1fr",
-    gap: 15,
-    color: "#111",
-  },
-
-  chartCard: {
-    background: "#fff",
-    padding: 15,
-    margin: 10,
-    borderRadius: 10,
-    color: "#111",
-    boxShadow: "0 2px 8px rgba(0,0,0,0.06)",
-  },
-
-  heatGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(2,1fr)",
-    gap: 10,
-  },
-
-  heatBox: {
-    padding: 10,
-    borderRadius: 10,
-    color: "#fff",
-    textAlign: "center",
-  },
-
-  /* ================= CARDS ================= */
-  card: {
-    background: "#fff",
-    color: "#111",
-    padding: 20,
-    margin: 10,
-    borderRadius: 10,
-  },
-
-  report: {
-    background: "#f9f9f9",
-    padding: 15,
-    margin: 10,
-    borderRadius: 10,
-    color: "#111",
-  },
-
-  table: {
-    width: "100%",
-    borderCollapse: "collapse",
-    color: "#111",
-  },
-
-  /* ================= BUTTONS ================= */
-  masterBtn: {
-    padding: 12,
-    margin: 10,
-    background: "#16a34a",
-    color: "#fff",
-    border: "none",
-    width: "100%",
-    fontWeight: "bold",
-    cursor: "pointer",
-  },
-
-  downloadBtn: {
-    marginTop: 15,
-    background: "#16a34a",
-    color: "#fff",
-    padding: 10,
-    border: "none",
-    width: "100%",
-    cursor: "pointer",
-  },
-
-  /* ================= LETTERHEAD ================= */
-  letterheadBox: {
-    background: "#fff",
-    color: "#111",
-    padding: 20,
-    borderBottom: "3px solid #7f1d1d",
-    marginBottom: 10,
-    breakInside: "avoid",
-  },
-
-  letterheadInner: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    paddingLeft: "1in",
-  },
-
-  schoolBlock: {
-    textAlign: "left",
-    color: "#111",
-  },
-
-  schoolName: {
-    margin: 0,
-    fontSize: 22,
-    fontWeight: "bold",
-    letterSpacing: 1,
-    color: "#7f1d1d",
-  },
-
-  subTitle: {
-    margin: 0,
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#111",
-  },
-
-  subTitleSmall: {
-    margin: 0,
-    fontSize: 12,
-    color: "#333",
-  },
-
-  metaLine: {
-    marginTop: 5,
-    fontSize: 12,
-    fontWeight: "bold",
-    color: "#111",
-  },
-
-  letterMetaRight: {
-    textAlign: "right",
-    display: "flex",
-    flexDirection: "column",
-    gap: 10,
-    color: "#111",
-  },
-
-  dateBox: {
-    fontSize: 12,
-    fontWeight: "bold",
-    color: "#111",
-  },
-
-  stampBox: {
-    width: 250,
-    height: 200,  
-    border: "2px dashed #7f1d1d3c",
-    padding: 10,
-    textAlign: "center",
-    fontSize: 12,
-    fontWeight: "bold",
-    marginTop: 25,
-    marginLeft: "40%",
-  marginRight: "50%",
-    color: "#7f1d1d75",
-  },
-
-  // Real uploaded-stamp image, sized/positioned to match stampBox above
-  // so swapping between the placeholder and the actual image doesn't
-  // shift the merit list's layout.
-  stampImage: {
-    width: 200,
-    height: 160,
-    objectFit: "contain",
-    marginTop: 25,
-    marginLeft: "40%",
-    marginRight: "50%",
-  },
-
-  /* ================= TRANSCRIPT AUTHORISATION (mirrors Report Form) ================= */
-  tAuthCard: {
-    border: "1px solid #e2e8f0",
-    borderRadius: 24,
-    padding: 24,
-    position: "relative",
-    overflow: "visible",
-  },
-  tSigLabel: { marginBottom: 14, marginTop: 0, fontSize: 12, color: "#64748b" },
-  tSigLine: { borderBottom: "1px solid #0f172a", width: "100%" },
-  tSigImage: {
-    display: "block",
-    maxWidth: "90%",
-    maxHeight: 40,
-    objectFit: "contain",
-  },
-  tStampOverlay: {
-    position: "absolute",
-    top: 6,
-    right: 10,
-    width: "2in",
-    height: "1in",
-    objectFit: "contain",
-    opacity: 0.85,
-    transform: "rotate(-8deg)",
-    mixBlendMode: "multiply",
-    pointerEvents: "none",
-    zIndex: 5,
-  },
-
-  /* ================= REPORT GRID ================= */
-  reportGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))",
-    gap: 15,
-    padding: 10,
-  },
-
-  officialReport: {
-    background: "#fff",
-    color: "#111",
-    padding: 25,
-    marginBottom: 20,
-    border: "1px solid #ddd",
-    borderRadius: 6,
-
-    /* PDF SAFE */
-    breakInside: "avoid",
-    pageBreakInside: "avoid",
-    overflow: "hidden",
-  },
-
-  reportHeader: {
-    display: "flex",
-    justifyContent: "space-between",
-    borderBottom: "2px solid #7f1d1d",
-    paddingBottom: 10,
-    marginBottom: 15,
-    color: "#111",
-  },
-
-  studentName: {
-    margin: 0,
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#7f1d1d",
-  },
-
-  metaText: {
-    fontSize: 12,
-    marginTop: 5,
-    color: "#111",
-  },
-
-  positionBadge: {
-    textAlign: "center",
-    background: "#7f1d1d",
-    color: "#fff",
-    padding: 10,
-    borderRadius: 6,
-    minWidth: 80,
-  },
-
-  summaryGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(3, 1fr)",
-    gap: 10,
-    marginBottom: 15,
-  },
-
-  summaryCard: {
-    background: "#f4f4f4",
-    padding: 10,
-    textAlign: "center",
-    borderRadius: 6,
-    border: "1px solid #ddd",
-    color: "#111",
-  },
-
-  officialTable: {
-    width: "100%",
-    borderCollapse: "collapse",
-    fontSize: 12,
-    marginTop: 10,
-    color: "#111",
-  },
-
-  sectionTitle: {
-    marginTop: 15,
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#111",
-  },
-
-  signatureBox: {
-    display: "flex",
-    justifyContent: "space-between",
-    marginTop: 30,
-    paddingTop: 20,
-    color: "#111",
-  },
-
-  signLine: {
-    borderBottom: "1px solid #000",
-    width: 150,
-    marginTop: 20,
-  },
-};

@@ -1,68 +1,15 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import API, { resolvePhotoUrl } from "../api";
 import { useTheme } from "../context/ThemeContext";
+import {
+  Globe, History, Save, Plus, Trash2, Upload, Image as ImageIcon, FileText, X, Shuffle, RotateCcw, Check, Search, RotateCw,
+} from "lucide-react";
+import {
+  Screen, PageHeader, Button, Badge, Skeleton, EmptyState, Toast, ThemeToggle, PageOverlay, ConfirmProvider, useConfirm,
+} from "../components/dashboard/DashboardKit";
 
-/* Shares the single design-token stylesheet (CSS variables on
-   :root / [data-theme='dark']) that Dashboard owns. injectDesignTokens()
-   is idempotent (guarded by the "dash-tokens" id) so it's safe to call
-   again here in case this page is the first one mounted. */
-const injectDesignTokens = () => {
-  if (document.getElementById("dash-tokens")) return;
-  const el = document.createElement("style");
-  el.id = "dash-tokens";
-  el.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-    :root {
-      --bg: #F8FAFC;
-      --card: #FFFFFF;
-      --card-elevated: #FFFFFF;
-      --border: #E2E5EA;
-      --text: #0B0F19;
-      --text-secondary: #384152;
-      --text-muted: #64748B;
-      --primary: #8B1E2D;
-      --primary-dark: #6F1725;
-      --primary-tint: #FBEAEC;
-      --success: #15803D;
-      --success-tint: #ECFDF3;
-      --warning: #B45309;
-      --warning-tint: #FFFBEB;
-      --destructive: #DC2626;
-      --destructive-tint: #FEF2F2;
-      --info: #1D4ED8;
-      --info-tint: #EFF6FF;
-      --shadow-sm: 0 1px 2px rgba(16,24,40,0.04);
-      --shadow: 0 1px 3px rgba(16,24,40,0.06);
-      --radius: 14px;
-      --radius-sm: 10px;
-    }
-    [data-theme='dark'] {
-      --bg: #0F1115;
-      --card: #171A21;
-      --card-elevated: #1D2129;
-      --border: #323844;
-      --text: #FFFFFF;
-      --text-secondary: #C7CCD6;
-      --text-muted: #9198A6;
-      --primary: #E8A0A8;
-      --primary-dark: #F3C0C6;
-      --primary-tint: rgba(139,30,45,0.28);
-      --success: #4ADE80;
-      --success-tint: rgba(22,163,74,0.18);
-      --warning: #FBBF24;
-      --warning-tint: rgba(217,119,6,0.18);
-      --destructive: #FB7185;
-      --destructive-tint: rgba(220,38,38,0.18);
-      --info: #7DA6FF;
-      --info-tint: rgba(37,99,235,0.18);
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
-      --shadow: 0 1px 3px rgba(0,0,0,0.4);
-    }
-    body { background: var(--bg); transition: background-color .2s ease; }
-  `;
-  document.head.appendChild(el);
-};
+// Field components report upload errors through the page toast.
+const NotifyCtx = createContext(() => {});
 
 /* =========================================================
    SECTION REGISTRY
@@ -86,8 +33,8 @@ const injectDesignTokens = () => {
 const ICON_OPTIONS = ["Compass", "FileText", "Users", "GraduationCap", "BookOpen", "Heart"];
 
 const SECTIONS = [
-  { key: "theme", label: "Site Color Theme", kind: "theme-picker" },
-  { key: "hero", label: "Hero (Homepage Banner)", kind: "object",
+  { key: "theme", label: "Site colour theme", kind: "theme-picker" },
+  { key: "hero", label: "Hero (homepage banner)", kind: "object",
     fields: [
       { key: "kicker", label: "Kicker pill text", type: "text" },
       { key: "eyebrow", label: "Eyebrow line", type: "text" },
@@ -95,8 +42,8 @@ const SECTIONS = [
       { key: "subtitle", label: "Subtitle paragraph", type: "textarea" },
       { key: "backgroundImage", label: "Background photo (optional)", type: "image" },
     ] },
-  { key: "announcements", label: "Announcement Ticker", kind: "list", itemType: "string", newItem: () => "" },
-  { key: "principal", label: "Principal's Message", kind: "object",
+  { key: "announcements", label: "Announcement ticker", kind: "list", itemType: "string", newItem: () => "" },
+  { key: "principal", label: "Principal's message", kind: "object",
     fields: [
       { key: "name", label: "Name", type: "text" },
       { key: "title", label: "Title / credentials line", type: "text" },
@@ -105,15 +52,15 @@ const SECTIONS = [
       { key: "photo", label: "Portrait photo", type: "image" },
     ],
     subLists: [{ key: "bio", label: "Bio paragraphs", itemType: "string", newItem: () => "" }] },
-  { key: "stats", label: "Stats Strip", kind: "list", itemType: "object", newItem: () => ({ label: "", value: 0 }),
+  { key: "stats", label: "Stats strip", kind: "list", itemType: "object", newItem: () => ({ label: "", value: 0 }),
     itemFields: [ { key: "label", label: "Label", type: "text" }, { key: "value", label: "Value", type: "number" } ] },
-  { key: "milestones", label: "Milestones (Our Story)", kind: "list", itemType: "object", newItem: () => ({ year: "", text: "", current: false }),
+  { key: "milestones", label: "Milestones (our story)", kind: "list", itemType: "object", newItem: () => ({ year: "", text: "", current: false }),
     itemFields: [
       { key: "year", label: "Year", type: "text" },
       { key: "text", label: "Text", type: "textarea" },
       { key: "current", label: "Mark as current milestone", type: "checkbox" },
     ] },
-  { key: "academicsIntro", label: "Academics Section Intro", kind: "object",
+  { key: "academicsIntro", label: "Academics intro", kind: "object",
     fields: [
       { key: "kicker", label: "Kicker", type: "text" },
       { key: "heading", label: "Heading", type: "text" },
@@ -128,7 +75,7 @@ const SECTIONS = [
       { key: "overview", label: "Full overview (shown on the department's own page)", type: "textarea" },
       { key: "staff", label: "Department staff (one name per line, optional)", type: "textarea" },
     ] },
-  { key: "programmes", label: "Programmes (Academics page + detail pages)", kind: "list", itemType: "object",
+  { key: "programmes", label: "Programmes", kind: "list", itemType: "object",
     newItem: () => ({ name: "", slug: "", duration: "", entry: "", overview: "", subjects: "", careerPathways: "", entryRequirements: "" }),
     itemFields: [
       { key: "name", label: "Programme name", type: "text" },
@@ -140,7 +87,7 @@ const SECTIONS = [
       { key: "careerPathways", label: "Career pathways (one per line)", type: "textarea" },
       { key: "entryRequirements", label: "Entry requirements, full detail (one per line)", type: "textarea" },
     ] },
-  { key: "quickLinks", label: "Quick Link Cards (Vision / Mission / etc.)", kind: "list", itemType: "object",
+  { key: "quickLinks", label: "Quick link cards", kind: "list", itemType: "object",
     newItem: () => ({ icon: "Compass", title: "", text: "", linkHref: "", linkLabel: "" }),
     itemFields: [
       { key: "icon", label: "Icon", type: "select", options: ICON_OPTIONS },
@@ -149,7 +96,7 @@ const SECTIONS = [
       { key: "linkHref", label: "Link URL (optional)", type: "text" },
       { key: "linkLabel", label: "Link label (optional)", type: "text" },
     ] },
-  { key: "whyUs", label: "Why Choose Us", kind: "object",
+  { key: "whyUs", label: "Why choose us", kind: "object",
     fields: [ { key: "kicker", label: "Kicker", type: "text" }, { key: "heading", label: "Heading", type: "text" } ],
     subLists: [{ key: "items", label: "Reasons", itemType: "object", newItem: () => ({ num: "", title: "", text: "" }),
       itemFields: [
@@ -157,7 +104,7 @@ const SECTIONS = [
         { key: "title", label: "Title", type: "text" },
         { key: "text", label: "Text", type: "textarea" },
       ] }] },
-  { key: "gallery", label: "Campus Gallery", kind: "list", itemType: "object",
+  { key: "gallery", label: "Campus gallery", kind: "list", itemType: "object",
     newItem: () => ({ label: "", image: null, tall: false, video: null }),
     itemFields: [
       { key: "label", label: "Caption / alt text", type: "text" },
@@ -165,13 +112,13 @@ const SECTIONS = [
       { key: "tall", label: "Tall tile (spans 2 rows in the grid)", type: "checkbox" },
       { key: "video", label: "Video clip (optional — adds a \"Watch tour\" play button on this tile)", type: "image" },
     ] },
-  { key: "news", label: "News & Announcements", kind: "list", itemType: "object",
+  { key: "news", label: "News and announcements", kind: "list", itemType: "object",
     newItem: () => ({ tag: "", tagColor: "maroon", title: "", slug: "", excerpt: "", body: "", date: "", image: null }),
     itemFields: [
       { key: "title", label: "Title", type: "text" },
       { key: "slug", label: "URL slug (leave blank to auto-generate from title)", type: "text" },
       { key: "tag", label: "Tag", type: "text" },
-      { key: "tagColor", label: "Tag color", type: "select", options: ["maroon", "green", "gold"] },
+      { key: "tagColor", label: "Tag colour", type: "select", options: ["maroon", "green", "gold"] },
       { key: "excerpt", label: "Excerpt (shown on the News list)", type: "textarea" },
       { key: "body", label: "Full article body (shown on the article's own page)", type: "textarea" },
       { key: "date", label: "Date (display text, e.g. 24 July 2026)", type: "text" },
@@ -186,8 +133,8 @@ const SECTIONS = [
       { key: "detail", label: "Detail line (e.g. Diploma in Teacher Education, 2022)", type: "text" },
       { key: "photo", label: "Photo (optional — replaces the initials circle)", type: "image" },
     ] },
-  { key: "partners", label: "Partner Organisations", kind: "list", itemType: "string", newItem: () => "" },
-  { key: "visit", label: "Plan Your Visit", kind: "object",
+  { key: "partners", label: "Partner organisations", kind: "list", itemType: "string", newItem: () => "" },
+  { key: "visit", label: "Plan your visit", kind: "object",
     fields: [
       { key: "kicker", label: "Kicker", type: "text" },
       { key: "heading", label: "Heading", type: "text" },
@@ -196,15 +143,15 @@ const SECTIONS = [
     ] },
   { key: "faqs", label: "FAQs", kind: "list", itemType: "object", newItem: () => ({ q: "", a: "" }),
     itemFields: [ { key: "q", label: "Question", type: "text" }, { key: "a", label: "Answer", type: "textarea" } ] },
-  { key: "admissionSteps", label: "How to Apply — Steps", kind: "list", itemType: "object",
+  { key: "admissionSteps", label: "How to apply: steps", kind: "list", itemType: "object",
     newItem: () => ({ step: "", title: "", text: "" }),
     itemFields: [
       { key: "step", label: "Step number", type: "text" },
       { key: "title", label: "Title", type: "text" },
       { key: "text", label: "Text", type: "textarea" },
     ] },
-  { key: "admissionRequirements", label: "Admission Requirements List", kind: "list", itemType: "string", newItem: () => "" },
-  { key: "admissionsExternal", label: "Official Admissions Link", kind: "object",
+  { key: "admissionRequirements", label: "Admission requirements", kind: "list", itemType: "string", newItem: () => "" },
+  { key: "admissionsExternal", label: "Official admissions link", kind: "object",
     fields: [
       { key: "label", label: "Button label", type: "text" },
       { key: "url", label: "External admissions URL (leave blank to hide the button)", type: "text" },
@@ -223,25 +170,25 @@ const SECTIONS = [
       { key: "status", label: "Status", type: "select", options: ["upcoming", "past"] },
       { key: "featured", label: "Featured event", type: "checkbox" },
     ] },
-  { key: "finalCta", label: "Final Call-to-Action Banner", kind: "object",
+  { key: "finalCta", label: "Final call-to-action banner", kind: "object",
     fields: [
       { key: "kicker", label: "Kicker", type: "text" },
       { key: "heading", label: "Heading", type: "text" },
       { key: "primaryLabel", label: "Primary button label", type: "text" },
       { key: "secondaryLabel", label: "Secondary button label", type: "text" },
     ] },
-  { key: "aboutIntro", label: "About Page — Vision & Mission", kind: "object",
+  { key: "aboutIntro", label: "About: vision and mission", kind: "object",
     fields: [
       { key: "visionHeading", label: "Vision heading", type: "text" },
       { key: "visionText", label: "Vision text", type: "textarea" },
       { key: "missionHeading", label: "Mission heading", type: "text" },
       { key: "missionText", label: "Mission text", type: "textarea" },
     ] },
-  { key: "coreValues", label: "About Page — Core Values", kind: "list", itemType: "object",
+  { key: "coreValues", label: "About: core values", kind: "list", itemType: "object",
     newItem: () => ({ title: "", text: "" }),
     itemFields: [ { key: "title", label: "Title", type: "text" }, { key: "text", label: "Text", type: "textarea" } ] },
-  { key: "accreditations", label: "Accreditation Badges", kind: "list", itemType: "string", newItem: () => "" },
-  { key: "siteMeta", label: "Site Identity, Contact & Footer", kind: "object",
+  { key: "accreditations", label: "Accreditation badges", kind: "list", itemType: "string", newItem: () => "" },
+  { key: "siteMeta", label: "Site identity, contact and footer", kind: "object",
     fields: [
       { key: "schoolName", label: "School name (shown in header)", type: "text" },
       { key: "tagline", label: "Tagline (shown under school name)", type: "text" },
@@ -259,8 +206,8 @@ const SECTIONS = [
         { key: "platform", label: "Platform letter/label (e.g. F, X, Y, I)", type: "text" },
         { key: "url", label: "URL", type: "text" },
       ] }] },
-  { key: "pageHeroes", label: "Inner Page Banners", kind: "page-heroes" },
-  { key: "leadership", label: "College Leadership", kind: "list", itemType: "object",
+  { key: "pageHeroes", label: "Inner page banners", kind: "page-heroes" },
+  { key: "leadership", label: "College leadership", kind: "list", itemType: "object",
     newItem: () => ({ name: "", position: "", bio: "", qualifications: "", photo: null, size: "medium" }),
     itemFields: [
       { key: "name", label: "Name", type: "text" },
@@ -270,7 +217,7 @@ const SECTIONS = [
       { key: "photo", label: "Photograph", type: "image" },
       { key: "size", label: "Photo size on the Leadership page", type: "select", options: ["small", "medium", "large"] },
     ] },
-  { key: "staff", label: "Department Staff", kind: "list", itemType: "object",
+  { key: "staff", label: "Department staff", kind: "list", itemType: "object",
     newItem: () => ({ name: "", position: "", department: "", bio: "", photo: null, size: "medium" }),
     itemFields: [
       { key: "name", label: "Name", type: "text" },
@@ -280,7 +227,7 @@ const SECTIONS = [
       { key: "photo", label: "Photograph", type: "image" },
       { key: "size", label: "Photo size on the department page", type: "select", options: ["small", "medium", "large"] },
     ] },
-  { key: "downloads", label: "Downloads & Resources", kind: "list", itemType: "object",
+  { key: "downloads", label: "Downloads and resources", kind: "list", itemType: "object",
     newItem: () => ({ title: "", category: "General", file: null, date: "" }),
     itemFields: [
       { key: "title", label: "Document title", type: "text" },
@@ -292,18 +239,18 @@ const SECTIONS = [
 ];
 
 const PAGE_HERO_KEYS = [
-  { key: "about", label: "About Page" },
-  { key: "academics", label: "Academics Page" },
-  { key: "admissions", label: "Admissions Page" },
-  { key: "contact", label: "Contact Page" },
-  { key: "news", label: "News Page" },
-  { key: "programmes", label: "Programmes Page" },
-  { key: "departments", label: "Departments Page" },
-  { key: "gallery", label: "Campus Gallery Page" },
-  { key: "events", label: "Events Page" },
-  { key: "downloads", label: "Downloads Page" },
-  { key: "leadership", label: "Leadership Page" },
-  { key: "faqs", label: "FAQ Page" },
+  { key: "about", label: "About page" },
+  { key: "academics", label: "Academics page" },
+  { key: "admissions", label: "Admissions page" },
+  { key: "contact", label: "Contact page" },
+  { key: "news", label: "News page" },
+  { key: "programmes", label: "Programmes page" },
+  { key: "departments", label: "Departments page" },
+  { key: "gallery", label: "Campus gallery page" },
+  { key: "events", label: "Events page" },
+  { key: "downloads", label: "Downloads page" },
+  { key: "leadership", label: "Leadership page" },
+  { key: "faqs", label: "FAQ page" },
 ];
 
 // Extensions considered a video for preview purposes — everything else
@@ -317,6 +264,7 @@ const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,video/mp4,video/webm,video
 /* ================= MEDIA FIELD (photo OR video — e.g. hero background,
    principal photo, news thumbnails, gallery tiles/clips) ================= */
 function ImageField({ label, value, onChange }) {
+  const notify = useContext(NotifyCtx);
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const url = resolvePhotoUrl(value);
@@ -333,35 +281,27 @@ function ImageField({ label, value, onChange }) {
       const res = await API.post("/website/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
       onChange(res.data.url);
     } catch (err) {
-      alert(err?.response?.data?.message || "Upload failed");
+      notify(err?.response?.data?.message || "Upload failed", true);
     } finally {
       setUploading(false);
     }
   };
 
   return (
-    <div style={styles.field}>
-      <label style={styles.label}>{label}</label>
-      <div style={styles.imageFieldRow}>
+    <div className="dc-field ws-field">
+      <span className="dc-field-label">{label}</span>
+      <div className="ws-media-row">
         {url ? (
-          isVideo ? (
-            <video src={url} controls style={styles.imageThumb} />
-          ) : (
-            <img src={url} alt="" style={styles.imageThumb} />
-          )
+          isVideo ? <video src={url} controls className="ws-thumb" /> : <img src={url} alt="" className="ws-thumb" />
         ) : (
-          <div style={styles.imageThumbEmpty}>No photo or video</div>
+          <div className="ws-thumb ws-thumb-empty"><ImageIcon size={18} /><span>None</span></div>
         )}
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
           <input ref={inputRef} type="file" accept={MEDIA_ACCEPT} style={{ display: "none" }} onChange={handleFile} />
-          <button type="button" style={styles.secondaryBtn} onClick={() => inputRef.current?.click()} disabled={uploading}>
+          <Button size="sm" Icon={Upload} loading={uploading} onClick={() => inputRef.current?.click()} disabled={uploading}>
             {uploading ? "Uploading…" : url ? "Replace" : "Upload photo or video"}
-          </button>
-          {url && (
-            <button type="button" style={styles.dangerBtnSm} onClick={() => onChange(null)} disabled={uploading}>
-              Remove
-            </button>
-          )}
+          </Button>
+          {url && <Button size="sm" variant="ghost" Icon={Trash2} onClick={() => onChange(null)} disabled={uploading}>Remove</Button>}
         </div>
       </div>
     </div>
@@ -370,6 +310,7 @@ function ImageField({ label, value, onChange }) {
 
 /* ================= IMAGE LIST FIELD (multiple photos/videos — e.g. an event gallery) ================= */
 function ImageListField({ label, value, onChange }) {
+  const notify = useContext(NotifyCtx);
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const urls = Array.isArray(value) ? value : [];
@@ -385,7 +326,7 @@ function ImageListField({ label, value, onChange }) {
       const res = await API.post("/website/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
       onChange([...urls, res.data.url]);
     } catch (err) {
-      alert(err?.response?.data?.message || "Upload failed");
+      notify(err?.response?.data?.message || "Upload failed", true);
     } finally {
       setUploading(false);
     }
@@ -394,28 +335,21 @@ function ImageListField({ label, value, onChange }) {
   const removeAt = (i) => onChange(urls.filter((_, idx) => idx !== i));
 
   return (
-    <div style={styles.field}>
-      <label style={styles.label}>{label}</label>
-      <div style={styles.imageListGrid}>
+    <div className="dc-field ws-field">
+      <span className="dc-field-label">{label}</span>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
         {urls.map((u, i) => (
-          <div key={`${u}-${i}`} style={styles.imageListThumbWrap}>
+          <div key={`${u}-${i}`} style={{ position: "relative" }}>
             {isVideoUrl(u) ? (
-              <video src={resolvePhotoUrl(u)} muted playsInline style={styles.imageThumb} />
+              <video src={resolvePhotoUrl(u)} muted playsInline className="ws-thumb" />
             ) : (
-              <img src={resolvePhotoUrl(u)} alt="" style={styles.imageThumb} />
+              <img src={resolvePhotoUrl(u)} alt="" className="ws-thumb" />
             )}
-            <button type="button" style={styles.imageListRemoveBtn} onClick={() => removeAt(i)} aria-label="Remove item">
-              ✕
-            </button>
+            <button type="button" className="ws-thumb-remove" onClick={() => removeAt(i)} aria-label="Remove item"><X size={12} /></button>
           </div>
         ))}
-        <button
-          type="button"
-          style={styles.imageListAddBtn}
-          onClick={() => inputRef.current?.click()}
-          disabled={uploading}
-        >
-          {uploading ? "Uploading…" : "+ Add Photo/Video"}
+        <button type="button" className="ws-thumb ws-thumb-empty ws-thumb-add" onClick={() => inputRef.current?.click()} disabled={uploading}>
+          {uploading ? <span>Uploading…</span> : <><Plus size={16} /><span>Add</span></>}
         </button>
       </div>
       <input ref={inputRef} type="file" accept={MEDIA_ACCEPT} style={{ display: "none" }} onChange={handleFile} />
@@ -425,6 +359,7 @@ function ImageListField({ label, value, onChange }) {
 
 /* ================= FILE FIELD (documents — PDF/Word/Excel) ================= */
 function FileField({ label, value, onChange }) {
+  const notify = useContext(NotifyCtx);
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const url = value ? resolvePhotoUrl(value) : null;
@@ -441,33 +376,27 @@ function FileField({ label, value, onChange }) {
       const res = await API.post("/website/upload-file", fd, { headers: { "Content-Type": "multipart/form-data" } });
       onChange(res.data.url);
     } catch (err) {
-      alert(err?.response?.data?.message || "File upload failed");
+      notify(err?.response?.data?.message || "File upload failed", true);
     } finally {
       setUploading(false);
     }
   };
 
   return (
-    <div style={styles.field}>
-      <label style={styles.label}>{label}</label>
-      <div style={styles.imageFieldRow}>
+    <div className="dc-field ws-field">
+      <span className="dc-field-label">{label}</span>
+      <div className="ws-media-row">
         {url ? (
-          <a href={url} target="_blank" rel="noopener noreferrer" style={styles.fileLink}>
-            {filename}
-          </a>
+          <a href={url} target="_blank" rel="noopener noreferrer" className="ws-file"><FileText size={16} /><span>{filename}</span></a>
         ) : (
-          <div style={styles.imageThumbEmpty}>No file</div>
+          <div className="ws-file ws-thumb-empty" style={{ color: "var(--text-muted)" }}><FileText size={16} /><span>No file</span></div>
         )}
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
           <input ref={inputRef} type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" style={{ display: "none" }} onChange={handleFile} />
-          <button type="button" style={styles.secondaryBtn} onClick={() => inputRef.current?.click()} disabled={uploading}>
+          <Button size="sm" Icon={Upload} loading={uploading} onClick={() => inputRef.current?.click()} disabled={uploading}>
             {uploading ? "Uploading…" : url ? "Replace" : "Upload"}
-          </button>
-          {url && (
-            <button type="button" style={styles.dangerBtnSm} onClick={() => onChange(null)} disabled={uploading}>
-              Remove
-            </button>
-          )}
+          </Button>
+          {url && <Button size="sm" variant="ghost" Icon={Trash2} onClick={() => onChange(null)} disabled={uploading}>Remove</Button>}
         </div>
       </div>
     </div>
@@ -483,7 +412,7 @@ function FieldInput({ field, value, onChange }) {
   if (field.type === "file") return <FileField label={field.label} value={value} onChange={onChange} />;
   if (field.type === "checkbox") {
     return (
-      <label style={styles.checkboxRow}>
+      <label className="ws-field ws-check">
         <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />
         {field.label}
       </label>
@@ -491,37 +420,37 @@ function FieldInput({ field, value, onChange }) {
   }
   if (field.type === "select") {
     return (
-      <div style={styles.field}>
-        <label style={styles.label}>{field.label}</label>
-        <select style={styles.input} value={value ?? field.options[0]} onChange={(e) => onChange(e.target.value)}>
+      <label className="dc-field ws-field">
+        <span className="dc-field-label">{field.label}</span>
+        <select className="dc-select" value={value ?? field.options[0]} onChange={(e) => onChange(e.target.value)}>
           {field.options.map((opt) => (
             <option key={opt} value={opt}>{opt}</option>
           ))}
         </select>
-      </div>
+      </label>
     );
   }
   if (field.type === "textarea") {
     return (
-      <div style={styles.field}>
-        <label style={styles.label}>{field.label}</label>
-        <textarea style={styles.textarea} value={value ?? ""} onChange={(e) => onChange(e.target.value)} />
-      </div>
+      <label className="dc-field ws-field ws-wide">
+        <span className="dc-field-label">{field.label}</span>
+        <textarea className="dc-input dc-textarea" value={value ?? ""} onChange={(e) => onChange(e.target.value)} />
+      </label>
     );
   }
   if (field.type === "number") {
     return (
-      <div style={styles.field}>
-        <label style={styles.label}>{field.label}</label>
-        <input type="number" style={styles.input} value={value ?? 0} onChange={(e) => onChange(Number(e.target.value))} />
-      </div>
+      <label className="dc-field ws-field">
+        <span className="dc-field-label">{field.label}</span>
+        <input type="number" className="dc-input dc-num" value={value ?? 0} onChange={(e) => onChange(Number(e.target.value))} />
+      </label>
     );
   }
   return (
-    <div style={styles.field}>
-      <label style={styles.label}>{field.label}</label>
-      <input type="text" style={styles.input} value={value ?? ""} onChange={(e) => onChange(e.target.value)} />
-    </div>
+    <label className="dc-field ws-field">
+      <span className="dc-field-label">{field.label}</span>
+      <input type="text" className="dc-input" value={value ?? ""} onChange={(e) => onChange(e.target.value)} />
+    </label>
   );
 }
 
@@ -529,14 +458,16 @@ function FieldInput({ field, value, onChange }) {
 function StringListEditor({ items, onChange, newItem }) {
   const list = items || [];
   return (
-    <div>
+    <div style={{ display: "grid", gap: 8 }}>
       {list.map((item, i) => (
-        <div key={i} style={styles.listRow}>
-          <textarea style={styles.textarea} value={item} onChange={(e) => onChange(list.map((v, idx) => (idx === i ? e.target.value : v)))} />
-          <button type="button" style={styles.dangerBtnSm} onClick={() => onChange(list.filter((_, idx) => idx !== i))}>Remove</button>
+        <div key={i} style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+          <span className="ws-index">{i + 1}</span>
+          <textarea className="dc-input dc-textarea" style={{ flex: 1, minHeight: 56 }} value={item} onChange={(e) => onChange(list.map((v, idx) => (idx === i ? e.target.value : v)))} aria-label={`Item ${i + 1}`} />
+          <Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove item ${i + 1}`} title="Remove" onClick={() => onChange(list.filter((_, idx) => idx !== i))} />
         </div>
       ))}
-      <button type="button" style={styles.secondaryBtn} onClick={() => onChange([...list, newItem()])}>+ Add</button>
+      {!list.length && <div className="dc-muted" style={{ fontSize: 13 }}>No items yet.</div>}
+      <div><Button size="sm" Icon={Plus} onClick={() => onChange([...list, newItem()])}>Add item</Button></div>
     </div>
   );
 }
@@ -546,21 +477,26 @@ function ObjectListEditor({ items, itemFields, onChange, newItem }) {
   const list = items || [];
   const updateItem = (i, fieldKey, value) =>
     onChange(list.map((it, idx) => (idx === i ? { ...it, [fieldKey]: value } : it)));
+  const titleOf = (item) => item?.title || item?.name || item?.label || item?.q || item?.year || "";
 
   return (
-    <div>
+    <div style={{ display: "grid", gap: 12 }}>
       {list.map((item, i) => (
-        <div key={i} style={styles.itemCard}>
-          <div style={styles.itemCardHeader}>
-            <span style={styles.itemCardIndex}>#{i + 1}</span>
-            <button type="button" style={styles.dangerBtnSm} onClick={() => onChange(list.filter((_, idx) => idx !== i))}>Remove</button>
+        <div key={i} className="ws-item">
+          <div className="ws-item-head">
+            <span className="ws-index">{i + 1}</span>
+            <span className="ws-item-title">{titleOf(item) || <span className="dc-muted">Untitled</span>}</span>
+            <Button size="sm" variant="ghost" Icon={Trash2} onClick={() => onChange(list.filter((_, idx) => idx !== i))}>Remove</Button>
           </div>
-          {itemFields.map((f) => (
-            <FieldInput key={f.key} field={f} value={item?.[f.key]} onChange={(v) => updateItem(i, f.key, v)} />
-          ))}
+          <div className="ws-fields">
+            {itemFields.map((f) => (
+              <FieldInput key={f.key} field={f} value={item?.[f.key]} onChange={(v) => updateItem(i, f.key, v)} />
+            ))}
+          </div>
         </div>
       ))}
-      <button type="button" style={styles.secondaryBtn} onClick={() => onChange([...list, newItem()])}>+ Add</button>
+      {!list.length && <div className="dc-muted" style={{ fontSize: 13 }}>No items yet.</div>}
+      <div><Button size="sm" Icon={Plus} onClick={() => onChange([...list, newItem()])}>Add item</Button></div>
     </div>
   );
 }
@@ -579,13 +515,15 @@ function ObjectSection({ section, data, onChange }) {
   const updateField = (fieldKey, value) => onChange({ ...obj, [fieldKey]: value });
 
   return (
-    <div>
-      {section.fields.map((f) => (
-        <FieldInput key={f.key} field={f} value={obj[f.key]} onChange={(v) => updateField(f.key, v)} />
-      ))}
+    <div style={{ display: "grid", gap: 22 }}>
+      <div className="ws-fields">
+        {section.fields.map((f) => (
+          <FieldInput key={f.key} field={f} value={obj[f.key]} onChange={(v) => updateField(f.key, v)} />
+        ))}
+      </div>
       {(section.subLists || []).map((sl) => (
-        <div key={sl.key} style={styles.field}>
-          <label style={styles.label}>{sl.label}</label>
+        <div key={sl.key}>
+          <h3 className="ws-sub-title">{sl.label}</h3>
           {sl.itemType === "string" ? (
             <StringListEditor items={obj[sl.key]} onChange={(v) => updateField(sl.key, v)} newItem={sl.newItem} />
           ) : (
@@ -607,20 +545,20 @@ const PAGE_HERO_FIELDS = [
 function PageHeroesSection({ data, onChange }) {
   const obj = data || {};
   return (
-    <div>
+    <div style={{ display: "grid", gap: 12 }}>
       {PAGE_HERO_KEYS.map((p) => (
-        <div key={p.key} style={styles.itemCard}>
-          <div style={styles.itemCardHeader}>
-            <span style={styles.itemCardIndex}>{p.label}</span>
+        <div key={p.key} className="ws-item">
+          <div className="ws-item-head"><span className="ws-item-title">{p.label}</span></div>
+          <div className="ws-fields">
+            {PAGE_HERO_FIELDS.map((f) => (
+              <FieldInput
+                key={f.key}
+                field={f}
+                value={obj[p.key]?.[f.key]}
+                onChange={(v) => onChange({ ...obj, [p.key]: { ...(obj[p.key] || {}), [f.key]: v } })}
+              />
+            ))}
           </div>
-          {PAGE_HERO_FIELDS.map((f) => (
-            <FieldInput
-              key={f.key}
-              field={f}
-              value={obj[p.key]?.[f.key]}
-              onChange={(v) => onChange({ ...obj, [p.key]: { ...(obj[p.key] || {}), [f.key]: v } })}
-            />
-          ))}
         </div>
       ))}
     </div>
@@ -659,24 +597,16 @@ function ThemePickerSection({ data, onChange }) {
 
   return (
     <div>
-      <p style={styles.hint}>
-        Choose the color theme applied across the whole public website — every button, header, and badge follows
-        this. Pick a swatch, or use Randomize to try one, then click Save above to make it live.
+      <p className="dc-muted" style={{ fontSize: 13.5, margin: "0 0 14px" }}>
+        The colour theme for the whole public website: buttons, headers and badges all follow it. Pick a swatch, then select Save.
       </p>
-      <div style={styles.themeActionsRow}>
-        <button
-          type="button"
-          style={styles.secondaryBtn}
-          onClick={() => onChange({ ...obj, presetKey: DEFAULT_THEME_PRESET_KEY })}
-          disabled={current === DEFAULT_THEME_PRESET_KEY}
-        >
-          Reset to Default
-        </button>
-        <button type="button" style={styles.secondaryBtn} onClick={randomize}>
-          🎲 Randomize
-        </button>
+      <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+        <Button size="sm" Icon={RotateCcw} onClick={() => onChange({ ...obj, presetKey: DEFAULT_THEME_PRESET_KEY })} disabled={current === DEFAULT_THEME_PRESET_KEY}>
+          Reset to default
+        </Button>
+        <Button size="sm" Icon={Shuffle} onClick={randomize}>Random</Button>
       </div>
-      <div style={styles.themeSwatchGrid}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 12 }}>
         {THEME_PRESETS.map((p) => {
           const selected = p.key === current;
           return (
@@ -684,14 +614,16 @@ function ThemePickerSection({ data, onChange }) {
               key={p.key}
               type="button"
               onClick={() => onChange({ ...obj, presetKey: p.key })}
-              style={{ ...styles.themeSwatchCard, ...(selected ? styles.themeSwatchCardSelected : {}) }}
+              className="ws-swatch"
+              aria-pressed={selected}
             >
-              <span style={styles.themeSwatchChips}>
-                <span style={{ ...styles.themeSwatchChip, background: p.primary }} />
-                <span style={{ ...styles.themeSwatchChip, background: p.accent }} />
+              <span style={{ display: "flex", gap: 6 }}>
+                {/* Preset colours are data (the public site's palette), not UI colours. */}
+                <span className="ws-chip" style={{ background: p.primary }} />
+                <span className="ws-chip" style={{ background: p.accent }} />
               </span>
-              <span style={styles.themeSwatchLabel}>{p.label}</span>
-              {selected && <span style={styles.themeSwatchBadge}>Current</span>}
+              <span style={{ fontSize: 13.5, fontWeight: 500 }}>{p.label}</span>
+              {selected && <span style={{ position: "absolute", top: 10, right: 10 }}><Badge tone="success">Current</Badge></span>}
             </button>
           );
         })}
@@ -702,8 +634,17 @@ function ThemePickerSection({ data, onChange }) {
 
 /* ================= PAGE ================= */
 export default function Website() {
+  return (
+    <ConfirmProvider>
+      <WebsiteInner />
+    </ConfirmProvider>
+  );
+}
+
+function WebsiteInner() {
   const { theme, toggleTheme } = useTheme();
-  useEffect(() => { injectDesignTokens(); }, []);
+  const askConfirm = useConfirm();
+  const [railFilter, setRailFilter] = useState("");
 
   const [activeKey, setActiveKey] = useState(SECTIONS[0].key);
   const [data, setData] = useState({});
@@ -720,7 +661,7 @@ export default function Website() {
   const activeSection = SECTIONS.find((s) => s.key === activeKey);
 
   const notify = (msg, isError = false) => {
-    setToast({ msg, isError });
+    setToast({ msg, type: isError ? "error" : "success", id: Date.now() });
     setTimeout(() => setToast(null), 3200);
   };
 
@@ -755,7 +696,7 @@ export default function Website() {
     setSaving(true);
     try {
       await API.put(`/website/${key}`, { content: data[key] });
-      notify("Saved — live on the website within about a minute.");
+      notify("Saved. Live on the website within about a minute.");
       loadSection(key);
     } catch (err) {
       notify(err?.response?.data?.message || "Save failed", true);
@@ -779,11 +720,11 @@ export default function Website() {
   };
 
   const restoreVersion = async (id) => {
-    if (!window.confirm("Restore this version? The current content for this section will be replaced (this itself can be undone from History afterwards).")) return;
+    if (!(await askConfirm("Restore this version? It replaces the current content of this section. The restore is saved as a new version, so you can undo it from History.", { confirmLabel: "Restore" }))) return;
     setRestoringId(id);
     try {
       await API.post(`/website/${activeKey}/restore/${id}`);
-      notify("Restored — live on the website within about a minute.");
+      notify("Restored. Live on the website within about a minute.");
       setHistoryOpen(false);
       loadSection(activeKey);
     } catch (err) {
@@ -794,7 +735,9 @@ export default function Website() {
   };
 
   const renderActiveSection = () => {
-    if (!loadedKeys[activeKey]) return <p style={styles.hint}>Loading…</p>;
+    if (!loadedKeys[activeKey]) return (
+      <div style={{ display: "grid", gap: 14 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={i % 2 ? 80 : 40} />)}</div>
+    );
     const value = data[activeKey];
     const onChange = (v) => setSectionData(activeKey, v);
 
@@ -805,180 +748,135 @@ export default function Website() {
   };
 
   const activeMeta = meta[activeKey];
+  const railSections = useMemo(
+    () => SECTIONS.filter((s) => s.label.toLowerCase().includes(railFilter.toLowerCase())),
+    [railFilter]
+  );
 
   return (
-    <div className="pz-app" style={styles.page}>
-      {toast && (
-        <div style={{ ...styles.toast, background: toast.isError ? "var(--destructive)" : "var(--success)" }}>
-          {toast.msg}
-        </div>
-      )}
+    <NotifyCtx.Provider value={notify}>
+      <Screen>
+        <style>{WS_CSS}</style>
+        <Toast toast={toast} />
 
-      <div style={styles.topbar}>
-        <div>
-          <h1 style={styles.title}>Website Content</h1>
-          <p style={styles.subtitle}>
-            Edits here — including photos — go live on the public marketing website, usually within about a minute.
-            Site navigation (menus and page routing) isn&rsquo;t editable here; only content and images are.
-          </p>
-        </div>
-        <button
-          onClick={toggleTheme}
-          style={styles.iconBtn}
-          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-        >
-          {theme === "dark" ? "☀" : "🌙"}
-        </button>
-      </div>
+        <PageHeader
+          title="Website content"
+          Icon={Globe}
+          desc="Changes here, including photos, go live on the public website within about a minute. Menus and page routing aren't editable here."
+          actions={<ThemeToggle theme={theme} onToggle={toggleTheme} />}
+        />
 
-      <div style={styles.layout}>
-        <div style={styles.tabRail}>
-          {SECTIONS.map((s) => (
-            <button key={s.key} style={activeKey === s.key ? styles.tabActive : styles.tab} onClick={() => setActiveKey(s.key)}>
-              {s.label}
-            </button>
-          ))}
-        </div>
-
-        <div style={styles.card}>
-          <div style={styles.cardHeader}>
-            <h2 style={styles.sectionTitle}>{activeSection.label}</h2>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              {activeMeta?.updated_at && (
-                <span style={styles.hint}>
-                  Last saved {new Date(activeMeta.updated_at).toLocaleString()}
-                  {activeMeta.updated_by_name ? ` by ${activeMeta.updated_by_name}` : ""}
-                </span>
-              )}
-              <button style={styles.secondaryBtn} onClick={openHistory} disabled={loading}>
-                History
-              </button>
-              <button style={styles.primaryBtn} onClick={() => saveSection(activeKey)} disabled={saving || loading}>
-                {saving ? "Saving…" : "Save"}
-              </button>
+        <div className="ws-layout">
+          <nav className="dc-panel ws-rail" aria-label="Website sections">
+            <div className="dc-input-wrap" style={{ marginBottom: 8 }}>
+              <Search size={14} />
+              <input className="dc-input" value={railFilter} onChange={(e) => setRailFilter(e.target.value)} placeholder="Find a section" aria-label="Find a section" style={{ height: 34 }} />
             </div>
-          </div>
+            {railSections.map((s) => (
+              <button key={s.key} type="button" className="ws-rail-item" aria-current={activeKey === s.key ? "page" : undefined} onClick={() => setActiveKey(s.key)}>
+                {s.label}
+              </button>
+            ))}
+            {!railSections.length && <div className="dc-muted" style={{ fontSize: 12.5, padding: "8px 10px" }}>No matching section.</div>}
+          </nav>
 
-          {renderActiveSection()}
-        </div>
-      </div>
-
-      {historyOpen && (
-        <div style={styles.modalOverlay} onClick={() => setHistoryOpen(false)}>
-          <div style={styles.modalCard} onClick={(e) => e.stopPropagation()}>
-            <div style={styles.modalHeader}>
-              <h3 style={styles.sectionTitle}>History — {activeSection.label}</h3>
-              <button style={styles.iconBtn} onClick={() => setHistoryOpen(false)} aria-label="Close">✕</button>
-            </div>
-            <p style={styles.hint}>
-              The last {historyVersions.length || 0} saved version{historyVersions.length === 1 ? "" : "s"} of this
-              section. Restoring replaces the current content — it's saved as a new version too, so it can be undone.
-            </p>
-            {historyLoading ? (
-              <p style={styles.hint}>Loading…</p>
-            ) : historyVersions.length === 0 ? (
-              <p style={styles.hint}>No saved history yet for this section.</p>
-            ) : (
-              <div style={styles.historyList}>
-                {historyVersions.map((v, i) => (
-                  <div key={v.id} style={styles.historyRow}>
-                    <div>
-                      <div style={styles.historyWhen}>
-                        {new Date(v.updated_at).toLocaleString()}
-                        {i === 0 && <span style={styles.historyCurrentBadge}>Most recent</span>}
-                      </div>
-                      <div style={styles.hint}>{v.updated_by_name || "Unknown"}</div>
-                    </div>
-                    <button
-                      style={styles.secondaryBtn}
-                      onClick={() => restoreVersion(v.id)}
-                      disabled={restoringId === v.id || i === 0}
-                      title={i === 0 ? "This is already the current version" : "Restore this version"}
-                    >
-                      {restoringId === v.id ? "Restoring…" : "Restore"}
-                    </button>
-                  </div>
-                ))}
+          <section className="dc-panel" style={{ minWidth: 0 }}>
+            <div className="dc-panel-head ws-sticky">
+              <div style={{ minWidth: 0 }}>
+                <h2 className="dc-panel-title">{activeSection.label}</h2>
+                <p className="dc-panel-desc">
+                  {activeMeta?.updated_at
+                    ? <>Last saved {new Date(activeMeta.updated_at).toLocaleString()}{activeMeta.updated_by_name ? ` by ${activeMeta.updated_by_name}` : ""}</>
+                    : "Not saved yet"}
+                </p>
               </div>
-            )}
-          </div>
+              <div className="dc-panel-actions" style={{ display: "flex", gap: 8 }}>
+                <Button Icon={History} onClick={openHistory} disabled={loading}>History</Button>
+                <Button variant="primary" Icon={Save} loading={saving} onClick={() => saveSection(activeKey)} disabled={saving || loading}>
+                  {saving ? "Saving…" : "Save"}
+                </Button>
+              </div>
+            </div>
+            <div className="dc-panel-body" style={{ paddingTop: 20 }}>
+              {renderActiveSection()}
+            </div>
+          </section>
         </div>
-      )}
-    </div>
+
+        {historyOpen && (
+          <PageOverlay
+            title={`History: ${activeSection.label}`}
+            desc="The last saved versions of this section. Restoring replaces the current content and is saved as a new version, so it can be undone."
+            Icon={History}
+            onClose={() => setHistoryOpen(false)}
+            backLabel="Back to editor"
+          >
+            <div>
+              {historyLoading ? (
+                <div style={{ display: "grid", gap: 10 }}>{[0, 1, 2].map((i) => <Skeleton key={i} h={44} />)}</div>
+              ) : historyVersions.length === 0 ? (
+                <EmptyState Icon={History} title="No saved history yet" hint="Every save of this section is kept here." />
+              ) : (
+                <div className="dc-list">
+                  {historyVersions.map((v, i) => (
+                    <div key={v.id} className="dc-list-row">
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="dc-list-title dc-num" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          {new Date(v.updated_at).toLocaleString()}
+                          {i === 0 && <Badge tone="success">Current</Badge>}
+                        </div>
+                        <div className="dc-list-sub">{v.updated_by_name || "Unknown"}</div>
+                      </div>
+                      <Button
+                        size="sm"
+                        Icon={i === 0 ? Check : RotateCw}
+                        loading={restoringId === v.id}
+                        onClick={() => restoreVersion(v.id)}
+                        disabled={restoringId === v.id || i === 0}
+                        title={i === 0 ? "This is already the current version" : "Restore this version"}
+                      >
+                        {restoringId === v.id ? "Restoring…" : i === 0 ? "Current" : "Restore"}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </PageOverlay>
+        )}
+      </Screen>
+    </NotifyCtx.Provider>
   );
 }
 
-const styles = {
-  page: { background: "var(--bg)", minHeight: "100vh", color: "var(--text)", fontFamily: "'Inter', system-ui, sans-serif", padding: 24 },
-  modalOverlay: { position: "fixed", inset: 0, background: "var(--bg)", display: "flex", alignItems: "stretch", justifyContent: "stretch", zIndex: 1000, overflowY: "auto" },
-  modalCard: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 0, padding: 28, width: "100%", minHeight: "100%", boxSizing: "border-box", overflowY: "auto" },
-  modalHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
-  historyList: { display: "flex", flexDirection: "column", gap: 10, marginTop: 14 },
-  historyRow: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "10px 12px", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", background: "var(--card-elevated)" },
-  historyWhen: { fontSize: 13, fontWeight: 600, color: "var(--text)", display: "flex", alignItems: "center", gap: 8 },
-  historyCurrentBadge: { fontSize: 10.5, fontWeight: 700, color: "var(--success)", background: "color-mix(in srgb, var(--success) 15%, transparent)", padding: "2px 7px", borderRadius: 999 },
-  topbar: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20, gap: 16, flexWrap: "wrap" },
-  title: { margin: 0, fontSize: 24, fontWeight: 800, color: "var(--text)" },
-  subtitle: { margin: "4px 0 0", fontSize: 13, color: "var(--text-secondary)", maxWidth: 620 },
-  iconBtn: {
-    background: "var(--card)", border: "1px solid var(--border)", color: "var(--text-secondary)",
-    width: 38, height: 38, borderRadius: "var(--radius-sm)", display: "flex", alignItems: "center",
-    justifyContent: "center", cursor: "pointer", fontSize: 15, flexShrink: 0,
-  },
-  layout: { display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" },
-  tabRail: { display: "flex", flexDirection: "column", gap: 4, minWidth: 240, flexShrink: 0, maxHeight: "80vh", overflowY: "auto" },
-  tab: {
-    textAlign: "left", padding: "9px 14px", borderRadius: "var(--radius-sm)", border: "1px solid transparent",
-    background: "transparent", color: "var(--text-secondary)", cursor: "pointer", fontSize: 13, fontWeight: 600,
-  },
-  tabActive: {
-    textAlign: "left", padding: "9px 14px", borderRadius: "var(--radius-sm)", border: "1px solid var(--primary)",
-    background: "var(--primary-tint)", color: "var(--primary)", cursor: "pointer", fontSize: 13, fontWeight: 700,
-  },
-  card: {
-    flex: 1, minWidth: 340, background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius)",
-    padding: 22, boxShadow: "var(--shadow-sm)",
-  },
-  cardHeader: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10, marginBottom: 18 },
-  sectionTitle: { margin: 0, fontSize: 16, fontWeight: 800, color: "var(--text)", paddingLeft: 10 },
-  hint: { fontSize: 11.5, color: "var(--text-muted)" },
-  field: { marginBottom: 16 },
-  label: { display: "block", marginBottom: 6, fontSize: 12, fontWeight: 700, color: "var(--text-secondary)" },
-  input: {
-    width: "100%", padding: 10, borderRadius: "var(--radius-sm)", border: "1px solid var(--border)",
-    background: "var(--card)", color: "var(--text)", outline: "none", fontSize: 13.5, boxSizing: "border-box",
-  },
-  textarea: {
-    width: "100%", minHeight: 70, padding: 10, borderRadius: "var(--radius-sm)", border: "1px solid var(--border)",
-    background: "var(--card)", color: "var(--text)", outline: "none", fontSize: 13.5, boxSizing: "border-box", resize: "vertical",
-  },
-  listRow: { display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 10 },
-  checkboxRow: { display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-secondary)", marginBottom: 16, fontWeight: 600 },
-  itemCard: { background: "var(--card-elevated)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: 14, marginBottom: 14 },
-  itemCardHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 },
-  itemCardIndex: { fontSize: 11.5, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.4 },
-  primaryBtn: { background: "var(--primary)", padding: "9px 16px", color: "#fff", border: "1px solid var(--primary)", borderRadius: "var(--radius-sm)", cursor: "pointer", fontWeight: 700, fontSize: 13 },
-  secondaryBtn: { border: "1px solid var(--border)", background: "var(--card)", padding: "8px 14px", borderRadius: "var(--radius-sm)", cursor: "pointer", color: "var(--text)", fontSize: 13, fontWeight: 600 },
-  dangerBtnSm: { border: "1px solid var(--destructive)", background: "var(--destructive-tint)", color: "var(--destructive)", padding: "6px 10px", borderRadius: 6, cursor: "pointer", fontSize: 12, fontWeight: 600, flexShrink: 0 },
-  imageFieldRow: { display: "flex", gap: 12, alignItems: "flex-start" },
-  imageThumb: { width: 96, height: 72, objectFit: "cover", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)", background: "var(--card-elevated)" },
-  imageThumbEmpty: { width: 96, height: 72, borderRadius: "var(--radius-sm)", border: "1px dashed var(--border)", background: "var(--card-elevated)", color: "var(--text-muted)", fontSize: 10.5, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", padding: 4 },
-  fileLink: { display: "flex", alignItems: "center", width: 220, minHeight: 72, padding: "8px 12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)", background: "var(--card-elevated)", color: "var(--primary)", fontSize: 12.5, fontWeight: 600, textDecoration: "none", wordBreak: "break-all" },
-  themeActionsRow: { display: "flex", gap: 10, marginBottom: 18 },
-  themeSwatchGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12 },
-  themeSwatchCard: { position: "relative", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10, padding: 14, borderRadius: "var(--radius-md)", border: "1.5px solid var(--border)", background: "var(--card)", cursor: "pointer", textAlign: "left" },
-  themeSwatchCardSelected: { borderColor: "var(--primary)", boxShadow: "0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent)" },
-  themeSwatchChips: { display: "flex", gap: 6 },
-  themeSwatchChip: { width: 28, height: 28, borderRadius: "50%", border: "1px solid rgba(0,0,0,0.1)" },
-  themeSwatchLabel: { fontSize: 13, fontWeight: 700, color: "var(--text)" },
-  themeSwatchBadge: { position: "absolute", top: 10, right: 10, fontSize: 10, fontWeight: 700, color: "var(--success)", background: "color-mix(in srgb, var(--success) 15%, transparent)", padding: "2px 8px", borderRadius: 999 },
-  imageListGrid: { display: "flex", flexWrap: "wrap", gap: 10, marginTop: 4 },
-  imageListThumbWrap: { position: "relative", width: 96, height: 72 },
-  imageListRemoveBtn: { position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: "50%", border: "1px solid var(--destructive)", background: "var(--destructive)", color: "#fff", fontSize: 11, lineHeight: "18px", cursor: "pointer", padding: 0 },
-  imageListAddBtn: { width: 96, height: 72, borderRadius: "var(--radius-sm)", border: "1px dashed var(--border)", background: "var(--card-elevated)", color: "var(--text-secondary)", fontSize: 11.5, fontWeight: 600, cursor: "pointer" },
-  toast: {
-    position: "fixed", top: 16, right: 16, zIndex: 999, color: "#fff", padding: "10px 16px", borderRadius: 8,
-    boxShadow: "var(--shadow)", maxWidth: "90vw", fontWeight: 600, fontSize: 13,
-  },
-};
+const WS_CSS = `
+  .ws-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .ws-layout { grid-template-columns: minmax(0, 1fr); } .ws-rail { position: static !important; max-height: 280px !important; } }
+  .ws-rail { padding: 10px; position: sticky; top: calc(var(--navbar-h, 0px) + 16px); max-height: calc(100vh - var(--navbar-h, 0px) - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .ws-rail-item { text-align: left; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; font-size: 13.5px; cursor: pointer; }
+  .ws-rail-item:hover { background: var(--hover); color: var(--text); }
+  .ws-rail-item[aria-current='page'] { background: var(--primary-tint); color: var(--primary); font-weight: 500; }
+  .ws-sticky { position: sticky; top: var(--navbar-h, 0px); z-index: 2; background: var(--card); padding-bottom: 14px; border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
+  .ws-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 760px) { .ws-fields { grid-template-columns: minmax(0, 1fr); } }
+  .ws-fields > .ws-wide { grid-column: 1 / -1; }
+  .ws-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-secondary); align-self: end; min-height: 38px; }
+  .ws-check input { accent-color: var(--primary); width: 16px; height: 16px; }
+  .ws-item { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; background: var(--card); }
+  .ws-item-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .ws-item-title { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ws-index { width: 24px; height: 24px; border-radius: 6px; background: var(--hover); color: var(--text-muted); display: grid; place-items: center; font-size: 12px; font-weight: 500; flex-shrink: 0; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .ws-sub-title { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--text); }
+  .ws-media-row { display: flex; gap: 12px; align-items: flex-start; }
+  .ws-thumb { width: 104px; height: 76px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--hover); display: block; }
+  .ws-thumb-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-muted); font-size: 12px; border-style: dashed; }
+  .ws-thumb-add { cursor: pointer; font: inherit; font-size: 12px; }
+  .ws-thumb-add:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); }
+  .ws-thumb-remove { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border); background: var(--card); color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; padding: 0; box-shadow: var(--shadow-sm); }
+  .ws-thumb-remove:hover { color: var(--destructive); }
+  .ws-file { display: flex; align-items: center; gap: 8px; width: 240px; min-height: 76px; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--hover); color: var(--primary); font-size: 13px; text-decoration: none; word-break: break-all; box-sizing: border-box; }
+  .ws-swatch { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; text-align: left; font: inherit; }
+  .ws-swatch:hover { border-color: var(--border-strong); }
+  .ws-swatch[aria-pressed='true'] { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-tint); }
+  .ws-chip { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .1); }
+`;

@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
+import {
+  ClipboardCheck, LayoutDashboard, Database, Shuffle, Send, CalendarDays, UserCheck, FileText, History,
+  Mail, Search, Plus, Pencil, Trash2, Save, X, Check, Download, FileDown, Printer, RotateCcw, Wand2,
+  MapPin, School, Users, GraduationCap, AlertTriangle, Inbox,
+} from "lucide-react";
 import API from "../api";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import { getSchoolInfo, schoolInfoFromSettings, schoolHeaderHtml } from "../utils/schoolInfo";
@@ -8,6 +13,10 @@ import { getStoredUser } from "../permissions";
 import { downloadCsv as downloadLetterheadCsv } from "../utils/tableExport";
 import ExportButtons from "../components/ExportButtons";
 import { useTheme } from "../context/ThemeContext";
+import {
+  Screen, PageHeader, Panel, Button, Badge, EmptyState, MetricStrip, ProgressBar, Toast, Tabs,
+  PageOverlay, ThemeToggle, ConfirmProvider, useConfirm,
+} from "../components/dashboard/DashboardKit";
 
 const TABS = [
   { id: "dashboard", label: "Dashboard" },
@@ -75,140 +84,21 @@ function formatDateShort(date) {
   return date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-/* ================= THEME =================
-   Practicum no longer keeps its own light/dark palette or localStorage
-   toggle. It shares the single design-token stylesheet (CSS variables
-   on :root / [data-theme='dark']) and the ThemeContext that Dashboard
-   owns, so colors, radii, and shadows stay identical across every page.
-   injectStyles() is idempotent (guarded by the "dash-tokens" id) so
-   it's safe to call again here in case this page is the first one
-   mounted. */
-const injectDesignTokens = () => {
-  if (document.getElementById("dash-tokens")) return;
-  const el = document.createElement("style");
-  el.id = "dash-tokens";
-  el.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-    :root {
-      --bg: #F8FAFC;
-      --card: #FFFFFF;
-      --card-elevated: #FFFFFF;
-      --border: #E2E5EA;
-      --text: #0B0F19;
-      --text-secondary: #384152;
-      --text-muted: #64748B;
-      --primary: #8B1E2D;
-      --primary-dark: #6F1725;
-      --primary-tint: #FBEAEC;
-      --success: #15803D;
-      --success-tint: #ECFDF3;
-      --warning: #B45309;
-      --warning-tint: #FFFBEB;
-      --destructive: #DC2626;
-      --destructive-tint: #FEF2F2;
-      --info: #1D4ED8;
-      --info-tint: #EFF6FF;
-      --shadow-sm: 0 1px 2px rgba(16,24,40,0.04);
-      --shadow: 0 1px 3px rgba(16,24,40,0.06);
-      --radius: 14px;
-      --radius-sm: 10px;
-    }
-    [data-theme='dark'] {
-      --bg: #0F1115;
-      --card: #171A21;
-      --card-elevated: #1D2129;
-      --border: #323844;
-      --text: #FFFFFF;
-      --text-secondary: #C7CCD6;
-      --text-muted: #9198A6;
-      --primary: #E8A0A8;
-      --primary-dark: #F3C0C6;
-      --primary-tint: rgba(139,30,45,0.28);
-      --success: #4ADE80;
-      --success-tint: rgba(22,163,74,0.18);
-      --warning: #FBBF24;
-      --warning-tint: rgba(217,119,6,0.18);
-      --destructive: #FB7185;
-      --destructive-tint: rgba(220,38,38,0.18);
-      --info: #7DA6FF;
-      --info-tint: rgba(37,99,235,0.18);
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
-      --shadow: 0 1px 3px rgba(0,0,0,0.4);
-    }
-    body { background: var(--bg); transition: background-color .2s ease; }
-  `;
-  document.head.appendChild(el);
+const TAB_ICONS = {
+  dashboard: LayoutDashboard, manage: Database, placement: Shuffle, deploy: Send, sessions: CalendarDays,
+  assignments: UserCheck, assess: ClipboardCheck, reports: FileText, logs: History,
 };
 
-/* Injected once — keeps this a single-file component while still giving us
-   real @media queries and CSS variables, which inline style objects can't do. */
-const RESPONSIVE_CSS = `
-  .pz-app, .pz-app input, .pz-app select, .pz-app button, .pz-app textarea { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
-  .pz-app h1, .pz-app h2, .pz-app h3 { font-family: 'Inter', sans-serif; font-weight: 700; letter-spacing: -0.01em; }
-  .pz-app *:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-
-  .pz-progress { position: sticky; top: 0; height: 3px; width: 100%; overflow: hidden; z-index: 50; }
-  .pz-progress .pz-progress-fill { height: 100%; width: 40%; background: var(--primary); opacity: 0; transform: translateX(-100%); }
-  .pz-progress.active .pz-progress-fill { opacity: 1; animation: pz-indeterminate 1.1s ease-in-out infinite; }
-  @keyframes pz-indeterminate {
-    0%   { transform: translateX(-100%); width: 40%; }
-    50%  { width: 60%; }
-    100% { transform: translateX(250%); width: 40%; }
-  }
-
-  .pz-topbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:14px 20px; background:var(--card); border-bottom:1px solid var(--border); }
-
-  .pz-layout { display:flex; }
-  .pz-sidebar { width:200px; background:var(--card); border-right:1px solid var(--border); min-height:calc(100vh - 61px); padding:14px 10px; }
-  .pz-nav-btn { width:100%; padding:10px 12px; margin-bottom:4px; border:1px solid transparent; border-radius:9px; cursor:pointer; text-align:left; font-size:13.5px; font-weight:600; background:transparent; color:var(--text-secondary); transition:background .12s ease, color .12s ease; }
-  .pz-nav-btn:hover { background:var(--primary-tint); color:var(--primary-dark); }
-  .pz-nav-btn.active { background:var(--primary-tint); color:var(--primary); font-weight:700; }
-  .pz-main { flex:1; padding:24px; min-width:0; background:var(--bg); }
-  .pz-table-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
-  .pz-btn-row { display:flex; gap:8px; flex-wrap:wrap; }
-  .pz-letter-container { width:75%; }
-  .pz-modal { padding:16px; }
-  .pz-icon-btn { border:1px solid var(--border); background:var(--card); border-radius:9px; width:36px; height:36px; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:15px; color:var(--text); }
-  .pz-icon-btn:hover { background:var(--bg); }
-  .pz-badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.02em; text-transform:uppercase; }
-  .pz-badge-success { background:var(--success-tint); color:var(--success); }
-  .pz-badge-warn { background:var(--warning-tint); color:var(--warning); }
-  .pz-badge-error { background:var(--destructive-tint); color:var(--destructive); }
-  .pz-badge-info { background:var(--card-elevated); color:var(--text-muted); }
-  .pz-log-row { display:grid; grid-template-columns:150px 100px 160px 1fr; gap:10px; padding:9px 4px; border-bottom:1px solid var(--border); font-size:12.5px; align-items:start; }
-  .pz-log-row.head { color:var(--text-muted); font-weight:700; text-transform:uppercase; font-size:10.5px; letter-spacing:.04em; }
-  .pz-chip { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:999px; border:1px solid var(--border); background:var(--card); font-size:12.5px; cursor:pointer; color:var(--text); }
-  .pz-chip.on { background:var(--primary-tint); border-color:var(--primary); color:var(--primary); font-weight:700; }
-  .pz-teacher-pick { display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border:1px solid var(--border); border-radius:10px; margin-bottom:8px; background:var(--card); }
-  .pz-teacher-pick.checked { border-color:var(--primary); background:var(--primary-tint); }
-
-  @media (max-width: 820px) {
-    .pz-topbar { padding:10px; }
-    .pz-topbar h1 { font-size:16px; }
-    .pz-search { width:100%; order:3; }
-    .pz-session-select { flex:1; min-width:0; }
-    .pz-layout { flex-direction:column; }
-    .pz-sidebar { width:100%; min-height:auto; display:flex; overflow-x:auto; padding:8px; gap:8px; }
-    .pz-nav-btn { width:auto; flex:0 0 auto; margin-bottom:0; white-space:nowrap; }
-    .pz-main { padding:12px; }
-    .pz-card { padding:14px !important; border-radius:12px !important; }
-    .pz-stat-grid { grid-template-columns: repeat(2,1fr) !important; }
-    .pz-letter-container { width:96%; }
-    .pz-btn-row { width:100%; }
-    .pz-btn-row button { flex:1; }
-    .pz-th, .pz-td { font-size:11px !important; padding:6px !important; }
-    .pz-score-input { width:38px !important; }
-    .pz-teacher-block-row { flex-direction:column; align-items:flex-start !important; gap:6px; }
-    .pz-log-row { grid-template-columns:1fr; gap:2px; }
-  }
-
-  @media print {
-    .pz-sidebar, .pz-topbar, .pz-btn-row, .pz-icon-btn { display:none !important; }
-  }
-`;
-
 export default function Practicum() {
+  return (
+    <ConfirmProvider>
+      <PracticumInner />
+    </ConfirmProvider>
+  );
+}
+
+function PracticumInner() {
+  const askConfirm = useConfirm();
   const { settings: school } = useSchoolSettings();
   const schoolName = school?.schoolName || "";
   const schoolShort = school?.shortName || schoolName;
@@ -243,9 +133,6 @@ export default function Practicum() {
   const [assessDrafts, setAssessDrafts] = useState({});
 
   const { theme, toggleTheme } = useTheme();
-  useEffect(() => {
-    injectDesignTokens();
-  }, []);
 
   const [logs, setLogs] = useState(() => {
     try {
@@ -298,18 +185,8 @@ export default function Practicum() {
   const [selectedTeacherIds, setSelectedTeacherIds] = useState([]);
 
   const notify = (msg, isError = false) => {
-    setToast({ msg, isError });
-    setTimeout(() => setToast(null), 3500);
-  };
-
-  const downloadBlob = (content, filename, mime) => {
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-    URL.revokeObjectURL(url);
+    setToast({ msg, type: isError ? "error" : "success", id: Date.now() });
+    setTimeout(() => setToast(null), 3200);
   };
 
   const safeGet = async (url) => {
@@ -341,8 +218,9 @@ export default function Practicum() {
       return { error: err?.response?.data?.error || "Request failed" };
     }
   };
-  const confirmThen = (msg, fn) => {
-    if (window.confirm(msg)) fn();
+  /* In-page confirm (no browser dialog). Every caller is destructive. */
+  const confirmThen = async (msg, fn, opts = {}) => {
+    if (await askConfirm(msg, { confirmLabel: "Continue", danger: true, ...opts })) fn();
   };
 
   const loadAll = async () => {
@@ -427,7 +305,7 @@ export default function Practicum() {
   };
 
   const deleteSession = (id, title) => {
-    confirmThen(`Delete session "${title}" and ALL its assignments/assessments? This cannot be undone.`, async () => {
+    confirmThen(`Delete session "${title}" and all of its assignments and assessments? This cannot be undone.`, async () => {
       const result = await safeDelete(`/practicum/${id}`);
       if (result?.error) {
         addLog("Session delete failed", result.error, "error");
@@ -466,7 +344,7 @@ export default function Practicum() {
 
   const resetAssignments = () => {
     if (!sessionId) return;
-    confirmThen("Remove ALL assignments for this session so you can re-run Auto-Assign from scratch?", async () => {
+    confirmThen("Remove every assignment in this session so auto-assign can start again from scratch?", async () => {
       const result = await safeDelete(`/practicum/assign/session/${sessionId}`);
       if (result?.error) {
         addLog("Reset assignments failed", result.error, "error");
@@ -659,7 +537,7 @@ export default function Practicum() {
 
   const deleteItem = (type, id, label) => {
     const urlMap = { regions: "regions", schools: "schools", teachers: "teachers", students: "students" };
-    confirmThen(`Delete "${label}"?`, async () => {
+    confirmThen(`Delete "${label}"? This cannot be undone.`, async () => {
       const result = await safeDelete(`/practicum/${urlMap[type]}/${id}`);
       if (result?.error) {
         addLog(`${labelForType(type)} delete failed`, result.error, "error");
@@ -720,8 +598,9 @@ export default function Practicum() {
 
     const totalRequested = targets.reduce((sum, t) => sum + t.count, 0);
     if (totalRequested > unassignedStudents.length) {
-      const proceed = window.confirm(
-        `You requested ${totalRequested} placements but only ${unassignedStudents.length} unassigned students are available. Continue and fill as many as possible?`
+      const proceed = await askConfirm(
+        `You requested ${totalRequested} placements but only ${unassignedStudents.length} unassigned students are available. Continue and fill as many as possible?`,
+        { confirmLabel: "Place what is available" }
       );
       if (!proceed) return;
     }
@@ -933,11 +812,11 @@ export default function Practicum() {
           <style>
             body { font-family: Arial, sans-serif; padding: 20px; color: #000; }
             table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-            th, td { border: 1px solid #ccc; padding: 6px 8px; font-size: 12px; text-align: left; }
-            th { background: #8B1E2D; color: #fff; }
+            th, td { border: 1px solid #999; padding: 6px 8px; font-size: 12px; text-align: left; }
+            th { background: #f2f2f2; color: #111; font-weight: 600; }
             .letter { margin-bottom: 30px; }
             .letter + .letter { page-break-before: always; } /* no blank page after the last letter */
-            .header { border-bottom: 2px solid #8B1E2D; margin-bottom: 10px; }
+            .letter { border: 0 !important; border-radius: 0 !important; padding: 0 !important; }
           </style>
         </head>
         <body>${headerHtml}${printContent.innerHTML}</body>
@@ -951,7 +830,7 @@ export default function Practicum() {
   const downloadPDF = async (elementId, filename, logLabel) => {
     const el = document.getElementById(elementId);
     if (!el) return;
-    notify("Generating PDF...");
+    notify("Generating PDF…");
     let headerEl = null;
     if (!el.querySelector(".letter")) {
       headerEl = document.createElement("div");
@@ -1012,1100 +891,1202 @@ export default function Practicum() {
   };
 
 
+  const sessionTitle = reportSession?.title || sessions.find((s) => s.id === sessionId)?.title || "";
+  const lettersCount = groupedLetters.filter((g) => g.students.length).length;
+  const noSession = (
+    <EmptyState Icon={CalendarDays} title="No session selected" hint="Choose a session at the top of the page, or create one under Sessions.">
+      <Button size="sm" onClick={() => setActiveTab("sessions")}>Go to sessions</Button>
+    </EmptyState>
+  );
+  const searchBox = (
+    <div className="dc-input-wrap" style={{ flex: "0 1 240px", minWidth: 200 }}>
+      <Search size={15} />
+      <input
+        className="dc-input"
+        placeholder="Search trainees"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        aria-label="Search assignments"
+      />
+    </div>
+  );
+  const scoreTone = (v) => (v === null || v === undefined ? undefined : v >= 70 ? "success" : v >= 50 ? "info" : v >= 40 ? "warning" : "danger");
+
   return (
-    <div className="pz-app" style={styles.page}>
-      <style>{RESPONSIVE_CSS}</style>
+    <Screen className="pz-app">
+      <style>{PZ_CSS}</style>
+      <Toast toast={toast} />
 
-      {toast && (
-        <div
-          className="pz-badge"
-          style={{
-            ...styles.toast,
-            background: toast.isError ? "var(--destructive)" : "var(--success)",
-          }}
-        >
-          {toast.msg}
-        </div>
-      )}
-
-      <div className="pz-topbar">
-        <h1 style={styles.logo}>Practicum</h1>
-
-        <input
-          className="pz-search"
-          placeholder="Search student, teacher, school, region..."
-          style={styles.search}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <select
-            className="pz-session-select"
-            style={styles.sessionSelect}
-            value={sessionId || ""}
-            onChange={(e) => setSessionId(Number(e.target.value))}
-          >
-            <option value="">Select session...</option>
-            {sessions.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title} ({s.term})
-              </option>
-            ))}
-          </select>
-
-          <button style={styles.secondaryBtnFlat} onClick={() => setShowLetters(true)}>
-            Letters
-          </button>
-
-          <button
-            className="pz-icon-btn"
-            title="Toggle theme"
-            aria-label="Toggle color theme"
-            onClick={toggleTheme}
-          >
-            {theme === "dark" ? "☀" : "🌙"}
-          </button>
-
-          <div style={styles.profile}>Admin</div>
-        </div>
-      </div>
+      <PageHeader
+        title="Practicum"
+        Icon={ClipboardCheck}
+        desc={loading ? "Working…" : "Teaching practice: placement, supervision, assessments and letters."}
+        actions={
+          <>
+            <select
+              className="dc-select"
+              style={{ width: 280, maxWidth: "100%" }}
+              value={sessionId || ""}
+              onChange={(e) => setSessionId(Number(e.target.value))}
+              aria-label="Practicum session"
+            >
+              <option value="">Select session…</option>
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title} ({s.term})
+                </option>
+              ))}
+            </select>
+            <Button Icon={Mail} onClick={() => setShowLetters(true)} disabled={!sessionId}>Letters</Button>
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
+          </>
+        }
+      />
 
       <div className="pz-layout">
-        <div className="pz-sidebar">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              className={`pz-nav-btn ${activeTab === tab.id ? "active" : ""}`}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <nav className="dc-panel pz-rail" aria-label="Practicum sections">
+          {TABS.map((tab) => {
+            const TabIcon = TAB_ICONS[tab.id];
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                className="pz-rail-item"
+                aria-current={activeTab === tab.id ? "page" : undefined}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                {TabIcon && <TabIcon size={16} />}
+                <span>{tab.label}</span>
+                {tab.id === "logs" && logs.length > 0 && <span className="pz-rail-count">{logs.length}</span>}
+              </button>
+            );
+          })}
+        </nav>
 
         <div className="pz-main">
-          <div className={`pz-progress ${loading ? "active" : ""}`}>
-  <div className="pz-progress-fill" />
-</div>
-
           {activeTab === "dashboard" && (
-            <div className="pz-card" style={styles.card}>
-              <h2 style={styles.sectionTitle}>Overview</h2>
-              <div className="pz-stat-grid" style={styles.statGrid}>
-                <StatCard label="Regions" value={stats.regions} />
-                <StatCard label="Schools" value={stats.schools} />
-                <StatCard label="Teachers" value={stats.teachers} />
-                <StatCard label="Students" value={stats.students} />
-                <StatCard label="Sessions" value={stats.sessions} />
-                <StatCard label="Without a school" value={stats.noSchool} tone="warn" />
-                <StatCard label="Unassigned (current session)" value={stats.unassigned} tone="warn" />
-                <StatCard label="Assessment completion" value={`${stats.completion}%`} tone="success" />
-              </div>
-
-              <h3 style={styles.toggle}>Students per region</h3>
-              <div style={styles.grid}>
-                {meta.regions.map((r) => {
-                  const count = meta.students.filter((s) => s.regionId === r.id).length;
-                  const schoolCount = meta.schools.filter((sc) => sc.regionId === r.id).length;
-                  return (
-                    <div key={r.id} style={styles.userCard}>
-                      <b>{r.name}</b>
-                      <div style={styles.userCardSub}>{count} students · {schoolCount} schools</div>
+            <>
+              <MetricStrip
+                loading={loading && !meta.students.length}
+                items={[
+                  { label: "Students", value: stats.students, Icon: GraduationCap, foot: `${stats.noSchool} without a school` },
+                  { label: "Teachers", value: stats.teachers, Icon: Users, foot: `${stats.regions} region${stats.regions === 1 ? "" : "s"}` },
+                  { label: "Schools", value: stats.schools, Icon: School, foot: `${stats.sessions} session${stats.sessions === 1 ? "" : "s"}` },
+                  { label: "Assessment completion", value: stats.completion, suffix: "%", Icon: ClipboardCheck, foot: sessionTitle || "No session selected" },
+                ]}
+              />
+              <div className="dc-grid dc-grid-main">
+                <Panel title="Students per region" Icon={MapPin} desc="Placed students and partner schools in each region.">
+                  {meta.regions.length === 0 ? (
+                    <EmptyState Icon={MapPin} title="No regions yet" hint="Add regions under Manage to group schools and teachers.">
+                      <Button size="sm" onClick={() => { setActiveTab("manage"); setManageTab("regions"); }}>Add a region</Button>
+                    </EmptyState>
+                  ) : (
+                    <div className="dc-list">
+                      {meta.regions.map((r) => {
+                        const count = meta.students.filter((s) => s.regionId === r.id).length;
+                        const schoolCount = meta.schools.filter((sc) => sc.regionId === r.id).length;
+                        return (
+                          <div key={r.id} className="dc-list-row" style={{ alignItems: "center" }}>
+                            <div style={{ flex: "0 0 38%", minWidth: 0 }}>
+                              <div className="dc-list-title">{r.name}</div>
+                              <div className="dc-list-sub">{schoolCount} school{schoolCount === 1 ? "" : "s"}</div>
+                            </div>
+                            <div style={{ flex: 1 }}>
+                              <ProgressBar value={count} max={Math.max(1, meta.students.length)} />
+                            </div>
+                            <div className="dc-num" style={{ width: 90, textAlign: "right", fontSize: 13 }}>{count} student{count === 1 ? "" : "s"}</div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
+                  )}
+                </Panel>
+                <Panel title="Needs attention" Icon={AlertTriangle}>
+                  <div className="dc-list">
+                    <button type="button" className="dc-list-row pz-link-row" onClick={() => setActiveTab("placement")}>
+                      <div style={{ flex: 1 }}>
+                        <div className="dc-list-title">Students without a school</div>
+                        <div className="dc-list-sub">Place them from the Placement section</div>
+                      </div>
+                      <Badge tone={stats.noSchool ? "warning" : "success"}>{stats.noSchool}</Badge>
+                    </button>
+                    <button type="button" className="dc-list-row pz-link-row" onClick={() => setActiveTab("assignments")}>
+                      <div style={{ flex: 1 }}>
+                        <div className="dc-list-title">Not assigned to a teacher</div>
+                        <div className="dc-list-sub">{sessionTitle ? `In ${sessionTitle}` : "Select a session"}</div>
+                      </div>
+                      <Badge tone={stats.unassigned ? "warning" : "success"}>{stats.unassigned}</Badge>
+                    </button>
+                    <button type="button" className="dc-list-row pz-link-row" onClick={() => setActiveTab("assess")}>
+                      <div style={{ flex: 1 }}>
+                        <div className="dc-list-title">Assessments recorded</div>
+                        <div className="dc-list-sub">Six per trainee</div>
+                      </div>
+                      <Badge tone={stats.completion >= 100 ? "success" : "info"}>{stats.completion}%</Badge>
+                    </button>
+                  </div>
+                </Panel>
               </div>
-            </div>
+            </>
           )}
 
           {activeTab === "manage" && (
-            <div className="pz-card" style={styles.card}>
-              <h2 style={styles.sectionTitle}>Manage data</h2>
-
-              <div className="pz-btn-row" style={{ marginTop: 10, marginBottom: 10 }}>
-                {MANAGE_SUBTABS.map((t) => (
-                  <button
-                    key={t.id}
-                    style={manageTab === t.id ? styles.pillActive : styles.pill}
-                    onClick={() => setManageTab(t.id)}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
+            <Panel title="Manage data" Icon={Database} desc="Regions, partner schools, supervising teachers and trainees." bodyStyle={{ paddingTop: 0 }}>
+              <Tabs
+                value={manageTab}
+                onChange={(k) => { setManageTab(k); cancelEdit(); }}
+                tabs={MANAGE_SUBTABS.map((t) => ({ key: t.id, label: t.label, count: meta[t.id]?.length ?? 0 }))}
+              />
 
               {manageTab === "regions" && (
                 <>
-                  <div style={styles.formRow}>
-                    <input
-                      style={styles.input}
-                      placeholder="Region name"
-                      value={regionForm.name}
-                      onChange={(e) => setRegionForm({ name: e.target.value })}
-                    />
-                    <button style={styles.primaryBtn} onClick={createRegion}>
-                      Add region
-                    </button>
-                  </div>
-                  {meta.regions.map((r) => (
-                    <div key={r.id} style={styles.row}>
-                      {editing.type === "regions" && editing.id === r.id ? (
-                        <>
-                          <input
-                            style={{ ...styles.input, marginTop: 0 }}
-                            value={editing.data.name}
-                            onChange={(e) => setEditing({ ...editing, data: { name: e.target.value } })}
-                          />
-                          <div className="pz-btn-row">
-                            <button style={styles.primaryBtn} onClick={saveEdit}>Save</button>
-                            <button style={styles.secondaryBtn} onClick={cancelEdit}>Cancel</button>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div>{r.name}</div>
-                          <div className="pz-btn-row">
-                            <button style={styles.secondaryBtn} onClick={() => startEdit("regions", r)}>Edit</button>
-                            <button style={styles.dangerBtn} onClick={() => deleteItem("regions", r.id, r.name)}>Delete</button>
-                          </div>
-                        </>
-                      )}
+                  <form className="pz-addrow" onSubmit={(e) => { e.preventDefault(); createRegion(); }}>
+                    <label className="dc-field" style={{ flex: "1 1 260px" }}>
+                      <span className="dc-field-label">Region name</span>
+                      <input className="dc-input" placeholder="e.g. Kisumu West" value={regionForm.name} onChange={(e) => setRegionForm({ name: e.target.value })} />
+                    </label>
+                    <Button type="submit" variant="primary" Icon={Plus}>Add region</Button>
+                  </form>
+                  {meta.regions.length === 0 ? (
+                    <EmptyState Icon={MapPin} title="No regions yet" />
+                  ) : (
+                    <div className="dc-table-wrap">
+                      <table className="dc-table" aria-label="Regions">
+                        <thead><tr><th>Region</th><th>Schools</th><th>Teachers</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+                        <tbody>
+                          {meta.regions.map((r) => {
+                            const isEd = editing.type === "regions" && editing.id === r.id;
+                            return (
+                              <tr key={r.id}>
+                                <td>
+                                  {isEd ? (
+                                    <input className="dc-input pz-cell-input" value={editing.data.name} onChange={(e) => setEditing({ ...editing, data: { name: e.target.value } })} aria-label="Region name" autoFocus />
+                                  ) : <span className="pz-strong">{r.name}</span>}
+                                </td>
+                                <td className="dc-num">{meta.schools.filter((s) => s.regionId === r.id).length}</td>
+                                <td className="dc-num">{meta.teachers.filter((t) => t.regionId === r.id).length}</td>
+                                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                  <RowActions isEditing={isEd} onSave={saveEdit} onCancel={cancelEdit} onEdit={() => startEdit("regions", r)} onDelete={() => deleteItem("regions", r.id, r.name)} label={r.name} />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                     </div>
-                  ))}
+                  )}
                 </>
               )}
 
               {manageTab === "schools" && (
                 <>
-                  <div style={styles.formRow}>
-                    <input
-                      style={styles.input}
-                      placeholder="School name"
-                      value={schoolForm.name}
-                      onChange={(e) => setSchoolForm({ ...schoolForm, name: e.target.value })}
-                    />
-                    <select
-                      style={styles.input}
-                      value={schoolForm.regionId}
-                      onChange={(e) => setSchoolForm({ ...schoolForm, regionId: e.target.value })}
-                    >
-                      <option value="">Select region...</option>
-                      {meta.regions.map((r) => (
-                        <option key={r.id} value={r.id}>{r.name}</option>
-                      ))}
-                    </select>
-                    <button style={styles.primaryBtn} onClick={createSchool}>Add school</button>
-                  </div>
-                  {meta.schools.map((s) => (
-                    <div key={s.id} style={styles.row}>
-                      {editing.type === "schools" && editing.id === s.id ? (
-                        <>
-                          <input
-                            style={{ ...styles.input, marginTop: 0 }}
-                            value={editing.data.name}
-                            onChange={(e) => setEditing({ ...editing, data: { ...editing.data, name: e.target.value } })}
-                          />
-                          <select
-                            style={{ ...styles.input, marginTop: 0 }}
-                            value={editing.data.regionId}
-                            onChange={(e) => setEditing({ ...editing, data: { ...editing.data, regionId: e.target.value } })}
-                          >
-                            {meta.regions.map((r) => (
-                              <option key={r.id} value={r.id}>{r.name}</option>
-                            ))}
-                          </select>
-                          <div className="pz-btn-row">
-                            <button style={styles.primaryBtn} onClick={saveEdit}>Save</button>
-                            <button style={styles.secondaryBtn} onClick={cancelEdit}>Cancel</button>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div>{s.name} <span style={styles.muted}>({s.regionName})</span></div>
-                          <div className="pz-btn-row">
-                            <button style={styles.secondaryBtn} onClick={() => startEdit("schools", s)}>Edit</button>
-                            <button style={styles.dangerBtn} onClick={() => deleteItem("schools", s.id, s.name)}>Delete</button>
-                          </div>
-                        </>
-                      )}
+                  <form className="pz-addrow" onSubmit={(e) => { e.preventDefault(); createSchool(); }}>
+                    <label className="dc-field" style={{ flex: "2 1 260px" }}>
+                      <span className="dc-field-label">School name</span>
+                      <input className="dc-input" placeholder="e.g. Kibos Primary School" value={schoolForm.name} onChange={(e) => setSchoolForm({ ...schoolForm, name: e.target.value })} />
+                    </label>
+                    <label className="dc-field" style={{ flex: "1 1 200px" }}>
+                      <span className="dc-field-label">Region</span>
+                      <select className="dc-select" value={schoolForm.regionId} onChange={(e) => setSchoolForm({ ...schoolForm, regionId: e.target.value })}>
+                        <option value="">Select region…</option>
+                        {meta.regions.map((r) => (
+                          <option key={r.id} value={r.id}>{r.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <Button type="submit" variant="primary" Icon={Plus}>Add school</Button>
+                  </form>
+                  {meta.schools.length === 0 ? (
+                    <EmptyState Icon={School} title="No schools yet" hint={meta.regions.length ? undefined : "Add a region first."} />
+                  ) : (
+                    <div className="dc-table-wrap">
+                      <table className="dc-table" aria-label="Schools">
+                        <thead><tr><th>School</th><th>Region</th><th>Students</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+                        <tbody>
+                          {meta.schools.map((s) => {
+                            const isEd = editing.type === "schools" && editing.id === s.id;
+                            return (
+                              <tr key={s.id}>
+                                <td>
+                                  {isEd ? (
+                                    <input className="dc-input pz-cell-input" value={editing.data.name} onChange={(e) => setEditing({ ...editing, data: { ...editing.data, name: e.target.value } })} aria-label="School name" autoFocus />
+                                  ) : <span className="pz-strong">{s.name}</span>}
+                                </td>
+                                <td>
+                                  {isEd ? (
+                                    <select className="dc-select pz-cell-input" value={editing.data.regionId} onChange={(e) => setEditing({ ...editing, data: { ...editing.data, regionId: e.target.value } })} aria-label="Region">
+                                      {meta.regions.map((r) => (
+                                        <option key={r.id} value={r.id}>{r.name}</option>
+                                      ))}
+                                    </select>
+                                  ) : s.regionName}
+                                </td>
+                                <td className="dc-num">{schoolCounts[s.id] || 0}</td>
+                                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                  <RowActions isEditing={isEd} onSave={saveEdit} onCancel={cancelEdit} onEdit={() => startEdit("schools", s)} onDelete={() => deleteItem("schools", s.id, s.name)} label={s.name} />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                     </div>
-                  ))}
+                  )}
                 </>
               )}
 
               {manageTab === "teachers" && (
                 <>
-                  <div style={styles.formRow}>
-                    <input
-                      style={styles.input}
-                      placeholder="Teacher name"
-                      value={teacherForm.name}
-                      onChange={(e) => setTeacherForm({ ...teacherForm, name: e.target.value })}
-                    />
-                    <input
-                      style={styles.input}
-                      placeholder="Phone (optional)"
-                      value={teacherForm.phone}
-                      onChange={(e) => setTeacherForm({ ...teacherForm, phone: e.target.value })}
-                    />
-                    <select
-                      style={styles.input}
-                      value={teacherForm.regionId}
-                      onChange={(e) => setTeacherForm({ ...teacherForm, regionId: e.target.value })}
-                    >
-                      <option value="">Home region (optional)</option>
-                      {meta.regions.map((r) => (
-                        <option key={r.id} value={r.id}>{r.name}</option>
-                      ))}
-                    </select>
-                    <select
-                      style={styles.input}
-                      value={teacherForm.researchDay}
-                      onChange={(e) => setTeacherForm({ ...teacherForm, researchDay: e.target.value })}
-                      title="The day this teacher regularly goes out for practicum supervision"
-                    >
-                      {WEEKDAYS.map((d) => (
-                        <option key={d} value={d}>Research day: {d}</option>
-                      ))}
-                    </select>
-                    <button style={styles.primaryBtn} onClick={createTeacher}>Add teacher</button>
-                  </div>
-                  <p style={styles.hint}>
-                    Every teacher has a standing <b>research day</b>. Use the <b>Deploy</b> tab to send
-                    teachers out on that day, or on a one-off extra day, by region.
+                  <form className="pz-addrow" onSubmit={(e) => { e.preventDefault(); createTeacher(); }}>
+                    <label className="dc-field" style={{ flex: "2 1 220px" }}>
+                      <span className="dc-field-label">Teacher name</span>
+                      <input className="dc-input" value={teacherForm.name} onChange={(e) => setTeacherForm({ ...teacherForm, name: e.target.value })} />
+                    </label>
+                    <label className="dc-field" style={{ flex: "1 1 160px" }}>
+                      <span className="dc-field-label">Phone</span>
+                      <input className="dc-input" placeholder="Optional" value={teacherForm.phone} onChange={(e) => setTeacherForm({ ...teacherForm, phone: e.target.value })} />
+                    </label>
+                    <label className="dc-field" style={{ flex: "1 1 170px" }}>
+                      <span className="dc-field-label">Home region</span>
+                      <select className="dc-select" value={teacherForm.regionId} onChange={(e) => setTeacherForm({ ...teacherForm, regionId: e.target.value })}>
+                        <option value="">Optional</option>
+                        {meta.regions.map((r) => (
+                          <option key={r.id} value={r.id}>{r.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="dc-field" style={{ flex: "1 1 150px" }}>
+                      <span className="dc-field-label">Research day</span>
+                      <select className="dc-select" value={teacherForm.researchDay} onChange={(e) => setTeacherForm({ ...teacherForm, researchDay: e.target.value })} title="The day this teacher regularly goes out for practicum supervision">
+                        {WEEKDAYS.map((d) => (
+                          <option key={d} value={d}>{d}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <Button type="submit" variant="primary" Icon={Plus}>Add teacher</Button>
+                  </form>
+                  <p className="pz-hint">
+                    Each teacher has a standing research day. Use Deploy to send teachers out on that day, or on a one-off extra day, by region.
                   </p>
-                  {meta.teachers.map((t) => (
-                    <div key={t.id} style={styles.row}>
-                      {editing.type === "teachers" && editing.id === t.id ? (
-                        <>
-                          <input
-                            style={{ ...styles.input, marginTop: 0 }}
-                            value={editing.data.name}
-                            onChange={(e) => setEditing({ ...editing, data: { ...editing.data, name: e.target.value } })}
-                          />
-                          <input
-                            style={{ ...styles.input, marginTop: 0 }}
-                            placeholder="Phone"
-                            value={editing.data.phone || ""}
-                            onChange={(e) => setEditing({ ...editing, data: { ...editing.data, phone: e.target.value } })}
-                          />
-                          <select
-                            style={{ ...styles.input, marginTop: 0 }}
-                            value={editing.data.researchDay || "Monday"}
-                            onChange={(e) => setEditing({ ...editing, data: { ...editing.data, researchDay: e.target.value } })}
-                          >
-                            {WEEKDAYS.map((d) => (
-                              <option key={d} value={d}>Research day: {d}</option>
-                            ))}
-                          </select>
-                          <div className="pz-btn-row">
-                            <button style={styles.primaryBtn} onClick={saveEdit}>Save</button>
-                            <button style={styles.secondaryBtn} onClick={cancelEdit}>Cancel</button>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div>
-                            {t.name} {t.phone ? `· ${t.phone}` : ""} <span style={styles.muted}>{t.regionName || ""}</span>{" "}
-                            <span className="pz-badge pz-badge-info">{t.researchDay || "No research day set"}</span>
-                          </div>
-                          <div className="pz-btn-row">
-                            <button style={styles.secondaryBtn} onClick={() => startEdit("teachers", t)}>Edit</button>
-                            <button style={styles.dangerBtn} onClick={() => deleteItem("teachers", t.id, t.name)}>Delete</button>
-                          </div>
-                        </>
-                      )}
+                  {meta.teachers.length === 0 ? (
+                    <EmptyState Icon={Users} title="No teachers yet" />
+                  ) : (
+                    <div className="dc-table-wrap">
+                      <table className="dc-table" aria-label="Supervising teachers">
+                        <thead><tr><th>Teacher</th><th>Phone</th><th>Region</th><th>Research day</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+                        <tbody>
+                          {meta.teachers.map((t) => {
+                            const isEd = editing.type === "teachers" && editing.id === t.id;
+                            return (
+                              <tr key={t.id}>
+                                <td>
+                                  {isEd ? (
+                                    <input className="dc-input pz-cell-input" value={editing.data.name} onChange={(e) => setEditing({ ...editing, data: { ...editing.data, name: e.target.value } })} aria-label="Teacher name" autoFocus />
+                                  ) : <span className="pz-strong">{t.name}</span>}
+                                </td>
+                                <td className="dc-num">
+                                  {isEd ? (
+                                    <input className="dc-input pz-cell-input" placeholder="Phone" value={editing.data.phone || ""} onChange={(e) => setEditing({ ...editing, data: { ...editing.data, phone: e.target.value } })} aria-label="Phone" />
+                                  ) : (t.phone || <span className="dc-muted">—</span>)}
+                                </td>
+                                <td>{t.regionName || <span className="dc-muted">—</span>}</td>
+                                <td>
+                                  {isEd ? (
+                                    <select className="dc-select pz-cell-input" value={editing.data.researchDay || "Monday"} onChange={(e) => setEditing({ ...editing, data: { ...editing.data, researchDay: e.target.value } })} aria-label="Research day">
+                                      {WEEKDAYS.map((d) => (
+                                        <option key={d} value={d}>{d}</option>
+                                      ))}
+                                    </select>
+                                  ) : t.researchDay ? <Badge>{t.researchDay}</Badge> : <span className="dc-muted">Not set</span>}
+                                </td>
+                                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                  <RowActions isEditing={isEd} onSave={saveEdit} onCancel={cancelEdit} onEdit={() => startEdit("teachers", t)} onDelete={() => deleteItem("teachers", t.id, t.name)} label={t.name} />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                     </div>
-                  ))}
+                  )}
                 </>
               )}
 
               {manageTab === "students" && (
                 <>
-                  <div style={styles.formRow}>
-                    <input
-                      style={styles.input}
-                      placeholder="Student name"
-                      value={studentForm.name}
-                      onChange={(e) => setStudentForm({ ...studentForm, name: e.target.value })}
-                    />
-                    <input
-                      style={styles.input}
-                      placeholder="Admission No (optional)"
-                      value={studentForm.admissionNo}
-                      onChange={(e) => setStudentForm({ ...studentForm, admissionNo: e.target.value })}
-                    />
-                    <select
-                      style={styles.input}
-                      value={studentForm.schoolId}
-                      onChange={(e) => setStudentForm({ ...studentForm, schoolId: e.target.value })}
-                    >
-                      <option value="">Select school...</option>
-                      {meta.schools.map((s) => (
-                        <option key={s.id} value={s.id}>{s.name} ({s.regionName})</option>
-                      ))}
-                    </select>
-                    <button style={styles.primaryBtn} onClick={createStudent}>Add student</button>
-                  </div>
-                  <p style={styles.hint}>
-                    Tip: leave "school" unset here and use the <b>Placement</b> tab to distribute several
-                    students across schools automatically.
+                  <form className="pz-addrow" onSubmit={(e) => { e.preventDefault(); createStudent(); }}>
+                    <label className="dc-field" style={{ flex: "2 1 220px" }}>
+                      <span className="dc-field-label">Student name</span>
+                      <input className="dc-input" value={studentForm.name} onChange={(e) => setStudentForm({ ...studentForm, name: e.target.value })} />
+                    </label>
+                    <label className="dc-field" style={{ flex: "1 1 170px" }}>
+                      <span className="dc-field-label">Admission no.</span>
+                      <input className="dc-input" placeholder="Optional" value={studentForm.admissionNo} onChange={(e) => setStudentForm({ ...studentForm, admissionNo: e.target.value })} />
+                    </label>
+                    <label className="dc-field" style={{ flex: "2 1 220px" }}>
+                      <span className="dc-field-label">School</span>
+                      <select className="dc-select" value={studentForm.schoolId} onChange={(e) => setStudentForm({ ...studentForm, schoolId: e.target.value })}>
+                        <option value="">Not placed yet</option>
+                        {meta.schools.map((s) => (
+                          <option key={s.id} value={s.id}>{s.name} ({s.regionName})</option>
+                        ))}
+                      </select>
+                    </label>
+                    <Button type="submit" variant="primary" Icon={Plus}>Add student</Button>
+                  </form>
+                  <p className="pz-hint">
+                    Leave the school unset to place several students across schools at once from Placement.
                   </p>
-                  {meta.students.map((s) => (
-                    <div key={s.id} style={styles.row}>
-                      {editing.type === "students" && editing.id === s.id ? (
-                        <>
-                          <input
-                            style={{ ...styles.input, marginTop: 0 }}
-                            value={editing.data.name}
-                            onChange={(e) => setEditing({ ...editing, data: { ...editing.data, name: e.target.value } })}
-                          />
-                          <select
-                            style={{ ...styles.input, marginTop: 0 }}
-                            value={editing.data.schoolId || ""}
-                            onChange={(e) => setEditing({ ...editing, data: { ...editing.data, schoolId: e.target.value } })}
-                          >
-                            <option value="">No school</option>
-                            {meta.schools.map((sc) => (
-                              <option key={sc.id} value={sc.id}>{sc.name}</option>
-                            ))}
-                          </select>
-                          <div className="pz-btn-row">
-                            <button style={styles.primaryBtn} onClick={saveEdit}>Save</button>
-                            <button style={styles.secondaryBtn} onClick={cancelEdit}>Cancel</button>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div>
-                            {s.name} {s.admissionNo ? `(${s.admissionNo})` : ""}{" "}
-                            <span style={styles.muted}>{s.schoolName ? `${s.schoolName} — ${s.regionName}` : "No school set"}</span>
-                          </div>
-                          <div className="pz-btn-row">
-                            <button style={styles.secondaryBtn} onClick={() => startEdit("students", s)}>Edit</button>
-                            <button style={styles.dangerBtn} onClick={() => deleteItem("students", s.id, s.name)}>Delete</button>
-                          </div>
-                        </>
-                      )}
+                  {meta.students.length === 0 ? (
+                    <EmptyState Icon={GraduationCap} title="No students yet" />
+                  ) : (
+                    <div className="dc-table-wrap">
+                      <table className="dc-table" aria-label="Practicum students">
+                        <thead><tr><th>Student</th><th>Admission no.</th><th>School</th><th>Region</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+                        <tbody>
+                          {meta.students.map((s) => {
+                            const isEd = editing.type === "students" && editing.id === s.id;
+                            return (
+                              <tr key={s.id}>
+                                <td>
+                                  {isEd ? (
+                                    <input className="dc-input pz-cell-input" value={editing.data.name} onChange={(e) => setEditing({ ...editing, data: { ...editing.data, name: e.target.value } })} aria-label="Student name" autoFocus />
+                                  ) : <span className="pz-strong">{s.name}</span>}
+                                </td>
+                                <td className="dc-num">{s.admissionNo || <span className="dc-muted">—</span>}</td>
+                                <td>
+                                  {isEd ? (
+                                    <select className="dc-select pz-cell-input" value={editing.data.schoolId || ""} onChange={(e) => setEditing({ ...editing, data: { ...editing.data, schoolId: e.target.value } })} aria-label="School">
+                                      <option value="">No school</option>
+                                      {meta.schools.map((sc) => (
+                                        <option key={sc.id} value={sc.id}>{sc.name}</option>
+                                      ))}
+                                    </select>
+                                  ) : s.schoolName || <Badge tone="warning">Not placed</Badge>}
+                                </td>
+                                <td>{s.regionName || <span className="dc-muted">—</span>}</td>
+                                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                  <RowActions isEditing={isEd} onSave={saveEdit} onCancel={cancelEdit} onEdit={() => startEdit("students", s)} onDelete={() => deleteItem("students", s.id, s.name)} label={s.name} />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                     </div>
-                  ))}
+                  )}
                 </>
               )}
-            </div>
+            </Panel>
           )}
 
           {activeTab === "placement" && (
-            <div className="pz-card" style={styles.card}>
-              <h2 style={styles.sectionTitle}>Automatic school placement</h2>
-              <p style={styles.hint}>
-                Set how many students each school should receive, then randomize. Students are picked
-                at random from the unassigned pool and distributed to fill each school's target — this
-                does not touch students who already have a school, and it does not affect teacher
-                assignments.
-              </p>
-
-              <div style={styles.placementSummaryRow}>
-                <div style={styles.placementSummaryCard}>
-                  <div style={styles.statValue}>{unassignedStudents.length}</div>
-                  <div style={styles.statLabel}>Unassigned students</div>
+            <Panel
+              title="School placement"
+              Icon={Shuffle}
+              desc="Set how many students each school should receive, then place them at random from the unplaced pool. Students who already have a school, and teacher assignments, are not changed."
+              actions={
+                <>
+                  <Button variant="ghost" onClick={clearTargets} disabled={!totalTargeted}>Clear targets</Button>
+                  <Button variant="primary" Icon={Shuffle} loading={loading} disabled={loading} onClick={randomizePlacement}>Place students</Button>
+                </>
+              }
+            >
+              <div className="pz-summary">
+                <div className="pz-summary-item">
+                  <span className="pz-summary-value dc-num">{unassignedStudents.length}</span>
+                  <span className="dc-muted">Not yet placed</span>
                 </div>
-                <div style={styles.placementSummaryCard}>
-                  <div style={{ ...styles.statValue, color: totalTargeted > unassignedStudents.length ? "var(--warning)" : "var(--text)" }}>
-                    {totalTargeted}
-                  </div>
-                  <div style={styles.statLabel}>Students targeted</div>
+                <div className="pz-summary-item">
+                  <span className="pz-summary-value dc-num" style={{ color: totalTargeted > unassignedStudents.length ? "var(--warning)" : undefined }}>{totalTargeted}</span>
+                  <span className="dc-muted">Targeted</span>
                 </div>
-                <div className="pz-btn-row" style={{ marginLeft: "auto", alignItems: "center" }}>
-                  <button style={styles.secondaryBtn} onClick={clearTargets}>Clear targets</button>
-                  <button style={styles.primaryBtn} onClick={randomizePlacement}>Randomize placement</button>
-                </div>
-              </div>
-
-              <div className="pz-table-wrap">
-                <table style={styles.table}>
-                  <thead>
-                    <tr>
-                      <th className="pz-th" style={styles.th}>School</th>
-                      <th className="pz-th" style={styles.th}>Region</th>
-                      <th className="pz-th" style={styles.th}>Current students</th>
-                      <th className="pz-th" style={styles.th}>Target to add</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {meta.schools.map((s) => (
-                      <tr key={s.id}>
-                        <td className="pz-td" style={styles.td}>{s.name}</td>
-                        <td className="pz-td" style={styles.td}>{s.regionName}</td>
-                        <td className="pz-td" style={styles.td}>{schoolCounts[s.id] || 0}</td>
-                        <td className="pz-td" style={styles.td}>
-                          <input
-                            type="number"
-                            min="0"
-                            className="pz-score-input"
-                            style={styles.targetInput}
-                            value={schoolTargets[s.id] || ""}
-                            placeholder="0"
-                            onChange={(e) => setTarget(s.id, e.target.value)}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                    {!meta.schools.length && (
-                      <tr>
-                        <td className="pz-td" style={styles.td} colSpan={4}>Add a school first, under Manage → Schools.</td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {activeTab === "deploy" && (
-            <div className="pz-card" style={styles.card}>
-              <h2 style={styles.sectionTitle}>Deploy teachers by region</h2>
-              <p style={styles.hint}>
-                Pick a region, then a day. By default each teacher goes out on <b>their own research
-                day</b>; switch to <b>Extra day</b> to send selected teachers out on a specific one-off
-                day instead, without changing their standing research day.
-              </p>
-
-              {!sessionId && <p style={styles.hint}>Select a session at the top of the page first.</p>}
-
-              <div style={styles.deployControls}>
-                <select
-                  style={styles.input}
-                  value={deployRegionId}
-                  onChange={(e) => {
-                    setDeployRegionId(e.target.value);
-                    setSelectedTeacherIds([]);
-                  }}
-                >
-                  <option value="">Select region...</option>
-                  {meta.regions.map((r) => (
-                    <option key={r.id} value={r.id}>{r.name}</option>
-                  ))}
-                </select>
-
-                <div className="pz-btn-row" style={{ marginTop: 10 }}>
-                  <span
-                    className={`pz-chip ${deployDayMode === "research" ? "on" : ""}`}
-                    onClick={() => setDeployDayMode("research")}
-                  >
-                    Research day (per teacher)
-                  </span>
-                  <span
-                    className={`pz-chip ${deployDayMode === "extra" ? "on" : ""}`}
-                    onClick={() => setDeployDayMode("extra")}
-                  >
-                    Extra day (one-off)
-                  </span>
-                </div>
-
-                {deployDayMode === "extra" && (
-                  <div style={styles.formRow}>
-                    <select
-                      style={styles.input}
-                      value={deployExtraDay}
-                      onChange={(e) => setDeployExtraDay(e.target.value)}
-                    >
-                      <option value="">Select day...</option>
-                      {WEEKDAYS.map((d) => (
-                        <option key={d} value={d}>{d}</option>
-                      ))}
-                    </select>
-                    <input
-                      style={styles.input}
-                      type="date"
-                      value={deployExtraDate}
-                      onChange={(e) => setDeployExtraDate(e.target.value)}
-                      title="Optional calendar date for this extra deployment"
-                    />
+                {totalTargeted > unassignedStudents.length && (
+                  <div className="dc-inline" data-tone="warning" style={{ alignSelf: "center" }}>
+                    Targets exceed the students available. Schools are filled in order until the pool runs out.
                   </div>
                 )}
               </div>
 
-              {deployRegionId && (
-                <>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 18, flexWrap: "wrap", gap: 8 }}>
-                    <h3 style={{ ...styles.toggle, marginTop: 0 }}>
-                      Teachers in {meta.regions.find((r) => String(r.id) === String(deployRegionId))?.name}
-                    </h3>
-                    <div className="pz-btn-row">
-                      <button style={styles.secondaryBtn} onClick={selectAllRegionTeachers}>Select all</button>
-                      <button style={styles.secondaryBtn} onClick={clearSelectedTeachers}>Clear</button>
-                    </div>
-                  </div>
-
-                  {!regionTeachers.length && <p style={styles.hint}>No teachers assigned to this region yet.</p>}
-
-                  {regionTeachers.map((t) => {
-                    const checked = selectedTeacherIds.includes(t.id);
-                    const goesOutToday = deployDayMode === "research" ? t.researchDay : deployExtraDay;
-                    const previewDate =
-                      deployDayMode === "extra" && deployExtraDate
-                        ? formatDateShort(new Date(`${deployExtraDate}T00:00:00`))
-                        : formatDateShort(nextDateForWeekday(goesOutToday));
-                    return (
-                      <label key={t.id} className={`pz-teacher-pick ${checked ? "checked" : ""}`}>
-                        <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                          <input type="checkbox" checked={checked} onChange={() => toggleTeacherSelected(t.id)} />
-                          <span>
-                            <b>{t.name}</b>{" "}
-                            <span style={styles.muted}>{t.phone ? `· ${t.phone}` : ""}</span>
-                          </span>
-                        </span>
-                        <span className="pz-badge pz-badge-info">
-                          {deployDayMode === "research" ? "Research day" : "Extra day"}: {goesOutToday || "—"}
-                          {goesOutToday && <> · {previewDate}</>}
-                        </span>
-                      </label>
-                    );
-                  })}
-
-                  <div style={{ marginTop: 14 }}>
-                    <button style={styles.primaryBtn} onClick={deployTeachers}>
-                      Deploy {selectedTeacherIds.length || ""} teacher{selectedTeacherIds.length === 1 ? "" : "s"}
-                    </button>
-                  </div>
-                </>
+              {!meta.schools.length ? (
+                <EmptyState Icon={School} title="No schools yet" hint="Add schools under Manage first.">
+                  <Button size="sm" onClick={() => { setActiveTab("manage"); setManageTab("schools"); }}>Add a school</Button>
+                </EmptyState>
+              ) : (
+                <div className="dc-table-wrap">
+                  <table className="dc-table" aria-label="Placement targets by school">
+                    <thead>
+                      <tr>
+                        <th>School</th>
+                        <th>Region</th>
+                        <th>Current students</th>
+                        <th style={{ width: 160 }}>Students to add</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {meta.schools.map((s) => (
+                        <tr key={s.id}>
+                          <td className="pz-strong">{s.name}</td>
+                          <td>{s.regionName}</td>
+                          <td className="dc-num">{schoolCounts[s.id] || 0}</td>
+                          <td>
+                            <input
+                              type="number"
+                              min="0"
+                              inputMode="numeric"
+                              className="dc-input pz-num-input"
+                              value={schoolTargets[s.id] || ""}
+                              placeholder="0"
+                              onChange={(e) => setTarget(s.id, e.target.value)}
+                              aria-label={`Students to add to ${s.name}`}
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
-            </div>
+            </Panel>
+          )}
+
+          {activeTab === "deploy" && (
+            <Panel
+              title="Deploy teachers by region"
+              Icon={Send}
+              desc="By default each teacher goes out on their own research day. Choose an extra day to send selected teachers out once, without changing their research day."
+            >
+              {!sessionId ? (
+                noSession
+              ) : (
+                <div style={{ display: "grid", gap: 18 }}>
+                  <div className="pz-deploy-controls">
+                    <label className="dc-field">
+                      <span className="dc-field-label">Region</span>
+                      <select
+                        className="dc-select"
+                        value={deployRegionId}
+                        onChange={(e) => {
+                          setDeployRegionId(e.target.value);
+                          setSelectedTeacherIds([]);
+                        }}
+                      >
+                        <option value="">Select region…</option>
+                        {meta.regions.map((r) => (
+                          <option key={r.id} value={r.id}>{r.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="dc-field">
+                      <span className="dc-field-label">When</span>
+                      <div className="pz-seg" role="radiogroup" aria-label="Deployment day">
+                        <button type="button" role="radio" aria-checked={deployDayMode === "research"} onClick={() => setDeployDayMode("research")}>
+                          <b>Research day</b><span>Each teacher's own day</span>
+                        </button>
+                        <button type="button" role="radio" aria-checked={deployDayMode === "extra"} onClick={() => setDeployDayMode("extra")}>
+                          <b>Extra day</b><span>One-off, same day for all</span>
+                        </button>
+                      </div>
+                    </div>
+                    {deployDayMode === "extra" && (
+                      <>
+                        <label className="dc-field">
+                          <span className="dc-field-label">Day</span>
+                          <select className="dc-select" value={deployExtraDay} onChange={(e) => setDeployExtraDay(e.target.value)}>
+                            <option value="">Select day…</option>
+                            {WEEKDAYS.map((d) => (
+                              <option key={d} value={d}>{d}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="dc-field">
+                          <span className="dc-field-label">Date</span>
+                          <input className="dc-input" type="date" value={deployExtraDate} onChange={(e) => setDeployExtraDate(e.target.value)} />
+                          <span className="dc-field-hint">Optional. Defaults to the next matching day.</span>
+                        </label>
+                      </>
+                    )}
+                  </div>
+
+                  {!deployRegionId ? (
+                    <EmptyState Icon={MapPin} title="Choose a region" hint="Teachers whose home region matches will be listed here." />
+                  ) : (
+                    <div>
+                      <div className="pz-section-head">
+                        <h4 className="pz-h4">
+                          Teachers in {meta.regions.find((r) => String(r.id) === String(deployRegionId))?.name}
+                          <span className="dc-muted" style={{ fontWeight: 400 }}> · {selectedTeacherIds.length} of {regionTeachers.length} selected</span>
+                        </h4>
+                        <div className="pz-btn-row">
+                          <Button size="sm" variant="ghost" onClick={selectAllRegionTeachers} disabled={!regionTeachers.length}>Select all</Button>
+                          <Button size="sm" variant="ghost" onClick={clearSelectedTeachers} disabled={!selectedTeacherIds.length}>Clear</Button>
+                        </div>
+                      </div>
+
+                      {!regionTeachers.length ? (
+                        <EmptyState Icon={Users} title="No teachers in this region" hint="Set a home region for teachers under Manage." />
+                      ) : (
+                        <div className="pz-pick-list">
+                          {regionTeachers.map((t) => {
+                            const checked = selectedTeacherIds.includes(t.id);
+                            const goesOutToday = deployDayMode === "research" ? t.researchDay : deployExtraDay;
+                            const previewDate =
+                              deployDayMode === "extra" && deployExtraDate
+                                ? formatDateShort(new Date(`${deployExtraDate}T00:00:00`))
+                                : formatDateShort(nextDateForWeekday(goesOutToday));
+                            return (
+                              <label key={t.id} className="pz-pick" data-checked={checked || undefined}>
+                                <input type="checkbox" checked={checked} onChange={() => toggleTeacherSelected(t.id)} />
+                                <span style={{ flex: 1, minWidth: 0 }}>
+                                  <span className="pz-strong">{t.name}</span>
+                                  {t.phone && <span className="dc-muted dc-num"> · {t.phone}</span>}
+                                </span>
+                                <span className="dc-muted" style={{ fontSize: 12.5, whiteSpace: "nowrap" }}>
+                                  {goesOutToday ? <>{goesOutToday} · {previewDate}</> : "No day set"}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div style={{ marginTop: 16 }}>
+                        <Button variant="primary" Icon={Send} loading={loading} disabled={loading || !selectedTeacherIds.length} onClick={deployTeachers}>
+                          Deploy {selectedTeacherIds.length || ""} teacher{selectedTeacherIds.length === 1 ? "" : "s"}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </Panel>
           )}
 
           {activeTab === "sessions" && (
-            <div className="pz-card" style={styles.card}>
-              <h2 style={styles.sectionTitle}>Create practicum session</h2>
+            <div style={{ display: "grid", gap: 20 }}>
+              <Panel title="New session" Icon={Plus} desc="A session groups one round of practicum assignments and assessments.">
+                <form className="pz-addrow" onSubmit={(e) => { e.preventDefault(); createSession(); }}>
+                  <label className="dc-field" style={{ flex: "2 1 280px" }}>
+                    <span className="dc-field-label">Title</span>
+                    <input className="dc-input" placeholder="e.g. Term 2 2026 practicum" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+                  </label>
+                  <label className="dc-field" style={{ flex: "1 1 140px" }}>
+                    <span className="dc-field-label">Term</span>
+                    <select className="dc-select" value={form.term} onChange={(e) => setForm({ ...form, term: e.target.value })}>
+                      <option>Term 1</option>
+                      <option>Term 2</option>
+                      <option>Term 3</option>
+                    </select>
+                  </label>
+                  <label className="dc-field" style={{ flex: "1 1 170px" }}>
+                    <span className="dc-field-label">Start date</span>
+                    <input className="dc-input" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+                  </label>
+                  <Button type="submit" variant="primary" Icon={Plus} loading={loading} disabled={loading}>Create session</Button>
+                </form>
+              </Panel>
 
-              <input
-                style={styles.input}
-                placeholder="Session title (e.g. Term 2 2026 Practicum)"
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-              />
-              <select style={styles.input} value={form.term} onChange={(e) => setForm({ ...form, term: e.target.value })}>
-                <option>Term 1</option>
-                <option>Term 2</option>
-                <option>Term 3</option>
-              </select>
-              <input
-                style={styles.input}
-                type="date"
-                value={form.date}
-                onChange={(e) => setForm({ ...form, date: e.target.value })}
-              />
-              <button style={styles.primaryBtn} onClick={createSession}>Create session</button>
-
-              <h3 style={styles.toggle}>All sessions</h3>
-              {sessions.map((s) => (
-                <div key={s.id} style={styles.row}>
-                  {editingSessionId === s.id ? (
-                    <>
-                      <input
-                        style={{ ...styles.input, marginTop: 0 }}
-                        value={editSessionForm.title}
-                        onChange={(e) => setEditSessionForm({ ...editSessionForm, title: e.target.value })}
-                      />
-                      <input
-                        style={{ ...styles.input, marginTop: 0 }}
-                        type="date"
-                        value={editSessionForm.date}
-                        onChange={(e) => setEditSessionForm({ ...editSessionForm, date: e.target.value })}
-                      />
-                      <select
-                        style={{ ...styles.input, marginTop: 0 }}
-                        value={editSessionForm.term}
-                        onChange={(e) => setEditSessionForm({ ...editSessionForm, term: e.target.value })}
-                      >
-                        <option>Term 1</option>
-                        <option>Term 2</option>
-                        <option>Term 3</option>
-                      </select>
-                      <div className="pz-btn-row">
-                        <button style={styles.primaryBtn} onClick={() => saveEditSession(s.id)}>Save</button>
-                        <button style={styles.secondaryBtn} onClick={() => setEditingSessionId(null)}>Cancel</button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div>
-                        <b>{s.title}</b> — {s.term} ({s.date?.slice(0, 10)})
-                      </div>
-                      <div className="pz-btn-row">
-                        <button style={styles.secondaryBtn} onClick={() => setSessionId(s.id)}>
-                          {sessionId === s.id ? "Selected" : "Select"}
-                        </button>
-                        <button style={styles.secondaryBtn} onClick={() => startEditSession(s)}>Edit</button>
-                        <button style={styles.dangerBtn} onClick={() => deleteSession(s.id, s.title)}>Delete</button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              ))}
+              <Panel title="All sessions" Icon={CalendarDays} desc={`${sessions.length} session${sessions.length === 1 ? "" : "s"}`}>
+                {sessions.length === 0 ? (
+                  <EmptyState Icon={CalendarDays} title="No sessions yet" hint="Create the first session above." />
+                ) : (
+                  <div className="dc-table-wrap">
+                    <table className="dc-table" aria-label="Practicum sessions">
+                      <thead><tr><th>Session</th><th>Term</th><th>Start date</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+                      <tbody>
+                        {sessions.map((s) => {
+                          const isEd = editingSessionId === s.id;
+                          return (
+                            <tr key={s.id}>
+                              <td>
+                                {isEd ? (
+                                  <input className="dc-input pz-cell-input" value={editSessionForm.title} onChange={(e) => setEditSessionForm({ ...editSessionForm, title: e.target.value })} aria-label="Session title" autoFocus />
+                                ) : (
+                                  <span className="pz-strong">
+                                    {s.title} {sessionId === s.id && <Badge tone="primary" style={{ marginLeft: 6 }}>Current</Badge>}
+                                  </span>
+                                )}
+                              </td>
+                              <td>
+                                {isEd ? (
+                                  <select className="dc-select pz-cell-input" value={editSessionForm.term} onChange={(e) => setEditSessionForm({ ...editSessionForm, term: e.target.value })} aria-label="Term">
+                                    <option>Term 1</option>
+                                    <option>Term 2</option>
+                                    <option>Term 3</option>
+                                  </select>
+                                ) : s.term}
+                              </td>
+                              <td className="dc-num">
+                                {isEd ? (
+                                  <input className="dc-input pz-cell-input" type="date" value={editSessionForm.date} onChange={(e) => setEditSessionForm({ ...editSessionForm, date: e.target.value })} aria-label="Start date" />
+                                ) : s.date?.slice(0, 10)}
+                              </td>
+                              <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                {isEd ? (
+                                  <div className="pz-row-actions">
+                                    <Button size="sm" variant="primary" Icon={Save} onClick={() => saveEditSession(s.id)}>Save</Button>
+                                    <Button size="sm" variant="ghost" onClick={() => setEditingSessionId(null)}>Cancel</Button>
+                                  </div>
+                                ) : (
+                                  <div className="pz-row-actions">
+                                    {sessionId !== s.id && <Button size="sm" onClick={() => setSessionId(s.id)}>Make current</Button>}
+                                    <Button size="sm" variant="ghost" Icon={Pencil} onClick={() => startEditSession(s)} title="Edit" aria-label={`Edit ${s.title}`} />
+                                    <Button size="sm" variant="ghost" Icon={Trash2} onClick={() => deleteSession(s.id, s.title)} title="Delete" aria-label={`Delete ${s.title}`} />
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Panel>
             </div>
           )}
 
           {activeTab === "assignments" && (
-            <div className="pz-card" style={styles.card}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                <h2 style={styles.sectionTitle}>
-                  Assignments {reportSession ? `— ${reportSession.title}` : ""}
-                </h2>
-                <div className="pz-btn-row">
-                  <button style={styles.primaryBtn} onClick={autoAssign}>
-                    Auto-assign
-                  </button>
-                  <button style={styles.dangerBtn} onClick={resetAssignments}>
-                    Reset all
-                  </button>
-                </div>
-              </div>
-              <p style={styles.hint}>
-                Max 7 trainees per teacher per day · same school first, spills to next school in region.
-                Prefer sending teachers out by region and research day? Use the <b>Deploy</b> tab instead.
-              </p>
-
-              {!sessionId && <p style={styles.hint}>Select or create a session first.</p>}
-              {assignments.length === 0 && sessionId && (
-                <p style={styles.hint}>No assignments yet — click Auto-assign to deploy trainees to teachers.</p>
+            <Panel
+              title="Assignments"
+              Icon={UserCheck}
+              desc={`${sessionTitle ? `${sessionTitle} · ` : ""}Up to ${MAX_PER_TEACHER_CLIENT} trainees per teacher per day. Same school first, then the next school in the region.`}
+              actions={sessionId && (
+                <>
+                  <Button variant="ghost" Icon={RotateCcw} onClick={resetAssignments} disabled={!assignments.length}>Reset all</Button>
+                  <Button variant="primary" Icon={Wand2} loading={loading} disabled={loading} onClick={autoAssign}>Auto-assign</Button>
+                </>
               )}
-
-              {[...new Set(assignments.map((a) => a.day))].sort().map((day) => {
-                const dayRows = assignments.filter((a) => a.day === day);
-                const extraRow = dayRows.find((a) => a.isExtra && a.deployDate);
-                const headerDate = extraRow
-                  ? formatDateShort(new Date(extraRow.deployDate))
-                  : (WEEKDAY_NAMES.includes(day) ? formatDateShort(nextDateForWeekday(day)) : null);
-                const teacherDayCounts = {};
-                dayRows.forEach((r) => {
-                  teacherDayCounts[r.teacherId] = (teacherDayCounts[r.teacherId] || 0) + 1;
-                });
-                return (
-                <div key={day}>
-                  <h3 style={styles.toggle}>
-                    Day {day}
-                    {headerDate && ` · ${extraRow ? "" : "next "}${headerDate}`}
-                  </h3>
-                  {[...new Set(assignments.filter((a) => a.day === day).map((a) => a.teacherId))].map((teacherId) => {
-                    const teacherRows = assignments.filter((a) => a.day === day && a.teacherId === teacherId);
-                    const teacherName = teacherRows[0]?.teacherName;
-                    const overCap = teacherRows.length > 7;
+            >
+              {!sessionId ? (
+                noSession
+              ) : assignments.length === 0 ? (
+                <EmptyState Icon={UserCheck} title="No assignments yet" hint="Run auto-assign to group trainees under teachers, or deploy teachers by region and research day." />
+              ) : (
+                <div style={{ display: "grid", gap: 24 }}>
+                  {[...new Set(assignments.map((a) => a.day))].sort().map((day) => {
+                    const dayRows = assignments.filter((a) => a.day === day);
+                    const extraRow = dayRows.find((a) => a.isExtra && a.deployDate);
+                    const headerDate = extraRow
+                      ? formatDateShort(new Date(extraRow.deployDate))
+                      : (WEEKDAY_NAMES.includes(day) ? formatDateShort(nextDateForWeekday(day)) : null);
+                    const teacherDayCounts = {};
+                    dayRows.forEach((r) => {
+                      teacherDayCounts[r.teacherId] = (teacherDayCounts[r.teacherId] || 0) + 1;
+                    });
                     return (
-                      <div key={teacherId} style={styles.teacherBlock}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <b>{teacherName}</b>
-                          <span
-                            className={overCap ? "pz-badge pz-badge-warn" : undefined}
-                            style={overCap ? undefined : styles.muted}
-                            title={overCap ? "Over the 7-per-day cap — someone was added manually" : undefined}
-                          >
-                            {teacherRows.length}/7 trainees{overCap ? " (manually added)" : ""}
-                          </span>
+                      <section key={day}>
+                        <h4 className="pz-h4" style={{ marginBottom: 12 }}>
+                          {WEEKDAY_NAMES.includes(day) ? day : `Day ${day}`}
+                          {headerDate && <span className="dc-muted" style={{ fontWeight: 400 }}> · {extraRow ? "" : "next "}{headerDate}</span>}
+                          <span className="dc-muted" style={{ fontWeight: 400 }}> · {dayRows.length} trainee{dayRows.length === 1 ? "" : "s"}</span>
+                        </h4>
+                        <div className="pz-teacher-grid">
+                          {[...new Set(dayRows.map((a) => a.teacherId))].map((teacherId) => {
+                            const teacherRows = dayRows.filter((a) => a.teacherId === teacherId);
+                            const teacherName = teacherRows[0]?.teacherName;
+                            const overCap = teacherRows.length > MAX_PER_TEACHER_CLIENT;
+                            return (
+                              <div key={teacherId} className="pz-teacher-card">
+                                <div className="pz-teacher-head">
+                                  <span className="pz-strong">{teacherName}</span>
+                                  {overCap
+                                    ? <Badge tone="warning" style={{ whiteSpace: "nowrap" }}>{teacherRows.length}/{MAX_PER_TEACHER_CLIENT} · over cap</Badge>
+                                    : <span className="dc-muted dc-num" style={{ fontSize: 12.5 }}>{teacherRows.length}/{MAX_PER_TEACHER_CLIENT}</span>}
+                                </div>
+                                <ProgressBar value={Math.min(teacherRows.length, MAX_PER_TEACHER_CLIENT)} max={MAX_PER_TEACHER_CLIENT} tone={overCap ? "warning" : undefined} />
+                                <div className="pz-trainees">
+                                  {teacherRows.map((a) => (
+                                    <div key={a.assignmentId} className="pz-trainee">
+                                      <div style={{ flex: 1, minWidth: 0 }}>
+                                        <div className="pz-strong pz-ellipsis">{a.studentName}</div>
+                                        <div className="dc-muted pz-ellipsis" style={{ fontSize: 12.5 }}>{a.schoolName} · {a.regionName}</div>
+                                      </div>
+                                      <select
+                                        className="dc-select pz-mini-select"
+                                        value={a.teacherId}
+                                        onChange={(e) => reassign(a.assignmentId, Number(e.target.value))}
+                                        title={isAdmin ? "Move to another teacher" : `Teachers at ${MAX_PER_TEACHER_CLIENT}/${MAX_PER_TEACHER_CLIENT} are disabled. Only an admin can add beyond the cap.`}
+                                        aria-label={`Teacher for ${a.studentName}`}
+                                      >
+                                        {meta.teachers.map((t) => {
+                                          const isFull = (teacherDayCounts[t.id] || 0) >= MAX_PER_TEACHER_CLIENT && t.id !== a.teacherId;
+                                          return (
+                                            <option key={t.id} value={t.id} disabled={isFull && !isAdmin}>
+                                              {t.name}{isFull ? " (full)" : ""}
+                                            </option>
+                                          );
+                                        })}
+                                      </select>
+                                      <Button size="sm" variant="ghost" Icon={X} onClick={() => removeAssignment(a.assignmentId, a.studentName)} title="Remove from session" aria-label={`Remove ${a.studentName}`} />
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
-                        <div style={styles.progressTrack}>
-                          <div style={{ ...styles.progressFill, width: `${Math.min(100, (teacherRows.length / 7) * 100)}%` }} />
-                        </div>
-                        {teacherRows.map((a) => (
-                          <div key={a.assignmentId} className="pz-teacher-block-row" style={styles.assignmentRow}>
-                            <span>{a.studentName} · {a.schoolName} ({a.regionName})</span>
-                            <div className="pz-btn-row">
-                              <select
-                                style={styles.miniSelect}
-                                value={a.teacherId}
-                                onChange={(e) => reassign(a.assignmentId, Number(e.target.value))}
-                                title={isAdmin ? undefined : "Teachers at 7/7 are disabled — only an admin can manually add beyond the cap"}
-                              >
-                                {meta.teachers.map((t) => {
-                                  const isFull = (teacherDayCounts[t.id] || 0) >= MAX_PER_TEACHER_CLIENT && t.id !== a.teacherId;
-                                  return (
-                                    <option key={t.id} value={t.id} disabled={isFull && !isAdmin}>
-                                      {t.name}{isFull ? " (7/7 full)" : ""}
-                                    </option>
-                                  );
-                                })}
-                              </select>
-                              <button
-                                style={styles.dangerBtnSm}
-                                onClick={() => removeAssignment(a.assignmentId, a.studentName)}
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                      </section>
                     );
                   })}
                 </div>
-                );
-              })}
-            </div>
+              )}
+            </Panel>
           )}
 
           {activeTab === "assess" && (
-            <div className="pz-card" style={styles.card}>
-              <h2 style={styles.sectionTitle}>Assessment entry (1–6)</h2>
-              {!sessionId && <p style={styles.hint}>Select a session first.</p>}
-
-              <div className="pz-table-wrap">
-                <table style={styles.table}>
-                  <thead>
-                    <tr>
-                      <th className="pz-th" style={styles.th}>Student</th>
-                      <th className="pz-th" style={styles.th}>Teacher</th>
-                      <th className="pz-th" style={styles.th}>School</th>
-                      {[1, 2, 3, 4, 5, 6].map((n) => (
-                        <th className="pz-th" style={styles.th} key={n}>A{n}</th>
-                      ))}
-                      <th className="pz-th" style={styles.th}>Avg</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredPivoted.map((a) => (
-                      <tr key={a.assignmentId}>
-                        <td className="pz-td" style={styles.td}>{a.studentName}</td>
-                        <td className="pz-td" style={styles.td}>{a.teacherName}</td>
-                        <td className="pz-td" style={styles.td}>{a.schoolName}</td>
-                        {[1, 2, 3, 4, 5, 6].map((n) => {
-                          const cell = a.assessments.find((x) => x.number === n);
-                          return (
-                            <td className="pz-td" style={styles.td} key={n}>
-                              <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                                <input
-                                  className="pz-score-input"
-                                  type="number"
-                                  min="0"
-                                  max="100"
-                                  value={draftFor(cell?.id, cell?.score ?? "")}
-                                  style={styles.scoreInput}
-                                  onChange={(e) => setDraft(cell?.id, e.target.value)}
-                                />
-                                <button
-                                  style={styles.saveIconBtn}
-                                  title="Save"
-                                  onClick={() => saveAssessment(cell?.id, draftFor(cell?.id, cell?.score ?? ""))}
-                                >
-                                  Save
-                                </button>
-                              </div>
-                            </td>
-                          );
-                        })}
-                        <td className="pz-td" style={styles.td}><b>{a.average ?? "-"}</b></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {activeTab === "reports" && (
-            <div className="pz-card" style={{ ...styles.card, marginBottom: 16 }}>
-              <h2 style={styles.sectionTitle}>Deployments on a date</h2>
-              <p style={styles.hint}>
-                Pick any date — we work out its weekday (e.g. a Monday) and show which regions and
-                teachers have a deployment on that weekday for the selected session, with the
-                students under each teacher. Standing research-day deployments recur every week, so
-                they show up on every matching date; one-off "extra day" deployments now use their
-                exact saved date, so they only show up on the date they were actually deployed for.
-              </p>
-
-              <input
-                style={{ ...styles.input, maxWidth: 220 }}
-                type="date"
-                value={reportPickDate}
-                onChange={(e) => setReportPickDate(e.target.value)}
-              />
-              {reportPickDate && (
-                <p style={styles.muted}>
-                  {weekdayNameForDate(reportPickDate)}
-                  {WEEKDAY_NAMES.includes(weekdayNameForDate(reportPickDate))
-                    ? ` — ${formatDateShort(new Date(`${reportPickDate}T00:00:00`))}`
-                    : " (no practicum deployments run on a Sunday)"}
-                </p>
-              )}
-
-              {dateDeployRegions.length === 0 && (
-                <p style={styles.hint}>No teachers are deployed on this weekday for the current session.</p>
-              )}
-
-              {dateDeployRegions.map(([regionName, teacherMap]) => (
-                <div key={regionName} style={styles.teacherBlock}>
-                  <b>{regionName || "Unassigned region"}</b>
-                  {Object.entries(teacherMap).map(([teacherName, students]) => (
-                    <div key={teacherName} style={{ marginTop: 8, marginLeft: 10 }}>
-                      <div>
-                        {teacherName}{" "}
-                        <span style={styles.muted}>
-                          ({students.length} student{students.length === 1 ? "" : "s"})
-                        </span>
-                      </div>
-                      <ul style={{ margin: "4px 0 0 18px" }}>
-                        {students.map((s, i) => (
-                          <li key={i} style={styles.muted}>{s}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {activeTab === "reports" && (
-            <div className="pz-card" style={styles.card}>
-              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
-                <h2 style={styles.sectionTitle}>Report {reportSession ? `— ${reportSession.title}` : ""}</h2>
-                <div className="pz-btn-row">
-                  <button style={styles.secondaryBtn} onClick={exportCSV}>Export CSV</button>
-                  <button style={styles.secondaryBtn} onClick={exportFullRosterCSV}>Download all (teachers + students + schools)</button>
-                  <button style={styles.primaryBtn} onClick={() => downloadPDF("report-print-area", reportSession?.title, "session report")}>
-                    Download PDF
-                  </button>
-                  <button style={styles.primaryBtn} onClick={() => printSection("report-print-area", "session report")}>Print</button>
-                </div>
-              </div>
-
-              <div id="report-print-area" className="pz-table-wrap">
-                <h3>{reportSession?.title}</h3>
-                <p>{reportSession?.term} — {reportSession?.date?.slice(0, 10)}</p>
-                <table style={styles.table}>
-                  <thead>
-                    <tr>
-                      <th className="pz-th" style={styles.th}>Region</th>
-                      <th className="pz-th" style={styles.th}>School</th>
-                      <th className="pz-th" style={styles.th}>Student</th>
-                      <th className="pz-th" style={styles.th}>Teacher</th>
-                      {[1, 2, 3, 4, 5, 6].map((n) => (
-                        <th className="pz-th" style={styles.th} key={n}>A{n}</th>
-                      ))}
-                      <th className="pz-th" style={styles.th}>Avg</th>
-                      <th className="pz-th" style={styles.th}>Progress</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredPivoted.map((a) => (
-                      <tr key={a.assignmentId}>
-                        <td className="pz-td" style={styles.td}>{a.regionName}</td>
-                        <td className="pz-td" style={styles.td}>{a.schoolName}</td>
-                        <td className="pz-td" style={styles.td}>{a.studentName}</td>
-                        <td className="pz-td" style={styles.td}>{a.teacherName}</td>
+            <Panel
+              title="Assessment entry"
+              Icon={ClipboardCheck}
+              desc="Six assessments per trainee, scored out of 100. Save each score after entering it."
+              actions={sessionId && searchBox}
+            >
+              {!sessionId ? (
+                noSession
+              ) : filteredPivoted.length === 0 ? (
+                <EmptyState Icon={Inbox} title={search ? "No matching trainees" : "No trainees assigned"} hint={search ? "Try a different search." : "Assign trainees to teachers first."} />
+              ) : (
+                <div className="dc-table-wrap">
+                  <table className="dc-table pz-assess" aria-label="Assessment entry">
+                    <thead>
+                      <tr>
+                        <th>Student</th>
+                        <th>Teacher</th>
+                        <th>School</th>
                         {[1, 2, 3, 4, 5, 6].map((n) => (
-                          <td className="pz-td" style={styles.td} key={n}>
-                            {a.assessments.find((x) => x.number === n)?.score ?? "-"}
-                          </td>
+                          <th key={n} style={{ textAlign: "center" }}>A{n}</th>
                         ))}
-                        <td className="pz-td" style={styles.td}><b>{a.average ?? "-"}</b></td>
-                        <td className="pz-td" style={styles.td}>{a.completed}/6</td>
+                        <th style={{ textAlign: "right" }}>Average</th>
                       </tr>
+                    </thead>
+                    <tbody>
+                      {filteredPivoted.map((a) => (
+                        <tr key={a.assignmentId}>
+                          <td className="pz-strong">{a.studentName}</td>
+                          <td>{a.teacherName}</td>
+                          <td>{a.schoolName}</td>
+                          {[1, 2, 3, 4, 5, 6].map((n) => {
+                            const cell = a.assessments.find((x) => x.number === n);
+                            const draft = draftFor(cell?.id, cell?.score ?? "");
+                            const dirty = String(draft) !== String(cell?.score ?? "");
+                            return (
+                              <td key={n} style={{ textAlign: "center" }}>
+                                <div className="pz-score">
+                                  <input
+                                    className="dc-input pz-score-input"
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                    value={draft}
+                                    disabled={!cell?.id}
+                                    onChange={(e) => setDraft(cell?.id, e.target.value)}
+                                    onKeyDown={(e) => { if (e.key === "Enter") saveAssessment(cell?.id, draft); }}
+                                    aria-label={`Assessment ${n} for ${a.studentName}`}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="pz-save"
+                                    data-dirty={dirty || undefined}
+                                    disabled={!cell?.id || !dirty}
+                                    title={dirty ? "Save score" : "Saved"}
+                                    aria-label={`Save assessment ${n} for ${a.studentName}`}
+                                    onClick={() => saveAssessment(cell?.id, draft)}
+                                  >
+                                    <Check size={13} strokeWidth={2.5} />
+                                  </button>
+                                </div>
+                              </td>
+                            );
+                          })}
+                          <td style={{ textAlign: "right" }}>
+                            {a.average !== null && a.average !== undefined ? <Badge tone={scoreTone(a.average)}>{a.average}</Badge> : <span className="dc-muted">—</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Panel>
+          )}
+
+          {activeTab === "reports" && (
+            <div style={{ display: "grid", gap: 20 }}>
+              <Panel
+                title="Deployments on a date"
+                Icon={CalendarDays}
+                desc="Pick a date to see which teachers are out that day, by region, with their trainees. Research days repeat weekly; extra days only appear on their saved date."
+                actions={
+                  <input
+                    className="dc-input"
+                    style={{ width: 180 }}
+                    type="date"
+                    value={reportPickDate}
+                    onChange={(e) => setReportPickDate(e.target.value)}
+                    aria-label="Deployment date"
+                  />
+                }
+              >
+                {reportPickDate && (
+                  <p className="pz-hint" style={{ marginTop: 0 }}>
+                    {weekdayNameForDate(reportPickDate)}
+                    {WEEKDAY_NAMES.includes(weekdayNameForDate(reportPickDate))
+                      ? `, ${formatDateShort(new Date(`${reportPickDate}T00:00:00`))}`
+                      : ". Practicum deployments do not run on Sundays."}
+                  </p>
+                )}
+                {!sessionId ? (
+                  noSession
+                ) : dateDeployRegions.length === 0 ? (
+                  <EmptyState Icon={CalendarDays} title="Nobody deployed on this day" hint="No teachers in the current session go out on this weekday." />
+                ) : (
+                  <div className="pz-teacher-grid">
+                    {dateDeployRegions.map(([regionName, teacherMap]) => (
+                      <div key={regionName} className="pz-teacher-card">
+                        <div className="pz-teacher-head">
+                          <span className="pz-strong"><MapPin size={14} style={{ verticalAlign: -2, marginRight: 6, color: "var(--text-muted)" }} />{regionName || "Unassigned region"}</span>
+                          <span className="dc-muted" style={{ fontSize: 12.5 }}>{Object.keys(teacherMap).length} teacher{Object.keys(teacherMap).length === 1 ? "" : "s"}</span>
+                        </div>
+                        {Object.entries(teacherMap).map(([teacherName, students]) => (
+                          <div key={teacherName} className="pz-date-teacher">
+                            <div className="pz-strong" style={{ fontSize: 13.5 }}>
+                              {teacherName} <span className="dc-muted" style={{ fontWeight: 400 }}>· {students.length} student{students.length === 1 ? "" : "s"}</span>
+                            </div>
+                            <ul>
+                              {students.map((s, i) => (
+                                <li key={i}>{s}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
                     ))}
-                  </tbody>
-                </table>
-              </div>
+                  </div>
+                )}
+              </Panel>
+
+              <Panel
+                title="Session report"
+                Icon={FileText}
+                desc={reportSession ? `${reportSession.title} · ${reportSession.term} · ${reportSession.date?.slice(0, 10) || ""}` : "Select a session"}
+                actions={reportSession && (
+                  <>
+                    {searchBox}
+                    <Button Icon={Download} onClick={exportCSV} disabled={!pivoted.length}>CSV</Button>
+                    <Button Icon={Download} onClick={exportFullRosterCSV} title="Every teacher with their trainees and schools">Full roster</Button>
+                    <Button Icon={FileDown} onClick={() => downloadPDF("report-print-area", reportSession?.title, "session report")} disabled={!pivoted.length}>PDF</Button>
+                    <Button Icon={Printer} onClick={() => printSection("report-print-area", "session report")} disabled={!pivoted.length}>Print</Button>
+                  </>
+                )}
+              >
+                {!sessionId ? (
+                  noSession
+                ) : filteredPivoted.length === 0 ? (
+                  <EmptyState Icon={Inbox} title={search ? "No matching trainees" : "Nothing to report yet"} hint={search ? "Try a different search." : "Assign trainees and record assessments first."} />
+                ) : (
+                  <div id="report-print-area" className="dc-table-wrap" data-no-export>
+                    <h3 className="pz-print-only">{reportSession?.title}</h3>
+                    <p className="pz-print-only">{reportSession?.term} · {reportSession?.date?.slice(0, 10)}</p>
+                    <table className="dc-table" aria-label="Session report">
+                      <thead>
+                        <tr>
+                          <th>Region</th>
+                          <th>School</th>
+                          <th>Student</th>
+                          <th>Teacher</th>
+                          {[1, 2, 3, 4, 5, 6].map((n) => (
+                            <th key={n} style={{ textAlign: "center" }}>A{n}</th>
+                          ))}
+                          <th style={{ textAlign: "right" }}>Average</th>
+                          <th style={{ textAlign: "right" }}>Done</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredPivoted.map((a) => (
+                          <tr key={a.assignmentId}>
+                            <td>{a.regionName}</td>
+                            <td>{a.schoolName}</td>
+                            <td className="pz-strong">{a.studentName}</td>
+                            <td>{a.teacherName}</td>
+                            {[1, 2, 3, 4, 5, 6].map((n) => (
+                              <td key={n} className="dc-num" style={{ textAlign: "center" }}>
+                                {a.assessments.find((x) => x.number === n)?.score ?? "–"}
+                              </td>
+                            ))}
+                            <td className="dc-num" style={{ textAlign: "right", fontWeight: 600 }}>{a.average ?? "–"}</td>
+                            <td className="dc-num" style={{ textAlign: "right" }}>{a.completed}/6</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Panel>
             </div>
           )}
 
           {activeTab === "logs" && (
-            <div className="pz-card" style={styles.card}>
-              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
-                <h2 style={styles.sectionTitle}>Activity logs</h2>
-                <div className="pz-btn-row">
+            <Panel
+              title="Activity log"
+              Icon={History}
+              desc="Actions taken on this device. Kept in this browser only, up to the last 1,000 events."
+              bodyStyle={{ paddingTop: 0 }}
+              actions={
+                <>
                   <ExportButtons title="Practicum Activity Log" subtitle={`${logs.length} event(s)`} filename="practicum-activity-log" orientation="landscape"
                     head={["Timestamp", "Level", "Action", "Details"]}
                     rows={logs.map((l) => [new Date(l.ts).toLocaleString(), l.level, l.action, l.details || ""])} disabled={!logs.length} />
-                  <button style={styles.primaryBtn} onClick={() => printSection("logs-print-area", "activity log")}>Print</button>
-                  <button style={styles.dangerBtn} onClick={clearLogs}>Clear logs</button>
-                </div>
-              </div>
-
-              <div className="pz-btn-row" style={{ marginTop: 10, marginBottom: 10 }}>
-                <button style={logsView === "summary" ? styles.pillActive : styles.pill} onClick={() => setLogsView("summary")}>
-                  Summary
-                </button>
-                <button style={logsView === "full" ? styles.pillActive : styles.pill} onClick={() => setLogsView("full")}>
-                  Full log
-                </button>
-              </div>
+                  <Button Icon={Printer} onClick={() => { setLogsView("full"); setTimeout(() => printSection("logs-print-area", "activity log"), 0); }} disabled={!logs.length}>Print</Button>
+                  <Button variant="ghost" Icon={Trash2} onClick={clearLogs} disabled={!logs.length}>Clear</Button>
+                </>
+              }
+            >
+              <Tabs
+                value={logsView}
+                onChange={setLogsView}
+                tabs={[{ key: "summary", label: "Summary" }, { key: "full", label: "Full log", count: logs.length }]}
+              />
 
               {logsView === "summary" && (
-                <>
-                  <div className="pz-stat-grid" style={styles.statGrid}>
-                    <StatCard label="Total events" value={logSummary.total} />
-                    <StatCard label="Today" value={logSummary.today} />
-                    <StatCard label="Successful" value={logSummary.byLevel.success || 0} tone="success" />
-                    <StatCard label="Warnings" value={logSummary.byLevel.warn || 0} tone="warn" />
-                    <StatCard label="Errors" value={logSummary.byLevel.error || 0} tone="danger" />
+                <div style={{ display: "grid", gap: 20 }}>
+                  <div className="pz-summary">
+                    {[
+                      ["Total events", logSummary.total],
+                      ["Today", logSummary.today],
+                      ["Successful", logSummary.byLevel.success || 0, "success"],
+                      ["Warnings", logSummary.byLevel.warn || 0, "warning"],
+                      ["Errors", logSummary.byLevel.error || 0, "danger"],
+                    ].map(([label, value, tone]) => (
+                      <div key={label} className="pz-summary-item">
+                        <span className="pz-summary-value dc-num">{value}</span>
+                        <span className="dc-muted" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                          {tone && <span className="pz-dot" data-tone={tone} />}{label}
+                        </span>
+                      </div>
+                    ))}
                   </div>
-
-                  <h3 style={styles.toggle}>By action</h3>
-                  {logSummary.byAction.length === 0 && <p style={styles.hint}>No activity recorded yet.</p>}
-                  {logSummary.byAction.map(([action, count]) => (
-                    <div key={action} style={styles.row}>
-                      <div>{action}</div>
-                      <span className="pz-badge pz-badge-info">{count}</span>
-                    </div>
-                  ))}
-                </>
+                  <div>
+                    <h4 className="pz-h4" style={{ marginBottom: 8 }}>By action</h4>
+                    {logSummary.byAction.length === 0 ? (
+                      <EmptyState Icon={History} title="No activity recorded yet" />
+                    ) : (
+                      <div className="dc-list">
+                        {logSummary.byAction.map(([action, count]) => (
+                          <div key={action} className="dc-list-row" style={{ alignItems: "center" }}>
+                            <div className="dc-list-title" style={{ flex: 1 }}>{action}</div>
+                            <span className="dc-num dc-muted">{count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
               )}
 
               {logsView === "full" && (
                 <>
-                  <input
-                    style={{ ...styles.input, marginTop: 0, marginBottom: 12 }}
-                    placeholder="Filter logs by action or details..."
-                    value={logFilter}
-                    onChange={(e) => setLogFilter(e.target.value)}
-                  />
-                  <div id="logs-print-area" className="pz-table-wrap">
-                    <div className="pz-log-row head">
-                      <div>Time</div>
-                      <div>Level</div>
-                      <div>Action</div>
-                      <div>Details</div>
-                    </div>
-                    {filteredLogs.map((l) => (
-                      <div key={l.id} className="pz-log-row">
-                        <div style={styles.muted}>{new Date(l.ts).toLocaleString()}</div>
-                        <div>
-                          <span className={`pz-badge pz-badge-${l.level}`}>{l.level}</span>
-                        </div>
-                        <div>{l.action}</div>
-                        <div>{l.details}</div>
-                      </div>
-                    ))}
-                    {filteredLogs.length === 0 && <p style={styles.hint}>No matching log entries.</p>}
+                  <div className="dc-input-wrap" style={{ maxWidth: 380, marginBottom: 14 }}>
+                    <Search size={15} />
+                    <input
+                      className="dc-input"
+                      placeholder="Filter by action or details"
+                      value={logFilter}
+                      onChange={(e) => setLogFilter(e.target.value)}
+                      aria-label="Filter log"
+                    />
                   </div>
+                  {filteredLogs.length === 0 ? (
+                    <EmptyState Icon={History} title={logFilter ? "No matching entries" : "No activity recorded yet"} />
+                  ) : (
+                    <div id="logs-print-area" className="dc-table-wrap" data-no-export>
+                      <table className="dc-table" aria-label="Activity log">
+                        <thead><tr><th style={{ width: 190 }}>Time</th><th style={{ width: 110 }}>Level</th><th style={{ width: 200 }}>Action</th><th>Details</th></tr></thead>
+                        <tbody>
+                          {filteredLogs.map((l) => (
+                            <tr key={l.id}>
+                              <td className="dc-num dc-muted" style={{ whiteSpace: "nowrap" }}>{new Date(l.ts).toLocaleString()}</td>
+                              <td><Badge tone={LEVEL_TONES[l.level]}>{LEVEL_LABELS[l.level] || l.level}</Badge></td>
+                              <td className="pz-strong">{l.action}</td>
+                              <td style={{ color: "var(--text-secondary)" }}>{l.details}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </>
               )}
-            </div>
+            </Panel>
           )}
         </div>
-
-        {showLetters && (
-          <div className="pz-modal" style={styles.modal}>
-            <div className="pz-letter-container" style={styles.letterContainer}>
-              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-                <h2 style={styles.letterTitle}>{schoolShort ? `${schoolShort} – ` : ""}Practicum Letters</h2>
-                <div className="pz-btn-row">
-                  <button style={styles.primaryBtn} onClick={() => downloadPDF("letter-print-area", "practicum-letters", "practicum letters")}>
-                    Download PDF
-                  </button>
-                  <button style={styles.primaryBtn} onClick={() => printSection("letter-print-area", "practicum letters")}>Print</button>
-                  <button style={styles.secondaryBtn} onClick={() => setShowLetters(false)}>Close</button>
-                </div>
-              </div>
-
-              <div id="letter-print-area">
-                {groupedLetters
-                  .filter((g) => g.students.length)
-                  .map((g, i) => (
-                    <div key={i} className="letter" style={styles.letter}>
-                      <div style={styles.letterHead}>
-                        <h2 style={styles.letterInstitution}>{schoolName.toUpperCase()}</h2>
-                        <p style={styles.letterSub}>{[schoolContact, "PRACTICUM OFFICE"].filter(Boolean).join(" | ")}</p>
-                        <div style={styles.letterLine}></div>
-                      </div>
-                      <div style={styles.letterDate}>Date: {new Date().toLocaleDateString()}</div>
-                      <p style={styles.letterText}><b>To:</b> {g.teacher.name}</p>
-                      <p style={styles.letterSubject}><b>RE: PRACTICUM STUDENT ASSIGNMENT — {reportSession?.title}</b></p>
-                      <p style={styles.letterText}>Dear {g.teacher.name},</p>
-                      <p style={styles.letterText}>
-                        You have been officially assigned the following students for practicum
-                        supervision under {schoolName || "the institution"}
-                        {g.teacher.researchDay ? `. Your standing research day is ${g.teacher.researchDay}` : ""}.
-                        Please note assessments 1–6 are due across the course of the term.
-                      </p>
-                      <ul style={styles.letterList}>
-                        {g.students.map((s, idx) => (
-                          <li key={idx}>{s.studentName} — {s.schoolName} ({s.regionName})</li>
-                        ))}
-                      </ul>
-                      <p style={styles.letterText}>
-                        You are expected to supervise, mentor, and assess the students professionally
-                        throughout the practicum period in accordance with institutional guidelines.
-                      </p>
-                      <div style={styles.letterFooter}>
-                        <p>Yours faithfully,</p>
-                        <p><b>________________________</b><br />Practicum Coordinator<br />{schoolShort}</p>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            </div>
-          </div>
-        )}
       </div>
-    </div>
+
+      {showLetters && (
+        <PageOverlay
+          title="Practicum letters"
+          Icon={Mail}
+          desc={`${lettersCount} letter${lettersCount === 1 ? "" : "s"}${sessionTitle ? ` · ${sessionTitle}` : ""}. One per teacher with assigned trainees.`}
+          onClose={() => setShowLetters(false)}
+          backLabel="Close"
+          actions={
+            <>
+              <Button Icon={FileDown} onClick={() => downloadPDF("letter-print-area", "practicum-letters", "practicum letters")} disabled={!lettersCount}>Download PDF</Button>
+              <Button variant="primary" Icon={Printer} onClick={() => printSection("letter-print-area", "practicum letters")} disabled={!lettersCount}>Print</Button>
+            </>
+          }
+        >
+          {!lettersCount ? (
+            <EmptyState Icon={Mail} title="No letters to generate" hint="Letters are produced for teachers who have trainees assigned in the current session." />
+          ) : (
+            <div id="letter-print-area" className="pz-letters" data-no-export>
+              {groupedLetters
+                .filter((g) => g.students.length)
+                .map((g, i) => (
+                  <div key={i} className="letter" style={letterStyles.letter}>
+                    <div style={letterStyles.head}>
+                      <h2 style={letterStyles.institution}>{schoolName.toUpperCase()}</h2>
+                      <p style={letterStyles.sub}>{[schoolContact, "Practicum office"].filter(Boolean).join(" | ")}</p>
+                      <div style={letterStyles.rule}></div>
+                    </div>
+                    <div style={letterStyles.date}>Date: {new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</div>
+                    <p style={letterStyles.text}><b>To:</b> {g.teacher.name}</p>
+                    <p style={letterStyles.subject}><b>RE: PRACTICUM STUDENT ASSIGNMENT{reportSession?.title ? ` — ${reportSession.title}` : ""}</b></p>
+                    <p style={letterStyles.text}>Dear {g.teacher.name},</p>
+                    <p style={letterStyles.text}>
+                      You have been officially assigned the following students for practicum
+                      supervision under {schoolName || "the institution"}
+                      {g.teacher.researchDay ? `. Your standing research day is ${g.teacher.researchDay}` : ""}.
+                      Please note assessments 1–6 are due across the course of the term.
+                    </p>
+                    <ol style={letterStyles.list}>
+                      {g.students.map((s, idx) => (
+                        <li key={idx}>{s.studentName} — {s.schoolName} ({s.regionName})</li>
+                      ))}
+                    </ol>
+                    <p style={letterStyles.text}>
+                      You are expected to supervise, mentor, and assess the students professionally
+                      throughout the practicum period in accordance with institutional guidelines.
+                    </p>
+                    <div style={letterStyles.footer}>
+                      <p>Yours faithfully,</p>
+                      <p><b>________________________</b><br />Practicum Coordinator<br />{schoolShort}</p>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </PageOverlay>
+      )}
+    </Screen>
   );
 }
 
-function StatCard({ label, value, tone }) {
-  const toneVar = { success: "var(--success)", warn: "var(--warning)", danger: "var(--destructive)" }[tone] || "var(--text)";
+function RowActions({ isEditing, onSave, onCancel, onEdit, onDelete, label }) {
+  if (isEditing) {
+    return (
+      <div className="pz-row-actions">
+        <Button size="sm" variant="primary" Icon={Save} onClick={onSave}>Save</Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+      </div>
+    );
+  }
   return (
-    <div style={styles.statCard}>
-      <div style={{ ...styles.statValue, color: toneVar }}>{value}</div>
-      <div style={styles.statLabel}>{label}</div>
+    <div className="pz-row-actions">
+      <Button size="sm" Icon={Pencil} onClick={onEdit}>Edit</Button>
+      <Button size="sm" variant="ghost" Icon={Trash2} onClick={onDelete} title="Delete" aria-label={`Delete ${label}`} />
     </div>
   );
 }
 
-const styles = {
-  page: { background: "var(--bg)", minHeight: "100vh", color: "var(--text)" },
-  toast: { position: "fixed", top: 16, right: 16, zIndex: 999, color: "#fff", padding: "10px 16px", borderRadius: 8, boxShadow: "var(--shadow)", maxWidth: "90vw", textTransform: "none", fontWeight: 600, letterSpacing: 0 },
-  logo: { color: "var(--text)", margin: 0, fontSize: 19 },
-  search: { padding: 9, borderRadius: 9, border: "1px solid var(--border)", minWidth: 260, boxSizing: "border-box", background: "var(--card-elevated)", color: "var(--text)" },
-  sessionSelect: { padding: 8, borderRadius: 9, border: "1px solid var(--border)", background: "var(--card-elevated)", color: "var(--text)" },
-  profile: { background: "var(--primary-tint)", padding: "6px 12px", borderRadius: 9, color: "var(--primary)", fontWeight: 700, fontSize: 13 },
-  card: { background: "var(--card)", color: "var(--text)", padding: 22, borderRadius: 14, border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)" },
-  sectionTitle: { paddingLeft: 10, margin: 0 },
-  formRow: { display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 10 },
-  input: { padding: 10, marginTop: 10, borderRadius: 9, border: "1px solid var(--border)", boxSizing: "border-box", flex: "1 1 180px", width: "100%", background: "var(--card)", color: "var(--text)" },
-  primaryBtn: { background: "var(--primary)", padding: "10px 14px", color: "#fff", border: "none", borderRadius: 9, marginTop: 10, cursor: "pointer", fontWeight: 700, fontSize: 13.5 },
-  secondaryBtn: { border: "1px solid var(--border)", background: "var(--card)", padding: "8px 12px", borderRadius: 9, cursor: "pointer", marginTop: 10, color: "var(--text)", fontSize: 13.5, fontWeight: 600 },
-  secondaryBtnFlat: { border: "1px solid var(--border)", background: "var(--card)", padding: "9px 14px", borderRadius: 9, cursor: "pointer", color: "var(--text)", fontSize: 13.5, fontWeight: 600 },
-  dangerBtn: { border: "1px solid var(--destructive)", background: "var(--destructive-tint)", color: "var(--destructive)", padding: "8px 12px", borderRadius: 9, cursor: "pointer", marginTop: 10, fontSize: 13.5, fontWeight: 600 },
-  dangerBtnSm: { border: "1px solid var(--destructive)", background: "var(--destructive-tint)", color: "var(--destructive)", padding: "4px 8px", borderRadius: 6, cursor: "pointer", fontSize: 12, fontWeight: 600 },
-  saveIconBtn: { border: "1px solid var(--border)", background: "var(--card-elevated)", color: "var(--text)", borderRadius: 6, cursor: "pointer", padding: "4px 8px", fontSize: 11, fontWeight: 600 },
-  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 10 },
-  userCard: { background: "var(--card-elevated)", color: "var(--text)", padding: 12, borderRadius: 10, border: "1px solid var(--border)" },
-  userCardSub: { color: "var(--text-muted)", fontSize: 12.5, marginTop: 4 },
-  row: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 2px", borderBottom: "1px solid var(--border)", flexWrap: "wrap", gap: 8 },
-  assignmentRow: { padding: 8, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border)" },
-  teacherBlock: { background: "var(--card-elevated)", padding: 12, borderRadius: 10, marginTop: 10, border: "1px solid var(--border)" },
-  progressTrack: { height: 5, background: "var(--border)", borderRadius: 999, marginTop: 6, marginBottom: 4, overflow: "hidden" },
-  progressFill: { height: "100%", background: "var(--primary)", borderRadius: 999 },
-  miniSelect: { padding: 4, borderRadius: 6, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)" },
-  toggle: { color: "var(--text)", marginTop: 20 },
-  loading: { color: "var(--primary)", marginBottom: 10, fontSize: 13 },
-  hint: { color: "var(--text-muted)", fontSize: 12.5, marginTop: 6 },
-  muted: { color: "var(--text-muted)" },
-  statGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 12, marginTop: 10 },
-  statCard: { padding: 16, borderRadius: 10, background: "var(--card-elevated)", border: "1px solid var(--border)" },
-  statValue: { fontSize: 24, fontWeight: 800, color: "var(--text)" },
-  statLabel: { fontSize: 12, color: "var(--text-muted)", marginTop: 2 },
-  table: { width: "100%", borderCollapse: "collapse", marginTop: 10 },
-  th: { background: "var(--card-elevated)", color: "var(--text-muted)", padding: 8, fontSize: 11, textAlign: "left", textTransform: "uppercase", letterSpacing: ".03em", borderBottom: "1px solid var(--border)" },
-  td: { padding: 8, fontSize: 13, borderBottom: "1px solid var(--border)" },
-  scoreInput: { width: 50, padding: 4, borderRadius: 4, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)" },
-  targetInput: { width: 64, padding: 6, borderRadius: 6, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)" },
-  pill: { border: "1px solid var(--border)", background: "var(--card)", padding: "8px 14px", borderRadius: 999, cursor: "pointer", color: "var(--text-muted)", fontSize: 13, fontWeight: 600 },
-  pillActive: { border: "1px solid var(--primary)", background: "var(--primary-tint)", padding: "8px 14px", borderRadius: 999, cursor: "pointer", color: "var(--primary)", fontSize: 13, fontWeight: 700 },
-  placementSummaryRow: { display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", margin: "14px 0" },
-  placementSummaryCard: { padding: "10px 18px", borderRadius: 10, background: "var(--card-elevated)", border: "1px solid var(--border)", minWidth: 140 },
-  deployControls: { background: "var(--card-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 16, marginTop: 14 },
-  modal: { position: "fixed", inset: 0, background: "var(--bg)", display: "flex", justifyContent: "stretch", alignItems: "stretch", zIndex: 998 },
-  letterContainer: { background: "var(--card)", color: "var(--text)", padding: 24, borderRadius: 0, width: "100%", height: "100%", boxSizing: "border-box", overflow: "auto", border: "none" },
-  letterTitle: { color: "var(--primary)", marginBottom: 10 },
-  letter: { padding: 20, border: "1px solid var(--border)", marginBottom: 20, borderRadius: 10 },
-  letterHead: { textAlign: "center", marginBottom: 15 },
-  letterInstitution: { margin: 0, fontSize: 18, color: "var(--primary)", letterSpacing: 1 },
-  letterSub: { margin: 0, fontSize: 12, color: "var(--text-muted)" },
-  letterLine: { height: 2, background: "var(--primary)", marginTop: 10 },
-  letterDate: { textAlign: "right", marginBottom: 10, fontSize: 12 },
-  letterSubject: { marginTop: 10, marginBottom: 10, fontSize: 14 },
-  letterText: { fontSize: 13, lineHeight: "1.6" },
-  letterList: { marginLeft: 20, fontSize: 13 },
-  letterFooter: { marginTop: 30, fontSize: 13 },
+const LEVEL_TONES = { success: "success", warn: "warning", error: "danger", info: undefined };
+const LEVEL_LABELS = { success: "Success", warn: "Warning", error: "Error", info: "Info" };
+
+/* Printed letters: neutral black on white so they print and photocopy cleanly. */
+const letterStyles = {
+  letter: { background: "#fff", color: "#111", padding: "40px 48px", border: "1px solid #ddd", borderRadius: 4, fontFamily: "Georgia, 'Times New Roman', serif" },
+  head: { textAlign: "center", marginBottom: 18 },
+  institution: { margin: 0, fontSize: 18, color: "#111", fontWeight: 600, letterSpacing: 0.5, fontFamily: "inherit" },
+  sub: { margin: "4px 0 0", fontSize: 12, color: "#444" },
+  rule: { height: 1, background: "#999", marginTop: 12 },
+  date: { textAlign: "right", marginBottom: 14, fontSize: 13 },
+  subject: { margin: "14px 0", fontSize: 14 },
+  text: { fontSize: 13.5, lineHeight: 1.65, margin: "0 0 10px" },
+  list: { margin: "4px 0 14px 20px", fontSize: 13.5, lineHeight: 1.7 },
+  footer: { marginTop: 32, fontSize: 13.5, lineHeight: 1.6 },
 };
+
+const PZ_CSS = `
+.pz-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
+.pz-rail { padding: 8px; position: sticky; top: calc(var(--navbar-h, 0px) + 16px); display: flex; flex-direction: column; gap: 2px; }
+.pz-rail-item { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; font-size: 13.5px; cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease); }
+.pz-rail-item svg { color: var(--text-muted); flex-shrink: 0; }
+.pz-rail-item span:not(.pz-rail-count) { flex: 1; }
+.pz-rail-item:hover { background: var(--hover); color: var(--text); }
+.pz-rail-item[aria-current='page'] { background: var(--primary-tint); color: var(--primary); font-weight: 500; }
+.pz-rail-item[aria-current='page'] svg { color: var(--primary); }
+.pz-rail-count { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pz-main { min-width: 0; display: grid; gap: 20px; align-content: start; }
+.pz-main > .dc-metrics { margin-bottom: 0; }
+@media (max-width: 900px) {
+  .pz-layout { grid-template-columns: minmax(0, 1fr); }
+  .pz-rail { position: static; flex-direction: row; overflow-x: auto; }
+  .pz-rail-item { flex: 0 0 auto; white-space: nowrap; }
+}
+
+.pz-strong { font-weight: 500; color: var(--text); }
+.pz-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pz-hint { font-size: 13px; color: var(--text-muted); margin: 0 0 14px; line-height: 1.5; }
+.pz-h4 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+.pz-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.pz-btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.pz-row-actions { display: inline-flex; gap: 6px; align-items: center; }
+.pz-link-row { width: 100%; border-left: 0; border-right: 0; border-bottom: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; align-items: center; }
+.pz-link-row:hover .dc-list-title { color: var(--primary); }
+
+.pz-addrow { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 16px; }
+.pz-cell-input { height: 32px; min-width: 140px; }
+.pz-num-input { width: 110px; height: 34px; }
+
+.pz-summary { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.pz-summary-item { display: grid; gap: 2px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 140px; font-size: 12.5px; }
+.pz-summary-value { font-size: 22px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
+.pz-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
+.pz-dot[data-tone='success'] { background: var(--success); }
+.pz-dot[data-tone='warning'] { background: var(--warning); }
+.pz-dot[data-tone='danger'] { background: var(--destructive); }
+
+.pz-deploy-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; align-items: start; }
+.pz-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pz-seg button { display: grid; gap: 2px; text-align: left; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; font: inherit; transition: border-color .15s var(--ease), background .15s var(--ease); }
+.pz-seg button b { font-weight: 500; font-size: 13.5px; }
+.pz-seg button span { font-size: 12px; color: var(--text-muted); }
+.pz-seg button:hover { background: var(--hover); }
+.pz-seg button[aria-checked='true'] { border-color: var(--primary); background: var(--primary-tint); }
+.pz-pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 8px; }
+.pz-pick { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; font-size: 13.5px; transition: border-color .15s var(--ease), background .15s var(--ease); }
+.pz-pick:hover { background: var(--hover); }
+.pz-pick[data-checked] { border-color: var(--primary); background: var(--primary-tint); }
+.pz-pick input { accent-color: var(--primary); width: 15px; height: 15px; }
+
+.pz-teacher-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 12px; }
+.pz-teacher-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; min-width: 0; font-size: 13.5px; }
+.pz-teacher-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.pz-trainees { display: grid; }
+.pz-trainee { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13.5px; }
+.pz-mini-select { height: 30px; width: 150px; font-size: 12.5px; padding-top: 0; padding-bottom: 0; }
+.pz-date-teacher { padding-top: 10px; border-top: 1px solid var(--border); }
+.pz-date-teacher ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); line-height: 1.6; }
+
+.pz-score { display: inline-flex; align-items: center; gap: 4px; }
+.pz-score-input { width: 50px; height: 30px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.pz-score-input::-webkit-inner-spin-button { display: none; }
+.pz-save { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--text-muted); cursor: pointer; opacity: .35; }
+.pz-save[data-dirty] { opacity: 1; background: var(--primary); color: #fff; }
+.pz-save:disabled { cursor: default; }
+.pz-print-only { display: none; }
+.pz-assess th, .pz-assess td { padding-left: 8px; padding-right: 8px; }
+.pz-assess td:first-child, .pz-assess th:first-child { padding-left: 14px; }
+
+.pz-letters { display: grid; gap: 20px; }
+`;

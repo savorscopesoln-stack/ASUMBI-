@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import API from "../api";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
+import { GraduationCap, Search, Download, TrendingUp, Award, Trophy, UtensilsCrossed, AlertTriangle } from "lucide-react";
+import { Screen, PageHeader, Panel, Button, MetricStrip, Badge, EmptyState } from "../components/dashboard/DashboardKit";
 
 /* ================= KNEC GRADE SYSTEM ================= */
 const getKnecGrade = (score) => {
@@ -27,8 +29,11 @@ export default function StudentPortal() {
   const [marks, setMarks] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [allMarks, setAllMarks] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [notFound, setNotFound] = useState("");
+  const [downloading, setDownloading] = useState(false);
 
-  // ✅ ADDED: MEALS STATE
+  // Meal card
   const [meal, setMeal] = useState(null);
 
   const reportRef = useRef();
@@ -47,33 +52,45 @@ export default function StudentPortal() {
   }, []);
 
   /* ================= SEARCH STUDENT ================= */
-  const findStudent = async () => {
-    const res = await API.get("/students");
-
-    const found = res.data.find(
-      (s) => s.admissionNo === admissionNo
-    );
-
-    if (!found) return alert("Student not found");
-
-    setStudent(found);
-
-    const studentMarks = allMarks.filter(
-      (m) => m.studentId === found.id
-    );
-
-    setMarks(studentMarks);
-
-    // ✅ ADDED: FETCH MEAL CARD
+  const findStudent = async (e) => {
+    e?.preventDefault();
+    if (!admissionNo.trim()) return;
+    setSearching(true);
+    setNotFound("");
     try {
-      const mealRes = await API.get("/students-with-meals");
-      const mealData = mealRes.data.find(
-        (m) => m.admissionNo === found.admissionNo
+      const res = await API.get("/students");
+
+      const found = res.data.find(
+        (s) => s.admissionNo === admissionNo
       );
 
-      setMeal(mealData || null);
-    } catch (err) {
-      console.log(err);
+      if (!found) {
+        setStudent(null);
+        setNotFound(`No student with admission number ${admissionNo}.`);
+        return;
+      }
+
+      setStudent(found);
+
+      const studentMarks = allMarks.filter(
+        (m) => m.studentId === found.id
+      );
+
+      setMarks(studentMarks);
+
+      // Meal card
+      try {
+        const mealRes = await API.get("/students-with-meals");
+        const mealData = mealRes.data.find(
+          (m) => m.admissionNo === found.admissionNo
+        );
+
+        setMeal(mealData || null);
+      } catch (err) {
+        console.log(err);
+      }
+    } finally {
+      setSearching(false);
     }
   };
 
@@ -143,195 +160,151 @@ export default function StudentPortal() {
 
   /* ================= PDF EXPORT ================= */
   const downloadPDF = async () => {
-    const canvas = await html2canvas(reportRef.current, {
-      scale: 2,
-    });
+    setDownloading(true);
+    try {
+      const canvas = await html2canvas(reportRef.current, {
+        scale: 2,
+      });
 
-    const img = canvas.toDataURL("image/png");
+      const img = canvas.toDataURL("image/png");
 
-    const pdf = new jsPDF("p", "mm", "a4");
-    pdf.addImage(img, "PNG", 0, 0, 210, 297);
-    pdf.save(`${student.name}_RESULT.pdf`);
+      const pdf = new jsPDF("p", "mm", "a4");
+      pdf.addImage(img, "PNG", 0, 0, 210, 297);
+      pdf.save(`${student.name}_RESULT.pdf`);
+    } finally {
+      setDownloading(false);
+    }
   };
 
+  const mealActive = !!meal?.isActive;
+  const mealRemaining = mealActive ? meal.mealsAllocated - meal.mealsUsed : 0;
+
   return (
-    <div style={styles.page}>
-      <h1 style={styles.title}>🎓 STUDENT PORTAL</h1>
+    <Screen>
+      <PageHeader
+        title="Student results"
+        Icon={GraduationCap}
+        desc="Look up a student's report by admission number."
+        actions={student && result ? (
+          <Button variant="primary" Icon={Download} loading={downloading} disabled={downloading} onClick={downloadPDF}>Download report</Button>
+        ) : null}
+      />
 
-      {/* LOGIN SECTION */}
-      <div style={styles.loginBox}>
-        <input
-          placeholder="Enter Admission Number"
-          value={admissionNo}
-          onChange={(e) => setAdmissionNo(e.target.value)}
-          style={styles.input}
-        />
-
-        <button onClick={findStudent} style={styles.button}>
-          VIEW RESULTS
-        </button>
-      </div>
-
-      {/* REPORT CARD */}
-      {student && result && (
-        <div ref={reportRef} style={styles.card}>
-          <h2>ASUMBI TTC</h2>
-          <h3>STUDENT PERFORMANCE REPORT</h3>
-
-          <div style={styles.info}>
-            <p><b>Name:</b> {student.name}</p>
-            <p><b>Admission:</b> {student.admissionNo}</p>
-            <p><b>Class:</b> {student.studentClass}</p>
-            <p><b>Class Position:</b> {classPosition}</p>
+      <Panel delay={0} style={{ marginBottom: 20 }}>
+        <form onSubmit={findStudent} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <label className="dc-field" style={{ flex: "1 1 280px" }}>
+            <span className="dc-field-label">Admission number</span>
+            <div className="dc-input-wrap">
+              <Search size={15} />
+              <input className="dc-input dc-num" placeholder="e.g. KSM/2024/0141" value={admissionNo} onChange={(e) => setAdmissionNo(e.target.value)} />
+            </div>
+          </label>
+          <Button type="submit" variant="primary" Icon={Search} loading={searching} disabled={searching || !admissionNo.trim()}>View results</Button>
+        </form>
+        {notFound && (
+          <div className="dc-inline" data-tone="warning" role="status" style={{ marginTop: 14 }}>
+            <AlertTriangle size={16} color="var(--warning)" /><span>{notFound}</span>
           </div>
+        )}
+      </Panel>
 
-          {/* ================= MEAL CARD (NEW) ================= */}
-          <div style={styles.mealCard}>
-            <h3>🍽 MEAL STATUS</h3>
-
-            <p>
-              <b>Used:</b>{" "}
-              {meal?.isActive ? meal.mealsUsed : 0}
-            </p>
-
-            <p>
-              <b>Allocated:</b>{" "}
-              {meal?.isActive ? meal.mealsAllocated : 0}
-            </p>
-
-            <p>
-              <b>Remaining:</b>{" "}
-              {meal?.isActive
-                ? meal.mealsAllocated - meal.mealsUsed
-                : 0}
-            </p>
-
-            <p
-              style={{
-                color: meal?.isActive ? "green" : "red",
-              }}
-            >
-              <b>Status:</b>{" "}
-              {meal?.isActive ? "ACTIVE" : "SUSPENDED"}
-            </p>
-          </div>
-
-          <table style={styles.table}>
-            <thead>
-              <tr style={styles.head}>
-                <th>Subject</th>
-                <th>Score</th>
-                <th>Grade</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {subjects.map((sub) => {
-                const score = result.subjectScores[sub.id] || 0;
-                const g = getKnecGrade(score);
-
-                return (
-                  <tr key={sub.id}>
-                    <td>{sub.name}</td>
-                    <td>{score}</td>
-                    <td>
-                      {g.grade} ({g.label})
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          <div style={styles.summary}>
-            <h3>Average: {result.avg}</h3>
-            <h3>Grade: {result.grade.grade}</h3>
-            <h3>Result: {result.result}</h3>
-          </div>
-
-          <button onClick={downloadPDF} style={styles.pdfBtn}>
-            DOWNLOAD REPORT
-          </button>
+      {!student && !notFound && (
+        <div className="dc-panel" style={{ padding: 8 }}>
+          <EmptyState Icon={GraduationCap} title="No student selected" hint="Enter an admission number to see the report." />
         </div>
       )}
-    </div>
+
+      {student && result && (
+        <>
+          <MetricStrip
+            delay={1}
+            items={[
+              { label: "Average", value: result.avg, Icon: TrendingUp, foot: `${subjects.length} subjects` },
+              { label: "Grade", value: result.grade.grade, Icon: Award, foot: result.grade.label },
+              { label: "Class position", value: classPosition || "—", Icon: Trophy, foot: student.studentClass ? `Class ${student.studentClass}` : "" },
+              { label: "Meals remaining", value: mealRemaining, Icon: UtensilsCrossed, foot: mealActive ? `${meal.mealsUsed} of ${meal.mealsAllocated} used` : "Meal card suspended" },
+            ]}
+          />
+
+          <Panel title="Report" desc="This is the page that goes into the PDF." delay={2}>
+            <div style={paper}>
+            {/* Printable document — white A4 sheet, kept out of table export. */}
+            <div ref={reportRef} data-no-export style={sheet.card}>
+              <div style={sheet.school}>ASUMBI TTC</div>
+              <div style={sheet.sub}>Student performance report</div>
+
+              <div style={sheet.info}>
+                {[["Name", student.name], ["Admission", student.admissionNo], ["Class", student.studentClass], ["Class position", classPosition]].map(([k, v]) => (
+                  <div key={k}><span style={{ color: "#555" }}>{k}: </span><span style={{ fontWeight: 600 }}>{v}</span></div>
+                ))}
+              </div>
+
+              <div style={sheet.box}>
+                <div style={{ fontWeight: 600, marginBottom: 6 }}>Meal status</div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+                  <div>Used: <b>{mealActive ? meal.mealsUsed : 0}</b></div>
+                  <div>Allocated: <b>{mealActive ? meal.mealsAllocated : 0}</b></div>
+                  <div>Remaining: <b>{mealRemaining}</b></div>
+                  <div>Status: <b>{mealActive ? "Active" : "Suspended"}</b></div>
+                </div>
+              </div>
+
+              <table style={sheet.table}>
+                <thead>
+                  <tr>
+                    <th style={sheet.th}>Subject</th>
+                    <th style={{ ...sheet.th, textAlign: "right" }}>Score</th>
+                    <th style={sheet.th}>Grade</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {subjects.map((sub) => {
+                    const score = result.subjectScores[sub.id] || 0;
+                    const g = getKnecGrade(score);
+
+                    return (
+                      <tr key={sub.id}>
+                        <td style={sheet.td}>{sub.name}</td>
+                        <td style={{ ...sheet.td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{score}</td>
+                        <td style={sheet.td}>
+                          {g.grade} ({g.label})
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              <div style={{ ...sheet.box, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 12 }}>
+                <div>Average: <b>{result.avg}</b></div>
+                <div>Grade: <b>{result.grade.grade}</b></div>
+                <div>Result: <b>{result.result}</b></div>
+              </div>
+            </div>
+            </div>
+
+            <div style={{ display: "flex", gap: 6, marginTop: 14 }}>
+              <Badge tone={mealActive ? "success" : "danger"}>Meal card {mealActive ? "active" : "suspended"}</Badge>
+              <Badge tone={result.grade.label === "Fail" ? "danger" : "success"}>{result.result.toLowerCase().replace(/^./, (c) => c.toUpperCase())}</Badge>
+            </div>
+          </Panel>
+        </>
+      )}
+    </Screen>
   );
 }
 
-/* ================= STYLES ================= */
-const styles = {
-  page: {
-    background: "#0b0b0b",
-    minHeight: "100vh",
-    padding: 20,
-    color: "#fff",
-  },
+const paper = { background: "var(--hover)", borderRadius: "var(--radius-sm)", padding: 20, overflowX: "auto" };
 
-  title: {
-    color: "#7f1d1d",
-    textAlign: "center",
-  },
-
-  loginBox: {
-    display: "flex",
-    gap: 10,
-    justifyContent: "center",
-    marginBottom: 20,
-  },
-
-  input: {
-    padding: 10,
-    width: 250,
-  },
-
-  button: {
-    background: "#7f1d1d",
-    color: "#fff",
-    padding: 10,
-    border: "none",
-  },
-
-  card: {
-    background: "#fff",
-    color: "#000",
-    padding: 20,
-    width: "210mm",
-    margin: "auto",
-  },
-
-  info: {
-    marginBottom: 10,
-  },
-
-  mealCard: {
-    background: "#f3f3f3",
-    padding: 10,
-    marginBottom: 10,
-    borderRadius: 6,
-  },
-
-  table: {
-    width: "100%",
-    borderCollapse: "collapse",
-  },
-
-  head: {
-    background: "#7f1d1d",
-    color: "#fff",
-  },
-
-  summary: {
-    marginTop: 10,
-    padding: 10,
-    background: "#f3f3f3",
-  },
-
-  pdfBtn: {
-    marginTop: 15,
-    width: "100%",
-    padding: 10,
-    background: "#16a34a",
-    color: "#fff",
-    border: "none",
-  },
+/* Print sheet: neutral black on white. */
+const sheet = {
+  card: { background: "#fff", color: "#111", padding: "18mm 16mm", width: "210mm", margin: "0 auto", boxShadow: "var(--shadow-sm)", boxSizing: "border-box", fontFamily: "Inter, system-ui, sans-serif", fontSize: 12.5 },
+  school: { textAlign: "center", fontSize: 18, fontWeight: 600, letterSpacing: "0.02em" },
+  sub: { textAlign: "center", fontSize: 13, color: "#444", margin: "4px 0 16px" },
+  info: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 16px", marginBottom: 12 },
+  box: { border: "1px solid #ccc", padding: "8px 10px", marginBottom: 12, borderRadius: 4 },
+  table: { width: "100%", borderCollapse: "collapse" },
+  th: { textAlign: "left", padding: "7px 8px", borderBottom: "1px solid #999", fontWeight: 600, background: "#f2f2f2" },
+  td: { padding: "6px 8px", borderBottom: "1px solid #ddd" },
 };

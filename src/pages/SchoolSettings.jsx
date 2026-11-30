@@ -1,11 +1,11 @@
 import React, { useEffect, useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
 import API, { resolvePhotoUrl } from "../api";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import {
-  ArrowLeft, Save, CheckCircle2, XCircle, Building2, Plus, Trash2,
-  Star, Upload, FileCheck2, Stamp,
+  Save, CheckCircle2, Building2, Plus, Trash2,
+  Star, Upload, FileCheck2, Stamp, X,
 } from "lucide-react";
+import { Screen, PageHeader, Toast, ConfirmProvider, useConfirm } from "../components/dashboard/DashboardKit";
 
 /* ═══════════════════════════════════════════════════════════
    SCHOOL SETTINGS — this school's own identity (name, address,
@@ -19,37 +19,6 @@ import {
    Grantable like "Website" (see App.jsx / permissions.js) —
    this is the school's own data, not a platform-level setting.
 ═══════════════════════════════════════════════════════════ */
-const injectStyles = () => {
-  if (document.getElementById("dash-tokens")) return;
-  const el = document.createElement("style");
-  el.id = "dash-tokens";
-  el.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-    :root {
-      --bg: #F8FAFC; --card: #FFFFFF; --card-elevated: #FFFFFF; --border: #E2E5EA;
-      --text: #0B0F19; --text-secondary: #384152; --text-muted: #64748B;
-      --primary: #8B1E2D; --primary-dark: #6F1725; --primary-tint: #FBEAEC;
-      --success: #15803D; --success-tint: #ECFDF3; --warning: #B45309; --warning-tint: #FFFBEB;
-      --destructive: #DC2626; --destructive-tint: #FEF2F2; --info: #1D4ED8; --info-tint: #EFF6FF;
-      --shadow-sm: 0 1px 2px rgba(16,24,40,0.04); --shadow: 0 1px 3px rgba(16,24,40,0.06);
-      --radius: 14px; --radius-sm: 10px;
-    }
-    [data-theme='dark'] {
-      --bg: #0F1115; --card: #171A21; --card-elevated: #1D2129; --border: #323844;
-      --text: #FFFFFF; --text-secondary: #C7CCD6; --text-muted: #9198A6;
-      --primary: #E8A0A8; --primary-dark: #F3C0C6; --primary-tint: rgba(139,30,45,0.28);
-      --success: #4ADE80; --success-tint: rgba(22,163,74,0.18); --warning: #FBBF24; --warning-tint: rgba(217,119,6,0.18);
-      --destructive: #FB7185; --destructive-tint: rgba(220,38,38,0.18); --info: #7DA6FF; --info-tint: rgba(37,99,235,0.18);
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3); --shadow: 0 1px 3px rgba(0,0,0,0.4);
-    }
-    body { background: var(--bg); transition: background-color .2s ease; }
-    @media (max-width: 900px) {
-      .ss-main { padding: 20px 16px 48px !important; }
-      .ss-grid { grid-template-columns: 1fr !important; }
-    }
-  `;
-  document.head.appendChild(el);
-};
 
 const C = {
   card: "var(--card)", border: "var(--border)",
@@ -58,26 +27,26 @@ const C = {
 };
 
 const sx = {
-  page: { minHeight: "100vh", padding: "28px 40px 60px", fontFamily: "Inter, sans-serif", background: "var(--bg)" },
-  header: { display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 20, marginBottom: 20 },
-  backBtn: { display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", color: C.textMuted, fontSize: 13, fontWeight: 600, cursor: "pointer", padding: "6px 0", marginBottom: 8 },
-  pageTitle: { margin: 0, fontSize: 26, fontWeight: 800, color: C.textPri, letterSpacing: "-0.02em", display: "flex", alignItems: "center", gap: 10 },
-  pageSub: { margin: "6px 0 0", fontSize: 14, color: C.textMuted },
-  grid: { display: "grid", gridTemplateColumns: "1.1fr 0.9fr", gap: 24, alignItems: "start" },
-  card: { background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, padding: 24, boxShadow: "var(--shadow-sm)", marginBottom: 24 },
-  cardTitle: { display: "flex", alignItems: "center", gap: 8, fontSize: 15.5, fontWeight: 800, color: C.textPri, margin: "0 0 18px" },
-  fieldLabel: { display: "block", fontSize: 12, fontWeight: 700, color: C.textMuted, marginBottom: 6 },
-  input: { width: "100%", padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.border}`, background: "var(--bg)", color: C.textPri, fontSize: 14, fontFamily: "inherit", boxSizing: "border-box" },
+  grid: { display: "grid", gridTemplateColumns: "minmax(0, 1.1fr) minmax(0, 0.9fr)", gap: 20, alignItems: "start" },
+  card: { background: C.card, border: `1px solid ${C.border}`, borderRadius: "var(--radius)", padding: 20, boxShadow: "var(--shadow-sm)", marginBottom: 20 },
+  cardTitle: { display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600, color: C.textPri, margin: "0 0 16px", letterSpacing: "-0.01em" },
+  fieldLabel: { display: "block", marginBottom: 6 },
   row: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 },
   fieldWrap: { marginBottom: 14 },
-  primaryBtn: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "11px 20px", borderRadius: 12, border: "none", background: C.accent, color: C.white, fontSize: 13.5, fontWeight: 700, cursor: "pointer" },
-  secondaryBtn: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "9px 14px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.card, color: C.textSec, fontSize: 13, fontWeight: 700, cursor: "pointer" },
-  dangerBtnSm: { display: "flex", alignItems: "center", justifyContent: "center", padding: "8px", borderRadius: 8, border: `1px solid ${C.border}`, background: "var(--destructive-tint)", color: C.danger, cursor: "pointer" },
-  officialRow: { display: "grid", gridTemplateColumns: "auto 50px 1fr 1fr 44px 44px auto auto", gap: 8, alignItems: "center", padding: "10px 0", borderBottom: `1px solid ${C.border}` },
-  sigThumb: { width: 40, height: 40, borderRadius: 8, border: `1px dashed ${C.border}`, background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", cursor: "pointer", padding: 0, flexShrink: 0 },
-  rankInput: { width: 50, padding: "10px 8px", borderRadius: 10, border: `1px solid ${C.border}`, background: "var(--bg)", color: C.textPri, fontSize: 13, fontFamily: "inherit", textAlign: "center", boxSizing: "border-box" },
-  logoBox: { width: 96, height: 96, borderRadius: 12, border: `1px dashed ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg)", overflow: "hidden", flexShrink: 0 },
+  officialRow: { display: "grid", gridTemplateColumns: "auto 50px minmax(0,1fr) minmax(0,1fr) 40px 40px auto auto", gap: 8, alignItems: "center", padding: "10px 0", borderBottom: `1px solid ${C.border}` },
+  sigThumb: { width: 40, height: 40, borderRadius: 8, border: `1px dashed var(--border-strong)`, background: "var(--hover)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", cursor: "pointer", padding: 0, flexShrink: 0 },
+  rankInput: { width: 50, textAlign: "center", padding: "0 6px" },
+  logoBox: { width: 88, height: 88, borderRadius: "var(--radius-sm)", border: `1px dashed var(--border-strong)`, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--hover)", overflow: "hidden", flexShrink: 0 },
 };
+
+const SS_CSS = `
+  @media (max-width: 1080px) { .ss-grid { grid-template-columns: minmax(0, 1fr) !important; } }
+  @media (max-width: 760px) { .ss-row { grid-template-columns: minmax(0, 1fr) !important; } }
+  .ss-danger:hover:not(:disabled) { color: var(--destructive); background: var(--destructive-tint); }
+  .ss-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+  .ss-chip:hover { border-color: var(--border-strong); }
+  .ss-chip[aria-pressed='true'] { border-color: var(--primary); background: var(--primary-tint); color: var(--primary); }
+`;
 
 const emptyForm = {
   schoolName: "", shortName: "", motto: "", centreCode: "",
@@ -86,7 +55,15 @@ const emptyForm = {
 };
 
 export default function SchoolSettings() {
-  const navigate = useNavigate();
+  return (
+    <ConfirmProvider>
+      <SchoolSettingsInner />
+    </ConfirmProvider>
+  );
+}
+
+function SchoolSettingsInner() {
+  const askConfirm = useConfirm();
   const { settings, officials, classTeachers, loading, refresh } = useSchoolSettings();
 
   const [form, setForm] = useState(emptyForm);
@@ -150,7 +127,7 @@ export default function SchoolSettings() {
         if (target === "new") setNewClassTeacher((n) => ({ ...n, signatureUrl: url }));
         else setEditCtDraft((d) => ({ ...d, signatureUrl: url }));
       }
-      showToast("success", "Signature uploaded — remember to save.");
+      showToast("success", "Signature uploaded. Remember to save.");
     } catch (err) {
       showToast("error", err?.response?.data?.message || "Signature upload failed");
     } finally {
@@ -165,8 +142,8 @@ export default function SchoolSettings() {
   // file picker for that specific row on click.
   const RemoveBadge = ({ onRemove, label }) => (
     <button type="button" onClick={onRemove} title={label} aria-label={label}
-      style={{ position: "absolute", top: -7, right: -7, width: 18, height: 18, borderRadius: "50%", border: "none", background: "#dc2626", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0, lineHeight: 1, fontSize: 12, fontWeight: 700 }}>
-      ×
+      style={{ position: "absolute", top: -7, right: -7, width: 18, height: 18, borderRadius: "50%", border: "1px solid var(--border)", background: "var(--card)", color: "var(--destructive)", boxShadow: "var(--shadow-sm)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 }}>
+      <X size={11} strokeWidth={2.5} />
     </button>
   );
 
@@ -220,7 +197,7 @@ export default function SchoolSettings() {
         if (target === "new") setNewClassTeacher((n) => ({ ...n, stampUrl: url }));
         else setEditCtDraft((d) => ({ ...d, stampUrl: url }));
       }
-      showToast("success", "Stamp uploaded — remember to save.");
+      showToast("success", "Stamp uploaded. Remember to save.");
     } catch (err) {
       showToast("error", err?.response?.data?.message || "Stamp upload failed");
     } finally {
@@ -293,7 +270,6 @@ export default function SchoolSettings() {
     });
   };
 
-  useEffect(() => injectStyles(), []);
 
   useEffect(() => {
     if (settings) {
@@ -317,7 +293,7 @@ export default function SchoolSettings() {
   }, [settings]);
 
   const showToast = (type, msg) => {
-    setToast({ type, msg });
+    setToast({ type, msg, id: Date.now() });
     setTimeout(() => setToast(null), 4000);
   };
 
@@ -334,7 +310,7 @@ export default function SchoolSettings() {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setForm((f) => ({ ...f, logoUrl: res.data.url }));
-      showToast("success", "Logo uploaded — remember to save.");
+      showToast("success", "Logo uploaded. Remember to save.");
     } catch (err) {
       showToast("error", err?.response?.data?.message || "Logo upload failed");
     } finally {
@@ -354,7 +330,7 @@ export default function SchoolSettings() {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setForm((f) => ({ ...f, governmentLogoUrl: res.data.url }));
-      showToast("success", "Government logo uploaded — remember to save.");
+      showToast("success", "Government logo uploaded. Remember to save.");
     } catch (err) {
       showToast("error", err?.response?.data?.message || "Government logo upload failed");
     } finally {
@@ -374,7 +350,7 @@ export default function SchoolSettings() {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setForm((f) => ({ ...f, stampUrl: res.data.url }));
-      showToast("success", "Stamp uploaded — remember to save.");
+      showToast("success", "Stamp uploaded. Remember to save.");
     } catch (err) {
       showToast("error", err?.response?.data?.message || "Stamp upload failed");
     } finally {
@@ -449,7 +425,7 @@ export default function SchoolSettings() {
   // Delete a saved signature/stamp straight away (saved rows): re-PUT the row with that image cleared.
   const removeSavedImage = async (kind, row, field) => {
     const what = field === "signatureUrl" ? "signature" : "stamp";
-    if (!window.confirm(`Delete this ${what}?`)) return;
+    if (!(await askConfirm(`Delete this ${what}?`, { confirmLabel: "Delete", danger: true }))) return;
     try {
       const base = { title: row.title, name: row.teacherId ? "" : (row.name || ""), teacherId: row.teacherId || "", sortOrder: row.sortOrder,
         signatureUrl: row.signatureUrl || "", stampUrl: row.stampUrl || "" };
@@ -463,7 +439,7 @@ export default function SchoolSettings() {
   };
 
   const deleteOfficial = async (id) => {
-    if (!window.confirm("Remove this official?")) return;
+    if (!(await askConfirm("Remove this official? They will no longer appear on downloaded reports.", { confirmLabel: "Remove", danger: true }))) return;
     try {
       await API.delete(`/school-settings/officials/${id}`);
       await refresh();
@@ -528,7 +504,7 @@ export default function SchoolSettings() {
   };
 
   const deleteClassTeacher = async (id) => {
-    if (!window.confirm("Remove this class teacher?")) return;
+    if (!(await askConfirm("Remove this class teacher?", { confirmLabel: "Remove", danger: true }))) return;
     try {
       await API.delete(`/school-settings/class-teachers/${id}`);
       await refresh();
@@ -538,39 +514,13 @@ export default function SchoolSettings() {
   };
 
   return (
-    <div style={sx.page} className="ss-main">
-      <button style={sx.backBtn} onClick={() => navigate("/dashboard")}>
-        <ArrowLeft size={15} /> Back to dashboard
-      </button>
-
-      <div style={sx.header}>
-        <div>
-          <h1 style={sx.pageTitle}><Building2 size={24} color={C.accent} /> School Settings</h1>
-          <p style={sx.pageSub}>
-            This school's own identity — every report, result slip, and certificate downloaded
-            from Doravo Core pulls these details instead of a value baked into the code.
-          </p>
-        </div>
-      </div>
-
-      {toast && (
-        <div style={{
-          display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", borderRadius: 10,
-          background: C.card, border: `1px solid ${toast.type === "error" ? C.danger : C.success}`,
-          marginBottom: 18, width: "fit-content",
-        }}>
-          {toast.type === "error" ? <XCircle size={16} style={{ color: C.danger }} /> : <CheckCircle2 size={16} style={{ color: C.success }} />}
-          <span style={{ color: C.textPri, fontSize: 13.5 }}>{toast.msg}</span>
-        </div>
-      )}
-
-      <input
-        ref={signatureInputRef} type="file" accept="image/png,image/jpeg,image/webp"
-        style={{ display: "none" }} onChange={handleSignatureFileChange}
-      />
-      <input
-        ref={personalStampInputRef} type="file" accept="image/png,image/jpeg,image/webp"
-        style={{ display: "none" }} onChange={handlePersonalStampFileChange}
+    <Screen>
+      <style>{SS_CSS}</style>
+      <Toast toast={toast} />
+      <PageHeader
+        title="School settings"
+        Icon={Building2}
+        desc="Your school's identity. Every report, result slip and certificate downloaded from Doravo Core uses these details."
       />
 
       <div style={sx.grid} className="ss-grid">
@@ -586,13 +536,13 @@ export default function SchoolSettings() {
                 <Building2 size={28} color={C.textMuted} />
               )}
             </div>
-            <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 8 }}>
+            <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "flex-start", gap: 8 }}>
               <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={handleLogoPick} />
-              <button type="button" style={sx.secondaryBtn} onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+              <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
                 <Upload size={14} /> {uploading ? "Uploading…" : form.logoUrl ? "Replace logo" : "Upload logo"}
               </button>
               {form.logoUrl && (
-                <button type="button" style={sx.secondaryBtn} onClick={() => { setForm((f) => ({ ...f, logoUrl: "" })); showToast("success", "Logo removed — remember to save."); }}>
+                <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => { setForm((f) => ({ ...f, logoUrl: "" })); showToast("success", "Logo removed. Remember to save."); }}>
                   <Trash2 size={14} /> Delete logo
                 </button>
               )}
@@ -608,13 +558,13 @@ export default function SchoolSettings() {
                 <Building2 size={28} color={C.textMuted} />
               )}
             </div>
-            <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 8 }}>
+            <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "flex-start", gap: 8 }}>
               <input ref={govLogoInputRef} type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={handleGovLogoPick} />
-              <button type="button" style={sx.secondaryBtn} onClick={() => govLogoInputRef.current?.click()} disabled={uploadingGovLogo}>
+              <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => govLogoInputRef.current?.click()} disabled={uploadingGovLogo}>
                 <Upload size={14} /> {uploadingGovLogo ? "Uploading…" : form.governmentLogoUrl ? "Replace government logo" : "Upload government logo"}
               </button>
               {form.governmentLogoUrl && (
-                <button type="button" style={sx.secondaryBtn} onClick={() => setForm((f) => ({ ...f, governmentLogoUrl: "" }))}>
+                <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => setForm((f) => ({ ...f, governmentLogoUrl: "" }))}>
                   <Trash2 size={14} /> Delete government logo
                 </button>
               )}
@@ -630,13 +580,13 @@ export default function SchoolSettings() {
                 <FileCheck2 size={28} color={C.textMuted} />
               )}
             </div>
-            <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 8 }}>
+            <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "flex-start", gap: 8 }}>
               <input ref={stampInputRef} type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={handleStampPick} />
-              <button type="button" style={sx.secondaryBtn} onClick={() => stampInputRef.current?.click()} disabled={uploadingStamp}>
+              <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => stampInputRef.current?.click()} disabled={uploadingStamp}>
                 <Upload size={14} /> {uploadingStamp ? "Uploading…" : form.stampUrl ? "Replace stamp" : "Upload official stamp"}
               </button>
               {form.stampUrl && (
-                <button type="button" style={sx.secondaryBtn} onClick={() => { setForm((f) => ({ ...f, stampUrl: "" })); showToast("success", "Stamp removed — remember to save."); }}>
+                <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => { setForm((f) => ({ ...f, stampUrl: "" })); showToast("success", "Stamp removed. Remember to save."); }}>
                   <Trash2 size={14} /> Delete stamp
                 </button>
               )}
@@ -645,55 +595,55 @@ export default function SchoolSettings() {
           </div>
 
           <div style={sx.fieldWrap}>
-            <label style={sx.fieldLabel}>School name *</label>
-            <input style={sx.input} value={form.schoolName} onChange={handleField("schoolName")} placeholder="e.g. Asumbi Teachers Training College" />
+            <label className="dc-field-label" style={sx.fieldLabel}>School name *</label>
+            <input className="dc-input" value={form.schoolName} onChange={handleField("schoolName")} placeholder="e.g. Asumbi Teachers Training College" />
           </div>
 
-          <div style={sx.row}>
+          <div style={sx.row} className="ss-row">
             <div>
-              <label style={sx.fieldLabel}>Short name</label>
-              <input style={sx.input} value={form.shortName} onChange={handleField("shortName")} placeholder="e.g. ASUMBI TTC" />
+              <label className="dc-field-label" style={sx.fieldLabel}>Short name</label>
+              <input className="dc-input" value={form.shortName} onChange={handleField("shortName")} placeholder="e.g. ASUMBI TTC" />
             </div>
             <div>
-              <label style={sx.fieldLabel}>Centre code</label>
-              <input style={sx.input} value={form.centreCode} onChange={handleField("centreCode")} placeholder="e.g. ASB-214" />
-            </div>
-          </div>
-
-          <div style={sx.fieldWrap}>
-            <label style={sx.fieldLabel}>Motto / tagline</label>
-            <input style={sx.input} value={form.motto} onChange={handleField("motto")} />
-          </div>
-
-          <div style={sx.fieldWrap}>
-            <label style={sx.fieldLabel}>Address</label>
-            <input style={sx.input} value={form.address} onChange={handleField("address")} placeholder="P.O. Box …" />
-          </div>
-
-          <div style={sx.row}>
-            <div>
-              <label style={sx.fieldLabel}>Phone</label>
-              <input style={sx.input} value={form.phone} onChange={handleField("phone")} />
-            </div>
-            <div>
-              <label style={sx.fieldLabel}>Email</label>
-              <input style={sx.input} value={form.email} onChange={handleField("email")} />
-            </div>
-          </div>
-
-          <div style={sx.row}>
-            <div>
-              <label style={sx.fieldLabel}>Website</label>
-              <input style={sx.input} value={form.website} onChange={handleField("website")} placeholder="https://…" />
-            </div>
-            <div>
-              <label style={sx.fieldLabel}>Number of classes</label>
-              <input style={sx.input} type="number" min="0" value={form.numberOfClasses} onChange={handleField("numberOfClasses")} />
+              <label className="dc-field-label" style={sx.fieldLabel}>Centre code</label>
+              <input className="dc-input" value={form.centreCode} onChange={handleField("centreCode")} placeholder="e.g. ASB-214" />
             </div>
           </div>
 
           <div style={sx.fieldWrap}>
-            <label style={sx.fieldLabel}>Report theme</label>
+            <label className="dc-field-label" style={sx.fieldLabel}>Motto / tagline</label>
+            <input className="dc-input" value={form.motto} onChange={handleField("motto")} />
+          </div>
+
+          <div style={sx.fieldWrap}>
+            <label className="dc-field-label" style={sx.fieldLabel}>Address</label>
+            <input className="dc-input" value={form.address} onChange={handleField("address")} placeholder="P.O. Box …" />
+          </div>
+
+          <div style={sx.row} className="ss-row">
+            <div>
+              <label className="dc-field-label" style={sx.fieldLabel}>Phone</label>
+              <input className="dc-input" value={form.phone} onChange={handleField("phone")} />
+            </div>
+            <div>
+              <label className="dc-field-label" style={sx.fieldLabel}>Email</label>
+              <input className="dc-input" value={form.email} onChange={handleField("email")} />
+            </div>
+          </div>
+
+          <div style={sx.row} className="ss-row">
+            <div>
+              <label className="dc-field-label" style={sx.fieldLabel}>Website</label>
+              <input className="dc-input" value={form.website} onChange={handleField("website")} placeholder="https://…" />
+            </div>
+            <div>
+              <label className="dc-field-label" style={sx.fieldLabel}>Number of classes</label>
+              <input className="dc-input" type="number" min="0" value={form.numberOfClasses} onChange={handleField("numberOfClasses")} />
+            </div>
+          </div>
+
+          <div style={sx.fieldWrap}>
+            <label className="dc-field-label" style={sx.fieldLabel}>Report theme</label>
             <p style={{ margin: "-2px 0 10px", fontSize: 11.5, color: C.textMuted }}>
               Colors every downloaded PDF report (Main Examination Summary, Subject Results,
               Grade Distribution, Timetable, and every other report export) is drawn in.
@@ -710,9 +660,10 @@ export default function SchoolSettings() {
                     style={{
                       display: "flex", alignItems: "center", gap: 8,
                       padding: "8px 12px", borderRadius: 10,
-                      border: `2px solid ${selected ? t.primary : C.border}`,
+                      border: `1px solid ${selected ? t.primary : C.border}`,
+                      boxShadow: selected ? `0 0 0 3px ${t.primary}22` : "none",
                       background: selected ? `${t.primary}14` : C.card,
-                      cursor: "pointer", fontSize: 12.5, fontWeight: 600, color: C.textPri,
+                      cursor: "pointer", fontSize: 12.5, fontWeight: 500, color: C.textPri, fontFamily: "inherit",
                     }}
                   >
                     <span style={{ width: 16, height: 16, borderRadius: "50%", background: t.primary, border: "1px solid rgba(0,0,0,0.1)", flexShrink: 0 }} />
@@ -724,7 +675,7 @@ export default function SchoolSettings() {
           </div>
 
           <div style={sx.fieldWrap}>
-            <label style={sx.fieldLabel}>Subjects shown on report cards</label>
+            <label className="dc-field-label" style={sx.fieldLabel}>Subjects shown on report cards</label>
             <p style={{ margin: "-2px 0 10px", fontSize: 11.5, color: C.textMuted }}>
               Choose which subjects appear on the student report card. Leave
               none selected to show every subject (the default).
@@ -740,13 +691,8 @@ export default function SchoolSettings() {
                       key={s.id}
                       type="button"
                       onClick={() => toggleReportSubject(s.id)}
-                      style={{
-                        display: "flex", alignItems: "center", gap: 6,
-                        padding: "6px 12px", borderRadius: 10,
-                        border: `2px solid ${selected ? C.accent : C.border}`,
-                        background: selected ? "var(--primary-tint)" : C.card,
-                        cursor: "pointer", fontSize: 12.5, fontWeight: 600, color: C.textPri,
-                      }}
+                      className="ss-chip"
+                      aria-pressed={selected}
                     >
                       {selected && <CheckCircle2 size={13} style={{ color: C.accent }} />}
                       {s.name}
@@ -759,14 +705,14 @@ export default function SchoolSettings() {
               <button
                 type="button"
                 onClick={() => setForm((f) => ({ ...f, reportSubjects: [] }))}
-                style={{ ...sx.secondaryBtn, marginTop: 10, padding: "6px 12px", fontSize: 12 }}
+                className="dc-btn dc-btn-ghost dc-btn-sm" style={{ marginTop: 10 }}
               >
                 Clear selection (show all subjects)
               </button>
             )}
           </div>
 
-          <button style={{ ...sx.primaryBtn, marginTop: 8 }} onClick={handleSave} disabled={saving || loading}>
+          <button className="dc-btn dc-btn-primary" style={{ marginTop: 8 }} onClick={handleSave} disabled={saving || loading}>
             <Save size={15} /> {saving ? "Saving…" : "Save school details"}
           </button>
         </div>
@@ -775,10 +721,7 @@ export default function SchoolSettings() {
         <div style={sx.card}>
           <h3 style={sx.cardTitle}>Officials</h3>
           <p style={{ margin: "-10px 0 16px", fontSize: 12.5, color: C.textMuted }}>
-            Anyone whose rank/name should appear on a result slip or certificate — Principal, Dean of
-            Curriculum, Dean of Students, or any other role. Pick an existing teacher or type a name,
-            give them a rank/order, and star as many as you like — every starred official appears on
-            the report's signature line, in the order shown.
+            Everyone whose name appears on a result slip or certificate. Pick a teacher or type a name, set the order, and star each person who signs. Starred officials appear on the report's signature line in the order shown.
           </p>
 
           {officials.map((o) => (
@@ -794,14 +737,14 @@ export default function SchoolSettings() {
                     <Star size={16} color={editDraft.isSignatory ? C.accent : C.textMuted} fill={editDraft.isSignatory ? C.accent : "none"} />
                   </button>
                   <input
-                    style={sx.rankInput} type="number" title="Sign/display order"
+                    className="dc-input dc-num" style={sx.rankInput} type="number" title="Sign/display order"
                     value={editDraft.sortOrder ?? 0}
                     onChange={(e) => setEditDraft((d) => ({ ...d, sortOrder: e.target.value }))}
                   />
-                  <input style={sx.input} placeholder="Rank / title (e.g. Deputy Principal)" value={editDraft.title} onChange={(e) => setEditDraft((d) => ({ ...d, title: e.target.value }))} />
+                  <input className="dc-input" placeholder="Rank / title (e.g. Deputy Principal)" value={editDraft.title} onChange={(e) => setEditDraft((d) => ({ ...d, title: e.target.value }))} />
                   {editDraft.teacherId ? (
                     <select
-                      style={sx.input} value={editDraft.teacherId}
+                      className="dc-select" value={editDraft.teacherId}
                       onChange={(e) => setEditDraft((d) => ({ ...d, teacherId: e.target.value, name: "" }))}
                     >
                       {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -809,9 +752,9 @@ export default function SchoolSettings() {
                     </select>
                   ) : (
                     <div style={{ display: "flex", gap: 6 }}>
-                      <input style={sx.input} value={editDraft.name} onChange={(e) => setEditDraft((d) => ({ ...d, name: e.target.value }))} placeholder="Full name" />
+                      <input className="dc-input" value={editDraft.name} onChange={(e) => setEditDraft((d) => ({ ...d, name: e.target.value }))} placeholder="Full name" />
                       {teachers.length > 0 && (
-                        <select style={{ ...sx.input, maxWidth: 40 }} value="" title="Pick a teacher instead" onChange={(e) => e.target.value && setEditDraft((d) => ({ ...d, teacherId: e.target.value, name: "" }))}>
+                        <select className="dc-select" style={{ maxWidth: 40 }} value="" title="Pick a teacher instead" onChange={(e) => e.target.value && setEditDraft((d) => ({ ...d, teacherId: e.target.value, name: "" }))}>
                           <option value="">↴</option>
                           {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                         </select>
@@ -830,15 +773,15 @@ export default function SchoolSettings() {
                     uploading={uploadingPersonalStampFor === `official:${o.id}`}
                     onClick={() => triggerPersonalStampUpload("official", o.id)}
                   />
-                  <button style={sx.secondaryBtn} onClick={() => saveEdit(o.id)}>Save</button>
-                  <button style={sx.secondaryBtn} onClick={() => setEditingId(null)}>Cancel</button>
+                  <button className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => saveEdit(o.id)}>Save</button>
+                  <button className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => setEditingId(null)}>Cancel</button>
                 </>
               ) : (
                 <>
                   <Star size={16} color={o.isSignatory ? C.accent : C.textMuted} fill={o.isSignatory ? C.accent : "none"} />
                   <div style={{ fontSize: 12.5, color: C.textMuted, textAlign: "center" }}>#{o.sortOrder}</div>
                   <div>
-                    <div style={{ fontSize: 13.5, fontWeight: 700, color: C.textPri }}>{o.title}</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 500, color: C.textPri }}>{o.title}</div>
                   </div>
                   <div style={{ fontSize: 13.5, color: C.textSec }}>
                     {o.name || <em style={{ color: C.textMuted }}>No name set</em>}
@@ -856,23 +799,23 @@ export default function SchoolSettings() {
                     uploading={uploadingPersonalStampFor === `official:${o.id}`}
                     onClick={() => triggerPersonalStampUpload("official", o.id)}
                   />
-                  <button style={sx.secondaryBtn} onClick={() => startEdit(o)}>Edit</button>
-                  <button style={sx.dangerBtnSm} onClick={() => deleteOfficial(o.id)}><Trash2 size={14} /></button>
+                  <button className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => startEdit(o)}>Edit</button>
+                  <button className="dc-btn dc-btn-ghost dc-btn-sm ss-danger" onClick={() => deleteOfficial(o.id)}><Trash2 size={14} /></button>
                 </>
               )}
             </div>
           ))}
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto auto auto", gap: 8, marginTop: 16, alignItems: "center" }}>
-            <input style={sx.input} placeholder="Rank / title (e.g. Dean of Students)" value={newOfficial.title} onChange={(e) => setNewOfficial((n) => ({ ...n, title: e.target.value }))} />
+            <input className="dc-input" placeholder="Rank / title (e.g. Dean of Students)" value={newOfficial.title} onChange={(e) => setNewOfficial((n) => ({ ...n, title: e.target.value }))} />
             {newOfficial.teacherId ? (
-              <select style={sx.input} value={newOfficial.teacherId} onChange={(e) => setNewOfficial((n) => ({ ...n, teacherId: e.target.value, name: "" }))}>
+              <select className="dc-select" value={newOfficial.teacherId} onChange={(e) => setNewOfficial((n) => ({ ...n, teacherId: e.target.value, name: "" }))}>
                 {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 <option value="">— Type a name instead —</option>
               </select>
             ) : (
               <select
-                style={sx.input} value=""
+                className="dc-select" value=""
                 onChange={(e) => e.target.value === "__custom__" ? setNewOfficial((n) => ({ ...n, teacherId: "" })) : setNewOfficial((n) => ({ ...n, teacherId: e.target.value, name: "" }))}
               >
                 <option value="">Select a teacher…</option>
@@ -893,11 +836,11 @@ export default function SchoolSettings() {
               onClick={() => triggerPersonalStampUpload("official", "new")}
               title="Upload stamp (optional)"
             />
-            <button style={sx.primaryBtn} onClick={addOfficial}><Plus size={15} /></button>
+            <button className="dc-btn dc-btn-primary" onClick={addOfficial}><Plus size={15} /></button>
           </div>
           {!newOfficial.teacherId && (
             <input
-              style={{ ...sx.input, marginTop: 8 }} placeholder="…or type a full name instead"
+              className="dc-input" style={{ marginTop: 8 }} placeholder="…or type a full name instead"
               value={newOfficial.name} onChange={(e) => setNewOfficial((n) => ({ ...n, name: e.target.value }))}
             />
           )}
@@ -906,13 +849,9 @@ export default function SchoolSettings() {
 
       {/* ── Class Teachers / Lecturers — one rank per class, full width ── */}
       <div style={{ ...sx.card, marginTop: 0 }}>
-        <h3 style={sx.cardTitle}>Class Teachers / Lecturers</h3>
+        <h3 style={sx.cardTitle}>Class teachers and lecturers</h3>
         <p style={{ margin: "-10px 0 16px", fontSize: 12.5, color: C.textMuted }}>
-          The teacher (or lecturer) in charge of each class — unlike Officials above, this is
-          per-class, not school-wide. Give each one a rank/title (defaults to "Class Teacher /
-          Lecturer" but can be relabelled, e.g. "Form Tutor" or "Assistant Class Teacher"). The
-          top-ranked entry for a class is printed automatically on that class's student report
-          cards, in place of a blank hand-signed line.
+          The teacher or lecturer in charge of each class. The title defaults to "Class Teacher / Lecturer" and can be renamed (for example "Form Tutor"). The top-ranked entry for a class is printed on that class's report cards instead of a blank signature line.
         </p>
 
         {classTeachers.length === 0 && (
@@ -924,16 +863,16 @@ export default function SchoolSettings() {
             {editingCtId === c.id ? (
               <>
                 <div style={{ fontSize: 12.5, color: C.textMuted, textAlign: "center" }}>#{c.sortOrder}</div>
-                <select style={sx.input} value={editCtDraft.className} onChange={(e) => setEditCtDraft((d) => ({ ...d, className: e.target.value }))}>
+                <select className="dc-select" value={editCtDraft.className} onChange={(e) => setEditCtDraft((d) => ({ ...d, className: e.target.value }))}>
                   {classes.map((cn) => <option key={cn} value={cn}>{cn}</option>)}
                   {!classes.includes(editCtDraft.className) && editCtDraft.className && (
                     <option value={editCtDraft.className}>{editCtDraft.className}</option>
                   )}
                 </select>
-                <input style={sx.input} placeholder="Rank / title (e.g. Class Teacher / Lecturer)" value={editCtDraft.title} onChange={(e) => setEditCtDraft((d) => ({ ...d, title: e.target.value }))} />
+                <input className="dc-input" placeholder="Rank / title (e.g. Class Teacher / Lecturer)" value={editCtDraft.title} onChange={(e) => setEditCtDraft((d) => ({ ...d, title: e.target.value }))} />
                 {editCtDraft.teacherId ? (
                   <select
-                    style={sx.input} value={editCtDraft.teacherId}
+                    className="dc-select" value={editCtDraft.teacherId}
                     onChange={(e) => setEditCtDraft((d) => ({ ...d, teacherId: e.target.value, name: "" }))}
                   >
                     {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -941,9 +880,9 @@ export default function SchoolSettings() {
                   </select>
                 ) : (
                   <div style={{ display: "flex", gap: 6 }}>
-                    <input style={sx.input} value={editCtDraft.name} onChange={(e) => setEditCtDraft((d) => ({ ...d, name: e.target.value }))} placeholder="Full name" />
+                    <input className="dc-input" value={editCtDraft.name} onChange={(e) => setEditCtDraft((d) => ({ ...d, name: e.target.value }))} placeholder="Full name" />
                     {teachers.length > 0 && (
-                      <select style={{ ...sx.input, maxWidth: 40 }} value="" title="Pick a teacher instead" onChange={(e) => e.target.value && setEditCtDraft((d) => ({ ...d, teacherId: e.target.value, name: "" }))}>
+                      <select className="dc-select" style={{ maxWidth: 40 }} value="" title="Pick a teacher instead" onChange={(e) => e.target.value && setEditCtDraft((d) => ({ ...d, teacherId: e.target.value, name: "" }))}>
                         <option value="">↴</option>
                         {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                       </select>
@@ -962,15 +901,15 @@ export default function SchoolSettings() {
                   uploading={uploadingPersonalStampFor === `classTeacher:${c.id}`}
                   onClick={() => triggerPersonalStampUpload("classTeacher", c.id)}
                 />
-                <button style={sx.secondaryBtn} onClick={() => saveEditCt(c.id)}>Save</button>
-                <button style={sx.secondaryBtn} onClick={() => setEditingCtId(null)}>Cancel</button>
+                <button className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => saveEditCt(c.id)}>Save</button>
+                <button className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => setEditingCtId(null)}>Cancel</button>
               </>
             ) : (
               <>
                 <div style={{ fontSize: 12.5, color: C.textMuted, textAlign: "center" }}>#{c.sortOrder}</div>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: C.textPri }}>{c.className}</div>
+                <div style={{ fontSize: 13.5, fontWeight: 500, color: C.textPri }}>{c.className}</div>
                 <div>
-                  <div style={{ fontSize: 13.5, fontWeight: 700, color: C.textPri }}>{c.title}</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 500, color: C.textPri }}>{c.title}</div>
                 </div>
                 <div style={{ fontSize: 13.5, color: C.textSec }}>
                   {c.name || <em style={{ color: C.textMuted }}>No name set</em>}
@@ -988,27 +927,27 @@ export default function SchoolSettings() {
                   uploading={uploadingPersonalStampFor === `classTeacher:${c.id}`}
                   onClick={() => triggerPersonalStampUpload("classTeacher", c.id)}
                 />
-                <button style={sx.secondaryBtn} onClick={() => startEditCt(c)}>Edit</button>
-                <button style={sx.dangerBtnSm} onClick={() => deleteClassTeacher(c.id)}><Trash2 size={14} /></button>
+                <button className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => startEditCt(c)}>Edit</button>
+                <button className="dc-btn dc-btn-ghost dc-btn-sm ss-danger" onClick={() => deleteClassTeacher(c.id)}><Trash2 size={14} /></button>
               </>
             )}
           </div>
         ))}
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto auto auto", gap: 8, marginTop: 16, alignItems: "center" }}>
-          <select style={sx.input} value={newClassTeacher.className} onChange={(e) => setNewClassTeacher((n) => ({ ...n, className: e.target.value }))}>
+          <select className="dc-select" value={newClassTeacher.className} onChange={(e) => setNewClassTeacher((n) => ({ ...n, className: e.target.value }))}>
             <option value="">Select a class…</option>
             {classes.map((cn) => <option key={cn} value={cn}>{cn}</option>)}
           </select>
-          <input style={sx.input} placeholder="Rank / title" value={newClassTeacher.title} onChange={(e) => setNewClassTeacher((n) => ({ ...n, title: e.target.value }))} />
+          <input className="dc-input" placeholder="Rank / title" value={newClassTeacher.title} onChange={(e) => setNewClassTeacher((n) => ({ ...n, title: e.target.value }))} />
           {newClassTeacher.teacherId ? (
-            <select style={sx.input} value={newClassTeacher.teacherId} onChange={(e) => setNewClassTeacher((n) => ({ ...n, teacherId: e.target.value, name: "" }))}>
+            <select className="dc-select" value={newClassTeacher.teacherId} onChange={(e) => setNewClassTeacher((n) => ({ ...n, teacherId: e.target.value, name: "" }))}>
               {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               <option value="">— Type a name instead —</option>
             </select>
           ) : (
             <select
-              style={sx.input} value=""
+              className="dc-select" value=""
               onChange={(e) => e.target.value && setNewClassTeacher((n) => ({ ...n, teacherId: e.target.value, name: "" }))}
             >
               <option value="">Select a teacher…</option>
@@ -1029,15 +968,15 @@ export default function SchoolSettings() {
             onClick={() => triggerPersonalStampUpload("classTeacher", "new")}
             title="Upload stamp (optional)"
           />
-          <button style={sx.primaryBtn} onClick={addClassTeacher}><Plus size={15} /></button>
+          <button className="dc-btn dc-btn-primary" onClick={addClassTeacher}><Plus size={15} /></button>
         </div>
         {!newClassTeacher.teacherId && (
           <input
-            style={{ ...sx.input, marginTop: 8 }} placeholder="…or type a full name instead"
+            className="dc-input" style={{ marginTop: 8 }} placeholder="…or type a full name instead"
             value={newClassTeacher.name} onChange={(e) => setNewClassTeacher((n) => ({ ...n, name: e.target.value }))}
           />
         )}
       </div>
-    </div>
+    </Screen>
   );
 }

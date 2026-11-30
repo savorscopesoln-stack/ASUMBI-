@@ -2,58 +2,22 @@ import React, { useEffect, useState, useCallback } from "react";
 import API, { resolvePhotoUrl } from "../api";
 import {
   Vote, Plus, Users, FileText, Flag, Layers, BarChart3, CheckCircle2,
-  XCircle, Loader2, ChevronRight, X, Search, UserRound, Trash2,
-  AlertTriangle, PlayCircle, StopCircle, Award, Landmark, Ban, RotateCcw,
+  XCircle, Check, Search, UserRound, Trash2, Eye, Inbox,
+  Clock, PlayCircle, StopCircle, Award, Landmark, Ban, RotateCcw, Save,
 } from "lucide-react";
-
-/* ─── shared design-token stylesheet — same tokens as the rest of
-   the admin app; a no-op if already mounted. ─── */
-const injectStyles = () => {
-  if (document.getElementById("dash-tokens")) return;
-  const el = document.createElement("style");
-  el.id = "dash-tokens";
-  el.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-    :root {
-      --bg: #F8FAFC; --card: #FFFFFF; --card-elevated: #FFFFFF; --border: #E2E5EA;
-      --text: #0B0F19; --text-secondary: #384152; --text-muted: #64748B;
-      --primary: #8B1E2D; --primary-dark: #6F1725; --primary-tint: #FBEAEC;
-      --success: #15803D; --success-tint: #ECFDF3; --warning: #B45309; --warning-tint: #FFFBEB;
-      --destructive: #DC2626; --destructive-tint: #FEF2F2; --info: #1D4ED8; --info-tint: #EFF6FF;
-      --shadow-sm: 0 1px 2px rgba(16,24,40,0.04); --shadow: 0 1px 3px rgba(16,24,40,0.06);
-      --radius: 14px; --radius-sm: 10px;
-    }
-    [data-theme='dark'] {
-      --bg: #0F1115; --card: #171A21; --card-elevated: #1D2129; --border: #323844;
-      --text: #FFFFFF; --text-secondary: #C7CCD6; --text-muted: #9198A6;
-      --primary: #E8A0A8; --primary-dark: #F3C0C6; --primary-tint: rgba(139,30,45,0.28);
-      --success: #4ADE80; --success-tint: rgba(22,163,74,0.18);
-      --warning: #FBBF24; --warning-tint: rgba(217,119,6,0.18);
-      --destructive: #FB7185; --destructive-tint: rgba(220,38,38,0.18);
-      --info: #7DA6FF; --info-tint: rgba(37,99,235,0.18);
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3); --shadow: 0 1px 3px rgba(0,0,0,0.4);
-    }
-    body { background: var(--bg); }
-    @keyframes fadeUp { from { opacity:0; transform:translateY(8px);} to { opacity:1; transform:translateY(0);} }
-    .sc-tab { transition: background .15s, color .15s; }
-    .sc-tab:hover { background: var(--primary-tint); color: var(--primary-dark); }
-    .sc-tab.active { background: var(--primary); color: #fff; font-weight: 700; }
-    .sc-btn { transition: filter .15s; cursor: pointer; }
-    .sc-btn:hover { filter: brightness(0.95); }
-    .sc-row:hover { background: var(--bg); }
-    .sc-card:hover { box-shadow: var(--shadow); }
-  `;
-  document.head.appendChild(el);
-};
+import {
+  Screen, PageHeader, Panel, Button, Badge, Skeleton, EmptyState, MetricStrip,
+  Toast, Tabs, PageOverlay, ProgressBar, ConfirmProvider, useConfirm, initials as toInitials,
+} from "../components/dashboard/DashboardKit";
 
 const STAGES = [
   "DRAFT", "APPLICATIONS_OPEN", "APPLICATIONS_CLOSED",
   "CANDIDATES_FINALIZED", "VOTING_OPEN", "VOTING_CLOSED", "RESULTS",
 ];
 const STAGE_LABELS = {
-  DRAFT: "Draft", APPLICATIONS_OPEN: "Applications Open", APPLICATIONS_CLOSED: "Applications Closed",
-  CANDIDATES_FINALIZED: "Candidates Finalized", VOTING_OPEN: "Voting Open",
-  VOTING_CLOSED: "Voting Closed", RESULTS: "Results",
+  DRAFT: "Draft", APPLICATIONS_OPEN: "Applications open", APPLICATIONS_CLOSED: "Applications closed",
+  CANDIDATES_FINALIZED: "Candidates finalised", VOTING_OPEN: "Voting open",
+  VOTING_CLOSED: "Voting closed", RESULTS: "Results published",
 };
 
 const TABS = [
@@ -61,12 +25,21 @@ const TABS = [
   { key: "applications", label: "Applications", Icon: FileText },
   { key: "candidates", label: "Candidates", Icon: Users },
   { key: "parties", label: "Parties", Icon: Flag },
-  { key: "voting", label: "Voting & Results", Icon: BarChart3 },
+  { key: "voting", label: "Voting and results", Icon: BarChart3 },
 ];
 
-export default function StudentCouncil() {
-  injectStyles();
+const errMsg = (err, fallback) => err?.response?.data?.message || fallback;
 
+export default function StudentCouncil() {
+  return (
+    <ConfirmProvider>
+      <StudentCouncilInner />
+    </ConfirmProvider>
+  );
+}
+
+function StudentCouncilInner() {
+  const askConfirm = useConfirm();
   const [elections, setElections] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -76,9 +49,9 @@ export default function StudentCouncil() {
   const [showNewElection, setShowNewElection] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const showToast = (message, type = "success") => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3500);
+  const showToast = (msg, type = "success") => {
+    setToast({ msg, type, id: Date.now() });
+    setTimeout(() => setToast(null), 3200);
   };
 
   const loadElections = useCallback(async () => {
@@ -118,15 +91,15 @@ export default function StudentCouncil() {
     await Promise.all([loadElections(), loadDetail(selectedId)]);
   };
 
-  const doTransition = async (action, confirmMsg) => {
-    if (confirmMsg && !window.confirm(confirmMsg)) return;
+  const doTransition = async (action, confirmMsg, opts = {}) => {
+    if (confirmMsg && !(await askConfirm(confirmMsg, opts))) return;
     setBusy(true);
     try {
       await API.post(`/student-council/elections/${selectedId}/${action}`);
-      showToast("Done");
+      showToast(opts.done || "Election updated");
       await refreshAll();
     } catch (err) {
-      showToast(err.response?.data?.message || "Action failed", "error");
+      showToast(errMsg(err, "Action failed"), "error");
     } finally {
       setBusy(false);
     }
@@ -134,157 +107,150 @@ export default function StudentCouncil() {
 
   const election = detail?.election;
   const stageIndex = election ? STAGES.indexOf(election.status) : -1;
+  const ov = detail?.overview || {};
+
+  /* The one action that moves the election to its next stage. */
+  const nextAction = (() => {
+    if (!election) return null;
+    switch (election.status) {
+      case "DRAFT":
+        return { label: "Open applications", Icon: PlayCircle, run: () => doTransition("open-applications", null, { done: "Applications are open" }) };
+      case "APPLICATIONS_OPEN":
+        return { label: "Close applications", Icon: StopCircle, run: () => doTransition("close-applications", "Close applications for this election? Students will no longer be able to apply.", { confirmLabel: "Close applications", done: "Applications closed" }) };
+      case "APPLICATIONS_CLOSED":
+        return { label: "Finalise candidates", Icon: CheckCircle2, run: () => doTransition("finalize-candidates", "Finalise all approved candidates? This locks their party, running mate and manifesto.", { confirmLabel: "Finalise", done: "Candidates finalised" }) };
+      case "CANDIDATES_FINALIZED":
+        return ov.ballotsGenerated
+          ? { label: "Open voting", Icon: PlayCircle, run: () => doTransition("open-voting", null, { done: "Voting is open" }) }
+          : { label: "Generate ballots", Icon: Award, run: () => doTransition("generate-ballots", null, { done: "Ballots generated" }) };
+      case "VOTING_OPEN":
+        return { label: "Close voting", Icon: StopCircle, danger: true, run: () => doTransition("close-voting", "Close voting? Students will no longer be able to vote.", { confirmLabel: "Close voting", danger: true, done: "Voting closed" }) };
+      case "VOTING_CLOSED":
+        return { label: "Publish results", Icon: BarChart3, run: () => doTransition("publish-results", "Publish the results to students?", { confirmLabel: "Publish", done: "Results published" }) };
+      default:
+        return null;
+    }
+  })();
 
   return (
-    <div style={S.page}>
-      {toast && (
-        <div style={{ ...S.toast, background: toast.type === "error" ? "var(--destructive)" : "var(--success)" }}>
-          {toast.message}
-        </div>
-      )}
+    <Screen>
+      <style>{SC_CSS}</style>
+      <Toast toast={toast} />
 
-      <div style={S.header}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={S.logoMark}><Vote size={20} color="#fff" /></div>
-          <div>
-            <h1 style={S.title}>Student Council — Elections</h1>
-            <div style={S.subtitle}>Election Officer control center</div>
-          </div>
-        </div>
-        <button className="sc-btn" style={S.primaryBtn} onClick={() => setShowNewElection(true)}>
-          <Plus size={16} /> New Election
-        </button>
-      </div>
-
-      {loading ? (
-        <div style={S.loadingBox}><Loader2 className="dash-spin" size={22} /> Loading…</div>
-      ) : elections.length === 0 ? (
-        <div style={S.emptyBox}>
-          <Vote size={32} color="var(--text-muted)" />
-          <div style={{ marginTop: 8, fontWeight: 700 }}>No elections yet</div>
-          <div style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 12 }}>
-            Create your first election to get started.
-          </div>
-          <button className="sc-btn" style={S.primaryBtn} onClick={() => setShowNewElection(true)}>
-            <Plus size={16} /> Create Election
-          </button>
-        </div>
-      ) : (
-        <>
-          {/* Election selector */}
-          <div style={S.selectorRow}>
+      <PageHeader
+        title="Student council elections"
+        Icon={Vote}
+        desc="Run each election from posts and applications through to voting and results."
+        actions={elections.length > 0 && (
+          <>
             <select
+              className="dc-select"
+              style={{ width: 340, maxWidth: "100%" }}
               value={selectedId || ""}
               onChange={(e) => { setSelectedId(Number(e.target.value)); setActiveTab("posts"); }}
-              style={S.select}
+              aria-label="Election"
             >
               {elections.map((e) => (
-                <option key={e.id} value={e.id}>{e.title} — {STAGE_LABELS[e.status]}</option>
+                <option key={e.id} value={e.id}>{e.title} · {STAGE_LABELS[e.status]}</option>
               ))}
             </select>
-          </div>
+            <Button variant="primary" Icon={Plus} onClick={() => setShowNewElection(true)}>New election</Button>
+          </>
+        )}
+      />
 
-          {election && (
-            <>
-              {/* Stage progress */}
-              <div style={S.stageCard}>
-                <div style={S.stageRow}>
-                  {STAGES.map((s, i) => (
-                    <React.Fragment key={s}>
-                      <div style={{ ...S.stagePill, ...(i <= stageIndex ? S.stagePillDone : {}) }}>
-                        {STAGE_LABELS[s]}
-                      </div>
-                      {i < STAGES.length - 1 && <ChevronRight size={14} color="var(--text-muted)" style={{ flexShrink: 0 }} />}
-                    </React.Fragment>
-                  ))}
-                </div>
+      {loading ? (
+        <div style={{ display: "grid", gap: 12 }}>
+          <Skeleton h={96} />
+          <Skeleton h={110} />
+          <Skeleton h={240} />
+        </div>
+      ) : elections.length === 0 ? (
+        <Panel>
+          <EmptyState Icon={Vote} title="No elections yet" hint="Create an election, add the posts students can run for, then open applications.">
+            <Button variant="primary" Icon={Plus} onClick={() => setShowNewElection(true)}>Create election</Button>
+          </EmptyState>
+        </Panel>
+      ) : !election ? (
+        <Skeleton h={240} />
+      ) : (
+        <>
+          <Panel
+            title={election.title}
+            desc={election.description || `Stage ${stageIndex + 1} of ${STAGES.length}: ${STAGE_LABELS[election.status]}`}
+            actions={nextAction && (
+              <Button
+                variant={nextAction.danger ? "danger" : "primary"}
+                Icon={nextAction.Icon}
+                loading={busy}
+                disabled={busy}
+                onClick={nextAction.run}
+              >
+                {nextAction.label}
+              </Button>
+            )}
+            delay={0}
+            style={{ marginBottom: 20 }}
+          >
+            <ol className="sc-steps" aria-label="Election stages">
+              {STAGES.map((s, i) => {
+                const state = i < stageIndex ? "done" : i === stageIndex ? "current" : "todo";
+                return (
+                  <li key={s} className="sc-step" data-state={state} aria-current={state === "current" ? "step" : undefined}>
+                    <span className="sc-step-dot">{state === "done" ? <Check size={12} strokeWidth={3} /> : i + 1}</span>
+                    <span className="sc-step-label">{STAGE_LABELS[s]}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </Panel>
 
-                <div style={S.stageActions}>
-                  {election.status === "DRAFT" && (
-                    <button disabled={busy} className="sc-btn" style={S.actionBtn} onClick={() => doTransition("open-applications")}>
-                      <PlayCircle size={15} /> Open Applications
-                    </button>
-                  )}
-                  {election.status === "APPLICATIONS_OPEN" && (
-                    <button disabled={busy} className="sc-btn" style={S.actionBtn} onClick={() => doTransition("close-applications", "Close applications for this election?")}>
-                      <StopCircle size={15} /> Close Applications
-                    </button>
-                  )}
-                  {election.status === "APPLICATIONS_CLOSED" && (
-                    <button disabled={busy} className="sc-btn" style={S.actionBtn} onClick={() => doTransition("finalize-candidates", "Finalize all approved candidates? This locks their party/running mate/manifesto.")}>
-                      <CheckCircle2 size={15} /> Finalize Candidates
-                    </button>
-                  )}
-                  {election.status === "CANDIDATES_FINALIZED" && !detail.overview.ballotsGenerated && (
-                    <button disabled={busy} className="sc-btn" style={S.actionBtn} onClick={() => doTransition("generate-ballots")}>
-                      <Award size={15} /> Generate Ballots
-                    </button>
-                  )}
-                  {election.status === "CANDIDATES_FINALIZED" && detail.overview.ballotsGenerated && (
-                    <button disabled={busy} className="sc-btn" style={S.actionBtn} onClick={() => doTransition("open-voting")}>
-                      <PlayCircle size={15} /> Open Voting
-                    </button>
-                  )}
-                  {election.status === "VOTING_OPEN" && (
-                    <button disabled={busy} className="sc-btn" style={{ ...S.actionBtn, background: "var(--destructive)" }} onClick={() => doTransition("close-voting", "Close voting? Students will no longer be able to vote.")}>
-                      <StopCircle size={15} /> Close Voting
-                    </button>
-                  )}
-                  {election.status === "VOTING_CLOSED" && (
-                    <button disabled={busy} className="sc-btn" style={S.actionBtn} onClick={() => doTransition("publish-results", "Publish results to students?")}>
-                      <BarChart3 size={15} /> Publish Results
-                    </button>
-                  )}
-                </div>
-              </div>
+          <MetricStrip
+            delay={1}
+            items={[
+              { label: "Applications", value: ov.totalApplications ?? 0, Icon: FileText, foot: "Submitted by students" },
+              { label: "Candidates", value: ov.candidateCount ?? 0, Icon: Users, foot: "Approved to run" },
+              { label: "Registered voters", value: ov.registeredVoters ?? 0, Icon: UserRound, foot: "Eligible students" },
+              { label: "Votes submitted", value: ov.votesSubmitted ?? 0, Icon: CheckCircle2, foot: `${ov.votingPercentage ?? 0}% turnout` },
+            ]}
+          />
 
-              {/* Overview stats */}
-              <div style={S.statsGrid}>
-                <StatCard label="Applications" value={detail.overview.totalApplications} Icon={FileText} />
-                <StatCard label="Candidates" value={detail.overview.candidateCount} Icon={Users} />
-                <StatCard label="Registered Voters" value={detail.overview.registeredVoters} Icon={UserRound} />
-                <StatCard label="Votes Submitted" value={detail.overview.votesSubmitted} Icon={CheckCircle2} />
-                <StatCard label="Turnout" value={`${detail.overview.votingPercentage}%`} Icon={BarChart3} />
-              </div>
-
-              {/* Tabs */}
-              <div style={S.tabBar}>
-                {TABS.map(({ key, label, Icon }) => (
-                  <button
-                    key={key}
-                    className={`sc-tab${activeTab === key ? " active" : ""}`}
-                    style={S.tabBtn}
-                    onClick={() => setActiveTab(key)}
-                  >
-                    <Icon size={15} /> {label}
-                  </button>
-                ))}
-              </div>
-
-              <div style={S.tabContent}>
-                {activeTab === "posts" && (
-                  <PostsTab electionId={election.id} election={election} posts={detail.posts} onChange={refreshAll} showToast={showToast} />
-                )}
-                {activeTab === "applications" && (
-                  <ApplicationsTab electionId={election.id} election={election} posts={detail.posts} onChange={refreshAll} showToast={showToast} />
-                )}
-                {activeTab === "candidates" && (
-                  <CandidatesTab electionId={election.id} election={election} parties={detail.parties} onChange={refreshAll} showToast={showToast} />
-                )}
-                {activeTab === "parties" && (
-                  <PartiesTab electionId={election.id} election={election} parties={detail.parties} onChange={refreshAll} showToast={showToast} />
-                )}
-                {activeTab === "voting" && (
-                  <VotingResultsTab electionId={election.id} election={election} />
-                )}
-              </div>
-            </>
-          )}
+          <Panel delay={2} bodyStyle={{ paddingTop: 0 }}>
+            <Tabs
+              value={activeTab}
+              onChange={setActiveTab}
+              tabs={TABS.map((t) => ({
+                ...t,
+                count: t.key === "posts" ? detail.posts?.length
+                  : t.key === "parties" ? detail.parties?.length
+                  : t.key === "applications" ? ov.totalApplications
+                  : t.key === "candidates" ? ov.candidateCount
+                  : undefined,
+              }))}
+            />
+            <div className="sc-tab-body">
+              {activeTab === "posts" && (
+                <PostsTab electionId={election.id} election={election} posts={detail.posts || []} onChange={refreshAll} showToast={showToast} />
+              )}
+              {activeTab === "applications" && (
+                <ApplicationsTab electionId={election.id} election={election} posts={detail.posts || []} onChange={refreshAll} showToast={showToast} />
+              )}
+              {activeTab === "candidates" && (
+                <CandidatesTab electionId={election.id} election={election} parties={detail.parties || []} onChange={refreshAll} showToast={showToast} />
+              )}
+              {activeTab === "parties" && (
+                <PartiesTab electionId={election.id} election={election} parties={detail.parties || []} onChange={refreshAll} showToast={showToast} />
+              )}
+              {activeTab === "voting" && (
+                <VotingResultsTab electionId={election.id} election={election} />
+              )}
+            </div>
+          </Panel>
         </>
       )}
 
       {showNewElection && (
-        <NewElectionModal
+        <NewElectionPage
           onClose={() => setShowNewElection(false)}
           onCreated={async (id) => {
             setShowNewElection(false);
@@ -294,157 +260,146 @@ export default function StudentCouncil() {
           showToast={showToast}
         />
       )}
-    </div>
+    </Screen>
   );
 }
 
 /* ═══════════════════════ SHARED BITS ═══════════════════════ */
 
-function StatCard({ label, value, Icon }) {
-  return (
-    <div className="sc-card" style={S.statCard}>
-      <div style={S.statIcon}><Icon size={16} color="var(--primary)" /></div>
-      <div>
-        <div style={S.statValue}>{value}</div>
-        <div style={S.statLabel}>{label}</div>
-      </div>
-    </div>
-  );
-}
+const STATUS_TONES = { pending: "warning", approved: "success", active: "success", rejected: "danger", suspended: "danger" };
 
 function StatusBadge({ status }) {
-  const map = {
-    pending: { bg: "var(--warning-tint)", color: "var(--warning)" },
-    approved: { bg: "var(--success-tint)", color: "var(--success)" },
-    rejected: { bg: "var(--destructive-tint)", color: "var(--destructive)" },
-    suspended: { bg: "var(--destructive-tint)", color: "var(--destructive)" },
-    active: { bg: "var(--success-tint)", color: "var(--success)" },
-  };
-  const c = map[status] || { bg: "var(--border)", color: "var(--text-secondary)" };
-  return <span style={{ ...S.badge, background: c.bg, color: c.color }}>{status}</span>;
+  const label = status ? status.charAt(0).toUpperCase() + status.slice(1) : "Unknown";
+  return <Badge tone={STATUS_TONES[status]}>{label}</Badge>;
 }
 
 function Avatar({ photoUrl, name, size = 40 }) {
   const url = resolvePhotoUrl(photoUrl);
   if (url) {
-    return <img src={url} alt={name} style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", border: "1px solid var(--border)" }} />;
+    return <img src={url} alt="" className="sc-avatar" style={{ width: size, height: size }} />;
   }
-  const initials = (name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <div style={{ width: size, height: size, borderRadius: "50%", background: "var(--primary-tint)", color: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: size / 2.6, flexShrink: 0 }}>
-      {initials}
+    <span className="sc-avatar sc-avatar-fallback" style={{ width: size, height: size, fontSize: Math.max(10, size / 2.8) }} aria-hidden="true">
+      {toInitials(name || "?")}
+    </span>
+  );
+}
+
+function Field({ label, hint, children }) {
+  return (
+    <label className="dc-field">
+      <span className="dc-field-label">{label}</span>
+      {children}
+      {hint && <span className="dc-field-hint">{hint}</span>}
+    </label>
+  );
+}
+
+function SectionHead({ children, actions }) {
+  return (
+    <div className="sc-section-head">
+      <div className="dc-muted" style={{ fontSize: 13 }}>{children}</div>
+      {actions}
     </div>
   );
 }
 
-function Modal({ title, onClose, children, width = 520 }) {
-  return (
-    <div style={S.modalBackdrop} onClick={onClose}>
-      <div style={S.modalCard} onClick={(e) => e.stopPropagation()}>
-        <div style={S.modalHeader}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{title}</h3>
-          <button onClick={onClose} style={S.iconBtn}><X size={16} /></button>
-        </div>
-        <div style={{ padding: 20 }}>{children}</div>
-      </div>
-    </div>
-  );
-}
+/* ═══════════════════════ NEW ELECTION ═══════════════════════ */
 
-/* ═══════════════════════ NEW ELECTION MODAL ═══════════════════════ */
-
-function NewElectionModal({ onClose, onCreated, showToast }) {
+function NewElectionPage({ onClose, onCreated, showToast }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const submit = async () => {
-    if (!title.trim()) return showToast("Title is required", "error");
+  const submit = async (e) => {
+    e?.preventDefault();
+    if (!title.trim()) return showToast("Enter a title for the election", "error");
     setSaving(true);
     try {
       const res = await API.post("/student-council/elections", { title, description });
       showToast("Election created");
       onCreated(res.data.id);
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to create election", "error");
+      showToast(errMsg(err, "Could not create the election"), "error");
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal title="New Election" onClose={onClose}>
-      <label style={S.label}>Election Title</label>
-      <input style={S.input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Student Council Elections 2026" />
-      <label style={S.label}>Description (optional)</label>
-      <textarea style={{ ...S.input, minHeight: 80 }} value={description} onChange={(e) => setDescription(e.target.value)} />
-      <button className="sc-btn" style={{ ...S.primaryBtn, width: "100%", justifyContent: "center", marginTop: 14 }} disabled={saving} onClick={submit}>
-        {saving ? <Loader2 className="dash-spin" size={16} /> : <Plus size={16} />} Create Election
-      </button>
-    </Modal>
+    <PageOverlay title="New election" Icon={Vote} desc="The election starts as a draft. Add posts before opening applications." onClose={onClose} backLabel="Cancel">
+      <form onSubmit={submit} className="sc-form">
+        <Field label="Title">
+          <input className="dc-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Student council elections 2026" autoFocus />
+        </Field>
+        <Field label="Description" hint="Optional. Shown to students on the elections page.">
+          <textarea className="dc-input dc-textarea" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </Field>
+        <div className="sc-form-actions">
+          <Button type="submit" variant="primary" Icon={Plus} loading={saving} disabled={saving}>Create election</Button>
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+        </div>
+      </form>
+    </PageOverlay>
   );
 }
 
 /* ═══════════════════════ POSTS TAB ═══════════════════════ */
 
 function PostsTab({ electionId, election, posts, onChange, showToast }) {
+  const askConfirm = useConfirm();
   const [showForm, setShowForm] = useState(false);
   const canEdit = ["DRAFT", "APPLICATIONS_OPEN"].includes(election.status);
 
-  const remove = async (postId) => {
-    if (!window.confirm("Delete this post?")) return;
+  const remove = async (post) => {
+    if (!(await askConfirm(`Delete the post "${post.title}"?`, { confirmLabel: "Delete", danger: true }))) return;
     try {
-      await API.delete(`/student-council/posts/${postId}`);
+      await API.delete(`/student-council/posts/${post.id}`);
       showToast("Post deleted");
       onChange();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to delete post", "error");
+      showToast(errMsg(err, "Could not delete the post"), "error");
     }
   };
 
   return (
     <div>
-      <div style={S.tabHeaderRow}>
-        <div style={{ color: "var(--text-muted)", fontSize: 13 }}>
-          {posts.length} post{posts.length !== 1 ? "s" : ""} — college-wide or tied to a class.
-        </div>
-        {canEdit && (
-          <button className="sc-btn" style={S.smallPrimaryBtn} onClick={() => setShowForm(true)}>
-            <Plus size={14} /> Add Post
-          </button>
-        )}
-      </div>
+      <SectionHead actions={canEdit && <Button size="sm" variant="primary" Icon={Plus} onClick={() => setShowForm(true)}>Add post</Button>}>
+        {posts.length} post{posts.length !== 1 ? "s" : ""}. A post is either college-wide or limited to one class.
+        {!canEdit && " Posts are locked once applications close."}
+      </SectionHead>
 
-      <div style={S.grid3}>
-        {posts.map((p) => (
-          <div key={p.id} className="sc-card" style={S.postCard}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-              <div style={{ fontWeight: 700 }}>{p.title}</div>
-              {canEdit && (
-                <button style={S.iconBtnSmall} onClick={() => remove(p.id)}><Trash2 size={14} color="var(--destructive)" /></button>
-              )}
+      {posts.length === 0 ? (
+        <EmptyState Icon={Layers} title="No posts yet" hint={canEdit ? "Add the positions students can apply for, such as chairperson or class representative." : undefined} />
+      ) : (
+        <div className="sc-cards">
+          {posts.map((p) => (
+            <div key={p.id} className="sc-card">
+              <div className="sc-card-top">
+                <div className="sc-card-title">{p.title}</div>
+                {canEdit && (
+                  <Button size="sm" variant="ghost" Icon={Trash2} onClick={() => remove(p)} title="Delete post" aria-label={`Delete ${p.title}`} />
+                )}
+              </div>
+              {p.description && <div className="sc-card-text">{p.description}</div>}
+              <div style={{ marginTop: 10 }}>
+                {p.scope === "CLASS_BASED"
+                  ? <Badge tone="info">Class {p.studentClass}</Badge>
+                  : <Badge tone="primary">College-wide</Badge>}
+              </div>
             </div>
-            {p.description && <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 4 }}>{p.description}</div>}
-            <div style={{ marginTop: 8 }}>
-              {p.scope === "CLASS_BASED" ? (
-                <span style={{ ...S.badge, background: "var(--info-tint)", color: "var(--info)" }}>Class: {p.studentClass}</span>
-              ) : (
-                <span style={{ ...S.badge, background: "var(--primary-tint)", color: "var(--primary)" }}>College-wide</span>
-              )}
-            </div>
-          </div>
-        ))}
-        {posts.length === 0 && <div style={{ color: "var(--text-muted)" }}>No posts yet.</div>}
-      </div>
+          ))}
+        </div>
+      )}
 
       {showForm && (
-        <PostFormModal electionId={electionId} onClose={() => setShowForm(false)} onSaved={() => { setShowForm(false); onChange(); }} showToast={showToast} />
+        <PostFormPage electionId={electionId} onClose={() => setShowForm(false)} onSaved={() => { setShowForm(false); onChange(); }} showToast={showToast} />
       )}
     </div>
   );
 }
 
-function PostFormModal({ electionId, onClose, onSaved, showToast }) {
+function PostFormPage({ electionId, onClose, onSaved, showToast }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [scope, setScope] = useState("COLLEGE_WIDE");
@@ -456,60 +411,69 @@ function PostFormModal({ electionId, onClose, onSaved, showToast }) {
     API.get("/student-classes").then((res) => setClassOptions((res.data || []).map((r) => r.studentClass).filter(Boolean))).catch(() => {});
   }, []);
 
-  const submit = async () => {
-    if (!title.trim()) return showToast("Post title is required", "error");
-    if (scope === "CLASS_BASED" && !studentClass) return showToast("Select a class", "error");
+  const submit = async (e) => {
+    e?.preventDefault();
+    if (!title.trim()) return showToast("Enter a title for the post", "error");
+    if (scope === "CLASS_BASED" && !studentClass) return showToast("Choose the class this post belongs to", "error");
     setSaving(true);
     try {
       await API.post(`/student-council/elections/${electionId}/posts`, { title, description, scope, studentClass });
       showToast("Post added");
       onSaved();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to add post", "error");
+      showToast(errMsg(err, "Could not add the post"), "error");
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal title="Add Election Post" onClose={onClose}>
-      <label style={S.label}>Post Title</label>
-      <input style={S.input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Chairperson" />
-      <label style={S.label}>Description (optional)</label>
-      <input style={S.input} value={description} onChange={(e) => setDescription(e.target.value)} />
-      <label style={S.label}>Scope</label>
-      <div style={{ display: "flex", gap: 8 }}>
-        <button className="sc-btn" style={{ ...S.toggleBtn, ...(scope === "COLLEGE_WIDE" ? S.toggleBtnActive : {}) }} onClick={() => setScope("COLLEGE_WIDE")}>College-wide</button>
-        <button className="sc-btn" style={{ ...S.toggleBtn, ...(scope === "CLASS_BASED" ? S.toggleBtnActive : {}) }} onClick={() => setScope("CLASS_BASED")}>Class-based</button>
-      </div>
-      {scope === "CLASS_BASED" && (
-        <>
-          <label style={S.label}>Class</label>
-          <input
-            style={S.input}
-            list="sc-class-options"
-            value={studentClass}
-            onChange={(e) => setStudentClass(e.target.value)}
-            placeholder="e.g. BIO/Y2/A"
-          />
-          <datalist id="sc-class-options">
-            {classOptions.map((c) => <option key={c} value={c} />)}
-          </datalist>
-        </>
-      )}
-      <button className="sc-btn" style={{ ...S.primaryBtn, width: "100%", justifyContent: "center", marginTop: 14 }} disabled={saving} onClick={submit}>
-        {saving ? <Loader2 className="dash-spin" size={16} /> : <Plus size={16} />} Add Post
-      </button>
-    </Modal>
+    <PageOverlay title="Add post" Icon={Layers} desc="A position students can apply for in this election." onClose={onClose} backLabel="Cancel">
+      <form onSubmit={submit} className="sc-form">
+        <div className="dc-form-2">
+          <Field label="Title">
+            <input className="dc-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Chairperson" autoFocus />
+          </Field>
+          <Field label="Description" hint="Optional">
+            <input className="dc-input" value={description} onChange={(e) => setDescription(e.target.value)} />
+          </Field>
+        </div>
+        <div className="dc-field">
+          <span className="dc-field-label">Who votes for this post</span>
+          <div className="sc-seg" role="radiogroup" aria-label="Scope">
+            <button type="button" role="radio" aria-checked={scope === "COLLEGE_WIDE"} onClick={() => setScope("COLLEGE_WIDE")}>
+              <b>College-wide</b><span>Every student votes</span>
+            </button>
+            <button type="button" role="radio" aria-checked={scope === "CLASS_BASED"} onClick={() => setScope("CLASS_BASED")}>
+              <b>Class-based</b><span>Only one class votes</span>
+            </button>
+          </div>
+        </div>
+        {scope === "CLASS_BASED" && (
+          <Field label="Class">
+            <input className="dc-input" list="sc-class-options" value={studentClass} onChange={(e) => setStudentClass(e.target.value)} placeholder="e.g. BIO/Y2/A" />
+            <datalist id="sc-class-options">
+              {classOptions.map((c) => <option key={c} value={c} />)}
+            </datalist>
+          </Field>
+        )}
+        <div className="sc-form-actions">
+          <Button type="submit" variant="primary" Icon={Plus} loading={saving} disabled={saving}>Add post</Button>
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+        </div>
+      </form>
+    </PageOverlay>
   );
 }
 
 /* ═══════════════════════ APPLICATIONS TAB ═══════════════════════ */
 
 function ApplicationsTab({ electionId, election, posts, onChange, showToast }) {
+  const askConfirm = useConfirm();
   const [applications, setApplications] = useState([]);
   const [statusFilter, setStatusFilter] = useState("");
   const [selected, setSelected] = useState(null);
+  const [reasonFor, setReasonFor] = useState(null); // { kind: "reject" | "suspend", application }
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -528,39 +492,31 @@ function ApplicationsTab({ electionId, election, posts, onChange, showToast }) {
 
   useEffect(() => { load(); }, [load]);
 
+  const afterChange = () => { load(); onChange(); };
+
   const approve = async (id) => {
     try {
       await API.put(`/student-council/applications/${id}/approve`);
       showToast("Application approved");
-      load();
-      onChange();
+      afterChange();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to approve", "error");
+      showToast(errMsg(err, "Could not approve the application"), "error");
     }
   };
 
-  const reject = async (id) => {
-    const reason = window.prompt("Reason for rejection (optional):") || "";
-    try {
-      await API.put(`/student-council/applications/${id}/reject`, { reason });
-      showToast("Application rejected");
-      load();
-      onChange();
-    } catch (err) {
-      showToast(err.response?.data?.message || "Failed to reject", "error");
-    }
-  };
+  /* Reject and suspend collect an optional reason on their own page. */
+  const reject = (id) => setReasonFor({ kind: "reject", application: applications.find((a) => a.id === id) || { id } });
+  const suspend = (id) => setReasonFor({ kind: "suspend", application: applications.find((a) => a.id === id) || { id } });
 
-  const suspend = async (id) => {
-    if (!window.confirm("Suspend this applicant? They'll be removed from the candidate list until reactivated.")) return;
-    const reason = window.prompt("Reason for suspension (optional):") || "";
+  const submitReason = async (reason) => {
+    const { kind, application } = reasonFor;
     try {
-      await API.put(`/student-council/applications/${id}/suspend`, { reason });
-      showToast("Application suspended");
-      load();
-      onChange();
+      await API.put(`/student-council/applications/${application.id}/${kind}`, { reason });
+      showToast(kind === "reject" ? "Application rejected" : "Application suspended");
+      setReasonFor(null);
+      afterChange();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to suspend", "error");
+      showToast(errMsg(err, kind === "reject" ? "Could not reject the application" : "Could not suspend the application"), "error");
     }
   };
 
@@ -568,99 +524,106 @@ function ApplicationsTab({ electionId, election, posts, onChange, showToast }) {
     try {
       await API.put(`/student-council/applications/${id}/reactivate`);
       showToast("Application reactivated");
-      load();
-      onChange();
+      afterChange();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to reactivate", "error");
+      showToast(errMsg(err, "Could not reactivate the application"), "error");
     }
   };
 
   const remove = async (id) => {
-    if (!window.confirm("Permanently delete this application? This cannot be undone.")) return;
+    if (!(await askConfirm("Permanently delete this application? This cannot be undone.", { confirmLabel: "Delete", danger: true }))) return;
     try {
       await API.delete(`/student-council/applications/${id}`);
       showToast("Application deleted");
-      load();
-      onChange();
+      afterChange();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to delete", "error");
+      showToast(errMsg(err, "Could not delete the application"), "error");
     }
   };
 
+  if (reasonFor) {
+    return <ReasonPage {...reasonFor} onCancel={() => setReasonFor(null)} onSubmit={submitReason} />;
+  }
+
   return (
     <div>
-      <div style={S.tabHeaderRow}>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={S.selectSmall}>
-          <option value="">All statuses</option>
-          <option value="pending">Pending</option>
-          <option value="approved">Approved</option>
-          <option value="suspended">Suspended</option>
-          <option value="rejected">Rejected</option>
-        </select>
-      </div>
+      <SectionHead
+        actions={
+          <select className="dc-select" style={{ width: 180 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="suspended">Suspended</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        }
+      >
+        {loading ? "Loading…" : `${applications.length} application${applications.length !== 1 ? "s" : ""}${statusFilter ? ` · ${statusFilter}` : ""}. Approved applicants become candidates.`}
+      </SectionHead>
 
       {loading ? (
-        <div style={S.loadingBox}><Loader2 className="dash-spin" size={18} /> Loading…</div>
+        <div style={{ display: "grid", gap: 8 }}>
+          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} h={44} />)}
+        </div>
+      ) : applications.length === 0 ? (
+        <EmptyState Icon={Inbox} title="No applications" hint={statusFilter ? "No applications have this status." : election.status === "DRAFT" ? "Open applications to let students apply." : undefined} />
       ) : (
-        <div style={S.tableWrap}>
-          <table style={S.table}>
+        <div className="dc-table-wrap">
+          <table className="dc-table" aria-label="Applications">
             <thead>
               <tr>
-                <th style={S.th}></th>
-                <th style={S.th}>Name</th>
-                <th style={S.th}>Admission No.</th>
-                <th style={S.th}>Class</th>
-                <th style={S.th}>Post</th>
-                <th style={S.th}>Status</th>
-                <th style={S.th}>Applied</th>
-                <th style={S.th}>Actions</th>
+                <th>Applicant</th>
+                <th>Admission no.</th>
+                <th>Class</th>
+                <th>Post</th>
+                <th>Status</th>
+                <th>Applied</th>
+                <th style={{ textAlign: "right" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {applications.map((a) => (
-                <tr key={a.id} className="sc-row">
-                  <td style={S.td}><Avatar photoUrl={a.photoUrl} name={a.name} size={32} /></td>
-                  <td style={S.td}>
-                    <button style={S.linkBtn} onClick={() => setSelected(a)}>{a.name}</button>
+                <tr key={a.id}>
+                  <td>
+                    <button type="button" className="sc-person" onClick={() => setSelected(a)}>
+                      <Avatar photoUrl={a.photoUrl} name={a.name} size={30} />
+                      <span>{a.name}</span>
+                    </button>
                   </td>
-                  <td style={S.td}>{a.admissionNo}</td>
-                  <td style={S.td}>{a.studentClass}</td>
-                  <td style={S.td}>{a.postTitle}</td>
-                  <td style={S.td}><StatusBadge status={a.status} /></td>
-                  <td style={S.td}>{new Date(a.appliedAt).toLocaleDateString()}</td>
-                  <td style={S.td}>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      <button style={S.miniBtn} title="View" onClick={() => setSelected(a)}><Search size={13} color="var(--text-muted)" /></button>
+                  <td className="dc-num">{a.admissionNo}</td>
+                  <td>{a.studentClass}</td>
+                  <td>{a.postTitle}</td>
+                  <td><StatusBadge status={a.status} /></td>
+                  <td className="dc-num">{a.appliedAt ? new Date(a.appliedAt).toLocaleDateString() : "—"}</td>
+                  <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                    <div className="sc-row-actions">
                       {a.status === "pending" && (
                         <>
-                          <button style={S.miniBtn} title="Approve" onClick={() => approve(a.id)}><CheckCircle2 size={13} color="var(--success)" /></button>
-                          <button style={S.miniBtn} title="Reject" onClick={() => reject(a.id)}><XCircle size={13} color="var(--destructive)" /></button>
-                          <button style={S.miniBtn} title="Suspend" onClick={() => suspend(a.id)}><Ban size={13} color="var(--warning)" /></button>
+                          <Button size="sm" variant="primary" Icon={Check} onClick={() => approve(a.id)}>Approve</Button>
+                          <Button size="sm" Icon={XCircle} onClick={() => reject(a.id)}>Reject</Button>
                         </>
                       )}
-                      {a.status === "approved" && (
-                        <button style={S.miniBtn} title="Suspend" onClick={() => suspend(a.id)}><Ban size={13} color="var(--warning)" /></button>
-                      )}
                       {a.status === "suspended" && (
-                        <button style={S.miniBtn} title="Reactivate" onClick={() => reactivate(a.id)}><RotateCcw size={13} color="var(--success)" /></button>
+                        <Button size="sm" Icon={RotateCcw} onClick={() => reactivate(a.id)}>Reactivate</Button>
+                      )}
+                      <Button size="sm" variant="ghost" Icon={Eye} onClick={() => setSelected(a)} title="View details" aria-label={`View ${a.name}`} />
+                      {(a.status === "pending" || a.status === "approved") && (
+                        <Button size="sm" variant="ghost" Icon={Ban} onClick={() => suspend(a.id)} title="Suspend" aria-label={`Suspend ${a.name}`} />
                       )}
                       {a.status !== "approved" && (
-                        <button style={S.miniBtn} title="Delete" onClick={() => remove(a.id)}><Trash2 size={13} color="var(--destructive)" /></button>
+                        <Button size="sm" variant="ghost" Icon={Trash2} onClick={() => remove(a.id)} title="Delete" aria-label={`Delete ${a.name}`} />
                       )}
                     </div>
                   </td>
                 </tr>
               ))}
-              {applications.length === 0 && (
-                <tr><td style={S.td} colSpan={8}>No applications found.</td></tr>
-              )}
             </tbody>
           </table>
         </div>
       )}
 
       {selected && (
-        <ApplicantDetailModal
+        <ApplicantDetailPage
           application={selected}
           onClose={() => setSelected(null)}
           onApprove={approve}
@@ -669,14 +632,54 @@ function ApplicationsTab({ electionId, election, posts, onChange, showToast }) {
           onReactivate={reactivate}
           onDelete={remove}
           showToast={showToast}
-          onChange={() => { load(); onChange(); }}
+          onChange={afterChange}
         />
       )}
     </div>
   );
 }
 
-function ApplicantDetailModal({ application, onClose, onApprove, onReject, onSuspend, onReactivate, onDelete, showToast, onChange }) {
+function ReasonPage({ kind, application, onCancel, onSubmit }) {
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const isReject = kind === "reject";
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    await onSubmit(reason.trim());
+    setSaving(false);
+  };
+
+  return (
+    <PageOverlay
+      title={isReject ? "Reject application" : "Suspend applicant"}
+      Icon={isReject ? XCircle : Ban}
+      desc={application?.name ? `${application.name}${application.postTitle ? ` · ${application.postTitle}` : ""}` : undefined}
+      onClose={onCancel}
+      backLabel="Cancel"
+    >
+      <form onSubmit={submit} className="sc-form">
+        {!isReject && (
+          <div className="dc-inline" data-tone="warning">
+            The applicant is removed from the candidate list until you reactivate them.
+          </div>
+        )}
+        <Field label="Reason" hint="Optional. The student can see this.">
+          <textarea className="dc-input dc-textarea" rows={4} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+        </Field>
+        <div className="sc-form-actions">
+          <Button type="submit" variant="danger" Icon={isReject ? XCircle : Ban} loading={saving} disabled={saving}>
+            {isReject ? "Reject application" : "Suspend applicant"}
+          </Button>
+          <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+        </div>
+      </form>
+    </PageOverlay>
+  );
+}
+
+function ApplicantDetailPage({ application, onClose, onApprove, onReject, onSuspend, onReactivate, onDelete, showToast, onChange }) {
   const [manifesto, setManifesto] = useState(application.manifesto || "");
   const [saving, setSaving] = useState(false);
 
@@ -684,90 +687,76 @@ function ApplicantDetailModal({ application, onClose, onApprove, onReject, onSus
     setSaving(true);
     try {
       await API.put(`/student-council/applications/${application.id}/manifesto`, { manifesto });
-      showToast("Manifesto updated");
+      showToast("Manifesto saved");
       onChange();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to update manifesto", "error");
+      showToast(errMsg(err, "Could not save the manifesto"), "error");
     } finally {
       setSaving(false);
     }
   };
 
+  const run = (fn) => () => { fn(application.id); onClose(); };
+  const s = application.status;
+
   return (
-    <Modal title="Applicant Details" onClose={onClose} width={560}>
-      <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-        <Avatar photoUrl={application.photoUrl} name={application.name} size={64} />
-        <div>
-          <div style={{ fontWeight: 800, fontSize: 16 }}>{application.name}</div>
-          <div style={{ color: "var(--text-muted)", fontSize: 13 }}>{application.admissionNo} • {application.studentClass}</div>
-          <div style={{ color: "var(--text-muted)", fontSize: 13 }}>{application.gender || "—"} • Year {application.yearOfStudy}{application.Phone ? ` • ${application.Phone}` : ""}</div>
+    <PageOverlay
+      title={application.name}
+      Icon={UserRound}
+      desc={`Applying for ${application.postTitle || "—"}`}
+      onClose={onClose}
+      actions={
+        <>
+          {s === "pending" && <Button variant="primary" Icon={Check} onClick={run(onApprove)}>Approve</Button>}
+          {s === "pending" && <Button Icon={XCircle} onClick={run(onReject)}>Reject</Button>}
+          {s === "suspended" && <Button Icon={RotateCcw} onClick={run(onReactivate)}>Reactivate</Button>}
+          {(s === "pending" || s === "approved") && <Button Icon={Ban} onClick={run(onSuspend)}>Suspend</Button>}
+          {s !== "approved" && <Button variant="danger" Icon={Trash2} onClick={run(onDelete)}>Delete</Button>}
+        </>
+      }
+    >
+      <div className="sc-detail">
+        <aside className="sc-detail-side">
+          <Avatar photoUrl={application.photoUrl} name={application.name} size={72} />
+          <div>
+            <div className="sc-card-title" style={{ fontSize: 16 }}>{application.name}</div>
+            <div style={{ marginTop: 6 }}><StatusBadge status={s} /></div>
+          </div>
+          <dl className="sc-dl">
+            <dt>Admission no.</dt><dd className="dc-num">{application.admissionNo || "—"}</dd>
+            <dt>Class</dt><dd>{application.studentClass || "—"}</dd>
+            <dt>Year</dt><dd>{application.yearOfStudy || "—"}</dd>
+            <dt>Gender</dt><dd>{application.gender || "—"}</dd>
+            {application.Phone && (<><dt>Phone</dt><dd className="dc-num">{application.Phone}</dd></>)}
+            <dt>Post</dt><dd>{application.postTitle || "—"}</dd>
+          </dl>
+        </aside>
+
+        <div className="sc-detail-main">
+          {application.rejectionReason && (
+            <div className="dc-inline" data-tone="danger">Reason given: {application.rejectionReason}</div>
+          )}
+          {s === "approved" && (
+            <div className="dc-inline" data-tone="info">
+              This applicant is now a candidate. Assign their party and running mate from the Candidates tab.
+            </div>
+          )}
+          <Field label="Manifesto">
+            <textarea className="dc-input dc-textarea" rows={10} value={manifesto} onChange={(e) => setManifesto(e.target.value)} />
+          </Field>
+          <div>
+            <Button Icon={Save} loading={saving} disabled={saving || manifesto === (application.manifesto || "")} onClick={saveManifesto}>Save manifesto</Button>
+          </div>
         </div>
       </div>
-
-      <div style={{ marginTop: 14 }}>
-        <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>Applying for: {application.postTitle}</div>
-        <StatusBadge status={application.status} />
-        {application.rejectionReason && (
-          <div style={{ marginTop: 6, fontSize: 12.5, color: "var(--destructive)" }}>Reason: {application.rejectionReason}</div>
-        )}
-      </div>
-
-      <label style={S.label}>Manifesto</label>
-      <textarea style={{ ...S.input, minHeight: 120 }} value={manifesto} onChange={(e) => setManifesto(e.target.value)} />
-      <button className="sc-btn" style={{ ...S.smallPrimaryBtn, marginTop: 8 }} disabled={saving} onClick={saveManifesto}>
-        {saving ? <Loader2 className="dash-spin" size={14} /> : "Save Manifesto"}
-      </button>
-
-      {application.status === "approved" && (
-        <div style={{ marginTop: 14, fontSize: 12.5, color: "var(--text-muted)", background: "var(--bg)", borderRadius: 8, padding: "8px 10px" }}>
-          This applicant is now a candidate. Assign their <strong>party</strong> and <strong>running mate</strong> from the <strong>Candidates</strong> tab.
-        </div>
-      )}
-
-      {application.status === "pending" && (
-        <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
-          <button className="sc-btn" style={{ ...S.actionBtn, flex: 1, justifyContent: "center" }} onClick={() => { onApprove(application.id); onClose(); }}>
-            <CheckCircle2 size={15} /> Approve
-          </button>
-          <button className="sc-btn" style={{ ...S.actionBtn, flex: 1, justifyContent: "center", background: "var(--destructive)" }} onClick={() => { onReject(application.id); onClose(); }}>
-            <XCircle size={15} /> Reject
-          </button>
-          <button className="sc-btn" style={{ ...S.actionBtn, flex: 1, justifyContent: "center", background: "var(--warning)" }} onClick={() => { onSuspend(application.id); onClose(); }}>
-            <Ban size={15} /> Suspend
-          </button>
-        </div>
-      )}
-
-      {application.status === "approved" && (
-        <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
-          <button className="sc-btn" style={{ ...S.actionBtn, flex: 1, justifyContent: "center", background: "var(--warning)" }} onClick={() => { onSuspend(application.id); onClose(); }}>
-            <Ban size={15} /> Suspend
-          </button>
-        </div>
-      )}
-
-      {application.status === "suspended" && (
-        <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
-          <button className="sc-btn" style={{ ...S.actionBtn, flex: 1, justifyContent: "center" }} onClick={() => { onReactivate(application.id); onClose(); }}>
-            <RotateCcw size={15} /> Reactivate
-          </button>
-        </div>
-      )}
-
-      {application.status !== "approved" && (
-        <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
-          <button className="sc-btn" style={{ ...S.actionBtn, flex: 1, justifyContent: "center", background: "var(--destructive)" }} onClick={() => { onDelete(application.id); onClose(); }}>
-            <Trash2 size={15} /> Delete
-          </button>
-        </div>
-      )}
-    </Modal>
+    </PageOverlay>
   );
 }
 
 /* ═══════════════════════ CANDIDATES TAB ═══════════════════════ */
 
 function CandidatesTab({ electionId, election, parties, onChange, showToast }) {
+  const askConfirm = useConfirm();
   const [candidates, setCandidates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [runningMateFor, setRunningMateFor] = useState(null);
@@ -786,71 +775,39 @@ function CandidatesTab({ electionId, election, parties, onChange, showToast }) {
 
   useEffect(() => { load(); }, [load]);
 
-  const assignParty = async (candidateId, partyId) => {
+  const act = async (request, okMsg, failMsg, alsoParent = true) => {
     try {
-      await API.put(`/student-council/candidates/${candidateId}/party`, { partyId: partyId || null });
-      showToast("Party assigned");
+      await request();
+      showToast(okMsg);
       load();
+      if (alsoParent) onChange();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to assign party", "error");
+      showToast(errMsg(err, failMsg), "error");
     }
   };
 
-  const removeRunningMate = async (candidateId) => {
-    try {
-      await API.delete(`/student-council/candidates/${candidateId}/running-mate`);
-      showToast("Running mate removed");
-      load();
-    } catch (err) {
-      showToast(err.response?.data?.message || "Failed to remove running mate", "error");
-    }
-  };
+  const assignParty = (candidateId, partyId) =>
+    act(() => API.put(`/student-council/candidates/${candidateId}/party`, { partyId: partyId || null }), "Party updated", "Could not assign the party", false);
+
+  const removeRunningMate = (candidateId) =>
+    act(() => API.delete(`/student-council/candidates/${candidateId}/running-mate`), "Running mate removed", "Could not remove the running mate", false);
 
   const suspendCandidate = async (candidateId) => {
-    if (!window.confirm("Suspend this candidate? They'll be excluded from ballots/voting until reactivated.")) return;
-    try {
-      await API.put(`/student-council/candidates/${candidateId}/suspend`);
-      showToast("Candidate suspended");
-      load();
-      onChange();
-    } catch (err) {
-      showToast(err.response?.data?.message || "Failed to suspend candidate", "error");
-    }
+    if (!(await askConfirm("Suspend this candidate? They are left off ballots until reactivated.", { confirmLabel: "Suspend", danger: true }))) return;
+    act(() => API.put(`/student-council/candidates/${candidateId}/suspend`), "Candidate suspended", "Could not suspend the candidate");
   };
 
-  const reactivateCandidate = async (candidateId) => {
-    try {
-      await API.put(`/student-council/candidates/${candidateId}/reactivate`);
-      showToast("Candidate reactivated");
-      load();
-      onChange();
-    } catch (err) {
-      showToast(err.response?.data?.message || "Failed to reactivate candidate", "error");
-    }
-  };
+  const reactivateCandidate = (candidateId) =>
+    act(() => API.put(`/student-council/candidates/${candidateId}/reactivate`), "Candidate reactivated", "Could not reactivate the candidate");
 
   const unfinalizeCandidate = async (candidateId) => {
-    if (!window.confirm("Unfinalize this candidate to allow editing again?")) return;
-    try {
-      await API.put(`/student-council/candidates/${candidateId}/unfinalize`);
-      showToast("Candidate unfinalized");
-      load();
-      onChange();
-    } catch (err) {
-      showToast(err.response?.data?.message || "Failed to unfinalize candidate", "error");
-    }
+    if (!(await askConfirm("Unlock this candidate so their party and running mate can be changed?", { confirmLabel: "Unlock" }))) return;
+    act(() => API.put(`/student-council/candidates/${candidateId}/unfinalize`), "Candidate unlocked", "Could not unlock the candidate");
   };
 
   const removeCandidate = async (candidateId) => {
-    if (!window.confirm("Remove this candidate? Their application will be marked rejected.")) return;
-    try {
-      await API.delete(`/student-council/candidates/${candidateId}`);
-      showToast("Candidate removed");
-      load();
-      onChange();
-    } catch (err) {
-      showToast(err.response?.data?.message || "Failed to remove candidate", "error");
-    }
+    if (!(await askConfirm("Remove this candidate? Their application will be marked as rejected.", { confirmLabel: "Remove", danger: true }))) return;
+    act(() => API.delete(`/student-council/candidates/${candidateId}`), "Candidate removed", "Could not remove the candidate");
   };
 
   // group by post
@@ -860,35 +817,56 @@ function CandidatesTab({ electionId, election, parties, onChange, showToast }) {
     byPost[c.postTitle].push(c);
   }
 
-  return (
-    <div>
-      {loading ? (
-        <div style={S.loadingBox}><Loader2 className="dash-spin" size={18} /> Loading…</div>
-      ) : Object.keys(byPost).length === 0 ? (
-        <div style={{ color: "var(--text-muted)" }}>No candidates yet — approve applications first.</div>
-      ) : (
-        Object.entries(byPost).map(([postTitle, list]) => (
-          <div key={postTitle} style={{ marginBottom: 22 }}>
-            <div style={S.postGroupTitle}>{postTitle}</div>
-            <div style={S.grid3}>
-              {list.map((c) => (
-                <div key={c.id} className="sc-card" style={S.candidateCard}>
-                  <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                    <Avatar photoUrl={c.photoUrl} name={c.name} size={48} />
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis" }}>{c.name}</div>
-                      <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{c.admissionNo} • {c.studentClass}</div>
-                    </div>
-                    <div style={{ marginLeft: "auto", display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-end" }}>
-                      {c.status === "suspended" && <StatusBadge status="suspended" />}
-                      {c.isFinalized && <span style={{ ...S.badge, background: "var(--success-tint)", color: "var(--success)" }}>Finalized</span>}
-                    </div>
-                  </div>
+  if (runningMateFor) {
+    return (
+      <RunningMatePage
+        candidate={runningMateFor}
+        onClose={() => setRunningMateFor(null)}
+        onAssigned={() => { setRunningMateFor(null); load(); }}
+        showToast={showToast}
+      />
+    );
+  }
 
-                  <div style={{ marginTop: 10 }}>
-                    <label style={{ ...S.label, marginTop: 0 }}>Party</label>
+  if (loading) {
+    return (
+      <div className="sc-cards">
+        {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} h={190} />)}
+      </div>
+    );
+  }
+
+  if (Object.keys(byPost).length === 0) {
+    return <EmptyState Icon={Users} title="No candidates yet" hint="Approve applications to add candidates." />;
+  }
+
+  return (
+    <div style={{ display: "grid", gap: 24 }}>
+      {Object.entries(byPost).map(([postTitle, list]) => (
+        <section key={postTitle}>
+          <h4 className="sc-group-title">
+            <Landmark size={15} />{postTitle}
+            <span className="dc-muted" style={{ fontWeight: 500 }}>· {list.length} candidate{list.length !== 1 ? "s" : ""}</span>
+          </h4>
+          <div className="sc-cards">
+            {list.map((c) => (
+              <div key={c.id} className="sc-card">
+                <div className="sc-card-top" style={{ alignItems: "center" }}>
+                  <Avatar photoUrl={c.photoUrl} name={c.name} size={44} />
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className="sc-card-title sc-ellipsis">{c.name}</div>
+                    <div className="dc-muted" style={{ fontSize: 12.5 }}>{c.admissionNo} · {c.studentClass}</div>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-end" }}>
+                    {c.status === "suspended" && <StatusBadge status="suspended" />}
+                    {c.isFinalized && <Badge tone="success">Finalised</Badge>}
+                  </div>
+                </div>
+
+                <div className="sc-card-fields">
+                  <Field label="Party">
                     <select
-                      style={S.selectSmall}
+                      className="dc-select"
                       value={c.partyId || ""}
                       disabled={c.isFinalized}
                       onChange={(e) => assignParty(c.id, e.target.value ? Number(e.target.value) : null)}
@@ -896,67 +874,44 @@ function CandidatesTab({ electionId, election, parties, onChange, showToast }) {
                       <option value="">Independent</option>
                       {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
-                  </div>
+                  </Field>
 
-                  <div style={{ marginTop: 8 }}>
-                    <label style={{ ...S.label, marginTop: 0 }}>Running Mate</label>
+                  <div className="dc-field">
+                    <span className="dc-field-label">Running mate</span>
                     {c.runningMateStudentId ? (
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <div className="sc-mate">
                         <Avatar photoUrl={c.runningMatePhotoUrl} name={c.runningMateName} size={28} />
-                        <div style={{ fontSize: 12.5 }}>{c.runningMateName}</div>
+                        <span className="sc-ellipsis" style={{ flex: 1 }}>{c.runningMateName}</span>
                         {!c.isFinalized && (
-                          <button style={S.iconBtnSmall} onClick={() => removeRunningMate(c.id)}><Trash2 size={12} color="var(--destructive)" /></button>
+                          <Button size="sm" variant="ghost" Icon={Trash2} onClick={() => removeRunningMate(c.id)} title="Remove running mate" aria-label="Remove running mate" />
                         )}
                       </div>
+                    ) : c.isFinalized ? (
+                      <span className="dc-muted" style={{ fontSize: 13 }}>None</span>
                     ) : (
-                      !c.isFinalized && (
-                        <button className="sc-btn" style={S.miniOutlineBtn} onClick={() => setRunningMateFor(c)}>
-                          <Plus size={12} /> Assign
-                        </button>
-                      )
-                    )}
-                  </div>
-
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
-                    {c.status === "active" ? (
-                      <button className="sc-btn" style={{ ...S.miniOutlineBtn, color: "var(--warning)", borderColor: "var(--warning)" }} onClick={() => suspendCandidate(c.id)}>
-                        <Ban size={12} /> Suspend
-                      </button>
-                    ) : (
-                      <button className="sc-btn" style={{ ...S.miniOutlineBtn, color: "var(--success)", borderColor: "var(--success)" }} onClick={() => reactivateCandidate(c.id)}>
-                        <RotateCcw size={12} /> Reactivate
-                      </button>
-                    )}
-                    {c.isFinalized ? (
-                      <button className="sc-btn" style={S.miniOutlineBtn} onClick={() => unfinalizeCandidate(c.id)}>
-                        <XCircle size={12} /> Unfinalize
-                      </button>
-                    ) : (
-                      <button className="sc-btn" style={{ ...S.miniOutlineBtn, color: "var(--destructive)", borderColor: "var(--destructive)" }} onClick={() => removeCandidate(c.id)}>
-                        <Trash2 size={12} /> Remove
-                      </button>
+                      <div><Button size="sm" Icon={Plus} onClick={() => setRunningMateFor(c)}>Assign running mate</Button></div>
                     )}
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
-        ))
-      )}
 
-      {runningMateFor && (
-        <RunningMateModal
-          candidate={runningMateFor}
-          onClose={() => setRunningMateFor(null)}
-          onAssigned={() => { setRunningMateFor(null); load(); }}
-          showToast={showToast}
-        />
-      )}
+                <div className="sc-card-foot">
+                  {c.status === "active"
+                    ? <Button size="sm" variant="ghost" Icon={Ban} onClick={() => suspendCandidate(c.id)}>Suspend</Button>
+                    : <Button size="sm" variant="ghost" Icon={RotateCcw} onClick={() => reactivateCandidate(c.id)}>Reactivate</Button>}
+                  {c.isFinalized
+                    ? <Button size="sm" variant="ghost" Icon={XCircle} onClick={() => unfinalizeCandidate(c.id)}>Unlock</Button>
+                    : <Button size="sm" variant="ghost" Icon={Trash2} onClick={() => removeCandidate(c.id)}>Remove</Button>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
 
-function RunningMateModal({ candidate, onClose, onAssigned, showToast }) {
+function RunningMatePage({ candidate, onClose, onAssigned, showToast }) {
   const [search, setSearch] = useState("");
   const [results, setResults] = useState([]);
   const [roleLabel, setRoleLabel] = useState("");
@@ -984,115 +939,144 @@ function RunningMateModal({ candidate, onClose, onAssigned, showToast }) {
       showToast("Running mate assigned");
       onAssigned();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to assign running mate", "error");
+      showToast(errMsg(err, "Could not assign the running mate"), "error");
     }
   };
 
   return (
-    <Modal title={`Assign Running Mate — ${candidate.name}`} onClose={onClose}>
-      <label style={S.label}>Role label (optional)</label>
-      <input style={S.input} value={roleLabel} onChange={(e) => setRoleLabel(e.target.value)} placeholder="e.g. Deputy Chairperson" />
-      <label style={S.label}>Search student</label>
-      <div style={{ position: "relative" }}>
-        <Search size={14} style={{ position: "absolute", left: 10, top: 12, color: "var(--text-muted)" }} />
-        <input style={{ ...S.input, paddingLeft: 30 }} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or admission no." />
-      </div>
-      <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 8 }}>
-        {searching && <div style={{ color: "var(--text-muted)", fontSize: 13 }}>Searching…</div>}
-        {results.map((s) => (
-          <button key={s.id} className="sc-row" style={S.studentResultRow} onClick={() => assign(s.id)}>
-            <Avatar photoUrl={s.photoUrl} name={s.name} size={32} />
-            <div style={{ textAlign: "left" }}>
-              <div style={{ fontWeight: 600, fontSize: 13.5 }}>{s.name}</div>
-              <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{s.admissionNo} • {s.studentClass}</div>
+    <PageOverlay title="Assign running mate" Icon={Users} desc={`For ${candidate.name} · ${candidate.postTitle || ""}`} onClose={onClose} backLabel="Cancel">
+      <div className="sc-form">
+        <div className="dc-form-2">
+          <Field label="Role" hint="Optional">
+            <input className="dc-input" value={roleLabel} onChange={(e) => setRoleLabel(e.target.value)} placeholder="e.g. Deputy chairperson" />
+          </Field>
+          <div className="dc-field">
+            <span className="dc-field-label">Find a student</span>
+            <div className="dc-input-wrap" style={{ flex: "none" }}>
+              <Search size={15} />
+              <input className="dc-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or admission number" aria-label="Search students" autoFocus />
             </div>
-          </button>
-        ))}
+          </div>
+        </div>
+
+        {searching ? (
+          <div style={{ display: "grid", gap: 8 }}>
+            {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} h={44} />)}
+          </div>
+        ) : !search.trim() ? (
+          <div className="dc-muted" style={{ fontSize: 13 }}>Start typing to search active students. Select a student to assign them.</div>
+        ) : results.length === 0 ? (
+          <EmptyState Icon={Search} title="No students found" hint="Check the spelling or try the admission number." />
+        ) : (
+          <div className="dc-list">
+            {results.map((s) => (
+              <div key={s.id} className="dc-list-row">
+                <Avatar photoUrl={s.photoUrl} name={s.name} size={32} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="dc-list-title">{s.name}</div>
+                  <div className="dc-list-sub">{s.admissionNo} · {s.studentClass}</div>
+                </div>
+                <Button size="sm" Icon={Plus} onClick={() => assign(s.id)}>Assign</Button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
-    </Modal>
+    </PageOverlay>
   );
 }
 
 /* ═══════════════════════ PARTIES TAB ═══════════════════════ */
 
 function PartiesTab({ electionId, election, parties, onChange, showToast }) {
+  const askConfirm = useConfirm();
   const [showForm, setShowForm] = useState(false);
 
-  const remove = async (id) => {
-    if (!window.confirm("Delete this party?")) return;
+  const remove = async (party) => {
+    if (!(await askConfirm(`Delete the party "${party.name}"? Its candidates will run as independents.`, { confirmLabel: "Delete", danger: true }))) return;
     try {
-      await API.delete(`/student-council/parties/${id}`);
+      await API.delete(`/student-council/parties/${party.id}`);
       showToast("Party deleted");
       onChange();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to delete party", "error");
+      showToast(errMsg(err, "Could not delete the party"), "error");
     }
   };
 
   return (
     <div>
-      <div style={S.tabHeaderRow}>
-        <div style={{ color: "var(--text-muted)", fontSize: 13 }}>{parties.length} part{parties.length === 1 ? "y" : "ies"}</div>
-        <button className="sc-btn" style={S.smallPrimaryBtn} onClick={() => setShowForm(true)}>
-          <Plus size={14} /> Add Party
-        </button>
-      </div>
+      <SectionHead actions={<Button size="sm" variant="primary" Icon={Plus} onClick={() => setShowForm(true)}>Add party</Button>}>
+        {parties.length} part{parties.length === 1 ? "y" : "ies"}. Candidates without a party run as independents.
+      </SectionHead>
 
-      <div style={S.grid3}>
-        {parties.map((p) => (
-          <div key={p.id} className="sc-card" style={S.postCard}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <div style={{ width: 14, height: 14, borderRadius: 4, background: p.colorHex || "var(--primary)" }} />
-                <div style={{ fontWeight: 700 }}>{p.name}</div>
+      {parties.length === 0 ? (
+        <EmptyState Icon={Flag} title="No parties yet" hint="Parties are optional." />
+      ) : (
+        <div className="sc-cards">
+          {parties.map((p) => (
+            <div key={p.id} className="sc-card">
+              <div className="sc-card-top" style={{ alignItems: "center" }}>
+                <span className="sc-swatch" style={{ background: p.colorHex || "var(--primary)" }} aria-hidden="true" />
+                <div className="sc-card-title" style={{ flex: 1 }}>{p.name}</div>
+                <Button size="sm" variant="ghost" Icon={Trash2} onClick={() => remove(p)} title="Delete party" aria-label={`Delete ${p.name}`} />
               </div>
-              <button style={S.iconBtnSmall} onClick={() => remove(p.id)}><Trash2 size={14} color="var(--destructive)" /></button>
+              {p.slogan && <div className="sc-card-text">{p.slogan}</div>}
             </div>
-            {p.slogan && <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 6, fontStyle: "italic" }}>"{p.slogan}"</div>}
-          </div>
-        ))}
-        {parties.length === 0 && <div style={{ color: "var(--text-muted)" }}>No parties yet — candidates can also run as Independent.</div>}
-      </div>
+          ))}
+        </div>
+      )}
 
       {showForm && (
-        <PartyFormModal electionId={electionId} onClose={() => setShowForm(false)} onSaved={() => { setShowForm(false); onChange(); }} showToast={showToast} />
+        <PartyFormPage electionId={electionId} onClose={() => setShowForm(false)} onSaved={() => { setShowForm(false); onChange(); }} showToast={showToast} />
       )}
     </div>
   );
 }
 
-function PartyFormModal({ electionId, onClose, onSaved, showToast }) {
+function PartyFormPage({ electionId, onClose, onSaved, showToast }) {
   const [name, setName] = useState("");
   const [slogan, setSlogan] = useState("");
   const [colorHex, setColorHex] = useState("#8B1E2D");
   const [saving, setSaving] = useState(false);
 
-  const submit = async () => {
-    if (!name.trim()) return showToast("Party name is required", "error");
+  const submit = async (e) => {
+    e?.preventDefault();
+    if (!name.trim()) return showToast("Enter a name for the party", "error");
     setSaving(true);
     try {
       await API.post(`/student-council/elections/${electionId}/parties`, { name, slogan, colorHex });
       showToast("Party added");
       onSaved();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to add party", "error");
+      showToast(errMsg(err, "Could not add the party"), "error");
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal title="Add School Party" onClose={onClose}>
-      <label style={S.label}>Party Name</label>
-      <input style={S.input} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Party A" />
-      <label style={S.label}>Slogan (optional)</label>
-      <input style={S.input} value={slogan} onChange={(e) => setSlogan(e.target.value)} />
-      <label style={S.label}>Color</label>
-      <input type="color" value={colorHex} onChange={(e) => setColorHex(e.target.value)} style={{ width: 60, height: 34, border: "1px solid var(--border)", borderRadius: 8 }} />
-      <button className="sc-btn" style={{ ...S.primaryBtn, width: "100%", justifyContent: "center", marginTop: 14 }} disabled={saving} onClick={submit}>
-        {saving ? <Loader2 className="dash-spin" size={16} /> : <Plus size={16} />} Add Party
-      </button>
-    </Modal>
+    <PageOverlay title="Add party" Icon={Flag} desc="Parties appear next to candidate names on the ballot." onClose={onClose} backLabel="Cancel">
+      <form onSubmit={submit} className="sc-form">
+        <div className="dc-form-2">
+          <Field label="Name">
+            <input className="dc-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Unity Party" autoFocus />
+          </Field>
+          <Field label="Slogan" hint="Optional">
+            <input className="dc-input" value={slogan} onChange={(e) => setSlogan(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="Colour">
+          <div className="sc-color">
+            <input type="color" value={colorHex} onChange={(e) => setColorHex(e.target.value)} aria-label="Party colour" />
+            <span className="dc-num dc-muted">{colorHex.toUpperCase()}</span>
+          </div>
+        </Field>
+        <div className="sc-form-actions">
+          <Button type="submit" variant="primary" Icon={Plus} loading={saving} disabled={saving}>Add party</Button>
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+        </div>
+      </form>
+    </PageOverlay>
   );
 }
 
@@ -1101,61 +1085,78 @@ function PartyFormModal({ electionId, onClose, onSaved, showToast }) {
 function VotingResultsTab({ electionId, election }) {
   const [progress, setProgress] = useState(null);
   const [results, setResults] = useState(null);
+  const live = election.status === "VOTING_OPEN";
+  const closed = ["VOTING_CLOSED", "RESULTS"].includes(election.status);
 
   useEffect(() => {
     let interval;
     const loadProgress = () => API.get(`/student-council/elections/${electionId}/progress`).then((r) => setProgress(r.data)).catch(() => {});
     loadProgress();
-    if (election.status === "VOTING_OPEN") interval = setInterval(loadProgress, 5000);
+    if (live) interval = setInterval(loadProgress, 5000);
     return () => interval && clearInterval(interval);
-  }, [electionId, election.status]);
+  }, [electionId, live]);
 
   useEffect(() => {
-    if (["VOTING_CLOSED", "RESULTS"].includes(election.status)) {
+    if (closed) {
       API.get(`/student-council/elections/${electionId}/results`).then((r) => setResults(r.data)).catch(() => {});
     }
-  }, [electionId, election.status]);
+  }, [electionId, closed]);
 
   return (
-    <div>
+    <div style={{ display: "grid", gap: 20 }}>
       {progress && (
-        <div style={S.statsGrid}>
-          <StatCard label="Registered Voters" value={progress.registeredVoters} Icon={UserRound} />
-          <StatCard label="Votes Submitted" value={progress.votesSubmitted} Icon={CheckCircle2} />
-          <StatCard label="Remaining" value={progress.remainingVoters} Icon={AlertTriangle} />
-          <StatCard label="Turnout" value={`${progress.votingPercentage}%`} Icon={BarChart3} />
+        <div className="sc-turnout">
+          <div className="sc-turnout-head">
+            <div>
+              <div className="sc-card-title">Turnout {live && <Badge tone="success" style={{ marginLeft: 6 }}>Live</Badge>}</div>
+              <div className="dc-muted" style={{ fontSize: 13, marginTop: 2 }}>
+                {progress.votesSubmitted} of {progress.registeredVoters} registered voters · {progress.remainingVoters} yet to vote
+              </div>
+            </div>
+            <div className="sc-turnout-pct dc-num">{progress.votingPercentage}%</div>
+          </div>
+          <ProgressBar value={progress.votingPercentage} max={100} height={8} />
         </div>
       )}
 
-      {!results && !["VOTING_CLOSED", "RESULTS"].includes(election.status) && (
-        <div style={{ color: "var(--text-muted)", marginTop: 12 }}>
-          Full results become available once voting has closed.
+      {!results && !closed && (
+        <div className="dc-inline" data-tone="info">
+          <Clock size={14} /> Results become available once voting has closed.
         </div>
       )}
 
       {results && (
-        <div style={{ marginTop: 16 }}>
-          {results.posts.map(({ post, results: postResults }) => (
-            <div key={post.id} style={{ marginBottom: 20 }}>
-              <div style={S.postGroupTitle}><Landmark size={14} style={{ marginRight: 6 }} />{post.title}</div>
-              {postResults.map((r, i) => {
-                const total = postResults.reduce((sum, x) => sum + x.votes, 0) || 1;
-                const pct = Math.round((r.votes / total) * 100);
-                return (
-                  <div key={r.candidate?.studentId || i} style={S.resultRow}>
-                    <Avatar photoUrl={r.candidate?.photoUrl} name={r.candidate?.name} size={32} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontWeight: 600 }}>
-                        <span>{r.candidate?.name || "Unknown"} {i === 0 && r.votes > 0 && <Award size={12} color="var(--warning)" style={{ marginLeft: 4 }} />}</span>
-                        <span>{r.votes} vote{r.votes !== 1 ? "s" : ""} ({pct}%)</span>
+        <div className="sc-results">
+          {results.posts.map(({ post, results: postResults }) => {
+            const total = postResults.reduce((sum, x) => sum + x.votes, 0) || 1;
+            return (
+              <section key={post.id} className="sc-card">
+                <h4 className="sc-group-title" style={{ marginBottom: 6 }}><Landmark size={15} />{post.title}</h4>
+                <div className="dc-list">
+                  {postResults.map((r, i) => {
+                    const pct = Math.round((r.votes / total) * 100);
+                    const winner = i === 0 && r.votes > 0;
+                    return (
+                      <div key={r.candidate?.studentId || i} className="dc-list-row" style={{ alignItems: "center" }}>
+                        <Avatar photoUrl={r.candidate?.photoUrl} name={r.candidate?.name} size={32} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div className="sc-result-line">
+                            <span className="dc-list-title sc-ellipsis">
+                              {r.candidate?.name || "Unknown"}
+                              {winner && <Badge tone="success" style={{ marginLeft: 8 }}>Leading</Badge>}
+                            </span>
+                            <span className="dc-num dc-muted">{r.votes} vote{r.votes !== 1 ? "s" : ""} · {pct}%</span>
+                          </div>
+                          <ProgressBar value={pct} max={100} tone={winner ? undefined : "muted"} />
+                        </div>
                       </div>
-                      <div style={S.progressTrack}><div style={{ ...S.progressFill, width: `${pct}%` }} /></div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ))}
+                    );
+                  })}
+                  {postResults.length === 0 && <div className="dc-muted" style={{ fontSize: 13 }}>No votes recorded for this post.</div>}
+                </div>
+              </section>
+            );
+          })}
         </div>
       )}
     </div>
@@ -1164,58 +1165,70 @@ function VotingResultsTab({ electionId, election }) {
 
 /* ═══════════════════════ STYLES ═══════════════════════ */
 
-const S = {
-  page: { padding: "24px 28px 56px", fontFamily: "'Inter', system-ui, sans-serif", color: "var(--text)", maxWidth: 1200, margin: "0 auto" },
-  header: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 },
-  logoMark: { width: 40, height: 40, borderRadius: 12, background: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center" },
-  title: { margin: 0, fontSize: 19, fontWeight: 800 },
-  subtitle: { fontSize: 12.5, color: "var(--text-muted)", fontWeight: 600 },
-  primaryBtn: { display: "flex", alignItems: "center", gap: 6, background: "var(--primary)", color: "#fff", border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 700, fontSize: 13.5 },
-  smallPrimaryBtn: { display: "flex", alignItems: "center", gap: 6, background: "var(--primary)", color: "#fff", border: "none", borderRadius: 8, padding: "7px 12px", fontWeight: 700, fontSize: 12.5 },
-  loadingBox: { display: "flex", alignItems: "center", gap: 8, color: "var(--text-muted)", padding: 30, justifyContent: "center" },
-  emptyBox: { textAlign: "center", padding: "60px 20px", background: "var(--card)", borderRadius: "var(--radius)", border: "1px solid var(--border)" },
-  selectorRow: { marginBottom: 16 },
-  select: { width: "100%", maxWidth: 420, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)", fontSize: 13.5, fontWeight: 600 },
-  selectSmall: { padding: "7px 10px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)", fontSize: 12.5, width: "100%" },
-  stageCard: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 16, marginBottom: 16 },
-  stageRow: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 12 },
-  stagePill: { padding: "5px 10px", borderRadius: 20, fontSize: 11, fontWeight: 700, background: "var(--bg)", color: "var(--text-muted)", border: "1px solid var(--border)" },
-  stagePillDone: { background: "var(--primary-tint)", color: "var(--primary)", border: "1px solid var(--primary)" },
-  stageActions: { display: "flex", gap: 10, flexWrap: "wrap" },
-  actionBtn: { display: "flex", alignItems: "center", gap: 6, background: "var(--success)", color: "#fff", border: "none", borderRadius: 9, padding: "9px 14px", fontWeight: 700, fontSize: 13 },
-  statsGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginBottom: 18 },
-  statCard: { display: "flex", alignItems: "center", gap: 10, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: "12px 14px" },
-  statIcon: { width: 32, height: 32, borderRadius: 8, background: "var(--primary-tint)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
-  statValue: { fontSize: 17, fontWeight: 800 },
-  statLabel: { fontSize: 11, color: "var(--text-muted)", fontWeight: 600 },
-  tabBar: { display: "flex", gap: 6, borderBottom: "1px solid var(--border)", marginBottom: 18, overflowX: "auto", paddingBottom: 2 },
-  tabBtn: { display: "flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: "10px 10px 0 0", border: "none", background: "transparent", color: "var(--text-secondary)", fontWeight: 600, fontSize: 13, whiteSpace: "nowrap" },
-  tabContent: { animation: "fadeUp .25s ease both" },
-  tabHeaderRow: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 8 },
-  grid3: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 12 },
-  postCard: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 14 },
-  candidateCard: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 14 },
-  postGroupTitle: { display: "flex", alignItems: "center", fontWeight: 800, fontSize: 14, marginBottom: 10, color: "var(--primary)" },
-  badge: { display: "inline-block", padding: "3px 9px", borderRadius: 20, fontSize: 10.5, fontWeight: 700, textTransform: "capitalize" },
-  tableWrap: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, overflowX: "auto" },
-  table: { width: "100%", borderCollapse: "collapse", fontSize: 13 },
-  th: { textAlign: "left", padding: "10px 12px", borderBottom: "1px solid var(--border)", color: "var(--text-muted)", fontSize: 11, textTransform: "uppercase", fontWeight: 700 },
-  td: { padding: "10px 12px", borderBottom: "1px solid var(--border)" },
-  linkBtn: { background: "none", border: "none", color: "var(--primary)", fontWeight: 700, cursor: "pointer", padding: 0, fontSize: 13 },
-  miniBtn: { background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 6, width: 26, height: 26, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" },
-  miniOutlineBtn: { display: "flex", alignItems: "center", gap: 4, background: "transparent", border: "1px dashed var(--border)", borderRadius: 8, padding: "5px 10px", fontSize: 11.5, fontWeight: 600, color: "var(--text-secondary)" },
-  iconBtn: { background: "transparent", border: "none", cursor: "pointer", color: "var(--text-muted)" },
-  iconBtnSmall: { background: "transparent", border: "none", cursor: "pointer", padding: 2 },
-  modalBackdrop: { position: "fixed", inset: 0, background: "var(--bg)", display: "flex", alignItems: "stretch", justifyContent: "stretch", zIndex: 100, overflowY: "auto" },
-  modalCard: { background: "var(--bg)", borderRadius: 0, width: "100%", minHeight: "100%", boxSizing: "border-box", overflowY: "auto", boxShadow: "none" },
-  modalHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border)" },
-  label: { display: "block", fontSize: 12, fontWeight: 700, color: "var(--text-secondary)", marginTop: 12, marginBottom: 5 },
-  input: { width: "100%", padding: "9px 12px", borderRadius: 9, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text)", fontSize: 13.5, fontFamily: "inherit", boxSizing: "border-box" },
-  toggleBtn: { flex: 1, padding: "9px 12px", borderRadius: 9, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text-secondary)", fontWeight: 600, fontSize: 12.5 },
-  toggleBtnActive: { background: "var(--primary)", color: "#fff", borderColor: "var(--primary)" },
-  studentResultRow: { display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 6px", border: "none", background: "transparent", borderRadius: 8, cursor: "pointer" },
-  resultRow: { display: "flex", alignItems: "center", gap: 12, padding: "8px 0" },
-  progressTrack: { height: 6, background: "var(--bg)", borderRadius: 4, marginTop: 4, overflow: "hidden" },
-  progressFill: { height: "100%", background: "var(--primary)", borderRadius: 4 },
-  toast: { position: "fixed", top: "calc(var(--navbar-h, 0px) + 18px)", right: 18, color: "#fff", padding: "12px 18px", borderRadius: 10, fontWeight: 700, fontSize: 13.5, zIndex: 200, boxShadow: "0 8px 24px rgba(0,0,0,0.2)" },
-};
+const SC_CSS = `
+.sc-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; }
+.sc-step { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 0 4px; }
+.sc-step::before { content: ""; position: absolute; top: 12px; left: -50%; right: 50%; height: 1px; background: var(--border-strong, var(--border)); z-index: 0; }
+.sc-step:first-child::before { display: none; }
+.sc-step[data-state='done']::before, .sc-step[data-state='current']::before { background: var(--primary); }
+.sc-step-dot { position: relative; z-index: 1; width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600;
+  background: var(--card); color: var(--text-muted); border: 1px solid var(--border-strong, var(--border)); }
+.sc-step[data-state='done'] .sc-step-dot { background: var(--primary); border-color: var(--primary); color: #fff; }
+.sc-step[data-state='current'] .sc-step-dot { background: var(--primary-tint); border-color: var(--primary); color: var(--primary); }
+.sc-step-label { font-size: 12.5px; color: var(--text-muted); line-height: 1.3; }
+.sc-step[data-state='current'] .sc-step-label { color: var(--text); font-weight: 600; }
+.sc-step[data-state='done'] .sc-step-label { color: var(--text-secondary); }
+@media (max-width: 760px) {
+  .sc-steps { grid-template-columns: 1fr; gap: 10px; }
+  .sc-step { flex-direction: row; text-align: left; }
+  .sc-step::before { display: none; }
+}
+
+.sc-tab-body { padding-top: 4px; }
+.sc-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+
+.sc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.sc-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+.sc-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.sc-card-title { font-weight: 600; font-size: 14px; color: var(--text); }
+.sc-card-text { font-size: 13px; color: var(--text-secondary); margin-top: 4px; line-height: 1.45; }
+.sc-card-fields { display: grid; gap: 12px; margin-top: 14px; }
+.sc-card-foot { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.sc-group-title { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--text); }
+.sc-group-title svg { color: var(--text-muted); }
+.sc-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-swatch { width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+
+.sc-avatar { border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 1px solid var(--border); display: inline-block; }
+.sc-avatar-fallback { display: inline-grid; place-items: center; background: var(--primary-tint); color: var(--primary); font-weight: 600; border: none; }
+
+.sc-person { display: inline-flex; align-items: center; gap: 10px; background: none; border: none; padding: 0; cursor: pointer; color: var(--text); font: inherit; font-weight: 500; text-align: left; }
+.sc-person:hover span { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.sc-row-actions { display: inline-flex; gap: 6px; align-items: center; }
+.sc-mate { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 34px; }
+
+.sc-form { display: grid; gap: 16px; }
+.sc-form-actions { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+.sc-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sc-seg button { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; font: inherit; transition: border-color .15s var(--ease), background .15s var(--ease); }
+.sc-seg button b { font-weight: 600; font-size: 13.5px; }
+.sc-seg button span { font-size: 12.5px; color: var(--text-muted); }
+.sc-seg button:hover { background: var(--hover); }
+.sc-seg button[aria-checked='true'] { border-color: var(--primary); background: var(--primary-tint); }
+.sc-color { display: flex; align-items: center; gap: 10px; }
+.sc-color input[type=color] { width: 48px; height: 36px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); cursor: pointer; }
+
+.sc-detail { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 28px; }
+.sc-detail-side { display: grid; gap: 14px; align-content: start; }
+.sc-detail-main { display: grid; gap: 14px; align-content: start; }
+.sc-dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0; font-size: 13px; }
+.sc-dl dt { color: var(--text-muted); }
+.sc-dl dd { margin: 0; color: var(--text); }
+@media (max-width: 760px) { .sc-detail { grid-template-columns: 1fr; } }
+
+.sc-turnout { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); }
+.sc-turnout-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.sc-turnout-pct { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
+.sc-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+.sc-result-line { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin-bottom: 6px; }
+`;

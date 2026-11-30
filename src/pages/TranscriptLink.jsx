@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import API from "../api";
+import { FileWarning } from "lucide-react";
+import { StatusCard } from "../components/dashboard/DashboardKit";
 import TranscriptSheet from "../components/TranscriptSheet";
 
 /* =========================================================================
@@ -34,7 +36,7 @@ export default function TranscriptLink() {
         setData(res.data);
         setState({ status: "ready", message: "" });
       } catch (err) {
-        if (!cancelled) setState({ status: "error", message: errorMessage(err, "This link could not be opened. Kindly check your connection and try again.") });
+        if (!cancelled) setState({ status: "error", message: errorMessage(err, "This link could not be opened. Check your connection and try again.") });
       }
     })();
     return () => { cancelled = true; };
@@ -54,7 +56,7 @@ export default function TranscriptLink() {
       setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (err) {
       // the error body arrives as a Blob because the request asked for a PDF
-      let message = "Could not download your transcript. Kindly check your connection and try again.";
+      let message = "Could not download your transcript. Check your connection and try again.";
       try {
         const text = await err?.response?.data?.text?.();
         if (text) message = JSON.parse(text).message || message;
@@ -69,17 +71,6 @@ export default function TranscriptLink() {
     return <TranscriptSheet data={data} onDownload={download} downloading={downloading} error={downloadError} />;
   }
 
-  return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "var(--bg, #f8fafc)", color: "var(--text, #0f172a)" }}>
-      <div style={{ maxWidth: 420, textAlign: "center", background: "var(--card, #fff)", border: "1px solid var(--border, #e2e8f0)", borderRadius: 14, padding: "28px 24px" }}>
-        {state.status === "loading" && <p style={{ margin: 0, fontWeight: 600 }}>Preparing your transcript…</p>}
-        {state.status === "error" && (
-          <>
-            <p style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>Can't open this transcript</p>
-            <p style={{ margin: 0, color: "var(--text-muted, #64748b)", lineHeight: 1.5 }}>{state.message}</p>
-          </>
-        )}
-      </div>
-    </div>
-  );
+  if (state.status === "loading") return <StatusCard loading title="Preparing your transcript…" />;
+  return <StatusCard error Icon={FileWarning} title="Can't open this transcript" message={state.message} />;
 }

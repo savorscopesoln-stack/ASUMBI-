@@ -270,7 +270,7 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 
 /* ── page building blocks ── */
 .dc-page { width: 100%; }
-.dc-rise { animation: dcRise .6s var(--ease) both; animation-delay: calc(var(--d, 0) * 70ms); }
+.dc-rise { animation: dcRise .6s var(--ease) backwards; animation-delay: calc(var(--d, 0) * 70ms); }
 
 .dc-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 8px 0 24px; }
 .dc-eyebrow { font-size: 13px; color: var(--text-muted); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
@@ -412,6 +412,7 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-input-wrap { position: relative; flex: 1; min-width: 0; }
 .dc-input-wrap > svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
 .dc-input-wrap > .dc-input { padding-left: 34px; }
+.dc-field > .dc-input-wrap { flex: none; }
 
 /* badges */
 .dc-badge {
@@ -530,7 +531,7 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
   }
 }
 /* Full-page view that replaces a modal: opaque, sits under the global NavBar (§2/§3). */
-.dc-overlay-page { position: fixed; top: var(--navbar-h, 0px); left: 0; right: 0; bottom: 0; z-index: 900; overflow-y: auto; background: var(--bg); color: var(--text); animation: dcRise .3s var(--ease) both; }
+.dc-overlay-page { position: fixed; top: var(--navbar-h, 0px); left: 0; right: 0; bottom: 0; z-index: 900; overflow-y: auto; background: var(--bg); color: var(--text); animation: dcRise .3s var(--ease) backwards; }
 .dc-overlay-page > .dc-screen { min-height: 100%; }
 /* Non-blocking confirm: toast-positioned, no backdrop. */
 .dc-confirm { position: fixed; top: calc(var(--navbar-h, 0px) + 16px); right: 16px; z-index: 10000; width: min(420px, calc(100vw - 32px));
@@ -540,6 +541,24 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-confirm-msg > svg { flex-shrink: 0; margin-top: 2px; color: var(--warning); }
 .dc-confirm[data-danger='true'] .dc-confirm-msg > svg { color: var(--destructive); }
 .dc-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+/* Centered single-card screen (public link pages, loading/error states). */
+.dc-center { min-height: calc(100vh - var(--navbar-h, 0px)); display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg); color: var(--text); }
+.dc-center-card { width: min(440px, 100%); text-align: center; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 32px 28px; box-shadow: var(--shadow-sm); animation: dcRise .4s var(--ease) both; }
+.dc-center-icon { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--hover); color: var(--text-secondary); margin-bottom: 14px; }
+.dc-center-icon[data-tone='danger'] { background: var(--destructive-tint); color: var(--destructive); }
+.dc-center-title { margin: 0 0 6px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.dc-center-msg { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.55; }
+
+/* Toggle switch */
+.dc-switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; border-radius: 999px; border: 0; padding: 0; cursor: pointer;
+  background: var(--track, var(--border-strong)); transition: background .18s var(--ease); }
+.dc-switch[aria-checked='true'] { background: var(--primary); }
+.dc-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform .18s var(--ease); }
+.dc-switch[aria-checked='true']::after { transform: translateX(16px); }
+.dc-switch:disabled { opacity: .5; cursor: not-allowed; }
+.dc-switch:focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: 2px; }
 
 `;
 
@@ -1068,4 +1087,40 @@ export function useConfirm() {
     console.error("useConfirm() needs a <ConfirmProvider> above it; action cancelled.");
     return Promise.resolve(false);
   });
+}
+
+/* Loading / error / message card centred on the page. */
+export function StatusCard({ loading, error, Icon, title, message, children }) {
+  useDashboardStyles();
+  const Glyph = Icon || (error ? AlertTriangle : null);
+  return (
+    <div className="dc-center">
+      <div className="dc-center-card" role={error ? "alert" : "status"} aria-live="polite">
+        {loading ? (
+          <span className="dc-center-icon"><span className="dc-spin" style={{ display: "inline-flex" }}><Spinner /></span></span>
+        ) : Glyph ? (
+          <span className="dc-center-icon" data-tone={error ? "danger" : undefined}><Glyph size={20} /></span>
+        ) : null}
+        {title && <h1 className="dc-center-title">{title}</h1>}
+        {message && <p className="dc-center-msg">{message}</p>}
+        {children && <div style={{ marginTop: 18 }}>{children}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Switch({ checked, onChange, label, disabled, title, ...rest }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={!!checked}
+      aria-label={label}
+      title={title}
+      disabled={disabled}
+      className="dc-switch"
+      onClick={() => !disabled && onChange?.(!checked)}
+      {...rest}
+    />
+  );
 }

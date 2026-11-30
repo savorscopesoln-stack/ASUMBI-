@@ -4,6 +4,8 @@ import StudentDownloadHub from "../components/StudentDownloadHub";
 import PassportPhotoStep from "../components/PassportPhotoStep";
 import TeacherReportsHub from "../components/TeacherReportsHub";
 import DownloadBranding from "../components/DownloadBranding";
+import { ArrowRight, CheckCircle2, AlertTriangle, Info, LogOut, Lock, UserRound, Camera, FileDown, CalendarClock } from "lucide-react";
+import { Screen, Button } from "../components/dashboard/DashboardKit";
 
 /* =========================================================================
    REPORT DOWNLOAD  —  /report-download   (public, no portal login)
@@ -39,28 +41,6 @@ import DownloadBranding from "../components/DownloadBranding";
 
 const SESSION_KEYS = ["report_link_token", "report_link_user", "report_link_downloads"];
 const clearSession = () => SESSION_KEYS.forEach((k) => sessionStorage.removeItem(k));
-
-const S = {
-  page: { minHeight: "100vh", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "22px 2.5vw", boxSizing: "border-box", background: "var(--bg, #f8fafc)", color: "var(--text, #0f172a)" },
-  stack: { width: "95%", maxWidth: "none", display: "flex", flexDirection: "column", alignItems: "stretch", gap: 14 },
-  card: { width: "100%", maxWidth: "none", minHeight: 460, boxSizing: "border-box", background: "var(--card, #fff)", border: "1px solid var(--border, #e2e8f0)", borderRadius: 10, padding: "clamp(30px, 4.5vw, 52px)", boxShadow: "0 2px 10px rgba(15,23,42,.045)" },
-  h1: { margin: "0 0 9px", fontSize: "clamp(30px, 10vw, 36px)", letterSpacing: "-0.8px", lineHeight: 1.15, fontWeight: 850, color: "var(--text, #ff0000)" },
-  sub: { margin: "0 0 25px", fontSize: 14.5, lineHeight: 1.7, color: "var(--text-muted, #64748b)" },
-  field: { marginBottom: 18 },
-  label: { display: "block", marginBottom: 8, fontSize: 13, fontWeight: 750, letterSpacing: ".01em", color: "var(--text, #334155)" },
-  input: { width: "100%", boxSizing: "border-box", padding: "14px 15px", fontSize: 15, borderRadius: 11, border: "1px solid var(--border, #cbd5e1)", background: "var(--input-bg, var(--card, #ffffff))", color: "var(--text, #0f172a)", outline: "none", minHeight: 50, transition: "border-color .2s, box-shadow .2s" },
-  btn: { width: "100%", padding: "15px 18px", fontSize: 15, fontWeight: 800, letterSpacing: ".01em", border: "none", borderRadius: 11, cursor: "pointer", background: "var(--primary, #310d0d)", color: "var(--primary-text, #fff)", boxShadow: "0 8px 18px rgba(15,23,42,.12)", transition: "transform .2s, box-shadow .2s" },
-  err: { margin: "0 0 18px", padding: "13px 15px", borderRadius: 11, fontSize: 13.5, lineHeight: 1.5, background: "#fff4f3", color: "#290806", border: "1px solid #f3d1ce" },
-  warn: { margin: "0 0 18px", padding: "13px 15px", borderRadius: 11, fontSize: 13.5, lineHeight: 1.55, background: "#fff9e9", color: "#79551a", border: "1px solid #f0dfb5" },
-  ok: { margin: "0 0 20px", padding: "15px 16px", borderRadius: 12, fontSize: 14, lineHeight: 1.65, background: "#eff8f1", color: "#245b35", border: "1px solid #cfe7d4" },
-  note: { margin: "0 0 20px", padding: "13px 15px", borderRadius: 11, fontSize: 13.5, lineHeight: 1.55, background: "#f7f3e9", color: "#68552b", border: "1px solid #eadfbe" },
-  link: { background: "none", border: "none", padding: 5, color: "var(--primary, #2a1313)", fontWeight: 750, cursor: "pointer", fontSize: 13 },
-  pageWide: { minHeight: "100vh", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "22px 2.5vw", boxSizing: "border-box", background: "var(--bg, #f8fafc)", color: "var(--text, #0f172a)" },
-  stackWide: { width: "95%", maxWidth: "none", display: "flex", flexDirection: "column", alignItems: "stretch", gap: 14 },
-  cardWide: { maxWidth: "none" },
-  pulse: { margin: "0 0 22px", padding: "18px 20px", borderRadius: 8, fontSize: "clamp(18px, 2vw, 23px)", fontWeight: 900, lineHeight: 1.35, letterSpacing: ".01em", color: "#b42318", background: "#fff", border: "2px solid #dc2626", textAlign: "center", animation: "rd-alert-pulse 1.15s ease-in-out infinite" },
-  bar: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "13px clamp(16px, 4vw, 34px)", fontSize: 13.5, background: "#fff", borderBottom: "1px solid #eee8e9", color: "#3c3037", boxShadow: "0 4px 18px rgba(30,20,25,.04)" },
-};
 
 export default function ReportDownload() {
   const [step, setStep] = useState("verify"); // verify | profile | saved | photo | ready | teacher
@@ -184,7 +164,7 @@ export default function ReportDownload() {
     } catch (err) {
       const expired = err?.response?.data?.expired;
       if (expired) { setStep("verify"); setProfileToken(""); }
-      showError(err, "Could not save your details. Please try again.");
+      showError(err, "Could not save your details. Try again.");
     } finally {
       setBusy(false);
     }
@@ -201,86 +181,73 @@ export default function ReportDownload() {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   // Logos + the admin's message above whatever step is showing (a function call, not a component, so inputs keep focus).
-  const shell = (children, { profileHint = false, showStatus = true } = {}) => (
-    <div className="rd-page" style={closedMode ? S.pageWide : S.page}>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap');
-        .rd-page, .rd-page * { font-family: Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-        @keyframes rd-alert-pulse { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(220,38,38,.22); } 50% { opacity: .72; box-shadow: 0 0 0 7px rgba(220,38,38,0); } }
-        @keyframes rd-success-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.035); opacity: .82; } }
-        .rd-success-overlay { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; box-sizing: border-box; background: rgba(255,255,255,.35); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); text-align: center; }
-        .rd-success-content { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 13px; max-width: 720px; width: 100%; }
-        .rd-success-tick { width: clamp(96px, 16vw, 150px); height: clamp(96px, 16vw, 150px); display: grid; place-items: center; border-radius: 50%; background: #e9f8ef; border: 3px solid #239653; color: #168344; box-shadow: 0 8px 28px rgba(22,131,68,.14); }
-        .rd-success-title { margin: 0; color: var(--primary, #800000); font-size: clamp(25px, 5.5vw, 44px); line-height: 1.2; font-weight: 900; letter-spacing: .01em; text-transform: uppercase; animation: rd-success-pulse 1.2s ease-in-out infinite; }
-        .rd-success-subtitle { margin: 0; color: var(--text, #172033); font-size: clamp(17px, 3.2vw, 24px); line-height: 1.45; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
-        .rd-success-done { margin-top: 10px; min-width: 150px; padding: 12px 24px; border: 0; border-radius: 8px; background: var(--primary, #800000); color: var(--primary-text, #fff); font-size: 15px; font-weight: 800; cursor: pointer; }
-        @media (prefers-reduced-motion: reduce) { .rd-success-title { animation: none !important; } }
-        .rd-closed-banner { width: 100%; box-sizing: border-box; padding: 17px 22px; margin: 0; border: 2px solid #dc2626; border-radius: 9px; background: #fff; color: #b42318; text-align: center; font-size: clamp(18px, 2vw, 23px); line-height: 1.3; font-weight: 900; letter-spacing: .015em; animation: rd-alert-pulse 1.15s ease-in-out infinite; }
-        /* Plain institutional header: no decorative accent bars or oversized effects. */
-        .rd-page > div > :first-child { width: 100%; max-width: none; box-sizing: border-box; }
-        .rd-page > div > :first-child img { width: clamp(68px, 8vw, 100px) !important; height: clamp(68px, 8vw, 100px) !important; max-width: 100%; object-fit: contain; }
-        .rd-page > div > :first-child p,
-        .rd-page > div > :first-child h1,
-        .rd-page > div > :first-child h2,
-        .rd-page > div > :first-child h3,
-        .rd-page > div > :first-child h4 { text-align: center !important; font-weight: 800 !important; }
-        .rd-page > div > :first-child [role="note"],
-        .rd-page > div > :first-child > div:nth-child(2),
-        .rd-page > div > :first-child [class*="notice"],
-        .rd-page > div > :first-child [class*="message"] { background: #fff !important; color: var(--text, #172033) !important; border-left: none !important; border-color: var(--border, #e2e8f0) !important; border-radius: 8px !important; box-shadow: none !important; text-align: center !important; }
-        .rd-card { position: relative; overflow: visible; isolation: auto; }
-        .rd-card:before { content: none !important; display: none !important; }
-        .rd-card input:focus, .rd-card select:focus { border-color: var(--primary, #800000) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, #800000) 12%, transparent); }
-        .rd-card button:hover:not(:disabled) { filter: brightness(1.04); }
-        .rd-card button:disabled { cursor: wait; }
-        .rd-card input::placeholder { color: var(--text-muted, #94a3b8); }
-        .rd-card select { cursor: pointer; }
-        .rd-eyebrow { display: none !important; }
-        .rd-secure { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 14px; color: var(--text-muted, #64748b); font-size: 12px; font-weight: 600; text-align: center; }
-        .rd-secure span { color: var(--primary, #800000); font-size: 13px; }
-        .rd-input-group { display: flex; align-items: stretch; width: 100%; gap: 0; }
-        .rd-input-group input { flex: 1; min-width: 0; min-height: 52px; border-radius: 7px 0 0 7px !important; border-right: 0 !important; font-size: 16px !important; font-weight: 600; }
-        .rd-input-group button { flex: 0 0 auto; min-width: 396px; min-height: 78px; padding: 0 30px; border: 1px solid var(--primary, #800000); border-radius: 0 7px 7px 0; background: var(--primary, #800000); color: var(--primary-text, #fff); font-size: 20px; font-weight: 900; cursor: pointer; }
-        .rd-input-group button:disabled { opacity: .78; cursor: wait; }
-        .rd-wifi-loader { --front-color: var(--primary, #800000); --back-color: rgba(255,255,255,.55); position: relative; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-right: 7px; }
-        .rd-wifi-loader svg { position: absolute; width: 24px; height: 24px; transform: rotate(-100deg); }
-        .rd-wifi-loader circle { fill: none; stroke-width: 5px; stroke-linecap: round; stroke-dasharray: 22 66; transform-origin: center; }
-        .rd-wifi-loader .back { stroke: var(--back-color); }
-        .rd-wifi-loader .front { stroke: var(--front-color); stroke-dasharray: 22 66; animation: rd-wifi-spin 1.25s ease-in-out infinite; }
-        @keyframes rd-wifi-spin { 0% { stroke-dashoffset: 9; } 50% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -88; } }
-        @media (max-width: 600px) {
-          .rd-page, .rd-page[style] { padding: 14px 10px !important; align-items: flex-start !important; }
-          .rd-page > div { width: 100% !important; gap: 12px !important; }
-          .rd-page > div > :first-child img { width: 58px !important; height: 58px !important; }
-          .rd-card { border-radius: 8px !important; padding: 28px 18px !important; min-height: 0 !important; }
-          .rd-closed-banner { padding: 15px 12px; font-size: 18px; }
-          .rd-card h1 { font-size: 23px !important; }
-          .rd-input-group { flex-direction: column; gap: 9px; }
-          .rd-input-group input, .rd-input-group button { width: 100%; border: 1px solid var(--border, #cbd5e1) !important; border-radius: 7px !important; }
-          .rd-input-group button { border-color: var(--primary, #800000) !important; min-height: 68px; font-size: 19px; }
-        }
-        @media (prefers-reduced-motion: reduce) { *, *:before, *:after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
-        @media print { .rd-no-print { display: none !important; } }
-      `}</style>
-      <div style={closedMode ? S.stackWide : S.stack}>
+  const shell = (children, { profileHint = false, aside = true } = {}) => (
+    <Screen className="rd-page">
+      <style>{RD_CSS}</style>
+      <div style={{ display: "grid", gap: 16 }}>
         <DownloadBranding info={info} profileHint={profileHint} showStatus={false} />
-        {closedMode && <div className="rd-closed-banner" role="status">DOWNLOADS ARE CLOSED CURRENTLY</div>}
-        {children}
+        {closedMode && (
+          <div className="rd-closed" role="status">
+            <CalendarClock size={20} />
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 15.5 }}>Downloads are closed</div>
+              <div style={{ fontSize: 13.5, marginTop: 2 }}>You can still update your details so you're ready when they open.</div>
+            </div>
+          </div>
+        )}
+        <div className={aside ? "rd-layout" : undefined}>
+          {children}
+          {aside && (
+            <aside className="dc-panel rd-steps" aria-label="How it works">
+              <h2 className="dc-panel-title" style={{ marginBottom: 12 }}>How it works</h2>
+              <ol>
+                {[
+                  [UserRound, "Enter your username", "No portal password needed."],
+                  [Info, "Complete your profile", "Only if it was never filled in."],
+                  [Camera, "Add a passport photo", "Upload one or use the camera."],
+                  [FileDown, "Download", "Report form, transcript, or both."],
+                ].map(([I, t, d], i) => (
+                  <li key={t}>
+                    <span className="rd-step-num">{i + 1}</span>
+                    <div><div style={{ fontWeight: 500 }}>{t}</div><div className="dc-muted" style={{ fontSize: 12.5 }}>{d}</div></div>
+                  </li>
+                ))}
+              </ol>
+              <div className="dc-muted" style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
+                <Lock size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>Nothing is remembered. Reloading the page signs you out, which keeps shared lab computers safe.</span>
+              </div>
+            </aside>
+          )}
+        </div>
       </div>
+    </Screen>
+  );
+
+  // Slim "signed in" bar for the report / teacher session (in the page flow, not fixed).
+  const sessionBar = (name, fallback) => (
+    <div className="rd-session rd-no-print">
+      <span className="dc-muted">Signed in as <b style={{ color: "var(--text)", fontWeight: 600 }}>{name || fallback}</b></span>
+      <Button size="sm" Icon={LogOut} onClick={finish}>Finish and sign out</Button>
     </div>
   );
+
+  const ErrorBox = () => error ? (
+    <div className="dc-inline" data-tone={errorTone === "info" ? "warning" : "danger"} role="alert" style={{ marginBottom: 18 }}>
+      <AlertTriangle size={16} color={errorTone === "info" ? "var(--warning)" : "var(--destructive)"} style={{ flexShrink: 0 }} />
+      <span>{error}</span>
+    </div>
+  ) : null;
 
   if (step === "teacher") {
     let tname = "";
     try { tname = JSON.parse(sessionStorage.getItem("report_link_user") || "{}").name || ""; } catch { /* ignore */ }
     return (
-      <>
-        <div style={S.bar}>
-          <span>Signed in as <b>{tname || "teacher"}</b></span>
-          <button type="button" style={S.link} onClick={finish}>Finish &amp; sign out</button>
-        </div>
-        <TeacherReportsHub onExpired={() => { finish(); setError("Your session timed out. Please enter your username again."); }} />
-      </>
+      <Screen style={{ paddingTop: 0 }}>
+        <style>{RD_CSS}</style>
+        {sessionBar(tname, "teacher")}
+        <TeacherReportsHub onExpired={() => { finish(); setError("Your session timed out. Enter your username again."); }} />
+      </Screen>
     );
   }
 
@@ -288,19 +255,16 @@ export default function ReportDownload() {
     let name = "";
     try { name = JSON.parse(sessionStorage.getItem("report_link_user") || "{}").name || ""; } catch { /* ignore */ }
     return (
-      <>
-        <div style={S.bar}>
-          <span>Signed in as <b>{name || "student"}</b></span>
-          <button type="button" style={S.link} onClick={finish}>Finish &amp; sign out</button>
-        </div>
+      <Screen style={{ paddingTop: 0 }}>
+        <style>{RD_CSS}</style>
+        {sessionBar(name, "student")}
         {info?.notice && (
-          <div className="rd-no-print" style={{ maxWidth: 760, margin: "0 auto", padding: "14px 16px 0", boxSizing: "border-box" }}>
+          <div className="rd-no-print" style={{ marginBottom: 16 }}>
             <DownloadBranding info={info} showLogos={false} showStatus={false} />
           </div>
         )}
-        <style>{"@media print { .rd-no-print { display: none !important; } }"}</style>
         <StudentDownloadHub downloads={downloads} />
-      </>
+      </Screen>
     );
   }
 
@@ -310,116 +274,134 @@ export default function ReportDownload() {
           name={who.name || who.username}
           token={profileToken}
           onDone={openReport}
-          onExpired={() => { setStep("verify"); setProfileToken(""); setError("That step timed out. Please enter your username again."); }}
+          onExpired={() => { setStep("verify"); setProfileToken(""); setError("That step timed out. Enter your username again."); }}
           onCancel={finish}
-        />
+        />,
+        { aside: false }
     );
   }
 
   if (step === "saved") {
     return shell(
-      <div className="rd-success-overlay" role="status" aria-live="polite">
-        <div className="rd-success-content">
-          <div className="rd-success-tick" aria-hidden="true">
-            <svg viewBox="0 0 52 52" width="62%" height="62%" fill="none">
-              <path d="M11 27.5 21.5 38 42 16" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </div>
-          <h1 className="rd-success-title">CONGRATS Your details are up to date</h1>
-          <p className="rd-success-subtitle">Close this page and Wait for the results to be released</p>
-          <button type="button" className="rd-success-done" onClick={finish}>BACK</button>
-        </div>
-      </div>,
-      { showStatus: false }
+      <section className="dc-panel rd-card rd-saved" role="status" aria-live="polite">
+        <div className="dc-center-icon" data-tone="success" style={{ width: 56, height: 56 }}><CheckCircle2 size={28} /></div>
+        <h1 className="rd-h1" style={{ marginTop: 18 }}>Your details are up to date</h1>
+        <p className="rd-sub" style={{ marginBottom: 22 }}>
+          You can close this page now. Come back when the school releases results.
+        </p>
+        <Button variant="primary" onClick={finish}>Back</Button>
+      </section>,
+      { aside: false }
     );
   }
 
   return shell(
     <>
       {step === "verify" ? (
-        <form className="rd-card" onSubmit={verify} style={{ ...S.card, ...(closedMode ? S.cardWide : null) }} autoComplete="off">
-          <div className="rd-eyebrow">Doravo Core · Secure results access</div>
+        <form className="dc-panel rd-card" onSubmit={verify} autoComplete="off">
           {closedMode ? (
             <>
-              <h1 style={S.h1}>Update your details</h1>
-              <p className="rd-pulse" style={S.pulse} role="alert">
-                Please update your details below, then enter your assessment number e.g. (TA 70474------) then click Continue.
-              </p>
+              <h1 className="rd-h1">Update your details</h1>
+              <p className="rd-sub">Enter your assessment number (for example TA 70474…) and select Continue.</p>
             </>
           ) : (
             <>
-              <h1 style={S.h1}>Download your results</h1>
-              <p style={S.sub}>Type your username to continue. Students can download their report form or transcript; teachers can download the examination reports. You don't need to log in to the portal.</p>
+              <h1 className="rd-h1">Download your results</h1>
+              <p className="rd-sub">Enter your username to continue. Students can download their report form or transcript; teachers can download examination reports.</p>
             </>
           )}
-          {error && <div style={errorTone === "info" ? S.warn : S.err} role="alert">{error}</div>}
-          <div style={S.field}>
-            <label style={S.label} htmlFor="rd-username">{closedMode ? "Assessment number" : "Username"}</label>
-            <div className="rd-input-group">
-              <input id="rd-username" style={S.input} value={username} onChange={(e) => setUsername(e.target.value)}
-                placeholder={closedMode ? "TA 70474------" : "Enter your username"}
-                autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus />
-              <button type="submit" disabled={busy}>
-                {busy ? <><span className="rd-wifi-loader" aria-hidden="true"><svg viewBox="0 0 24 24"><circle className="back" cx="12" cy="12" r="9" /><circle className="front" cx="12" cy="12" r="9" /></svg></span>Searching</> : "Continue"}
-              </button>
-            </div>
+          <ErrorBox />
+          <label className="dc-field-label" htmlFor="rd-username" style={{ display: "block", marginBottom: 8 }}>{closedMode ? "Assessment number" : "Username"}</label>
+          <div className="rd-input-group">
+            <input id="rd-username" className="dc-input" value={username} onChange={(e) => setUsername(e.target.value)}
+              placeholder={closedMode ? "TA 70474…" : "Your username"}
+              autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus />
+            <button type="submit" className="dc-btn dc-btn-primary" disabled={busy}>
+              {busy ? <><span className="dc-spin" style={{ display: "inline-flex" }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.55" /></svg></span>Checking</> : <>Continue <ArrowRight size={16} /></>}
+            </button>
           </div>
-          <div className="rd-secure"><span>◆</span> Secure access · No portal password required</div>
+          <div className="dc-muted" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 14, fontSize: 12.5 }}>
+            <Lock size={13} /> No portal password required
+          </div>
         </form>
       ) : (
-        <form className="rd-card" onSubmit={saveProfile} style={{ ...S.card, ...(closedMode ? S.cardWide : null) }}>
-          <div className="rd-eyebrow">Doravo Core · Student profile</div>
-          <h1 style={S.h1}>Update your details</h1>
-          <p style={S.sub}>
+        <form className="dc-panel rd-card" onSubmit={saveProfile}>
+          <h1 className="rd-h1">Update your details</h1>
+          <p className="rd-sub">
             {downloadsOpen
-              ? <>Hi {who.name || who.username}. Your profile hasn't been filled in yet. Save your details below and your report form will unlock straight away.</>
-              : <>Hi {who.name || who.username}. Your profile hasn't been filled in yet. Downloads are not open right now, but you can save your details below so you are ready when they open.</>}
+              ? <>Hi {who.name || who.username}. Your profile hasn't been filled in yet. Save your details and your report form unlocks straight away.</>
+              : <>Hi {who.name || who.username}. Your profile hasn't been filled in yet. Downloads aren't open right now, but you can save your details so you're ready when they open.</>}
           </p>
-          <div style={S.note}>Your name and admission number are set by the school and can't be changed here.</div>
-          {error && <div style={errorTone === "info" ? S.warn : S.err} role="alert">{error}</div>}
+          <div className="dc-inline" data-tone="info" style={{ marginBottom: 18, fontSize: 13 }}>
+            <Info size={15} color="var(--info)" style={{ flexShrink: 0 }} />
+            <span>Your name and admission number are set by the school and can't be changed here.</span>
+          </div>
+          <ErrorBox />
 
-          <div style={S.field}>
-            <label style={S.label} htmlFor="rd-class">Class</label>
-            {classes.length > 0 ? (
-              <select id="rd-class" style={S.input} value={form.studentClass} onChange={set("studentClass")}>
-                <option value="">Select class</option>
-                {classes.map((c) => <option key={c} value={c}>{c}</option>)}
+          <div className="dc-form-2" style={{ marginBottom: 20 }}>
+            <label className="dc-field">
+              <span className="dc-field-label">Class</span>
+              {classes.length > 0 ? (
+                <select id="rd-class" className="dc-select" value={form.studentClass} onChange={set("studentClass")}>
+                  <option value="">Select class</option>
+                  {classes.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              ) : (
+                <input id="rd-class" className="dc-input" value={form.studentClass} onChange={set("studentClass")} />
+              )}
+            </label>
+            <label className="dc-field">
+              <span className="dc-field-label">Gender</span>
+              <select id="rd-gender" className="dc-select" value={form.gender} onChange={set("gender")}>
+                <option value="">Select gender</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
               </select>
-            ) : (
-              <input id="rd-class" style={S.input} value={form.studentClass} onChange={set("studentClass")} />
-            )}
-          </div>
-          <div style={S.field}>
-            <label style={S.label} htmlFor="rd-gender">Gender</label>
-            <select id="rd-gender" style={S.input} value={form.gender} onChange={set("gender")}>
-              <option value="">Select gender</option>
-              <option value="Male">Male</option>
-              <option value="Female">Female</option>
-            </select>
-          </div>
-          <div style={S.field}>
-            <label style={S.label} htmlFor="rd-email">Email</label>
-            <input id="rd-email" type="email" style={S.input} placeholder="you@example.com" value={form.email} onChange={set("email")} autoComplete="email" />
-          </div>
-          <div style={S.field}>
-            <label style={S.label} htmlFor="rd-phone">Phone number</label>
-            <input id="rd-phone" type="tel" style={S.input} placeholder="07XXXXXXXX" value={form.phone} onChange={set("phone")} autoComplete="tel" />
-          </div>
-          <div style={S.field}>
-            <label style={S.label} htmlFor="rd-an">Assessment number</label>
-            <input id="rd-an" style={S.input} value={form.assessmentNumber} onChange={set("assessmentNumber")} />
+            </label>
+            <label className="dc-field">
+              <span className="dc-field-label">Email</span>
+              <input id="rd-email" type="email" className="dc-input" placeholder="you@example.com" value={form.email} onChange={set("email")} autoComplete="email" />
+            </label>
+            <label className="dc-field">
+              <span className="dc-field-label">Phone number</span>
+              <input id="rd-phone" type="tel" className="dc-input" placeholder="07XXXXXXXX" value={form.phone} onChange={set("phone")} autoComplete="tel" />
+            </label>
+            <label className="dc-field">
+              <span className="dc-field-label">Assessment number</span>
+              <input id="rd-an" className="dc-input" value={form.assessmentNumber} onChange={set("assessmentNumber")} />
+            </label>
           </div>
 
-          <button type="submit" style={{ ...S.btn, opacity: busy ? 0.7 : 1 }} disabled={busy}>
-            {busy ? "Saving…" : downloadsOpen ? "Save & unlock my report form" : "Save my details"}
-          </button>
-          <div style={{ textAlign: "center", marginTop: 12 }}>
-            <button type="button" style={S.link} onClick={finish}>Not you? Start over</button>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <Button variant="ghost" onClick={finish}>Not you? Start over</Button>
+            <Button type="submit" variant="primary" loading={busy} disabled={busy}>
+              {busy ? "Saving…" : downloadsOpen ? "Save and unlock my report form" : "Save my details"}
+            </Button>
           </div>
-          <div className="rd-secure"><span>◆</span> Your details are used to verify your student record.</div>
         </form>
       )}
     </>,
     { profileHint: step === "verify" }
   );
 }
+
+const RD_CSS = `
+  .rd-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 960px) { .rd-layout { grid-template-columns: minmax(0, 1fr); } }
+  .rd-card { padding: clamp(22px, 3.5vw, 40px); }
+  .rd-h1 { margin: 0 0 8px; font-size: clamp(22px, 2.6vw, 28px); line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
+  .rd-sub { margin: 0 0 22px; font-size: 14.5px; line-height: 1.6; color: var(--text-secondary); }
+  .rd-input-group { display: flex; gap: 8px; }
+  .rd-input-group .dc-input { flex: 1; min-width: 0; height: 48px; font-size: 15.5px; }
+  .rd-input-group .dc-btn { height: 48px; padding: 0 22px; font-size: 15px; flex-shrink: 0; }
+  @media (max-width: 600px) { .rd-input-group { flex-direction: column; } .rd-input-group .dc-btn { justify-content: center; } }
+  .rd-closed { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: var(--radius); background: var(--warning-tint); color: var(--warning); border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent); }
+  .rd-closed > div { color: var(--text); }
+  .rd-steps { padding: 20px; }
+  .rd-steps ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+  .rd-steps li { display: flex; gap: 12px; align-items: flex-start; font-size: 13.5px; }
+  .rd-step-num { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--hover); color: var(--text-secondary); font-size: 12px; font-weight: 600; flex-shrink: 0; }
+  .rd-saved { display: flex; flex-direction: column; align-items: center; text-align: center; padding: clamp(36px, 6vw, 72px) 24px; }
+  .rd-session { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; margin-bottom: 16px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+  @media print { .rd-no-print { display: none !important; } }
+`;

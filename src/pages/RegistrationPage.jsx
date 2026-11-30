@@ -1,15 +1,36 @@
 import React, { useState, useEffect } from "react";
 import API from "../api";
 import { PAGES } from "../permissions";
+import {
+  UserPlus, GraduationCap, Presentation, ShieldCheck, PenLine, Upload, Camera, FileSpreadsheet,
+  CheckCircle2, AlertTriangle, Copy, X, Info,
+} from "lucide-react";
+import { Screen, PageHeader, Panel, Tabs, Button, Badge } from "../components/dashboard/DashboardKit";
+
+const TYPE_TABS = [
+  { key: "student", label: "Student", Icon: GraduationCap },
+  { key: "teacher", label: "Teacher", Icon: Presentation },
+  { key: "account", label: "Admin / sub-admin", Icon: ShieldCheck },
+];
+
+const ROLE_HELP = {
+  sub_admin: "Can open only the pages ticked below.",
+  sub_admin_2: "Can open only the pages ticked below.",
+  module_admin: "Has every admin privilege (user management, records, approvals) but can only navigate to the pages ticked below.",
+  admin: "Full access to every page.",
+};
+
+const isPageScopedRole = (r) => r === "sub_admin" || r === "sub_admin_2" || r === "module_admin";
 
 /* ================= REGISTRATION PAGE ================= */
 export default function RegistrationPage() {
   const [type, setType] = useState("student");
   const [mode, setMode] = useState("manual"); // manual | upload
   const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState(true);
-  const [message, setMessage] = useState("");
+  // { tone: "success" | "danger" | "warning", title, rows?: [label, value][], note? }
+  const [message, setMessage] = useState(null);
   const [file, setFile] = useState(null);
+  const [copied, setCopied] = useState(false);
 
   // Profile photo — required for manual student/teacher registration
   const [photo, setPhoto] = useState(null);
@@ -58,7 +79,7 @@ export default function RegistrationPage() {
   };
 
   const handleFileChange = (e) => {
-    setFile(e.target.files[0]);
+    setFile(e.target.files[0] || null);
   };
 
   const resetForm = () => {
@@ -80,6 +101,11 @@ export default function RegistrationPage() {
     setPhotoPreview(null);
   };
 
+  const switchType = (t) => {
+    setType(t);
+    if (t === "account") setMode("manual");
+  };
+
   /* ================= VALIDATION ================= */
   const isValid = () => {
     if (type === "account") {
@@ -88,11 +114,7 @@ export default function RegistrationPage() {
       // (either sub-admin, or module_admin) needs at least one page
       // picked now, since there's no separate step to grant access
       // later.
-      if (
-        (form.role === "sub_admin" || form.role === "sub_admin_2" || form.role === "module_admin") &&
-        form.permissions.length === 0
-      )
-        return false;
+      if (isPageScopedRole(form.role) && form.permissions.length === 0) return false;
       return true;
     }
 
@@ -119,15 +141,17 @@ export default function RegistrationPage() {
   };
 
   /* ================= SUBMIT ================= */
-  const submit = async () => {
+  const submit = async (e) => {
+    e?.preventDefault();
     if (!isValid()) {
-      setMessage("⚠️ Please fill all required fields");
+      setMessage({ tone: "warning", title: "Fill in all required fields." });
       return;
     }
 
     try {
       setLoading(true);
-      setMessage("");
+      setMessage(null);
+      setCopied(false);
 
       if (type === "student") {
         const fd = new FormData();
@@ -143,10 +167,12 @@ export default function RegistrationPage() {
         });
 
         const { username, password } = res.data.credentials;
-        setMessage(`✅ Student registered  
-Username: ${username}  
-Temporary password: ${password}  
-They'll be required to change it on first login.`);
+        setMessage({
+          tone: "success",
+          title: `${form.name} registered as a student`,
+          rows: [["Username", username], ["Temporary password", password]],
+          note: "They must change the password on first login.",
+        });
       }
 
       if (type === "teacher") {
@@ -162,14 +188,16 @@ They'll be required to change it on first login.`);
         });
 
         const { username, password } = res.data.credentials;
-        setMessage(`✅ Teacher registered  
-Username: ${username}  
-Temporary password: ${password}  
-They'll be required to change it on first login.`);
+        setMessage({
+          tone: "success",
+          title: `${form.name} registered as a teacher`,
+          rows: [["Username", username], ["Temporary password", password]],
+          note: "They must change the password on first login.",
+        });
       }
 
       if (type === "account") {
-        const isPageScoped = form.role === "sub_admin" || form.role === "sub_admin_2" || form.role === "module_admin";
+        const isPageScoped = isPageScopedRole(form.role);
 
         const res = await API.post("/register/user", {
           username: form.username,
@@ -179,21 +207,21 @@ They'll be required to change it on first login.`);
         });
 
         const { username, password, role, permissions } = res.data.credentials;
-        const accessLine =
-          role === "sub_admin" || role === "sub_admin_2" || role === "module_admin"
-            ? `\nPages granted: ${(permissions || []).join(", ") || "none"}`
-            : "";
-        setMessage(`✅ Account created (${role})  
-Username: ${username}  
-Temporary password: ${password}  
-They'll be required to change it on first login — share it with them directly.${accessLine}`);
+        const rows = [["Role", role], ["Username", username], ["Temporary password", password]];
+        if (isPageScopedRole(role)) rows.push(["Pages granted", (permissions || []).join(", ") || "none"]);
+        setMessage({
+          tone: "success",
+          title: "Account created",
+          rows,
+          note: "Share the password with them directly. They must change it on first login.",
+        });
       }
 
       resetForm();
 
     } catch (err) {
       console.error(err);
-      setMessage(`❌ ${err.response?.data?.message || "Registration failed"}`);
+      setMessage({ tone: "danger", title: err.response?.data?.message || "Registration failed" });
     } finally {
       setLoading(false);
     }
@@ -202,13 +230,13 @@ They'll be required to change it on first login — share it with them directly.
   /* ================= UPLOAD ================= */
   const uploadFile = async () => {
     if (!file) {
-      setMessage("⚠️ Please select a file");
+      setMessage({ tone: "warning", title: "Choose a file first." });
       return;
     }
 
     try {
       setLoading(true);
-      setMessage("");
+      setMessage(null);
 
       const formData = new FormData();
       formData.append("file", file);
@@ -218,343 +246,242 @@ They'll be required to change it on first login — share it with them directly.
         headers: { "Content-Type": "multipart/form-data" },
       });
 
-      setMessage(`✅ Uploaded ${res.data.inserted} ${type}s successfully`);
+      setMessage({ tone: "success", title: `Uploaded ${res.data.inserted} ${type}s` });
+      setFile(null);
 
     } catch (err) {
       console.error(err);
-      setMessage("❌ Upload failed");
+      setMessage({ tone: "danger", title: "Upload failed" });
     } finally {
       setLoading(false);
     }
   };
 
+  const copyCredentials = async () => {
+    if (!message?.rows) return;
+    try {
+      await navigator.clipboard.writeText(message.rows.map(([k, v]) => `${k}: ${v}`).join("\n"));
+      setCopied(true);
+    } catch { /* clipboard blocked */ }
+  };
+
+  const field = (name, label, props = {}) => (
+    <label className="dc-field">
+      <span className="dc-field-label">{label}</span>
+      <input className="dc-input" name={name} value={form[name]} onChange={handleChange} {...props} />
+    </label>
+  );
+
+  const ToneIcon = message?.tone === "success" ? CheckCircle2 : AlertTriangle;
+  const toneColor = message?.tone === "success" ? "var(--success)" : message?.tone === "danger" ? "var(--destructive)" : "var(--warning)";
+
   return (
-    <div style={styles.page}>
+    <Screen>
+      <PageHeader
+        title="Registration"
+        Icon={UserPlus}
+        desc="Create student, teacher and staff accounts, one at a time or from a spreadsheet."
+      />
 
-      <button style={styles.backBtn} onClick={() => window.history.back()}>
-        ← Back
-      </button>
+      <Tabs value={type} onChange={switchType} tabs={TYPE_TABS} />
 
-      <h1>📌 Registration Module</h1>
-
-      <button
-        onClick={() => setOpen(!open)}
-        style={open ? styles.closeBtn : styles.openBtn}
-      >
-        {open ? "Close Registration" : "Open Registration"}
-      </button>
-
-      {message && <p style={styles.message}>{message}</p>}
-
-      {open && (
-        <div style={styles.centerWrap}>
-
-          {/* TYPE SELECT */}
-          <div style={styles.tabs}>
-            <button onClick={() => setType("student")} style={type === "student" ? styles.activeTab : styles.tab}>
-              Student
-            </button>
-            <button onClick={() => setType("teacher")} style={type === "teacher" ? styles.activeTab : styles.tab}>
-              Teacher
-            </button>
-            <button onClick={() => { setType("account"); setMode("manual"); }} style={type === "account" ? styles.activeTab : styles.tab}>
-              Admin / Sub-admin
-            </button>
+      {message && (
+        <div className="dc-panel dc-rise" role={message.tone === "success" ? "status" : "alert"} style={{ padding: 16, marginBottom: 20, background: `var(--${message.tone === "danger" ? "destructive" : message.tone}-tint)`, borderColor: "transparent" }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+            <ToneIcon size={18} color={toneColor} style={{ flexShrink: 0, marginTop: 1 }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600 }}>{message.title}</div>
+              {message.rows && (
+                <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "4px 16px", margin: "10px 0 0", fontSize: 13.5 }}>
+                  {message.rows.map(([k, v]) => (
+                    <React.Fragment key={k}>
+                      <dt className="dc-muted">{k}</dt>
+                      <dd className="dc-num" style={{ margin: 0, fontWeight: 500, wordBreak: "break-all" }}>{v}</dd>
+                    </React.Fragment>
+                  ))}
+                </dl>
+              )}
+              {message.note && <div className="dc-muted" style={{ fontSize: 12.5, marginTop: 8 }}>{message.note}</div>}
+            </div>
+            <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+              {message.rows && <Button size="sm" Icon={copied ? CheckCircle2 : Copy} onClick={copyCredentials}>{copied ? "Copied" : "Copy"}</Button>}
+              <Button size="sm" variant="ghost" Icon={X} aria-label="Dismiss" onClick={() => setMessage(null)} />
+            </div>
           </div>
+        </div>
+      )}
 
-          {/* MODE SELECT */}
-          <div style={styles.tabs}>
-            <button onClick={() => setMode("manual")} style={mode === "manual" ? styles.activeTab : styles.tab}>
-              Manual Entry
-            </button>
-            {type !== "account" && (
-              <button onClick={() => setMode("upload")} style={mode === "upload" ? styles.activeTab : styles.tab}>
-                Bulk Upload
-              </button>
-            )}
-          </div>
+      <div className="dc-grid dc-grid-main" style={{ alignItems: "start" }}>
+        <div style={{ minWidth: 0 }}>
+          {type !== "account" && (
+            <div className="dc-seg" role="tablist" aria-label="Entry mode" style={{ display: "inline-flex", gap: 4, padding: 4, background: "var(--hover)", borderRadius: "var(--radius-sm)", marginBottom: 16 }}>
+              {[["manual", "Manual entry", PenLine], ["upload", "Bulk upload", Upload]].map(([k, l, I]) => (
+                <Button key={k} size="sm" variant={mode === k ? "secondary" : "ghost"} Icon={I} role="tab" aria-selected={mode === k} onClick={() => setMode(k)}>{l}</Button>
+              ))}
+            </div>
+          )}
 
           {/* ================= MANUAL ================= */}
           {mode === "manual" && (
-            <div style={styles.card}>
-
-              {type !== "account" && (
-                <input name="name" placeholder="Full Name" value={form.name} onChange={handleChange} style={styles.input} />
-              )}
-
-              {type !== "account" && (
-                <div style={styles.photoRow}>
-                  {photoPreview ? (
-                    <img src={photoPreview} alt="Preview" style={styles.photoPreview} />
-                  ) : (
-                    <div style={styles.photoPlaceholder}>No photo</div>
-                  )}
-                  <div style={{ flex: 1, textAlign: "left" }}>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={handlePhotoChange}
-                      style={styles.input}
-                    />
-                    <p style={{ fontSize: 11.5, color: "#aaa", margin: "4px 0 0" }}>
-                      Profile photo is required (JPG, PNG, or WEBP)
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {type === "student" && (
-                <>
-                  <input name="admissionNo" placeholder="Admission No" value={form.admissionNo} onChange={handleChange} style={styles.input} />
-                  <input name="studentClass" placeholder="Class" value={form.studentClass} onChange={handleChange} style={styles.input} />
-                  <input name="gender" placeholder="Gender" value={form.gender} onChange={handleChange} style={styles.input} />
-                  <input name="yearOfStudy" placeholder="Year of Study" value={form.yearOfStudy} onChange={handleChange} style={styles.input} />
-                </>
-              )}
-
-              {type === "teacher" && (
-                <>
-                  <input name="subject" placeholder="Subject" value={form.subject} onChange={handleChange} style={styles.input} />
-                  <input name="phone" placeholder="Phone" value={form.phone} onChange={handleChange} style={styles.input} />
-                  <input name="staffId" placeholder="Staff ID" value={form.staffId} onChange={handleChange} style={styles.input} />
-                </>
-              )}
-
-              {type === "account" && (
-                <>
-                  <input name="username" placeholder="Username" value={form.username} onChange={handleChange} style={styles.input} />
-                  <input name="email" placeholder="Email (optional)" value={form.email} onChange={handleChange} style={styles.input} />
-                  <select name="role" value={form.role} onChange={handleChange} style={styles.input}>
-                    <option value="sub_admin">Sub Admin</option>
-                    <option value="sub_admin_2">Sub Admin 2</option>
-                    <option value="module_admin">Module Admin (full admin privileges, limited pages)</option>
-                    <option value="admin">Admin</option>
-                  </select>
-
-                  {(form.role === "sub_admin" || form.role === "sub_admin_2" || form.role === "module_admin") && (
-                    <div style={styles.permBox}>
-                      <p style={styles.permTitle}>
-                        Pages this account can access
-                      </p>
-                      {form.role === "module_admin" && (
-                        <p style={styles.permHint}>
-                          Module Admin has every admin privilege (user
-                          management, records, approvals — everything a
-                          full Admin can do) but can only navigate to the
-                          pages selected below.
-                        </p>
-                      )}
-                      <div style={styles.permGrid}>
-                        {PAGES.map((p) => (
-                          <label key={p.key} style={styles.permItem}>
-                            <input
-                              type="checkbox"
-                              checked={form.permissions.includes(p.key)}
-                              onChange={() => togglePermission(p.key)}
-                            />
-                            {p.label}
-                          </label>
-                        ))}
+            <Panel
+              title={type === "account" ? "New staff account" : `New ${type}`}
+              desc={type === "account" ? "Login credentials are generated for you." : "All fields are required, including the photo."}
+              delay={0}
+            >
+              <form onSubmit={submit} style={{ display: "grid", gap: 16 }}>
+                {type !== "account" && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                    {photoPreview ? (
+                      <img src={photoPreview} alt="Preview" style={{ width: 64, height: 64, borderRadius: "50%", objectFit: "cover", border: "1px solid var(--border)", flexShrink: 0 }} />
+                    ) : (
+                      <div style={{ width: 64, height: 64, borderRadius: "50%", border: "1px dashed var(--border-strong)", display: "grid", placeItems: "center", color: "var(--text-muted)", flexShrink: 0 }}>
+                        <Camera size={20} />
                       </div>
-                      {form.permissions.length === 0 && (
-                        <p style={styles.permHint}>
-                          Select at least one page — this is the only chance to set access; it isn't editable later without recreating the account.
-                        </p>
-                      )}
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <label className="dc-btn dc-btn-secondary dc-btn-sm" style={{ cursor: "pointer" }}>
+                        <Camera size={14} /> {photo ? "Change photo" : "Choose photo"}
+                        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoChange} style={{ display: "none" }} />
+                      </label>
+                      <div className="dc-muted" style={{ fontSize: 12, marginTop: 6 }}>{photo ? photo.name : "JPG, PNG or WEBP. Required."}</div>
                     </div>
-                  )}
+                  </div>
+                )}
 
-                  {form.role === "admin" && (
-                    <p style={styles.permHint}>
-                      Admin accounts always have full access to every page.
-                    </p>
-                  )}
-                </>
-              )}
+                {type !== "account" && field("name", "Full name", { autoComplete: "off" })}
 
-              <button
-                onClick={submit}
-                disabled={loading || !isValid()}
-                style={{
-                  ...styles.btn,
-                  opacity: loading || !isValid() ? 0.6 : 1
-                }}
-              >
-                {loading ? "Saving..." : "Register"}
-              </button>
+                {type === "student" && (
+                  <div className="dc-form-2">
+                    {field("admissionNo", "Admission number")}
+                    {field("studentClass", "Class")}
+                    <label className="dc-field">
+                      <span className="dc-field-label">Gender</span>
+                      <select className="dc-select" name="gender" value={form.gender} onChange={handleChange}>
+                        <option value="">Select</option>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                      </select>
+                    </label>
+                    {field("yearOfStudy", "Year of study", { inputMode: "numeric" })}
+                  </div>
+                )}
 
-            </div>
+                {type === "teacher" && (
+                  <div className="dc-form-2">
+                    {field("subject", "Subject")}
+                    {field("phone", "Phone", { type: "tel" })}
+                    {field("staffId", "Staff ID")}
+                  </div>
+                )}
+
+                {type === "account" && (
+                  <>
+                    <div className="dc-form-2">
+                      {field("username", "Username", { autoComplete: "off" })}
+                      {field("email", "Email (optional)", { type: "email" })}
+                    </div>
+                    <label className="dc-field">
+                      <span className="dc-field-label">Role</span>
+                      <select className="dc-select" name="role" value={form.role} onChange={handleChange}>
+                        <option value="sub_admin">Sub admin</option>
+                        <option value="sub_admin_2">Sub admin 2</option>
+                        <option value="module_admin">Module admin</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                      <span className="dc-muted" style={{ fontSize: 12.5 }}>{ROLE_HELP[form.role]}</span>
+                    </label>
+
+                    {isPageScopedRole(form.role) && (
+                      <fieldset style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: 14, margin: 0 }}>
+                        <legend className="dc-field-label" style={{ padding: "0 6px" }}>
+                          Pages this account can open <span className="dc-muted">({form.permissions.length} selected)</span>
+                        </legend>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 8 }}>
+                          {PAGES.map((p) => (
+                            <label key={p.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, cursor: "pointer" }}>
+                              <input
+                                type="checkbox"
+                                checked={form.permissions.includes(p.key)}
+                                onChange={() => togglePermission(p.key)}
+                                style={{ accentColor: "var(--primary)" }}
+                              />
+                              {p.label}
+                            </label>
+                          ))}
+                        </div>
+                        {form.permissions.length === 0 && (
+                          <div className="dc-inline" data-tone="warning" style={{ marginTop: 12, fontSize: 12.5 }}>
+                            <AlertTriangle size={14} color="var(--warning)" />
+                            <span>Pick at least one page. Access can't be edited later without recreating the account.</span>
+                          </div>
+                        )}
+                      </fieldset>
+                    )}
+                  </>
+                )}
+
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                  <Button type="button" variant="ghost" onClick={resetForm} disabled={loading}>Clear</Button>
+                  <Button type="submit" variant="primary" Icon={UserPlus} loading={loading} disabled={loading || !isValid()}>
+                    {loading ? "Saving…" : "Register"}
+                  </Button>
+                </div>
+              </form>
+            </Panel>
           )}
 
           {/* ================= UPLOAD ================= */}
           {mode === "upload" && type !== "account" && (
-            <div style={styles.card}>
-
-              <input
-                type="file"
-                accept=".xlsx,.xls,.csv"
-                onChange={handleFileChange}
-                style={styles.input}
-              />
-
-              <button onClick={uploadFile} disabled={loading} style={styles.btn}>
-                {loading ? "Uploading..." : "Upload File"}
-              </button>
-
-              <p style={{ fontSize: 12, color: "#aaa" }}>
-                Upload {type}s Excel/CSV file
-              </p>
-
-            </div>
+            <Panel title={`Upload ${type}s`} desc="Excel (.xlsx, .xls) or CSV, one row per person." delay={0}>
+              <label
+                style={{
+                  display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8,
+                  padding: "36px 16px", border: "1px dashed var(--border-strong)", borderRadius: "var(--radius)",
+                  background: file ? "var(--primary-tint)" : "var(--hover)", cursor: "pointer", textAlign: "center",
+                }}
+              >
+                <FileSpreadsheet size={26} color={file ? "var(--primary)" : "var(--text-muted)"} />
+                <span style={{ fontWeight: 500 }}>{file ? file.name : "Choose a spreadsheet"}</span>
+                <span className="dc-muted" style={{ fontSize: 12.5 }}>{file ? `${(file.size / 1024).toFixed(1)} KB` : "Click to browse"}</span>
+                <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFileChange} style={{ display: "none" }} />
+              </label>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+                {file && <Button variant="ghost" onClick={() => setFile(null)} disabled={loading}>Clear</Button>}
+                <Button variant="primary" Icon={Upload} loading={loading} disabled={loading || !file} onClick={uploadFile}>
+                  {loading ? "Uploading…" : "Upload file"}
+                </Button>
+              </div>
+            </Panel>
           )}
-
         </div>
-      )}
-    </div>
+
+        <Panel title="Before you start" Icon={Info} delay={1}>
+          <ul className="dc-list" style={{ margin: 0, padding: 0, listStyle: "none" }}>
+            {(type === "account"
+              ? [
+                  ["Admin", "Full access to everything."],
+                  ["Module admin", "Admin privileges, limited pages."],
+                  ["Sub admin 1 / 2", "Limited privileges and pages."],
+                  ["Passwords", "A temporary password is shown once after creation."],
+                ]
+              : [
+                  ["Photo", "Every student and teacher needs a profile photo."],
+                  ["Credentials", "Username and temporary password appear here after saving."],
+                  ["First login", "The new user is asked to set their own password."],
+                  ["Bulk upload", "Excel or CSV, one row per person."],
+                ]
+            ).map(([t, d]) => (
+              <li key={t} className="dc-list-row" style={{ alignItems: "flex-start" }}>
+                <div>
+                  <div className="dc-list-title">{t}</div>
+                  <div className="dc-list-sub">{d}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {type === "account" && <div style={{ marginTop: 12 }}><Badge tone="warning">Page access is fixed once created</Badge></div>}
+        </Panel>
+      </div>
+    </Screen>
   );
 }
-
-/* ================= STYLES ================= */
-const styles = {
-  page: {
-    padding: 20,
-    minHeight: "100vh",
-    background: "#0b0000",
-    color: "white",
-    textAlign: "center",
-  },
-  backBtn: {
-    position: "absolute",
-    left: 20,
-    top: 20,
-    padding: "8px 12px",
-    background: "#333",
-    color: "white",
-    border: "none",
-    borderRadius: 6,
-  },
-  openBtn: {
-    padding: 10,
-    background: "green",
-    border: "none",
-    borderRadius: 6,
-    marginBottom: 20,
-  },
-  closeBtn: {
-    padding: 10,
-    background: "#800000",
-    border: "none",
-    borderRadius: 6,
-    marginBottom: 20,
-  },
-  centerWrap: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-  },
-  tabs: {
-    display: "flex",
-    gap: 10,
-    marginBottom: 15,
-  },
-  tab: {
-    padding: 10,
-    background: "#333",
-    border: "none",
-    borderRadius: 6,
-    color: "white",
-  },
-  activeTab: {
-    padding: 10,
-    background: "#800000",
-    border: "none",
-    borderRadius: 6,
-    color: "white",
-  },
-  card: {
-    background: "#1a0000",
-    padding: 20,
-    borderRadius: 10,
-    width: 400,
-  },
-  input: {
-    width: "100%",
-    padding: 10,
-    marginBottom: 10,
-    borderRadius: 6,
-    border: "1px solid #444",
-    background: "#111",
-    color: "white",
-  },
-  btn: {
-    width: "100%",
-    padding: 10,
-    background: "#800000",
-    color: "white",
-    border: "none",
-    borderRadius: 6,
-  },
-  message: {
-    marginBottom: 10,
-    color: "#facc15",
-    whiteSpace: "pre-line"
-  },
-  permBox: {
-    background: "#150000",
-    border: "1px solid #444",
-    borderRadius: 6,
-    padding: 12,
-    marginBottom: 10,
-    textAlign: "left",
-  },
-  permTitle: {
-    margin: "0 0 8px",
-    fontSize: 13,
-    fontWeight: 600,
-    color: "#ddd",
-  },
-  permGrid: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    gap: 8,
-  },
-  permItem: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    fontSize: 13,
-    color: "#ccc",
-  },
-  permHint: {
-    marginTop: 8,
-    fontSize: 11.5,
-    color: "#aaa",
-  },
-  photoRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 10,
-  },
-  photoPreview: {
-    width: 56,
-    height: 56,
-    borderRadius: "50%",
-    objectFit: "cover",
-    border: "1px solid #444",
-    flexShrink: 0,
-  },
-  photoPlaceholder: {
-    width: 56,
-    height: 56,
-    borderRadius: "50%",
-    border: "1px dashed #555",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: 9.5,
-    color: "#888",
-    textAlign: "center",
-    flexShrink: 0,
-  },
-};

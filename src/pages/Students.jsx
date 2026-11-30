@@ -1,9 +1,46 @@
 import React, { useEffect, useState } from "react";
 import API from "../api";
 import * as XLSX from "xlsx";
+import {
+  Search, ChevronDown, Download, Printer, Pencil, Save, X,
+  ShieldCheck, ShieldOff, Inbox, GraduationCap, Columns3, Filter, UserCheck, UserX, Users,
+} from "lucide-react";
+import {
+  Screen, PageHeader, Panel, Button, Badge, Skeleton, EmptyState, MetricStrip, Toast,
+} from "../components/dashboard/DashboardKit";
+
+const CLASS_LETTERS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));
+
+/* Small checkbox dropdown used by every filter on this page. */
+function FilterMenu({ id, label, Icon = Filter, count, open, onToggle, options, isChecked, onChange, renderLabel }) {
+  return (
+    <div className="tc-dd">
+      <Button size="sm" Icon={Icon} onClick={(e) => { e.stopPropagation(); onToggle(id); }} aria-expanded={open} variant={count ? "primary" : "secondary"}>
+        {label}{count > 0 && ` (${count})`} <ChevronDown size={13} />
+      </Button>
+      {open && (
+        <div className="tc-menu" onClick={(e) => e.stopPropagation()}>
+          {options.map((o) => (
+            <label key={o} className="tc-menu-item">
+              <input type="checkbox" checked={isChecked(o)} onChange={() => onChange(o)} />
+              {renderLabel ? renderLabel(o) : o}
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /* ================= STUDENTS PAGE ================= */
 export default function Students() {
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState(null);
+  const notify = (msg, type = "success") => {
+    setToast({ msg, type, id: Date.now() });
+    setTimeout(() => setToast(null), 3200);
+  };
+
   const [uploadType] = useState("students");
 
   const [activeData, setActiveData] = useState([]);
@@ -43,6 +80,7 @@ export default function Students() {
 
   /* ================= LOAD ================= */
   const pullRecords = async () => {
+    setLoading(true);
     try {
       const res = await API.get("/records", {
         params: { type: uploadType, page: 1, limit: 500 },
@@ -66,6 +104,8 @@ export default function Students() {
 
     } catch (err) {
       console.log(err);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -99,7 +139,7 @@ export default function Students() {
 
     } catch (err) {
       console.log(err);
-      alert("Status update failed");
+      notify("Status update failed", "error");
     }
   };
 
@@ -142,11 +182,11 @@ export default function Students() {
         data: changedRows,
       });
 
-      alert("Updated successfully");
+      notify(`${changedRows.length} student${changedRows.length === 1 ? "" : "s"} set to ${status}`);
 
     } catch (err) {
       console.log(err);
-      alert("Mass update failed");
+      notify("Bulk update failed", "error");
     }
   };
 
@@ -268,12 +308,10 @@ export default function Students() {
           }
 
           th {
-            background: #f8fafc;
-            color: #0f172a;
+            background: #f2f2f2;
+            color: #111;
             font-weight: 600;
-            text-transform: uppercase;
-            font-size: 11px;
-            letter-spacing: 0.5px;
+            font-size: 12px;
           }
 
           tr:nth-child(even) {
@@ -284,9 +322,9 @@ export default function Students() {
 
       <body>
 
-        <h2>STUDENTS REPORT</h2>
+        <h2>Students</h2>
         <div class="meta-info">
-          <strong>Applied Filters:</strong> ${filters}
+          <strong>Filters:</strong> ${filters}
         </div>
 
         <table>
@@ -330,325 +368,158 @@ export default function Students() {
     win.print();
   };
 
+  const rows = filteredData();
+  const isActive = (r) => String(r.status).toLowerCase() === "active";
+  const activeCount = activeData.filter(isActive).length;
+  const allVisibleSelected = rows.length > 0 && rows.every((r) => selectedRows.includes(r.id));
+  const filterCount = yearFilter.length + genderFilter.length + streamFilter.length + statusFilter.length;
+  const toggleMenu = (id) => { setShowColumnsMenu(false); setOpenFilter(openFilter === id ? null : id); };
+
+  const saveRow = async (row) => {
+    const updatedRow = {
+      ...row,
+      ...tempRow,
+    };
+
+    try {
+      await autoSaveRecord(updatedRow);
+      setActiveData((prev) =>
+        prev.map((r) =>
+          r.id === row.id ? updatedRow : r
+        )
+      );
+      setEditingRow(null);
+      setTempRow({});
+      notify("Student updated");
+    } catch (err) {
+      console.log(err);
+      notify("Update failed", "error");
+    }
+  };
+
   return (
-    <div style={styles.page}>
+    <Screen>
+      <style>{TEACHERS_CSS}</style>
+      <Toast toast={toast} />
+      <PageHeader
+        title="Students"
+        Icon={GraduationCap}
+        desc="Student records, classes and account status."
+        actions={
+          <>
+            <Button Icon={Download} onClick={handleDownloadExcel} disabled={!rows.length}>Excel</Button>
+            <Button Icon={Printer} onClick={handlePrint} disabled={!rows.length}>Print</Button>
+          </>
+        }
+      />
 
-      {/* TOP HEADER STATUS BAR */}
-      <div style={styles.header}>
-        <button
-          style={styles.backBtn}
-          onClick={() => window.history.back()}
-        >
-          <span style={{ marginRight: 6 }}>←</span> Back
-        </button>
+      <MetricStrip
+        loading={loading}
+        items={[
+          { label: "Students", value: activeData.length, Icon: Users, foot: "All records" },
+          { label: "Active", value: activeCount, Icon: UserCheck, foot: activeData.length ? `${Math.round((activeCount / activeData.length) * 100)}% of students` : "—" },
+          { label: "Inactive", value: activeData.length - activeCount, Icon: UserX, foot: "Cannot sign in" },
+          { label: "Selected", value: selectedRows.length, Icon: ShieldCheck, foot: selectedRows.length ? "Ready for bulk action" : "Tick rows to act on them" },
+        ]}
+      />
 
-        <h2 style={styles.title}>
-          🎓 Student Database Management
-        </h2>
-      </div>
-
-      <div style={styles.mainContainer}>
-        {/* SEARCH & FILTERS CONTROL CARD */}
-        <div style={styles.controlCard}>
-          <div style={styles.searchWrap}>
-            <span style={styles.searchIcon}>🔍</span>
+      <Panel
+        title="Student records"
+        desc={loading ? "Loading…" : `${rows.length} of ${activeData.length} shown${filterCount ? ` · ${filterCount} filter${filterCount === 1 ? "" : "s"}` : ""}`}
+        delay={1}
+      >
+        <div className="tc-toolbar">
+          <div className="dc-input-wrap" style={{ flex: "0 1 380px" }}>
+            <Search size={15} />
             <input
-              style={styles.search}
-              placeholder="Search cleanly by Name or Admission Number..."
+              className="dc-input"
+              placeholder="Search by name or admission number"
               value={searchTerm}
-              onChange={(e) =>
-                setSearchTerm(e.target.value)
-              }
+              onChange={(e) => setSearchTerm(e.target.value)}
+              aria-label="Search students"
             />
           </div>
 
-          <div style={styles.cardRow}>
-            {/* YEAR */}
-            <div
-              style={{
-                ...styles.dropdown,
-                background: yearFilter.length > 0 ? "#eff6ff" : "#f8fafc",
-                borderColor: yearFilter.length > 0 ? "#2563eb" : "#cbd5e1",
-                color: yearFilter.length > 0 ? "#1d4ed8" : "#334155"
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                setOpenFilter(
-                  openFilter === "year" ? null : "year"
-                );
-              }}
-            >
-              <span>Year {yearFilter.length > 0 && `(${yearFilter.length})`}</span>
-              <span style={styles.chevron}>▾</span>
+          <FilterMenu id="year" label="Year" count={yearFilter.length} open={openFilter === "year"} onToggle={toggleMenu}
+            options={["1", "2", "3", "4"]} isChecked={(y) => yearFilter.includes(y)} onChange={(y) => toggleArray(y, yearFilter, setYearFilter)} renderLabel={(y) => `Year ${y}`} />
+          <FilterMenu id="gender" label="Gender" count={genderFilter.length} open={openFilter === "gender"} onToggle={toggleMenu}
+            options={["Male", "Female"]} isChecked={(g) => genderFilter.includes(g)} onChange={(g) => toggleArray(g, genderFilter, setGenderFilter)} />
+          <FilterMenu id="stream" label="Class" count={streamFilter.length} open={openFilter === "stream"} onToggle={toggleMenu}
+            options={CLASS_LETTERS} isChecked={(s) => streamFilter.includes(s)} onChange={(s) => toggleArray(s, streamFilter, setStreamFilter)} renderLabel={(s) => `Class ${s}`} />
+          <FilterMenu id="status" label="Status" count={statusFilter.length} open={openFilter === "status"} onToggle={toggleMenu}
+            options={["active", "inactive"]} isChecked={(s) => statusFilter.includes(s)} onChange={(s) => toggleArray(s, statusFilter, setStatusFilter)} renderLabel={(s) => <span style={{ textTransform: "capitalize" }}>{s}</span>} />
 
-              {openFilter === "year" && (
-                <div style={styles.drop} onClick={(e) => e.stopPropagation()}>
-                  <div style={styles.dropHeader}>Filter by Year</div>
-                  {["1", "2", "3", "4"].map((y) => (
-                    <label key={y} style={styles.item}>
-                      <input
-                        type="checkbox"
-                        style={styles.checkbox}
-                        checked={yearFilter.includes(y)}
-                        onChange={() =>
-                          toggleArray(
-                            y,
-                            yearFilter,
-                            setYearFilter
-                          )
-                        }
-                      />
-                      Year {y}
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* GENDER */}
-            <div
-              style={{
-                ...styles.dropdown,
-                background: genderFilter.length > 0 ? "#eff6ff" : "#f8fafc",
-                borderColor: genderFilter.length > 0 ? "#2563eb" : "#cbd5e1",
-                color: genderFilter.length > 0 ? "#1d4ed8" : "#334155"
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                setOpenFilter(
-                  openFilter === "gender" ? null : "gender"
-                );
-              }}
-            >
-              <span>Gender {genderFilter.length > 0 && `(${genderFilter.length})`}</span>
-              <span style={styles.chevron}>▾</span>
-
-              {openFilter === "gender" && (
-                <div style={styles.drop} onClick={(e) => e.stopPropagation()}>
-                  <div style={styles.dropHeader}>Filter by Gender</div>
-                  {["Male", "Female"].map((g) => (
-                    <label key={g} style={styles.item}>
-                      <input
-                        type="checkbox"
-                        style={styles.checkbox}
-                        checked={genderFilter.includes(g)}
-                        onChange={() =>
-                          toggleArray(
-                            g,
-                            genderFilter,
-                            setGenderFilter
-                          )
-                        }
-                      />
-                      {g}
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* CLASS */}
-            <div
-              style={{
-                ...styles.dropdown,
-                background: streamFilter.length > 0 ? "#eff6ff" : "#f8fafc",
-                borderColor: streamFilter.length > 0 ? "#2563eb" : "#cbd5e1",
-                color: streamFilter.length > 0 ? "#1d4ed8" : "#334155"
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                setOpenFilter(
-                  openFilter === "stream" ? null : "stream"
-                );
-              }}
-            >
-              <span>Class {streamFilter.length > 0 && `(${streamFilter.length})`}</span>
-              <span style={styles.chevron}>▾</span>
-
-              {openFilter === "stream" && (
-                <div style={styles.drop} onClick={(e) => e.stopPropagation()}>
-                  <div style={styles.dropHeader}>Filter by Class</div>
-                  <div style={styles.dropScrollArea}>
-                    {Array.from(
-                      { length: 26 },
-                      (_, i) => String.fromCharCode(65 + i)
-                    ).map((s) => (
-                      <label key={s} style={styles.item}>
-                        <input
-                          type="checkbox"
-                          style={styles.checkbox}
-                          checked={streamFilter.includes(s)}
-                          onChange={() =>
-                            toggleArray(
-                              s,
-                              streamFilter,
-                              setStreamFilter
-                            )
-                          }
-                        />
-                        Class {s}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* STATUS */}
-            <div
-              style={{
-                ...styles.dropdown,
-                background: statusFilter.length > 0 ? "#eff6ff" : "#f8fafc",
-                borderColor: statusFilter.length > 0 ? "#2563eb" : "#cbd5e1",
-                color: statusFilter.length > 0 ? "#1d4ed8" : "#334155"
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                setOpenFilter(
-                  openFilter === "status" ? null : "status"
-                );
-              }}
-            >
-              <span>Status {statusFilter.length > 0 && `(${statusFilter.length})`}</span>
-              <span style={styles.chevron}>▾</span>
-
-              {openFilter === "status" && (
-                <div style={styles.drop} onClick={(e) => e.stopPropagation()}>
-                  <div style={styles.dropHeader}>Filter by Status</div>
-                  {["active", "inactive"].map((s) => (
-                    <label key={s} style={styles.item}>
-                      <input
-                        type="checkbox"
-                        style={styles.checkbox}
-                        checked={statusFilter.includes(s)}
-                        onChange={() =>
-                          toggleArray(
-                            s,
-                            statusFilter,
-                            setStatusFilter
-                          )
-                        }
-                      />
-                      <span style={{ textTransform: 'capitalize' }}>{s}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* COLUMNS */}
-            <div
-              style={{
-                ...styles.dropdown,
-                background: showColumnsMenu ? "#f1f5f9" : "#f8fafc",
-                borderColor: showColumnsMenu ? "#94a3b8" : "#cbd5e1",
-                color: "#334155"
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowColumnsMenu(!showColumnsMenu);
-              }}
-            >
-              <span>Columns to print</span>
-              <span style={styles.chevron}>▾</span>
-
-              {showColumnsMenu && (
-                <div style={styles.drop} onClick={(e) => e.stopPropagation()}>
-                  <div style={styles.dropHeader}>Visible Columns</div>
-                  {previewHeaders.map((col) => (
-                    <label key={col} style={styles.item}>
-                      <input
-                        type="checkbox"
-                        style={styles.checkbox}
-                        checked={columnVisibility[col] !== false}
-                        onChange={() => toggleColumn(col)}
-                      />
-                      {col}
-                    </label>
-                  ))}
-                </div>
-              )}
-              
-            </div>
-            <div style={styles.actionsBar}>
-          <div style={styles.actionGroupLeft}>
-            <button style={styles.btnSec} onClick={selectAllFiltered}>
-              Select All Filtered
-            </button>
-            <button style={styles.btnSec} onClick={clearSelection}>
-              Clear Selection
-            </button>
-            {selectedRows.length > 0 && (
-              <span style={styles.selectionBadge}>
-                {selectedRows.length} Row(s) selected
-              </span>
+          <div className="tc-dd">
+            <Button size="sm" Icon={Columns3} onClick={(e) => { e.stopPropagation(); setOpenFilter(null); setShowColumnsMenu(!showColumnsMenu); }} aria-expanded={showColumnsMenu}>
+              Columns <ChevronDown size={13} />
+            </Button>
+            {showColumnsMenu && (
+              <div className="tc-menu" onClick={(e) => e.stopPropagation()}>
+                <div className="dc-muted" style={{ fontSize: 12, padding: "4px 10px 6px" }}>Shown in the table and the printout</div>
+                {previewHeaders.map((col) => (
+                  <label key={col} className="tc-menu-item">
+                    <input type="checkbox" checked={columnVisibility[col] !== false} onChange={() => toggleColumn(col)} />
+                    {col}
+                  </label>
+                ))}
+              </div>
             )}
           </div>
 
-          <div style={styles.actionGroupRight}>
-            <button style={styles.btnGreen} onClick={() => massUpdateStatus("active")}>
-              🚀 Activate Bulk
-            </button>
-            <button style={styles.btnRed} onClick={() => massUpdateStatus("inactive")}>
-              🔒 Deactivate Bulk
-            </button>
-            <div style={styles.divider}></div>
-            <button style={styles.btnBlue} onClick={handlePrint}>
-              🖨️ Print Report
-            </button>
-            <button style={styles.btnGreenDark} onClick={handleDownloadExcel}>
-              📥 Export Excel
-            </button>
-          </div>
-        </div>
-          </div>
+          {filterCount > 0 && (
+            <Button size="sm" variant="ghost" Icon={X} onClick={() => { setYearFilter([]); setGenderFilter([]); setStreamFilter([]); setStatusFilter([]); }}>Clear filters</Button>
+          )}
         </div>
 
-        {/* BATCH ACTION CONTROLS BAR */}
-        
+        {selectedRows.length > 0 && (
+          <div className="tc-bulk" role="region" aria-label="Bulk actions">
+            <span><b>{selectedRows.length}</b> selected</span>
+            <Button size="sm" variant="ghost" onClick={clearSelection}>Clear</Button>
+            {!allVisibleSelected && <Button size="sm" variant="ghost" onClick={selectAllFiltered}>Select all {rows.length} shown</Button>}
+            <span style={{ flex: 1 }} />
+            <Button size="sm" Icon={ShieldCheck} onClick={() => massUpdateStatus("active")}>Activate</Button>
+            <Button size="sm" variant="danger" Icon={ShieldOff} onClick={() => massUpdateStatus("inactive")}>Deactivate</Button>
+          </div>
+        )}
 
-        {/* MAIN DATA STORAGE SHEET TABLE */}
-        <div style={styles.tableCard}>
-          <table style={styles.table}>
-            <thead>
-              <tr style={styles.tableHeaderRow}>
-                <th style={{ width: 60, textAlign: 'center', padding: '16px 12px' }}>Select</th>
-                {visibleHeaders.map((h) => (
-                  <th key={h} style={styles.tableHeaderCell}>{h}</th>
-                ))}
-                <th style={{ textAlign: 'center', width: 260, padding: '16px 12px' }}>Administrative Actions</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filteredData().length === 0 ? (
+        {loading ? (
+          <div style={{ display: "grid", gap: 10 }}>
+            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} h={40} />)}
+          </div>
+        ) : rows.length === 0 ? (
+          <EmptyState Icon={Inbox} title="No matching students" hint={searchTerm || filterCount ? "Try a different search or clear the filters." : undefined} />
+        ) : (
+          <div className="dc-table-wrap">
+            <table className="dc-table" aria-label="Students">
+              <thead>
                 <tr>
-                  <td colSpan={visibleHeaders.length + 2} style={styles.emptyState}>
-                    No student records match the selected parameters.
-                  </td>
+                  <th style={{ width: 44 }}>
+                    <input type="checkbox" className="tc-check" checked={allVisibleSelected} onChange={() => (allVisibleSelected ? clearSelection() : selectAllFiltered())} aria-label="Select all" />
+                  </th>
+                  {visibleHeaders.map((h) => (
+                    <th key={h}>{h}</th>
+                  ))}
+                  <th style={{ textAlign: "right" }}>Actions</th>
                 </tr>
-              ) : (
-                filteredData().map((row) => {
+              </thead>
+
+              <tbody>
+                {rows.map((row) => {
                   const isEditing = editingRow === row.id;
+                  const isChecked = selectedRows.includes(row.id);
 
                   return (
-                    <tr key={row.id} style={isEditing ? styles.editingRowItem : styles.tableRowItem}>
-                      
-                      {/* SELECT BOX ROW CELL */}
-                      <td style={{ textAlign: 'center', padding: "14px 12px" }}>
-                        <input
-                          type="checkbox"
-                          style={styles.tableCheckbox}
-                          checked={selectedRows.includes(row.id)}
-                          onChange={() => toggleSelectRow(row.id)}
-                        />
+                    <tr key={row.id} className={isChecked ? "tc-selected" : undefined}>
+                      <td>
+                        <input type="checkbox" className="tc-check" checked={isChecked} onChange={() => toggleSelectRow(row.id)} aria-label={`Select ${row.name || row.id}`} />
                       </td>
 
-                      {/* DATA COLUMNS ITERATOR */}
                       {visibleHeaders.map((h) => (
-                        <td key={h} style={styles.tableCell}>
+                        <td key={h}>
                           {isEditing ? (
                             <input
+                              className="dc-input"
+                              style={{ height: 32, minWidth: 110 }}
                               value={tempRow[h] ?? row[h] ?? ""}
                               onChange={(e) =>
                                 setTempRow({
@@ -656,531 +527,62 @@ export default function Students() {
                                   [h]: e.target.value,
                                 })
                               }
-                              style={styles.activeEditingInput}
+                              aria-label={h}
                             />
+                          ) : h === "status" ? (
+                            row[h] ? (
+                              <Badge tone={String(row[h]).toLowerCase() === "active" ? "success" : "danger"}>
+                                {String(row[h]).charAt(0).toUpperCase() + String(row[h]).slice(1).toLowerCase()}
+                              </Badge>
+                            ) : <Badge>Unset</Badge>
                           ) : (
-                            h === 'status' ? (
-                              <span style={{
-                                ...styles.statusPill,
-                                ...(String(row[h]).toLowerCase() === 'active' ? styles.statusActive : styles.statusInactive)
-                              }}>
-                                {row[h] || "Unset"}
-                              </span>
-                            ) : (
-                              <span style={styles.cellStaticText}>{row[h] ?? ""}</span>
-                            )
+                            <span>{row[h] ?? ""}</span>
                           )}
                         </td>
                       ))}
 
-                      {/* STRUCTURAL ACTIONS BUTTON MATRIX */}
-                      <td style={{ textAlign: 'center', padding: '10px 12px' }}>
-                        <div style={styles.cellActionContainer}>
+                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                        <div style={{ display: "inline-flex", gap: 6 }}>
                           {isEditing ? (
                             <>
-                              <button
-                                style={styles.saveBtn}
-                                onClick={async () => {
-                                  const updatedRow = {
-                                    ...row,
-                                    ...tempRow,
-                                  };
-
-                                  try {
-                                    await autoSaveRecord(updatedRow);
-                                    setActiveData((prev) =>
-                                      prev.map((r) =>
-                                        r.id === row.id ? updatedRow : r
-                                      )
-                                    );
-                                    setEditingRow(null);
-                                    setTempRow({});
-                                    alert("Student updated successfully");
-                                  } catch (err) {
-                                    console.log(err);
-                                    alert("Update failed");
-                                  }
-                                }}
-                              >
-                                Save
-                              </button>
-                              <button
-                                style={styles.cancelBtn}
-                                onClick={() => {
-                                  setEditingRow(null);
-                                  setTempRow({});
-                                }}
-                              >
-                                Cancel
-                              </button>
+                              <Button size="sm" variant="primary" Icon={Save} onClick={() => saveRow(row)}>Save</Button>
+                              <Button size="sm" variant="ghost" Icon={X} onClick={() => { setEditingRow(null); setTempRow({}); }}>Cancel</Button>
                             </>
                           ) : (
                             <>
-                              <button
-                                style={styles.editBtn}
-                                onClick={() => {
-                                  setEditingRow(row.id);
-                                  setTempRow(row);
-                                }}
-                              >
-                                Edit Data
-                              </button>
-                              <button
-                                style={styles.activeInlineBtn}
-                                onClick={() => setStatus(row.id, "active")}
-                              >
-                                Activate
-                              </button>
-                              <button
-                                style={styles.inactiveInlineBtn}
-                                onClick={() => setStatus(row.id, "inactive")}
-                              >
-                                Inactivate
-                              </button>
+                              <Button size="sm" Icon={Pencil} onClick={() => { setEditingRow(row.id); setTempRow(row); }}>Edit</Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                Icon={isActive(row) ? ShieldOff : ShieldCheck}
+                                onClick={() => setStatus(row.id, isActive(row) ? "inactive" : "active")}
+                                title={isActive(row) ? "Deactivate" : "Activate"}
+                                aria-label={isActive(row) ? `Deactivate ${row.name || ""}` : `Activate ${row.name || ""}`}
+                              />
                             </>
                           )}
                         </div>
                       </td>
-
                     </tr>
                   );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </Screen>
   );
 }
 
-/* ================= THEME STYLES ARCHITECTURE ================= */
-const styles = {
-  page: {
-    padding: "32px 40px",
-    minHeight: "100vh",
-    background: "linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%)", // High-end hardware subtle depth gradient
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-    color: "#0f172a",
-  },
-
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: "28px",
-    paddingBottom: "18px",
-    borderBottom: "1px solid rgba(226, 232, 240, 0.8)"
-  },
-
-  backBtn: {
-    padding: "9px 18px",
-    background: "#ffffff",
-    color: "#475569",
-    borderRadius: "9px",
-    border: "1px solid #cbd5e1",
-    fontSize: "13px",
-    fontWeight: "600",
-    cursor: "pointer",
-    display: "flex",
-    alignItems: "center",
-    boxShadow: "0 1px 2px 0 rgba(15, 23, 42, 0.04)",
-    transition: "all 0.15s ease"
-  },
-
-  title: {
-    color: "#0f172a",
-    fontSize: "24px",
-    fontWeight: "800",
-    margin: 0,
-    letterSpacing: "-0.6px"
-  },
-
-  mainContainer: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "20px"
-  },
-
-  controlCard: {
-    background: "rgba(255, 255, 255, 0.85)", // Glassmorphism backdrop premium touch
-    backdropFilter: "blur(8px)",
-    borderRadius: "14px",
-    padding: "24px",
-    boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.03), 0 2px 4px -2px rgba(0, 0, 0, 0.03), inset 0 0 0 1px rgba(255, 255, 255, 0.6)",
-    border: "1px solid #e2e8f0"
-  },
-
-  searchWrap: {
-    position: "relative",
-    marginBottom: "20px",
-    display: "flex",
-    alignItems: "center"
-  },
-
-  searchIcon: {
-    position: "absolute",
-    left: "16px",
-    color: "#64748b",
-    fontSize: "15px"
-  },
-
-  search: {
-    width: "100%",
-    padding: "13px 16px 13px 46px",
-    borderRadius: "10px",
-    border: "1px solid #cbd5e1",
-    fontSize: "14px",
-    outline: "none",
-    background: "#ffffff",
-    boxShadow: "inset 0 1px 2px rgba(0,0,0,0.02)",
-    transition: "all 0.15s ease",
-    color: "#1e293b"
-  },
-
-  cardRow: {
-    display: "flex",
-    gap: "12px",
-    flexWrap: "wrap",
-  },
-
-  dropdown: {
-    background: "#ffffff",
-    padding: "11px 18px",
-    borderRadius: "9px",
-    color: "#334155",
-    cursor: "pointer",
-    position: "relative",
-    fontSize: "13px",
-    fontWeight: "600",
-    border: "1px solid #cbd5e1",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    minWidth: "160px",
-    boxShadow: "0 1px 2px rgba(0,0,0,0.02)",
-    userSelect: "none",
-    transition: "all 0.15s ease"
-  },
-
-  chevron: {
-    marginLeft: "10px",
-    color: "#64748b",
-    fontSize: "12px"
-  },
-
-  drop: {
-    position: "absolute",
-    background: "#ffffff",
-    color: "#0f172a",
-    padding: "8px 0",
-    borderRadius: "10px",
-    top: "calc(100% + 8px)",
-    left: 0,
-    zIndex: 100,
-    width: "230px",
-    boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.05)",
-    border: "1px solid #cbd5e1",
-  },
-
-  dropHeader: {
-    padding: "8px 16px",
-    fontSize: "11px",
-    fontWeight: "700",
-    textTransform: "uppercase",
-    color: "#64748b",
-    borderBottom: "1px solid #f1f5f9",
-    marginBottom: "6px",
-    letterSpacing: "0.5px"
-  },
-
-  dropScrollArea: {
-    maxHeight: "240px",
-    overflowY: "auto"
-  },
-
-  item: {
-    display: "flex",
-    alignItems: "center",
-    padding: "9px 16px",
-    cursor: "pointer",
-    fontSize: "13px",
-    color: "#334155",
-    transition: "background-color 0.15s"
-  },
-
-  checkbox: {
-    marginRight: "12px",
-    accentColor: "#2563eb",
-    transform: "scale(1.05)"
-  },
-
-  actionsBar: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: "14px",
-    background: "rgba(255, 255, 255, 0.85)",
-    backdropFilter: "blur(8px)",
-    padding: "16px 24px",
-    borderRadius: "14px",
-    border: "1px solid #e2e8f0",
-    boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.03), inset 0 0 0 1px rgba(255, 255, 255, 0.6)"
-  },
-
-  actionGroupLeft: {
-    display: "flex",
-    alignItems: "center",
-    gap: "10px"
-  },
-
-  actionGroupRight: {
-    display: "flex",
-    alignItems: "center",
-    gap: "10px"
-  },
-
-  selectionBadge: {
-    fontSize: "12px",
-    background: "#e0f2fe",
-    padding: "6px 14px",
-    borderRadius: "20px",
-    color: "#0369a1",
-    fontWeight: "700",
-    marginLeft: "6px",
-    letterSpacing: "0.2px"
-  },
-
-  divider: {
-    width: "1px",
-    height: "26px",
-    background: "#cbd5e1",
-    margin: "0 6px"
-  },
-
-  btnSec: {
-    padding: "9px 16px",
-    borderRadius: "8px",
-    border: "1px solid #cbd5e1",
-    background: "#ffffff",
-    color: "#334155",
-    fontSize: "13px",
-    fontWeight: "600",
-    cursor: "pointer",
-    boxShadow: "0 1px 2px rgba(0,0,0,0.02)"
-  },
-
-  btnGreen: {
-    background: "#059669",
-    color: "#ffffff",
-    padding: "9px 16px",
-    borderRadius: "8px",
-    border: "none",
-    fontSize: "13px",
-    fontWeight: "600",
-    cursor: "pointer",
-    boxShadow: "0 1px 2px rgba(4, 120, 87, 0.2)"
-  },
-
-  btnRed: {
-    background: "#dc2626",
-    color: "#ffffff",
-    padding: "9px 16px",
-    borderRadius: "8px",
-    border: "none",
-    fontSize: "13px",
-    fontWeight: "600",
-    cursor: "pointer",
-    boxShadow: "0 1px 2px rgba(185, 28, 28, 0.2)"
-  },
-
-  btnBlue: {
-    background: "#2563eb",
-    color: "#ffffff",
-    padding: "9px 16px",
-    borderRadius: "8px",
-    border: "none",
-    fontSize: "13px",
-    fontWeight: "600",
-    cursor: "pointer",
-    boxShadow: "0 1px 2px rgba(29, 78, 216, 0.2)"
-  },
-
-  btnGreenDark: {
-    background: "#065f46",
-    color: "#ffffff",
-    padding: "9px 16px",
-    borderRadius: "8px",
-    border: "none",
-    fontSize: "13px",
-    fontWeight: "600",
-    cursor: "pointer",
-    boxShadow: "0 1px 2px rgba(6, 95, 70, 0.2)"
-  },
-
-  tableCard: {
-    background: "#ffffff",
-    borderRadius: "14px",
-    border: "1px solid #cbd5e1",
-    boxShadow: "0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -4px rgba(0, 0, 0, 0.02)",
-    overflow: "hidden",
-    overflowX: "auto"
-  },
-
-  table: {
-    width: "100%",
-    borderCollapse: "collapse",
-    fontSize: "14px",
-    textAlign: "left"
-  },
-
-  tableHeaderRow: {
-    background: "#f8fafc",
-    borderBottom: "2px solid #e2e8f0"
-  },
-
-  tableHeaderCell: {
-    padding: "16px",
-    color: "#475569",
-    fontWeight: "700",
-    fontSize: "12px",
-    textTransform: "uppercase",
-    letterSpacing: "0.6px"
-  },
-
-  tableRowItem: {
-    borderBottom: "1px solid #e2e8f0",
-    transition: "background-color 0.1s ease",
-    background: "#ffffff"
-  },
-
-  editingRowItem: {
-    borderBottom: "1px solid #93c5fd",
-    background: "#f0f7ff"
-  },
-
-  tableCell: {
-    padding: "14px 16px",
-    color: "#334155",
-    verticalAlign: "middle"
-  },
-
-  cellStaticText: {
-    fontSize: "13.5px",
-    color: "#1e293b",
-    fontWeight: "500"
-  },
-
-  tableCheckbox: {
-    accentColor: "#2563eb",
-    transform: "scale(1.1)",
-    cursor: "pointer"
-  },
-
-  activeEditingInput: {
-    width: "100%",
-    padding: "8px 12px",
-    borderRadius: "7px",
-    border: "1px solid #2563eb",
-    outline: "none",
-    boxShadow: "0 0 0 3px rgba(37, 99, 235, 0.12)",
-    fontSize: "13px",
-    background: "#ffffff"
-  },
-
-  statusPill: {
-    display: "inline-block",
-    padding: "4px 10px",
-    borderRadius: "20px",
-    fontSize: "11px",
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: "0.5px"
-  },
-
-  statusActive: {
-    background: "#d1fae5",
-    color: "#065f46",
-    border: "1px solid #a7f3d0"
-  },
-
-  statusInactive: {
-    background: "#fee2e2",
-    color: "#991b1b",
-    border: "1px solid #fecaca"
-  },
-
-  cellActionContainer: {
-    display: "flex",
-    gap: "6px",
-    justifyContent: "center"
-  },
-
-  editBtn: {
-    background: "#f1f5f9",
-    color: "#334155",
-    padding: "7px 14px",
-    borderRadius: "7px",
-    border: "1px solid #cbd5e1",
-    fontSize: "12px",
-    fontWeight: "600",
-    cursor: "pointer",
-    transition: "all 0.1s"
-  },
-
-  activeInlineBtn: {
-    background: "#ecfdf5",
-    color: "#059669",
-    padding: "7px 14px",
-    borderRadius: "7px",
-    border: "1px solid #a7f3d0",
-    fontSize: "12px",
-    fontWeight: "600",
-    cursor: "pointer",
-    transition: "all 0.1s"
-  },
-
-  inactiveInlineBtn: {
-    background: "#fff5f5",
-    color: "#dc2626",
-    padding: "7px 14px",
-    borderRadius: "7px",
-    border: "1px solid #fed7d7",
-    fontSize: "12px",
-    fontWeight: "600",
-    cursor: "pointer",
-    transition: "all 0.1s"
-  },
-
-  saveBtn: {
-    background: "#059669",
-    color: "#ffffff",
-    padding: "7px 14px",
-    borderRadius: "7px",
-    border: "none",
-    fontSize: "12px",
-    fontWeight: "600",
-    cursor: "pointer"
-  },
-
-  cancelBtn: {
-    background: "#475569",
-    color: "#ffffff",
-    padding: "7px 14px",
-    borderRadius: "7px",
-    border: "none",
-    fontSize: "12px",
-    fontWeight: "600",
-    cursor: "pointer"
-  },
-
-  emptyState: {
-    padding: "56px",
-    textAlign: "center",
-    color: "#64748b",
-    fontSize: "14px",
-    fontStyle: "italic",
-    fontWeight: "500"
-  }
-};
+const TEACHERS_CSS = `
+  .tc-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tc-dd { position: relative; }
+  .tc-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 220px; max-height: 280px; overflow-y: auto; padding: 6px;
+    background: var(--card-elevated); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); }
+  .tc-menu-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; color: var(--text); }
+  .tc-menu-item:hover { background: var(--hover); }
+  .tc-menu-item input, .tc-check { accent-color: var(--primary); width: 15px; height: 15px; cursor: pointer; }
+  .tc-bulk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px 8px 14px; margin-bottom: 14px; border-radius: var(--radius-sm); background: var(--primary-tint); font-size: 13.5px; }
+  .dc-table tr.tc-selected td { background: var(--primary-tint); }
+`;
