@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ImagePlus, Trash2, Save, FileText, Receipt, RotateCcw, Building2, Landmark, Smartphone, PenLine,
-  ScrollText, Palette, ShieldCheck, Upload, ServerCrash, RefreshCw,
+  ScrollText, Palette, ShieldCheck, Upload, ServerCrash, RefreshCw, FileType2,
 } from "lucide-react";
 import API from "../../api";
 import { Button, Badge, Skeleton, Switch, useConfirm, useDashboardStyles } from "../dashboard/DashboardKit";
@@ -447,16 +447,20 @@ export default function IssuerProfileSettings({ onNotice, onDirtyChange }) {
     setBusy(`preview-${type}`);
     try {
       const res = await API.post(`/finance/issuer-profile/preview/${type}`, { profile: payload() }, { responseType: "blob" });
-      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+      const isDocx = type === "letterhead";
+      const m = /filename="?([^";]+)"?/i.exec(res.headers?.["content-disposition"] || "");
+      const url = URL.createObjectURL(new Blob([res.data], {
+        type: isDocx ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/pdf",
+      }));
       const a = document.createElement("a");
       a.href = url;
-      a.download = `sample-${type}.pdf`;
+      a.download = m ? m[1] : isDocx ? "Letterhead.docx" : `sample-${type}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
     } catch (err) {
-      setError(await errText(err, "Could not build the sample PDF."));
+      setError(await errText(err, type === "letterhead" ? "Could not build the letterhead." : "Could not build the sample PDF."));
     } finally {
       setBusy("");
     }
@@ -630,9 +634,13 @@ export default function IssuerProfileSettings({ onNotice, onDirtyChange }) {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
           <Button Icon={FileText} loading={busy === "preview-invoice"} disabled={!!busy && busy !== "preview-invoice"} onClick={() => preview("invoice")}>Sample invoice</Button>
           <Button Icon={Receipt} loading={busy === "preview-receipt"} disabled={!!busy && busy !== "preview-receipt"} onClick={() => preview("receipt")}>Sample receipt</Button>
+          <Button Icon={FileType2} loading={busy === "preview-letterhead"} disabled={!!busy && busy !== "preview-letterhead"} onClick={() => preview("letterhead")} style={{ gridColumn: "1 / -1" }}>
+            Letterhead (Word)
+          </Button>
         </div>
         <span className="dc-muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
-          Sample PDFs use the form as it is now, including unsaved changes. Real invoices and receipts use the saved details.
+          Samples and the letterhead use the form as it is now, including unsaved changes. Invoices, receipts and the
+          dashboard&apos;s Letterhead (Word) button use the saved details.
         </span>
       </aside>
     </form>
