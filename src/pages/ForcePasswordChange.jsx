@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import API from "../api";
-import PasswordInput, { authStyles } from "../components/PasswordInput";
 import { getDefaultRoute } from "../permissions";
+import { AlertTriangle, KeyRound, LogOut } from "lucide-react";
+import { AuthScreen, PasswordField, Button } from "../components/dashboard/DashboardKit";
 
 /* =========================================================
    FORCE PASSWORD CHANGE
@@ -93,33 +94,38 @@ export default function ForcePasswordChange() {
   };
 
   return (
-    <div style={styles.page}>
-      <form onSubmit={submit} style={styles.card}>
-        <h1 style={styles.heading}>Set a new password</h1>
-        <p style={styles.subtext}>
-          Your account is using a temporary password. Choose a new one before
-          you continue.
+    <AuthScreen statement="Set your own password to finish signing in.">
+      <div>
+        <h1 className="dc-auth-title">Set a new password</h1>
+        <p className="dc-auth-desc">
+          Your account is using a temporary password. Choose a new one before you continue.
         </p>
+      </div>
 
-        {error && <div style={styles.error}>{error}</div>}
+      {error && (
+        <div className="dc-alert" role="alert">
+          <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+          <span>{error}</span>
+        </div>
+      )}
 
-        <PasswordInput
+      <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <PasswordField
           id="oldPassword"
           label="Current (temporary) password"
           value={oldPassword}
           onChange={(e) => setOldPassword(e.target.value)}
           autoComplete="current-password"
         />
-
-        <PasswordInput
+        <PasswordField
           id="newPassword"
           label="New password"
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
           autoComplete="new-password"
+          hint="At least 6 characters, different from the temporary one."
         />
-
-        <PasswordInput
+        <PasswordField
           id="confirmPassword"
           label="Confirm new password"
           value={confirmPassword}
@@ -127,74 +133,13 @@ export default function ForcePasswordChange() {
           autoComplete="new-password"
         />
 
-        <button type="submit" disabled={loading} style={styles.submitBtn}>
-          {loading ? "Updating..." : "Update password & continue"}
-        </button>
-
-        <button type="button" onClick={logout} style={styles.logoutBtn}>
+        <Button type="submit" variant="primary" className="dc-btn-lg" Icon={KeyRound} loading={loading} disabled={loading} style={{ marginTop: 4 }}>
+          {loading ? "Updating…" : "Update password and continue"}
+        </Button>
+        <Button type="button" variant="ghost" Icon={LogOut} onClick={logout} style={{ alignSelf: "center" }}>
           Log out instead
-        </button>
+        </Button>
       </form>
-    </div>
+    </AuthScreen>
   );
 }
-
-const styles = {
-  page: {
-    minHeight: "100vh",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    background: "var(--bg, #0F1115)",
-    padding: 20,
-  },
-  card: {
-    width: 420,
-    maxWidth: "100%",
-    background: "var(--card, #171A21)",
-    border: "1px solid var(--border, #323844)",
-    borderRadius: 16,
-    padding: 28,
-    display: "flex",
-    flexDirection: "column",
-    gap: 14,
-  },
-  heading: {
-    margin: 0,
-    fontSize: 22,
-    fontWeight: 800,
-    color: "var(--text, #fff)",
-  },
-  subtext: {
-    margin: "0 0 6px 0",
-    fontSize: 14,
-    color: "var(--text-muted, #9198A6)",
-    lineHeight: 1.5,
-  },
-  error: {
-    background: "var(--destructive-tint, rgba(220,38,38,0.18))",
-    color: "var(--destructive, #FB7185)",
-    padding: "10px 12px",
-    borderRadius: 10,
-    fontSize: 13,
-  },
-  submitBtn: {
-    marginTop: 6,
-    padding: "12px 16px",
-    borderRadius: 11,
-    border: "none",
-    background: "var(--primary, #8B1E2D)",
-    color: "#fff",
-    fontWeight: 700,
-    cursor: "pointer",
-  },
-  logoutBtn: {
-    padding: "10px 16px",
-    borderRadius: 11,
-    border: "1px solid var(--border, #323844)",
-    background: "transparent",
-    color: "var(--text-secondary, #C7CCD6)",
-    fontWeight: 600,
-    cursor: "pointer",
-  },
-};

@@ -24,100 +24,15 @@ import EvidenceGallery from "../components/eassessment/EvidenceGallery";
 import { getGradeForScore, getPassMark, DEFAULT_GRADING_SYSTEM } from "../utils/grading";
 import { fmt2 } from "../utils/format";
 import { answerToSafeHtml } from "../utils/safeHtml";
+import {
+  useDashboardStyles, PageHeader, Tabs, Toast, Button, MetricStrip, ThemeToggle as KitThemeToggle,
+  PageOverlay, ConfirmProvider, useConfirm,
+} from "../components/dashboard/DashboardKit";
 
-/* ═══════════════════════════════════════════════════════════
-   DESIGN TOKENS — shared with the rest of the app
-   ─────────────────────────────────────────────────────────
-   Same stylesheet id/contents as the dashboard's token sheet,
-   so this page inherits the same palette and dark-mode support.
-   Injecting twice is a no-op if the dashboard already mounted
-   it. Theme itself now comes from the shared ThemeContext
-   instead of a page-local `tv_theme_preference` key, so toggling
-   here stays in sync with every other page.
-═══════════════════════════════════════════════════════════ */
-const injectStyles = () => {
-  if (document.getElementById("dash-tokens")) return;
-  const el = document.createElement("style");
-  el.id = "dash-tokens";
-  el.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-    :root {
-      --bg: #F8FAFC;
-      --card: #FFFFFF;
-      --card-elevated: #FFFFFF;
-      --border: #E2E5EA;
-      --text: #0B0F19;
-      --text-secondary: #384152;
-      --text-muted: #64748B;
-      --primary: #8B1E2D;
-      --primary-dark: #6F1725;
-      --primary-tint: #FBEAEC;
-      --success: #15803D;
-      --success-tint: #ECFDF3;
-      --warning: #B45309;
-      --warning-tint: #FFFBEB;
-      --destructive: #DC2626;
-      --destructive-tint: #FEF2F2;
-      --info: #1D4ED8;
-      --info-tint: #EFF6FF;
-      --shadow-sm: 0 1px 2px rgba(16,24,40,0.04);
-      --shadow: 0 1px 3px rgba(16,24,40,0.06);
-      --radius: 14px;
-      --radius-sm: 10px;
-    }
-    [data-theme='dark'] {
-      --bg: #0F1115;
-      --card: #171A21;
-      --card-elevated: #1D2129;
-      --border: #323844;
-      --text: #FFFFFF;
-      --text-secondary: #C7CCD6;
-      --text-muted: #9198A6;
-      --primary: #E8A0A8;
-      --primary-dark: #F3C0C6;
-      --primary-tint: rgba(139,30,45,0.28);
-      --success: #4ADE80;
-      --success-tint: rgba(22,163,74,0.18);
-      --warning: #FBBF24;
-      --warning-tint: rgba(217,119,6,0.18);
-      --destructive: #FB7185;
-      --destructive-tint: rgba(220,38,38,0.18);
-      --info: #7DA6FF;
-      --info-tint: rgba(37,99,235,0.18);
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
-      --shadow: 0 1px 3px rgba(0,0,0,0.4);
-    }
-
-    body { background: var(--bg); transition: background-color .2s ease; }
-
-    @keyframes fadeUp { from { opacity:0; transform:translateY(10px);} to { opacity:1; transform:translateY(0);} }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    @keyframes softPulse { 0%,100% { opacity:1; } 50% { opacity:.5; } }
-
-    .dash-spin { animation: spin 0.8s linear infinite; }
-    .dash-skeleton { background: linear-gradient(90deg, var(--border) 25%, var(--card-elevated) 50%, var(--border) 75%); background-size: 200% 100%; animation: softPulse 1.4s ease-in-out infinite; border-radius: 8px; }
-
-    .dash-card:hover { box-shadow: var(--shadow); }
-    .dash-icon-btn:hover { background: var(--bg); }
-
-    button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-visible {
-      outline: 2px solid var(--primary);
-      outline-offset: 2px;
-      border-radius: 6px;
-    }
-
-    @media (max-width: 900px) {
-      .dash-main { padding: 20px 16px 48px !important; }
-      .dash-two-col { grid-template-columns: 1fr !important; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-    }
-  `;
-  document.head.appendChild(el);
-};
+/* Design tokens come from DashboardKit (useDashboardStyles), which sets the
+   shared palette on :root for light and dark. Kept as a no-op so older call
+   sites keep working. */
+const injectStyles = () => {};
 
 /* ─── static token map ───
    Every sub-component below reads colors through useC() so
@@ -131,8 +46,8 @@ const C = {
   border: "var(--border)", borderHi: "var(--border)",
   textPri: "var(--text)", textSec: "var(--text-secondary)", textMuted: "var(--text-muted)",
   accent: "var(--primary)",
-  success: "var(--success)", danger: "var(--destructive)", warning: "var(--warning)",
-  white: "#ffffff",
+  success: "var(--success)", danger: "var(--destructive)", warning: "var(--warning)", info: "var(--info)",
+  white: "var(--primary-contrast, #ffffff)",
 };
 const useC = () => C;
 
@@ -255,20 +170,30 @@ const TABS = [
   { label: "Assessments",     icon: IconClipboardList },
   { label: "Submissions",     icon: IconFileText },
   { label: "Marking", icon: IconMessage },
-  { label: "Released Marks",  icon: IconAward },
-  { label: "Device Locks",    icon: IconLockKeyhole },
-  { label: "Local Sync",      icon: IconServer },
-  { label: "Grading System",  icon: IconGraduationCap },
-  { label: "Activity Log",    icon: IconFileText },
+  { label: "Released marks",  icon: IconAward },
+  { label: "Device locks",    icon: IconLockKeyhole },
+  { label: "Local sync",      icon: IconServer },
+  { label: "Grading system",  icon: IconGraduationCap },
+  { label: "Activity log",    icon: IconFileText },
   { label: "Students",        icon: IconUserPlus },
-  { label: "Past Exams",      icon: IconAward },
+  { label: "Past exams",      icon: IconAward },
 ];
 
 /* ═══════════════════════════════════════════════════════════
    MAIN COMPONENT
 ═══════════════════════════════════════════════════════════ */
 export default function AdminEAssessments() {
-  injectStyles();
+  return (
+    <ConfirmProvider>
+      <AdminEAssessmentsPage />
+    </ConfirmProvider>
+  );
+}
+
+function AdminEAssessmentsPage() {
+  useDashboardStyles();
+  const askConfirm = useConfirm();
+  const [notice, setNotice] = useState(null); // persistent message (replaces window.alert)
 
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
@@ -595,7 +520,7 @@ export default function AdminEAssessments() {
     }
   };
   const removeCoverPage = async (assessmentId) => {
-    if (!window.confirm("Remove this exam's cover page?")) return;
+    if (!(await askConfirm("Remove this exam's cover page?"))) return;
     try {
       await API.delete(`/e-assessments/${assessmentId}/cover-page`);
       setEditForm((prev) => ({ ...prev, cover_page_url: "" }));
@@ -1081,7 +1006,7 @@ export default function AdminEAssessments() {
 
   // Undo any earlier assignment / allocation (see AssignmentHistory below).
   const undoAssignment = async (batch) => {
-    if (!window.confirm(`Undo this action?\n\n${batch.summary}\n\nWork a teacher has already marked is kept with them.`)) return;
+    if (!(await askConfirm(`Undo this action?\n\n${batch.summary}\n\nWork a teacher has already marked is kept with them.`))) return;
     try {
       setSaving(true);
       const res = await API.post(`/e-assessments/admin/assignment-batches/${batch.id}/undo`);
@@ -1149,7 +1074,7 @@ export default function AdminEAssessments() {
 
   const deleteAssessments = async (ids = []) => {
     if (!ids.length) { showToast("Select at least one assessment", "error"); return; }
-    if (!window.confirm(`Delete ${ids.length} assessment(s)? This also removes their questions, student answers and marks, and cannot be undone. A paper scheduled in a Main Examination can only be deleted after its results are published.`)) return;
+    if (!(await askConfirm(`Delete ${ids.length} assessment(s)? This also removes their questions, student answers and marks, and cannot be undone. A paper scheduled in a Main Examination can only be deleted after its results are published.`))) return;
     try {
       setSaving(true);
       const res = await API.delete("/e-assessments/admin/delete-assessments", { data: { ids } });
@@ -1165,7 +1090,7 @@ export default function AdminEAssessments() {
 
   const deleteAssignments = async (ids = []) => {
     if (!ids.length) { showToast("Select at least one assignment", "error"); return; }
-    if (!window.confirm(`Remove ${ids.length} assignment(s)?`)) return;
+    if (!(await askConfirm(`Remove ${ids.length} assignment(s)?`))) return;
     try {
       setSaving(true);
       const res = await API.delete("/e-assessments/admin/delete-assignments", { data: { ids } });
@@ -1243,7 +1168,7 @@ export default function AdminEAssessments() {
         // leave the ones that could not be granted ticked so they can be looked at / retried
         const stuck = new Set(failed.map((f) => `${f.assessment_id}:${f.student_id}`));
         setResitSel((prev) => new Map([...prev].filter(([k]) => stuck.has(k))));
-        window.alert(`${failed.length} could not be given a resit:\n\n` + failed.slice(0, 8)
+        setNotice(`${failed.length} could not be given a resit:\n\n` + failed.slice(0, 8)
           .map((f) => `• ${resitSel.get(`${f.assessment_id}:${f.student_id}`)?.student_name || `#${f.student_id}`}: ${f.message}`).join("\n")
           + (failed.length > 8 ? `\n…and ${failed.length - 8} more` : ""));
       } else {
@@ -1257,7 +1182,7 @@ export default function AdminEAssessments() {
   };
 
   const cancelResit = async (sess) => {
-    if (!window.confirm("Cancel this resit? The student will keep their existing result.")) return;
+    if (!(await askConfirm("Cancel this resit? The student will keep their existing result."))) return;
     try {
       setSaving(true);
       await API.post("/e-assessments/admin/resit/cancel", {
@@ -1312,7 +1237,7 @@ export default function AdminEAssessments() {
   // Live control: stop (pause) or submit a student's exam at any moment.
   const stopSession = async (sess) => {
     const who = sess.student_name || `student #${sess.student_id}`;
-    if (!window.confirm(`Stop ${who}'s exam now?\n\nTheir screen locks within a few seconds. Nothing they typed is lost, and you can Unlock them later so they continue.`)) return;
+    if (!(await askConfirm(`Stop ${who}'s exam now?\n\nTheir screen locks within a few seconds. Nothing they typed is lost, and you can Unlock them later so they continue.`))) return;
     try {
       setSaving(true);
       const res = await API.put(`/e-assessments/admin/exam-sessions/${sess.id}/stop`);
@@ -1325,7 +1250,7 @@ export default function AdminEAssessments() {
 
   const submitSession = async (sess) => {
     const who = sess.student_name || `student #${sess.student_id}`;
-    if (!window.confirm(`Submit ${who}'s exam now?\n\nThis is final. Their last autosaved answers (saved about every 30 seconds) are submitted and the exam ends on their screen.`)) return;
+    if (!(await askConfirm(`Submit ${who}'s exam now?\n\nThis is final. Their last autosaved answers (saved about every 30 seconds) are submitted and the exam ends on their screen.`))) return;
     try {
       setSaving(true);
       const res = await API.post(`/e-assessments/admin/exam-sessions/${sess.id}/submit`);
@@ -1339,7 +1264,7 @@ export default function AdminEAssessments() {
 
   const bulkStop = async (sessionIds, label) => {
     if (!sessionIds.length) return;
-    if (!window.confirm(`Stop ${label} (${sessionIds.length} exam${sessionIds.length === 1 ? "" : "s"})?\n\nEach student's screen locks within a few seconds. Nothing is lost, and you can Unlock them to continue.`)) return;
+    if (!(await askConfirm(`Stop ${label} (${sessionIds.length} exam${sessionIds.length === 1 ? "" : "s"})?\n\nEach student's screen locks within a few seconds. Nothing is lost, and you can Unlock them to continue.`))) return;
     try {
       setSaving(true);
       const res = await API.put("/e-assessments/admin/exam-sessions/stop-bulk", { sessionIds });
@@ -1352,7 +1277,7 @@ export default function AdminEAssessments() {
 
   const bulkSubmit = async (sessionIds, label) => {
     if (!sessionIds.length) return;
-    if (!window.confirm(`Submit ${label} (${sessionIds.length} exam${sessionIds.length === 1 ? "" : "s"}) now?\n\nThis is final. Each student's last autosaved answers are submitted and their exam ends.`)) return;
+    if (!(await askConfirm(`Submit ${label} (${sessionIds.length} exam${sessionIds.length === 1 ? "" : "s"}) now?\n\nThis is final. Each student's last autosaved answers are submitted and their exam ends.`))) return;
     try {
       setSaving(true);
       const res = await API.post("/e-assessments/admin/exam-sessions/submit-bulk", { sessionIds });
@@ -1514,10 +1439,10 @@ export default function AdminEAssessments() {
 
   /* ── Loading skeleton ── */
   if (loading) return (
-    <div className="dash-main" style={{ ...sx.page, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "100vh", gap: 20 }} data-theme={theme}>
+    <div className="dc-screen" data-theme={theme}>
       <style>{globalStyles}</style>
-      <div className="dash-spin" style={sx.spinner} />
-      <p style={{ color: C.textSec, fontSize: 14 }}>Loading assessment dashboard…</p>
+      <PageHeader title="E-assessments" Icon={IconClipboardList} desc="Loading assessments…" />
+      <MetricStrip loading items={[{ label: "" }, { label: "" }, { label: "" }, { label: "" }]} />
     </div>
   );
 
@@ -1525,54 +1450,53 @@ export default function AdminEAssessments() {
      RENDER
   ═══════════════════════════════════════════════════════════ */
   return (
-    <div className="dash-main" style={sx.page} data-theme={theme}>
+    <div className="dc-screen" data-theme={theme}>
       <style>{globalStyles}</style>
 
-      {/* Toast notification */}
-      {toast && (
-        <div style={{ ...sx.toast, borderColor: toast.type === "error" ? C.danger : C.success }}>
-          {toast.type === "error" ? <IconX size={16} style={{ color: C.danger }} /> : <IconCheck size={16} style={{ color: C.success }} />}
-          <span style={{ color: C.textPri, fontSize: 14 }}>{toast.msg}</span>
+      <Toast toast={toast} />
+
+      {/* ── Page header ── */}
+      <PageHeader
+        title="E-assessments"
+        Icon={IconClipboardList}
+        desc="Assessments, submissions, the marking workflow and mark release."
+        actions={
+          <>
+            <Button Icon={IconClipboardList} onClick={() => navigate("/main-exams")}>Main examinations</Button>
+            <Button Icon={IconAward} onClick={() => setReportCardOpen(true)}>Report card marks</Button>
+            <Button Icon={IconClipboardList} onClick={() => setReportFormOpen(true)}>Report form subjects</Button>
+            <Button Icon={IconUserPlus} onClick={() => setAssignOpen(true)}>Assign teacher</Button>
+            <Button Icon={IconDownload} onClick={() => exportCSV(list, "assessments.csv")}>Export</Button>
+            <Button Icon={IconRefresh} onClick={loadAll} aria-label="Refresh data" title="Refresh data" />
+            <Button variant="primary" Icon={IconPlus} onClick={() => setFormOpen(true)}>New assessment</Button>
+            <KitThemeToggle theme={theme} onToggle={toggleTheme} />
+          </>
+        }
+      />
+
+      {notice && (
+        <div className="dc-alert" role="alert">
+          <IconAlert size={16} />
+          <span style={{ flex: 1, whiteSpace: "pre-line" }}>{notice}</span>
+          <Button size="sm" variant="ghost" onClick={() => setNotice(null)}>Dismiss</Button>
         </div>
       )}
 
-      {/* ── Page Header ── */}
-      <div style={sx.header}>
-        <div>
-          <button style={sx.backBtn} className="dash-icon-btn" onClick={() => navigate(-1)}>
-            <IconArrowLeft size={14} /> Back
-          </button>
-          <h1 style={sx.pageTitle}>E-Assessment Administration</h1>
-          <p style={sx.pageSub}>Manage assessments, submissions, marking workflow, and mark release</p>
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
-          {/* Main Examinations (§3) — scheduled/timetabled exam events
-              built on top of these same assessments, in a separate
-              dashboard at /main-exams. */}
-           <ActionButton primary icon={<IconPlus size={14} />} onClick={() => setFormOpen(true)}>New Assessment</ActionButton>   
-          <ActionButton icon={<IconClipboardList size={14} />} onClick={() => navigate("/main-exams")}>Main Examinations</ActionButton>
-          
-          <ActionButton icon={<IconAward size={14} />} onClick={() => setReportCardOpen(true)}>Report Card Marks</ActionButton>
-          <ActionButton icon={<IconClipboardList size={14} />} onClick={() => setReportFormOpen(true)}>Report Form Subjects</ActionButton>
-          <ActionButton icon={<IconUserPlus size={14} />} onClick={() => setAssignOpen(true)}>Assign Teacher</ActionButton>
-          <ActionButton icon={<IconDownload size={14} />} onClick={() => exportCSV(list, "assessments.csv")}>Export</ActionButton>
-          <button style={sx.iconBtn} className="dash-icon-btn" onClick={loadAll} title="Refresh data"><IconRefresh size={15} /></button>
-        </div>
-      </div>
-
-      {/* ── Tab Bar ── */}
-      <div style={sx.tabBar}>
-        {TABS.map((t, i) => (
-          <button key={t.label} style={{ ...sx.tab, ...(activeTab === i ? sx.tabActive : {}) }} onClick={() => setActiveTab(i)}>
-            <t.icon size={15} />
-            {t.label}
-            {i === 1 && subStats.unassigned > 0 && <NotifPill n={subStats.unassigned} tone="warning" />}
-            {i === 2 && pendingRemarks > 0        && <NotifPill n={pendingRemarks}        tone="accent" />}
-            {i === 4 && (lockedSessions + deviceAccess.filter((d) => d.status === "blocked").length) > 0 && <NotifPill n={lockedSessions + deviceAccess.filter((d) => d.status === "blocked").length} tone="danger" />}
-          </button>
-        ))}
-      </div>
+      {/* ── Tabs ── */}
+      <Tabs
+        value={activeTab}
+        onChange={setActiveTab}
+        tabs={TABS.map((t, i) => ({
+          key: i,
+          label: t.label,
+          Icon: t.icon,
+          count:
+            i === 1 && subStats.unassigned > 0 ? subStats.unassigned
+            : i === 2 && pendingRemarks > 0 ? pendingRemarks
+            : i === 4 && (lockedSessions + deviceAccess.filter((d) => d.status === "blocked").length) > 0 ? (lockedSessions + deviceAccess.filter((d) => d.status === "blocked").length)
+            : undefined,
+        }))}
+      />
 
       {/* ════════════════════════════════════════════
           TAB 0 — ASSESSMENTS
@@ -1667,7 +1591,7 @@ export default function AdminEAssessments() {
                   <div key={t.teacher_id} className="dash-card" style={sx.assignCard}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
                       <div style={{ minWidth: 0 }}>
-                        <p style={{ margin: 0, fontWeight: 700, color: C.textPri, fontSize: 15 }}>{t.teacher_name}</p>
+                        <p style={{ margin: 0, fontWeight: 600, color: C.textPri, fontSize: 15 }}>{t.teacher_name}</p>
                         <p style={{ margin: "4px 0 0", fontSize: 12, color: C.textMuted }}>
                           {t.subjects.length} subject{t.subjects.length === 1 ? "" : "s"} · {ids.length} class assignment{ids.length === 1 ? "" : "s"}
                         </p>
@@ -1683,7 +1607,7 @@ export default function AdminEAssessments() {
                     <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
                       {t.subjects.map((sub) => (
                         <div key={sub.subject_name}>
-                          <p style={{ margin: "0 0 5px", fontSize: 12, fontWeight: 700, color: C.textSec }}>{sub.subject_name}</p>
+                          <p style={{ margin: "0 0 5px", fontSize: 12, fontWeight: 600, color: C.textSec }}>{sub.subject_name}</p>
                           <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
                             {sub.classes.map((c) => (
                               <span key={c.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, fontWeight: 600, padding: "3px 4px 3px 9px", borderRadius: 12, background: C.bgAlt, color: C.textPri, border: `1px solid ${C.border}` }}>
@@ -1848,10 +1772,10 @@ export default function AdminEAssessments() {
                   const unassigned    = subs.filter((s) => !s.assigned_teacher_id && !(Number(s.alloc_count) > 0)).length;
                   return (
                     <div key={subjectName} className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 16, display: "flex", flexDirection: "column", gap: 10, minWidth: 0, overflow: "hidden" }}>
-                      <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: C.textPri }}>{subjectName}</p>
+                      <p style={{ margin: 0, fontSize: 15, fontWeight: 600, color: C.textPri }}>{subjectName}</p>
                       <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                        <span style={{ fontSize: 34, fontWeight: 900, lineHeight: 1, color: STAT_COLORS.submitted }}>{subs.length}</span>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: STAT_COLORS.submitted }}>submitted</span>
+                        <span style={{ fontSize: 34, fontWeight: 600, lineHeight: 1, color: STAT_COLORS.submitted }}>{subs.length}</span>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: STAT_COLORS.submitted }}>submitted</span>
                       </div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
                         <StatPill kind="marked" count={markedCount} />
@@ -1901,7 +1825,7 @@ export default function AdminEAssessments() {
                   <div key={subjectName} className="dash-card" style={sx.subjectBlock}>
                     <div style={sx.subjectHead}>
                       <div>
-                        <p style={{ margin: 0, fontSize: 16, fontWeight: 700, color: C.textPri }}>{subjectName}</p>
+                        <p style={{ margin: 0, fontSize: 16, fontWeight: 600, color: C.textPri }}>{subjectName}</p>
                         <div style={{ marginTop: 6, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                           <StatPill kind="submitted" count={subs.length} />
                           <StatPill kind="marked" count={markedCount} />
@@ -2036,7 +1960,7 @@ export default function AdminEAssessments() {
                 <div key={r.id} className="dash-card" style={sx.remarkCard}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
                     <div>
-                      <p style={{ margin: 0, fontWeight: 700, color: C.textPri, fontSize: 16 }}>
+                      <p style={{ margin: 0, fontWeight: 600, color: C.textPri, fontSize: 16 }}>
                         {r.student_name || `Student #${r.student_id}`}
                       </p>
                       <p style={{ margin: "4px 0 0", fontSize: 12, color: C.textMuted }}>
@@ -2153,7 +2077,7 @@ export default function AdminEAssessments() {
                         <Td><span style={{ fontWeight: 600, color: C.textPri }}>{m.student_name || m.student_id}</span></Td>
                         <Td style={{ color: C.textSec }}>{m.assessment_title || "—"}</Td>
                         <Td style={{ color: C.textSec }}>{m.subject_name || "—"}</Td>
-                        <Td style={{ color: pct == null ? C.textMuted : pass ? C.success : C.danger, fontWeight: 700 }}>{pct != null ? `${fmt2(pct)}%` : "—"}</Td>
+                        <Td style={{ color: pct == null ? C.textMuted : pass ? C.success : C.danger, fontWeight: 600 }}>{pct != null ? `${fmt2(pct)}%` : "—"}</Td>
                         <Td><Chip text={gradeText} tone={pct == null ? "neutral" : pass ? "success" : "danger"} /></Td>
                         <Td style={{ color: C.textMuted, fontSize: 12 }}>{fmtDate(m.released_at)}</Td>
                       </tr>
@@ -2461,14 +2385,15 @@ export default function AdminEAssessments() {
                 href={resolveFileUrl(editForm.cover_page_url)}
                 target="_blank"
                 rel="noreferrer"
-                style={{ color: C.accent || "#6366f1", fontWeight: 700, fontSize: 13, textDecoration: "underline" }}
+                style={{ color: C.accent, fontWeight: 500, fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }}
               >
-                📄 View current cover page
+                <IconFileText size={14} /> View current cover page
               </a>
               <button
                 type="button"
                 onClick={() => removeCoverPage(editForm.id)}
-                style={{ padding: "6px 12px", borderRadius: 8, fontSize: 12, fontWeight: 700, background: "transparent", border: "1px solid #ef4444", color: "#ef4444", cursor: "pointer" }}
+                className="dc-btn dc-btn-secondary dc-btn-sm"
+                style={{ color: "var(--destructive)" }}
               >
                 Remove
               </button>
@@ -2555,8 +2480,8 @@ export default function AdminEAssessments() {
                     { label: "Lowest",  value: quickStats.lowest_score  ?? "—", tone: "danger" },
                   ].map(({ label, value, tone }) => (
                     <div key={label} style={{ padding: 16, background: C.bgAlt, borderRadius: 10, textAlign: "center", border: `1px solid ${C.border}` }}>
-                      <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.06em" }}>{label}</div>
-                      <div style={{ fontSize: 22, fontWeight: 800, color: tone ? C[tone] : C.textPri }}>{value}</div>
+                      <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 6 }}>{label}</div>
+                      <div style={{ fontSize: 22, fontWeight: 600, color: tone ? C[tone] : C.textPri }}>{value}</div>
                     </div>
                   ))}
                 </div>
@@ -2645,7 +2570,7 @@ export default function AdminEAssessments() {
                     padding: 16, background: C.bgAlt, borderRadius: 10,
                     border: `1px solid ${isMCQ && correct === false ? C.danger : C.border}`,
                   }}>
-                    <p style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 700, color: C.textPri }}>
+                    <p style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 600, color: C.textPri }}>
                       Q{i + 1}. {a.question_text}
                       <span style={{ marginLeft: 10, fontSize: 11, color: C.textMuted, fontWeight: 400 }}>
                         [{a.question_type} · {a.max_marks} mark{a.max_marks !== 1 ? "s" : ""}]
@@ -2655,7 +2580,7 @@ export default function AdminEAssessments() {
                     {isMCQ ? (
                       <div style={{ display: "flex", gap: 10, fontSize: 13, alignItems: "center" }}>
                         <span style={{ color: C.textMuted }}>Answer:</span>
-                        <span style={{ color: correct ? C.success : C.danger, fontWeight: 700 }}>
+                        <span style={{ color: correct ? C.success : C.danger, fontWeight: 600 }}>
                           {a.selected_answer || "No answer"}
                         </span>
                         {correct === false && (
@@ -2729,7 +2654,7 @@ export default function AdminEAssessments() {
             </div>
             {anyPrev ? (
               <>
-                <p style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 700, color: C.textPri }}>Which score should count?</p>
+                <p style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 600, color: C.textPri }}>Which score should count?</p>
                 {[
                   { v: "replace",   t: "Replace the old score",     d: "The resit result becomes the student's official mark, even if it is lower." },
                   { v: "keep_best", t: "Keep the higher of the two", d: "The official mark is whichever of the original and the resit is higher." },
@@ -2741,7 +2666,7 @@ export default function AdminEAssessments() {
                   }}>
                     <input type="radio" name="bulk-resit-policy" checked={resitPolicy === o.v} onChange={() => setResitPolicy(o.v)} style={{ marginTop: 3 }} />
                     <span>
-                      <span style={{ display: "block", fontWeight: 700, fontSize: 13, color: C.textPri }}>{o.t}</span>
+                      <span style={{ display: "block", fontWeight: 600, fontSize: 13, color: C.textPri }}>{o.t}</span>
                       <span style={{ display: "block", fontSize: 12, color: C.textMuted, marginTop: 2 }}>{o.d}</span>
                     </span>
                   </label>
@@ -2771,7 +2696,7 @@ export default function AdminEAssessments() {
 
           {resitModal.hasPrevious ? (
             <>
-              <p style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 700, color: C.textPri }}>Which score should count?</p>
+              <p style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 600, color: C.textPri }}>Which score should count?</p>
               {[
                 { v: "replace",   t: "Replace the old score",     d: "The resit result becomes the student's official mark, even if it is lower." },
                 { v: "keep_best", t: "Keep the higher of the two", d: "The official mark is whichever of the original and the resit is higher." },
@@ -2787,7 +2712,7 @@ export default function AdminEAssessments() {
                 >
                   <input type="radio" name="resit-policy" checked={resitPolicy === o.v} onChange={() => setResitPolicy(o.v)} style={{ marginTop: 3 }} />
                   <span>
-                    <span style={{ display: "block", fontWeight: 700, fontSize: 13, color: C.textPri }}>{o.t}</span>
+                    <span style={{ display: "block", fontWeight: 600, fontSize: 13, color: C.textPri }}>{o.t}</span>
                     <span style={{ display: "block", fontSize: 12, color: C.textMuted, marginTop: 2 }}>{o.d}</span>
                   </span>
                 </label>
@@ -2819,7 +2744,7 @@ export default function AdminEAssessments() {
         const n = Math.min(Math.max(parseInt(m.count, 10) || 0, 0), available);
         const target = m.teachers.find((g) => String(g.teacher_id) === String(m.teacherId));
         const field = { padding: "9px 12px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.textPri, fontSize: 13, outline: "none", width: "100%", boxSizing: "border-box" };
-        const lab = { display: "block", margin: "0 0 5px", fontSize: 12, fontWeight: 700, color: C.textMuted };
+        const lab = { display: "block", margin: "0 0 5px", fontSize: 12, fontWeight: 600, color: C.textMuted };
         return (
           <Modal title={`Allocate submissions — ${m.subjectName}`} onClose={() => setAllocateModal(null)}>
             <p style={{ margin: "0 0 14px", fontSize: 13, color: C.textMuted, lineHeight: 1.5 }}>
@@ -2866,7 +2791,7 @@ export default function AdminEAssessments() {
           <p style={{ margin: "0 0 12px", fontSize: 13, color: C.textMuted, lineHeight: 1.5 }}>
             Choose who to take unmarked work back from. It becomes unassigned so you can distribute it again. Work a teacher has already marked stays with them.
           </p>
-          <label style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", border: `1px solid ${retrieveModal.all ? C.accent : C.border}`, borderRadius: 10, cursor: "pointer", marginBottom: 8, color: C.textPri, fontWeight: 700, fontSize: 13.5 }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", border: `1px solid ${retrieveModal.all ? C.accent : C.border}`, borderRadius: 10, cursor: "pointer", marginBottom: 8, color: C.textPri, fontWeight: 600, fontSize: 13.5 }}>
             <input type="checkbox" checked={retrieveModal.all}
               onChange={(e) => setRetrieveModal((m) => ({ ...m, all: e.target.checked, picked: new Set() }))} />
             <span style={{ flex: 1 }}>All teachers</span>
@@ -2927,18 +2852,7 @@ export default function AdminEAssessments() {
    THEME TOGGLE
 ═══════════════════════════════════════════════════════════ */
 function ThemeToggle({ theme, onToggle }) {
-  const C = useC();
-  return (
-    <button
-      onClick={onToggle}
-      className="dash-icon-btn"
-      style={{ width: 34, height: 34, borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.textSec, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
-      title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-      aria-label="Toggle color theme"
-    >
-      {theme === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
-    </button>
-  );
+  return <KitThemeToggle theme={theme} onToggle={onToggle} />;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -2966,7 +2880,7 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
     <div className="dash-card" style={{ background: C.card, borderRadius: 12, padding: 18, border: `1px solid ${selected ? C.accent : C.border}` }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <p style={{ margin: "0 0 4px", fontWeight: 700, fontSize: 15, color: C.textPri, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <p style={{ margin: "0 0 4px", fontWeight: 600, fontSize: 15, color: C.textPri, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {a.title}
           </p>
           <p style={{ margin: 0, fontSize: 12, color: C.textSec }}>{a.subject}</p>
@@ -2996,14 +2910,14 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 14, padding: "10px 14px", background: C.bgAlt, borderRadius: 8, border: `1px solid ${C.border}` }}>
-        <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: isActive ? C.success : C.textMuted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: isActive ? C.success : C.textMuted, fontWeight: 600 }}>
           <IconDot size={7} /> {isActive ? "Active" : "Inactive"}
         </span>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 8, padding: "10px 14px", background: C.bgAlt, borderRadius: 8, border: `1px solid ${a.restrict_students || a.available_from || a.available_until ? C.accent : C.border}` }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: C.textPri }}>Who can sit &amp; schedule</div>
+          <div style={{ fontSize: 12, fontWeight: 600, color: C.textPri }}>Who can sit &amp; schedule</div>
           <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.4 }}>
             {a.restrict_students ? `Only ${a.allowed_count || 0} selected trainee${a.allowed_count === 1 ? "" : "s"}` : "All active trainees"}
             {" · "}
@@ -3017,7 +2931,7 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 8, padding: "10px 14px", background: C.bgAlt, borderRadius: 8, border: `1px solid ${a.desktop_only ? C.accent : C.border}` }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: C.textPri }}>Desktop only</div>
+          <div style={{ fontSize: 12, fontWeight: 600, color: C.textPri }}>Desktop only</div>
           <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.4 }}>
             {a.desktop_only ? "Only Windows & Mac computers. Phones/tablets blocked." : "Any device can take this exam."}
           </div>
@@ -3038,7 +2952,7 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
       <div style={{ marginTop: 8, padding: "10px 14px", background: C.bgAlt, borderRadius: 8, border: `1px solid ${a.require_seb ? C.accent : C.border}` }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: C.textPri }}>Require Safe Exam Browser</div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: C.textPri }}>Require Safe Exam Browser</div>
             <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.4 }}>
               {a.require_seb ? "Students can only sign in and sit this exam from Safe Exam Browser." : "Any browser can take this exam."}
             </div>
@@ -3057,7 +2971,7 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
         </div>
         {a.require_seb && (
           <div style={{ marginTop: 8, padding: 8, borderRadius: 6, border: `1px dashed ${C.border}` }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: C.textPri, marginBottom: 2 }}>SEB configuration file</div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: C.textPri, marginBottom: 2 }}>SEB configuration file</div>
             <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.4, marginBottom: 6 }}>
               {a.seb_config_name
                 ? <>Students download <b>{a.seb_config_name}</b> and open it to start the exam. Paste its Config Key below.</>
@@ -3085,7 +2999,7 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
         )}
         {a.require_seb && (
           <div style={{ marginTop: 8, padding: 8, borderRadius: 6, border: `1px dashed ${C.border}` }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: C.textPri, marginBottom: 2 }}>SEB quit password</div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: C.textPri, marginBottom: 2 }}>SEB quit password</div>
             <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.4, marginBottom: 6 }}>
               Students must type this to quit Safe Exam Browser (give it to them only when the exam ends). Applies to the automatic exam file, so students must download the file again after you change it. {a.seb_config_name ? "Your uploaded .seb file uses the password stored inside that file instead." : ""}
             </div>
@@ -3124,7 +3038,7 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
               style={{ width: "100%", boxSizing: "border-box", fontFamily: "monospace", fontSize: 11, padding: 6, borderRadius: 6, border: `1px solid ${C.border}`, background: C.bg || "transparent", color: C.textPri, resize: "vertical" }}
             />
             {!(a.seb_keys || "").trim() && (
-              <div style={{ fontSize: 11, color: C.danger || "#b45309", marginTop: 4, lineHeight: 1.4 }}>
+              <div style={{ fontSize: 11, color: C.danger, marginTop: 4, lineHeight: 1.4 }}>
                 No key saved: only a basic check is applied, which a determined student can fake. Add a key for real protection.
               </div>
             )}
@@ -3142,7 +3056,7 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
       </div>
 
       <div style={{ marginTop: 8, padding: "10px 14px", background: C.bgAlt, borderRadius: 8, border: `1px solid ${C.border}` }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: C.textPri, marginBottom: 2 }}>Exam security</div>
+        <div style={{ fontSize: 12, fontWeight: 600, color: C.textPri, marginBottom: 2 }}>Exam security</div>
         <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.4, marginBottom: 6 }}>
           ON = students must comply. Turn a switch OFF for this assessment only when needed.
         </div>
@@ -3177,7 +3091,7 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 8, padding: "10px 14px", background: C.bgAlt, borderRadius: 8, border: `1px solid ${a.music_paper ? C.accent : C.border}` }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: C.textPri }}>Music paper (drawing tools)</div>
+          <div style={{ fontSize: 12, fontWeight: 600, color: C.textPri }}>Music paper (drawing tools)</div>
           <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.4 }}>
             {a.music_paper
               ? "Students get a button to unlock the drawing pad (staves, notes, rests) on essay questions."
@@ -3201,7 +3115,7 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 8, padding: "10px 14px", background: C.bgAlt, borderRadius: 8, border: `1px solid ${a.art_paper ? C.accent : C.border}` }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: C.textPri }}>Art &amp; Craft paper (drawing tools)</div>
+          <div style={{ fontSize: 12, fontWeight: 600, color: C.textPri }}>Art &amp; Craft paper (drawing tools)</div>
           <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.4 }}>
             {a.art_paper
               ? "Students get a button to unlock the drawing pad (brushes, colours, shapes, fill) on essay questions."
@@ -3231,7 +3145,7 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
         return (
           <div key={field} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 8, padding: "10px 14px", background: C.bgAlt, borderRadius: 8, border: `1px solid ${on ? C.accent : C.border}` }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: C.textPri }}>{title}</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: C.textPri }}>{title}</div>
               <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.4 }}>{on ? onText : `Off — ${offText.charAt(0).toLowerCase()}${offText.slice(1)}`}</div>
             </div>
             <button
@@ -3282,13 +3196,13 @@ function GradeDistribution({ marks, gradingSystem }) {
 
   return (
     <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: "20px 24px", marginBottom: 24 }}>
-      <p style={{ margin: "0 0 18px", fontSize: 12, fontWeight: 700, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+      <p style={{ margin: "0 0 18px", fontSize: 12, fontWeight: 600, color: C.textMuted }}>
         Grade Distribution — {marks.length} Release{marks.length !== 1 ? "s" : ""}
       </p>
       <div style={{ display: "flex", alignItems: "flex-end", gap: 14, minHeight: 110 }}>
         {bands.map((band, i) => (
           <div key={`${band.grade}-${band.minScore}-${i}`} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: C.textSec }}>{counts[i]}</span>
+            <span style={{ fontSize: 11, fontWeight: 600, color: C.textSec }}>{counts[i]}</span>
             <div style={{
               width: "100%", minHeight: counts[i] > 0 ? 4 : 0,
               height: `${(counts[i] / max) * 64}px`,
@@ -3297,7 +3211,7 @@ function GradeDistribution({ marks, gradingSystem }) {
               borderRadius: "3px 3px 0 0",
               transition: "height 0.3s ease",
             }} />
-            <span style={{ fontSize: 13, fontWeight: 800, color: C.textPri }}>{band.grade || band.label}</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: C.textPri }}>{band.grade || band.label}</span>
             {band.grade && band.label && String(band.grade) !== String(band.label) && (
               <span style={{ fontSize: 10, color: C.textMuted, textAlign: "center", lineHeight: 1.2 }}>{band.label}</span>
             )}
@@ -3312,27 +3226,22 @@ function GradeDistribution({ marks, gradingSystem }) {
    SUB-COMPONENTS
 ═══════════════════════════════════════════════════════════ */
 function StatCard({ label, value, icon, tone }) {
-  const C = useC();
-  const tint = tone ? C[tone] : C.textPri;
+  const tint = tone ? C[tone] : C.textMuted;
   return (
-    <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "16px 18px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-      <div>
-        <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 7 }}>{label}</div>
-        <div style={{ fontSize: 26, fontWeight: 800, color: C.textPri, lineHeight: 1 }}>{value}</div>
+    <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "16px 18px", boxShadow: "var(--shadow-sm)", minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, color: "var(--text-secondary)" }}>
+        <span style={{ color: tint, display: "inline-flex" }}>{icon && React.cloneElement(icon, { size: 15 })}</span>
+        {label}
       </div>
-      <div style={{ width: 38, height: 38, borderRadius: 9, background: C.bgAlt, border: `1px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center", color: tint }}>
-        {icon}
-      </div>
+      <div className="dc-num" style={{ fontSize: 26, fontWeight: 600, letterSpacing: "-0.02em", color: "var(--text)", lineHeight: 1.1, marginTop: 8 }}>{value}</div>
     </div>
   );
 }
 
 function SectionHeader({ title, right }) {
-  const C = useC();
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "32px 0 14px" }}>
-      <h2 style={{ margin: 0, fontSize: 12, fontWeight: 700, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.1em" }}>{title}</h2>
-      <div style={{ flex: 1, height: 1, background: C.border }} />
+    <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "28px 0 12px", flexWrap: "wrap" }}>
+      <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: "var(--text)", flex: 1, minWidth: 0 }}>{title}</h2>
       {right}
     </div>
   );
@@ -3340,7 +3249,7 @@ function SectionHeader({ title, right }) {
 
 function StatusBadge({ status }) {
   const tone = { approved: "success", rejected: "danger", pending: "warning" }[String(status || "").toLowerCase()] || "warning";
-  return <Chip text={status || "pending"} tone={tone} uppercase />;
+  return <Chip text={status || "pending"} tone={tone} />;
 }
 
 /* A score does NOT mean "marked": MCQs are graded automatically, and a teacher who has
@@ -3397,7 +3306,7 @@ function AssignmentHistory({ batches, saving, onUndo }) {
   return (
     <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 16, marginBottom: 24 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <p style={{ margin: 0, fontWeight: 700, fontSize: 14, color: C.textPri }}>Recent assignments & allocations</p>
+        <p style={{ margin: 0, fontWeight: 600, fontSize: 14, color: C.textPri }}>Recent assignments & allocations</p>
         {batches.length > 5 && (
           <button type="button" onClick={() => setAll((v) => !v)} style={{ border: "none", background: "transparent", color: C.accent, cursor: "pointer", fontSize: 12, fontWeight: 600 }}>
             {all ? "Show fewer" : `Show all ${batches.length}`}
@@ -3532,17 +3441,17 @@ const teacherChipText = (g) => (g.classes.length ? `${g.teacher_name} · ${g.cla
 /* Colour-coded count used on the submission subject cards, so each state reads at a glance:
    submitted = blue · marked = amber · released = green · assigned = theme colour · unassigned = red. */
 const STAT_COLORS = {
-  submitted:  "var(--info, #3b82f6)",
-  marked:     "var(--warning, #f59e0b)",
-  released:   "var(--success, #22c55e)",
-  assigned:   "var(--primary, #6366f1)",
-  unassigned: "var(--destructive, #ef4444)",
+  submitted:  "var(--info)",
+  marked:     "var(--warning)",
+  released:   "var(--success)",
+  assigned:   "var(--primary)",
+  unassigned: "var(--destructive)",
 };
 function StatPill({ kind, count, label }) {
   const color = STAT_COLORS[kind];
   return (
     <span title={`${count} ${label || kind}`} style={{
-      display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 700, padding: "3px 9px", borderRadius: 99,
+      display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 600, padding: "3px 9px", borderRadius: 99,
       color, background: `color-mix(in srgb, ${color} 13%, transparent)`, border: `1px solid color-mix(in srgb, ${color} 38%, transparent)`,
       opacity: count ? 1 : 0.55, whiteSpace: "nowrap",
     }}>
@@ -3553,20 +3462,15 @@ function StatPill({ kind, count, label }) {
 }
 
 function Chip({ text, tone = "neutral", icon, uppercase, wrap }) {
-  const C = useC();
-  const color = tone === "neutral" ? C.textSec : C[tone] || C.textSec;
+  // Maps onto the dashboard badge; `uppercase` is accepted but ignored (sentence case throughout).
+  const kitTone = { success: "success", danger: "danger", warning: "warning", accent: "primary", info: "info" }[tone];
   return (
-    <span style={{
-      display: "inline-flex", alignItems: wrap ? "flex-start" : "center", gap: 5,
-      fontSize: 11, fontWeight: 700, padding: "3px 9px", borderRadius: wrap ? 12 : 99,
-      background: C.bgAlt, color, border: `1px solid ${C.border}`,
-      textTransform: uppercase ? "uppercase" : "none", letterSpacing: uppercase ? "0.05em" : 0,
-      // wrap: long text (a teacher with many classes) breaks onto more lines instead of running out of its card
-      whiteSpace: wrap ? "normal" : "nowrap",
-      ...(wrap ? { maxWidth: "100%", minWidth: 0, overflowWrap: "anywhere", lineHeight: 1.35, textAlign: "left" } : {}),
+    <span className="dc-badge" data-tone={kitTone} style={{
+      gap: 5, textTransform: typeof text === "string" && /^[a-z_]+$/.test(text) ? "capitalize" : undefined,
+      ...(wrap ? { whiteSpace: "normal", height: "auto", minHeight: 22, padding: "3px 9px", maxWidth: "100%", minWidth: 0, overflowWrap: "anywhere", lineHeight: 1.35, textAlign: "left", alignItems: "flex-start" } : {}),
     }}>
-      {icon || (tone !== "neutral" && <IconDot size={6} />)}
-      {wrap ? <span style={{ minWidth: 0 }}>{text}</span> : text}
+      {icon}
+      {wrap ? <span style={{ minWidth: 0 }}>{typeof text === "string" ? text.replace(/_/g, " ") : text}</span> : (typeof text === "string" ? text.replace(/_/g, " ") : text)}
     </span>
   );
 }
@@ -3582,7 +3486,7 @@ function ScoreBadge({ score, total }) {
   const pct   = (score / (total || 100)) * 100;
   const color = pct >= 70 ? C.success : pct >= 50 ? C.warning : C.danger;
   return (
-    <span style={{ fontWeight: 700, fontSize: 14, color }}>
+    <span style={{ fontWeight: 600, fontSize: 14, color }}>
       {score}<span style={{ fontSize: 12, color: C.textMuted }}>/{total}</span>
     </span>
   );
@@ -3594,12 +3498,8 @@ function GradeBadge({ grade }) {
 }
 
 function NotifPill({ n, tone = "accent" }) {
-  const C = useC();
-  return (
-    <span style={{ background: C[tone] || C.accent, color: C.bg, borderRadius: 99, fontSize: 10, fontWeight: 800, padding: "2px 7px", marginLeft: 4 }}>
-      {n}
-    </span>
-  );
+  const kitTone = { success: "success", danger: "danger", warning: "warning", accent: "primary" }[tone] || "primary";
+  return <span className="dc-badge" data-tone={kitTone} style={{ height: 19, fontSize: 11, marginLeft: 4 }}>{n}</span>;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -3634,8 +3534,8 @@ function GradingSystemTab({
     <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, marginBottom: 20, flexWrap: "wrap" }}>
         <div>
-          <h2 style={{ margin: "0 0 4px", fontSize: 19, fontWeight: 800, color: C.textPri }}>Grading System</h2>
-          <p style={{ margin: 0, fontSize: 13, color: C.textMuted, maxWidth: 620 }}>
+          <h2 style={{ margin: "0 0 4px", fontSize: 19, fontWeight: 600, color: C.textPri }}>Grading System</h2>
+          <p style={{ margin: 0, fontSize: 13, color: C.textMuted }}>
             Set the grade bands and overall-result thresholds used everywhere a score is
             turned into a grade — the printed report cards, Teacher Reports, and each
             student's own result slip. Changes apply immediately across all of them.
@@ -3693,7 +3593,7 @@ function GradingSystemTab({
 
       {/* Grade bands */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: C.textPri }}>Subject / Score Grade Bands</h3>
+        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: C.textPri }}>Subject / Score Grade Bands</h3>
         <MiniBtn icon={<IconPlusCircle size={13} />} onClick={onAddGradeBand}>Add band</MiniBtn>
       </div>
       <p style={{ margin: "0 0 10px", fontSize: 12, color: C.textMuted }}>
@@ -3745,7 +3645,7 @@ function GradingSystemTab({
 
       {/* Overall result bands */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: C.textPri }}>Overall Result Bands</h3>
+        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: C.textPri }}>Overall Result Bands</h3>
         <MiniBtn icon={<IconPlusCircle size={13} />} onClick={onAddOverallBand}>Add band</MiniBtn>
       </div>
       <p style={{ margin: "0 0 10px", fontSize: 12, color: C.textMuted }}>
@@ -3865,7 +3765,7 @@ function ActivityLogTab({ assessments }) {
   return (
     <>
       <div style={{ marginBottom: 14 }}>
-        <h2 style={{ margin: "0 0 4px", fontSize: 18, fontWeight: 800, color: C.textPri }}>Activity Log</h2>
+        <h2 style={{ margin: "0 0 4px", fontSize: 18, fontWeight: 600, color: C.textPri }}>Activity Log</h2>
         <p style={{ margin: 0, fontSize: 13, color: C.textSec }}>
           Every student, teacher and admin action in the exam module — who did it, what, when, from where. Passwords and students' answers are never recorded.
         </p>
@@ -3975,7 +3875,7 @@ function StepTracker({ step, locked }) {
               <span style={{
                 width: 16, height: 16, borderRadius: "50%", boxSizing: "border-box",
                 background: cur || done ? color : "transparent", border: `2px solid ${color}`,
-                color: "#fff", fontSize: 10, fontWeight: 800, lineHeight: "12px", textAlign: "center",
+                color: "#fff", fontSize: 10, fontWeight: 600, lineHeight: "12px", textAlign: "center",
               }}>{done ? "✓" : cur && locked ? "!" : ""}</span>
               <span style={{ fontSize: 9.5, marginTop: 3, fontWeight: cur ? 800 : 500, color: cur ? color : C.textMuted, whiteSpace: "nowrap" }}>{name}</span>
             </div>
@@ -4076,6 +3976,7 @@ async function downloadSessionsPdf(rows, filename, title = "Device Sessions") {
 }
 
 function DeviceSessionsPanel({ sessions, saving, onUnlock, onBulkUnlock, onStop, onSubmit, onBulkStop, onBulkSubmit, onCancelResit, onPhotos }) {
+  const askConfirm = useConfirm();
   const C = useC();
   const [q, setQ] = useState("");
   const [assessmentId, setAssessmentId] = useState("");
@@ -4129,9 +4030,9 @@ function DeviceSessionsPanel({ sessions, saving, onUnlock, onBulkUnlock, onStop,
   const stamp = new Date().toISOString().slice(0, 10);
   const filterNote = q.trim() || assessmentId ? " (current search/filter)" : "";
 
-  const confirmUnlock = (rows, label) => {
+  const confirmUnlock = async (rows, label) => {
     if (!rows.length) return;
-    if (!window.confirm(`Unlock ${label} (${rows.length} device${rows.length === 1 ? "" : "s"})?\n\nEach student will see a Resume button and can continue on the device they choose.`)) return;
+    if (!(await askConfirm(`Unlock ${label} (${rows.length} device${rows.length === 1 ? "" : "s"})?\n\nEach student will see a Resume button and can continue on the device they choose.`))) return;
     onBulkUnlock(rows.map((r) => r.id));
   };
 
@@ -4144,7 +4045,7 @@ function DeviceSessionsPanel({ sessions, saving, onUnlock, onBulkUnlock, onStop,
         <div style={{ fontSize: 11, color: C.textMuted }}>{[s.student_class, s.student_username].filter(Boolean).join(" · ") || "—"}</div>
       </>) };
     const assessment = { label: "Assessment", render: (s) => <span style={{ color: C.textSec, fontSize: 13 }}>{s.assessment_title || "—"}</span> };
-    const token = { label: "Token", render: (s) => <span style={{ fontFamily: "monospace", fontWeight: 700, letterSpacing: "0.08em", color: C.textPri }}>{s.token}</span> };
+    const token = { label: "Token", render: (s) => <span style={{ fontFamily: "monospace", fontWeight: 600, letterSpacing: "0.08em", color: C.textPri }}>{s.token}</span> };
     const step = { label: "Step", render: (s) => (
       <div style={{ minWidth: 230 }}>
         <StepTracker step={s.step} locked={s.group === "locked"} />
@@ -4208,8 +4109,8 @@ function DeviceSessionsPanel({ sessions, saving, onUnlock, onBulkUnlock, onStop,
           return (
             <div key={g.key}
               style={{ display: "inline-flex", alignItems: "baseline", gap: 8, fontFamily: "inherit", color }}>
-              <span style={{ fontSize: 34, fontWeight: 900, lineHeight: 1, color }}>{byGroup[g.key].length}{byGroup[g.key].length !== totals[g.key] ? <span style={{ fontSize: 15, fontWeight: 700, opacity: 0.7 }}> / {totals[g.key]}</span> : null}</span>
-              <span style={{ fontSize: 14, fontWeight: 800, letterSpacing: "0.04em", textTransform: "uppercase", color }}>{g.title}</span>
+              <span style={{ fontSize: 34, fontWeight: 600, lineHeight: 1, color }}>{byGroup[g.key].length}{byGroup[g.key].length !== totals[g.key] ? <span style={{ fontSize: 15, fontWeight: 600, opacity: 0.7 }}> / {totals[g.key]}</span> : null}</span>
+              <span style={{ fontSize: 14, fontWeight: 600, color }}>{g.title}</span>
             </div>
           );
         })}
@@ -4244,7 +4145,7 @@ function DeviceSessionsPanel({ sessions, saving, onUnlock, onBulkUnlock, onStop,
           <div key={g.key} id={`dev-group-${g.key}`} style={{ marginBottom: 16 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 15, fontWeight: 800, color: C.textPri }}>{g.title}</span>
+                <span style={{ fontSize: 15, fontWeight: 600, color: C.textPri }}>{g.title}</span>
                 <Chip text={String(rows.length)} tone={g.tone} />
               </div>
               <span style={{ fontSize: 12, color: C.textMuted, flex: "1 1 200px" }}>{g.hint}</span>
@@ -4342,19 +4243,19 @@ function LiveActivityModal({ sess, saving, onClose, onStop, onSubmit, onUnlock }
   const statusTone = { active: "success", locked: "danger", ended: "accent", issued: "neutral" }[status] || "neutral";
   const statusText = { active: "Active", locked: "Locked / stopped", ended: "Submitted", issued: "Not started" }[status] || status;
   const stat = { padding: "9px 12px", background: C.bgAlt, borderRadius: 8, minWidth: 110 };
-  const statLabel = { fontSize: 10.5, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 };
-  const statVal = { fontSize: 14, fontWeight: 700, color: C.textPri, marginTop: 2 };
+  const statLabel = { fontSize: 10.5, color: C.textMuted, fontWeight: 600 };
+  const statVal = { fontSize: 14, fontWeight: 600, color: C.textPri, marginTop: 2 };
   const tabBtn = (k, label) => (
-    <button onClick={() => setTab(k)} style={{ padding: "7px 14px", borderRadius: 7, border: `1px solid ${C.border}`, cursor: "pointer", fontSize: 12.5, fontWeight: 700,
+    <button onClick={() => setTab(k)} style={{ padding: "7px 14px", borderRadius: 7, border: `1px solid ${C.border}`, cursor: "pointer", fontSize: 12.5, fontWeight: 600,
       background: tab === k ? C.bgAlt : "transparent", color: tab === k ? C.textPri : C.textMuted }}>{label}</button>
   );
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 60, background: C.bg, display: "flex", alignItems: "stretch", overflowY: "auto" }}>
+    <div className="dc-overlay-page" style={{ display: "flex", alignItems: "stretch" }}>
       <div style={{ background: C.bg, border: "none", borderRadius: 0, padding: "24px 28px 40px", width: "100%", minHeight: "100%", boxSizing: "border-box" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 14 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: C.textPri }}>{live.student_name || `Student #${live.student_id}`}</h2>
+            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 600, color: C.textPri }}>{live.student_name || `Student #${live.student_id}`}</h2>
             <div style={{ fontSize: 12.5, color: C.textMuted, marginTop: 3 }}>
               {[live.student_class, live.assessment_title, live.subject_name].filter(Boolean).join(" · ")}
             </div>
@@ -4430,11 +4331,12 @@ function LiveActivityModal({ sess, saving, onClose, onStop, onSubmit, onUnlock }
 }
 
 function EmptyState({ icon, text }) {
-  const C = useC();
   return (
-    <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: "56px 24px", textAlign: "center", marginBottom: 24 }}>
-      <div style={{ display: "flex", justifyContent: "center", marginBottom: 14, color: C.textMuted }}>{icon}</div>
-      <p style={{ color: C.textSec, fontSize: 14, margin: 0 }}>{text}</p>
+    <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "48px 24px", textAlign: "center", marginBottom: 24 }}>
+      <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 44, height: 44, borderRadius: 12, background: "var(--hover)", color: "var(--text-muted)", marginBottom: 12 }}>
+        {icon && React.isValidElement(icon) ? React.cloneElement(icon, { size: 20 }) : icon}
+      </div>
+      <p style={{ color: "var(--text-secondary)", fontSize: 14, margin: 0 }}>{text}</p>
     </div>
   );
 }
@@ -4450,9 +4352,8 @@ function MetaRow({ label, value }) {
 }
 
 function Th({ children }) {
-  const C = useC();
   return (
-    <th style={{ padding: "11px 14px", textAlign: "left", fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: `1px solid ${C.border}`, whiteSpace: "nowrap", background: C.bgAlt }}>
+    <th style={{ padding: "10px 14px", textAlign: "left", fontSize: 12.5, fontWeight: 500, color: "var(--text-muted)", borderBottom: "1px solid var(--border)", whiteSpace: "nowrap", background: "var(--hover)" }}>
       {children}
     </th>
   );
@@ -4478,35 +4379,24 @@ function DetailRow({ label, value }) {
 }
 
 function ActionButton({ children, icon, onClick, primary }) {
-  const C = useC();
   return (
-    <button onClick={onClick} className="btn-hover" style={{
-      display: "inline-flex", alignItems: "center", gap: 7,
-      padding: "8px 14px", borderRadius: 8,
-      border: `1px solid ${primary ? C.accent : C.border}`,
-      background: primary ? C.accent : C.card,
-      color: primary ? C.white : C.textSec,
-      fontWeight: 600, fontSize: 13, cursor: "pointer",
-    }}>
+    <button type="button" onClick={onClick} className={`dc-btn ${primary ? "dc-btn-primary" : "dc-btn-secondary"}`}>
       {icon}{children}
     </button>
   );
 }
 
 function MiniBtn({ children, icon, onClick, tone, grow, full, neutral, title, style, disabled }) {
-  const C = useC();
-  const color = neutral || !tone ? C.textSec : C[tone] || C.textSec;
+  const color = neutral || !tone ? undefined : C[tone];
   return (
-    <button onClick={onClick} title={title} disabled={disabled} className="btn-hover" style={{
-      display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5,
-      padding: children ? "7px 12px" : "7px 9px", borderRadius: 7,
-      border: `1px solid ${C.border}`, background: C.bgAlt, color,
-      fontWeight: 600, fontSize: 12, cursor: disabled ? "not-allowed" : "pointer",
-      opacity: disabled ? 0.45 : 1,
-      flex: grow ? 1 : full ? "1 1 100%" : "0 0 auto",
-      width: full ? "100%" : undefined,
-      ...style,
-    }}>
+    <button type="button" onClick={onClick} title={title} aria-label={!children && title ? title : undefined} disabled={disabled}
+      className="dc-btn dc-btn-secondary dc-btn-sm"
+      style={{
+        color, padding: children ? undefined : "0 8px",
+        flex: grow ? 1 : full ? "1 1 100%" : "0 0 auto",
+        width: full ? "100%" : undefined,
+        ...style,
+      }}>
       {icon}{children}
     </button>
   );
@@ -4518,9 +4408,9 @@ function ResitSelectionBar({ count, onAllow, onClear }) {
   return (
     <div role="region" aria-label="Bulk resit" style={{
       display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14, padding: "10px 14px",
-      borderRadius: 12, border: `1px solid ${C.accent}`, background: "var(--primary-tint, transparent)",
+      borderRadius: "var(--radius-sm)", border: "1px solid color-mix(in srgb, var(--primary) 30%, transparent)", background: "var(--primary-tint)",
     }}>
-      <strong style={{ fontSize: 13.5, color: C.textPri }}>{count} selected</strong>
+      <span className="dc-num" style={{ fontSize: 13.5, fontWeight: 600, color: C.textPri }}>{count} selected</span>
       <span style={{ flex: 1 }} />
       <MiniBtn tone="warning" icon={<IconZap size={12} />} onClick={onAllow}>Allow resit ({count})</MiniBtn>
       <MiniBtn neutral onClick={onClear}>Clear</MiniBtn>
@@ -4554,23 +4444,12 @@ function DropDivider() {
 }
 
 function FieldLabel({ children }) {
-  const C = useC();
-  return (
-    <p style={{ margin: "0 0 6px", fontSize: 12, fontWeight: 700, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-      {children}
-    </p>
-  );
+  return <p className="dc-field-label" style={{ margin: "0 0 6px" }}>{children}</p>;
 }
 
 function SaveButton({ onClick, loading, label, icon }) {
-  const C = useC();
   return (
-    <button onClick={onClick} disabled={loading} style={{
-      width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-      padding: 13, border: "none", borderRadius: 9,
-      background: loading ? C.textMuted : C.accent, color: C.white,
-      fontWeight: 700, fontSize: 14, cursor: loading ? "not-allowed" : "pointer", marginTop: 8,
-    }}>
+    <button type="button" onClick={onClick} disabled={loading} className="dc-btn dc-btn-primary dc-btn-lg" style={{ width: "100%", justifyContent: "center", marginTop: 8 }}>
       {loading ? "Please wait…" : <>{icon}{label}</>}
     </button>
   );
@@ -4623,7 +4502,7 @@ function AccessScheduleForm({ a, data, onSave }) {
   const radio = (on, label, hint, onClick) => (
     <label onClick={onClick} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", borderRadius: 8, cursor: "pointer", marginBottom: 8, background: C.bgAlt, border: `1px solid ${on ? C.accent : C.border}` }}>
       <input type="radio" readOnly checked={on} style={{ marginTop: 3, accentColor: C.accent }} />
-      <span><div style={{ fontSize: 13, fontWeight: 700, color: C.textPri }}>{label}</div><div style={{ fontSize: 11.5, color: C.textMuted }}>{hint}</div></span>
+      <span><div style={{ fontSize: 13, fontWeight: 600, color: C.textPri }}>{label}</div><div style={{ fontSize: 11.5, color: C.textMuted }}>{hint}</div></span>
     </label>
   );
 
@@ -4678,7 +4557,7 @@ function AccessScheduleForm({ a, data, onSave }) {
         )}
       </div>
 
-      {err && <div style={{ color: C.danger || "#b45309", fontSize: 12.5, marginTop: 6 }}>{err}</div>}
+      {err && <div style={{ color: C.danger, fontSize: 12.5, marginTop: 6 }}>{err}</div>}
       <SaveButton onClick={submit} loading={saving} label="Save" />
     </div>
   );
@@ -4756,7 +4635,7 @@ function StudentActivationPanel({ showToast }) {
       background: filter === key ? C.accent : C.bgAlt, color: filter === key ? "#fff" : C.textSec,
     }}>{label} ({n})</button>
   );
-  const th = { textAlign: "left", padding: "8px 10px", fontSize: 11, fontWeight: 700, color: C.textMuted, borderBottom: `1px solid ${C.border}`, whiteSpace: "nowrap" };
+  const th = { textAlign: "left", padding: "8px 10px", fontSize: 11, fontWeight: 600, color: C.textMuted, borderBottom: `1px solid ${C.border}`, whiteSpace: "nowrap" };
   const td = { padding: "8px 10px", fontSize: 12.5, color: C.textPri, borderBottom: `1px solid ${C.border}`, whiteSpace: "nowrap" };
 
   if (rows === null) return <div style={{ padding: 20, textAlign: "center", fontSize: 13 }}>Loading…</div>;
@@ -4765,8 +4644,8 @@ function StudentActivationPanel({ showToast }) {
     <div>
       <div style={{ marginBottom: 18 }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: C.textPri }}>Students</h2>
-          <p style={{ margin: "6px 0 0", color: C.textSec, fontSize: 13, maxWidth: 640, lineHeight: 1.6 }}>
+          <h2 style={{ margin: 0, fontSize: 19, fontWeight: 600, color: C.textPri }}>Students</h2>
+          <p style={{ margin: "6px 0 0", color: C.textSec, fontSize: 13, lineHeight: 1.6 }}>
             Deactivating a student blocks them from <b>all</b> e-assessments — they won't see, sign in to or start any paper.
             Their portal account is not affected. Search by name, admission no., username, class, phone, email… anything.
           </p>
@@ -4812,7 +4691,7 @@ function StudentActivationPanel({ showToast }) {
                 <td style={td}>{s.phone || "—"}</td>
                 <td style={td}>{s.email || "—"}</td>
                 <td style={td}>
-                  <span style={{ fontWeight: 700, color: s.deactivated ? C.danger : C.success }}>{s.deactivated ? "Deactivated" : "Active"}</span>
+                  <span style={{ fontWeight: 600, color: s.deactivated ? C.danger : C.success }}>{s.deactivated ? "Deactivated" : "Active"}</span>
                   {!s.account_active && <div style={{ fontSize: 10.5, color: C.textMuted }}>account inactive</div>}
                 </td>
                 <td style={td}>
@@ -4839,6 +4718,7 @@ function StudentActivationPanel({ showToast }) {
    arrives later. Teachers see only the questions they were given.
 ═══════════════════════════════════════════════════════════ */
 function SplitMarkingModal({ startAssessmentId, assessments, assignedTeachers, allTeachers, onClose, showToast, onSaved }) {
+  const askConfirm = useConfirm();
   const C = useC();
   const [aid, setAid] = useState(startAssessmentId || "");
   const [questions, setQuestions] = useState([]);
@@ -4910,7 +4790,7 @@ function SplitMarkingModal({ startAssessmentId, assessments, assignedTeachers, a
   };
 
   const clearAll = async () => {
-    if (!window.confirm("Remove the split for this paper? Answers a teacher has already marked stay with them; the rest go back to normal assignment.")) return;
+    if (!(await askConfirm("Remove the split for this paper? Answers a teacher has already marked stay with them; the rest go back to normal assignment."))) return;
     setSaving(true);
     try {
       const r = await API.delete(`/e-assessments/admin/assessments/${aid}/split`);
@@ -4924,10 +4804,10 @@ function SplitMarkingModal({ startAssessmentId, assessments, assignedTeachers, a
 
   const sel = { padding: "8px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.bgAlt, color: C.textPri, fontSize: 13, minWidth: 0 };
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 50, background: C.bg, display: "flex", alignItems: "stretch", overflowY: "auto" }}>
+    <div className="dc-overlay-page" style={{ display: "flex", alignItems: "stretch" }}>
       <div style={{ background: C.bg, border: "none", borderRadius: 0, padding: "24px 28px 40px", width: "100%", minHeight: "100%", boxSizing: "border-box" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-          <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: C.textPri }}>Split marking</h2>
+          <h2 style={{ margin: 0, fontSize: 17, fontWeight: 600, color: C.textPri }}>Split marking</h2>
           <button style={{ background: "none", border: `1px solid ${C.border}`, color: C.textMuted, cursor: "pointer", width: 30, height: 30, borderRadius: 7, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={onClose}><IconX size={14} /></button>
         </div>
         <p style={{ margin: "0 0 14px", fontSize: 12.5, color: C.textSec, lineHeight: 1.5 }}>
@@ -4987,7 +4867,7 @@ function SplitMarkingModal({ startAssessmentId, assessments, assignedTeachers, a
 
             <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
               <button onClick={save} disabled={saving || !parts.length}
-                style={{ flex: 1, minWidth: 180, padding: 12, border: "none", borderRadius: 9, background: saving || !parts.length ? C.textMuted : C.accent, color: C.white || "#fff", fontWeight: 700, fontSize: 14, cursor: saving || !parts.length ? "not-allowed" : "pointer" }}>
+                style={{ flex: 1, minWidth: 180, padding: 12, border: "none", borderRadius: 9, background: saving || !parts.length ? C.textMuted : C.accent, color: C.white, fontWeight: 600, fontSize: 14, cursor: saving || !parts.length ? "not-allowed" : "pointer" }}>
                 {saving ? "Please wait…" : "Save split & allocate"}
               </button>
               {questions.some((q) => q.teacher_id) && <MiniBtn tone="danger" disabled={saving} onClick={clearAll}>Remove split</MiniBtn>}
@@ -5003,26 +4883,8 @@ function SplitMarkingModal({ startAssessmentId, assessments, assignedTeachers, a
 }
 
 function Modal({ title, children, onClose }) {
-  const C = useC();
-  // Full-screen page (not a popup): Esc goes back, the header stays put while the body scrolls.
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 50, background: C.bg, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "14px 28px", borderBottom: `1px solid ${C.border}`, background: C.card, flexShrink: 0 }}>
-        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: C.textPri }}>{title}</h2>
-        <button style={{ background: "none", border: `1px solid ${C.border}`, color: C.textMuted, cursor: "pointer", height: 34, padding: "0 12px", borderRadius: 8, display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700 }} onClick={onClose} aria-label="Close">
-          <IconX size={14} /> Close
-        </button>
-      </div>
-      <div style={{ flex: 1, overflowY: "auto", padding: "24px 28px 48px", boxSizing: "border-box", width: "100%" }}>
-        {children}
-      </div>
-    </div>
-  );
+  // Full-screen page under the global NavBar (not a popup). Esc goes back.
+  return <PageOverlay title={title} onClose={onClose} backLabel="Close">{children}</PageOverlay>;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -5127,7 +4989,7 @@ function ReportFormSubjectsModal({ onClose, showToast }) {
           </div>
 
           <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, maxHeight: 340, overflowY: "auto" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 78px", gap: 8, padding: "8px 12px", borderBottom: `1px solid ${C.border}`, ...small, fontWeight: 700, position: "sticky", top: 0, background: C.card }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 78px", gap: 8, padding: "8px 12px", borderBottom: `1px solid ${C.border}`, ...small, fontWeight: 600, position: "sticky", top: 0, background: C.card }}>
               <span>Show on report form</span><span style={{ textAlign: "center" }}>Optional</span>
             </div>
             {visible.length === 0 && <p style={{ ...small, padding: 12, margin: 0 }}>No subjects found.</p>}
@@ -5139,13 +5001,13 @@ function ReportFormSubjectsModal({ onClose, showToast }) {
                   <span>{r.code ? <span style={{ color: C.textMuted, marginRight: 6 }}>{r.code}</span> : null}{r.name}
                     {r.split && (
                       <span title="Saved as a split / concurrent paper: listed, but the subject counts once in the total and average"
-                        style={{ marginLeft: 8, fontSize: 10.5, fontWeight: 700, color: "#1d4ed8", border: "1px solid #bfdbfe", borderRadius: 10, padding: "1px 7px" }}>
+                        style={{ marginLeft: 8, fontSize: 10.5, fontWeight: 600, color: "var(--info)", background: "var(--info-tint)", border: "1px solid transparent", borderRadius: 10, padding: "1px 7px" }}>
                         SPLIT{r.paper_label ? ` · ${r.paper_label}` : ""}
                       </span>
                     )}
                     {r.possible_split && (
                       <span title="The name looks like one paper of a split subject but it is not saved as split. Open the Main Examination → the subject → Edit and tick “Concurrent / split paper”."
-                        style={{ marginLeft: 8, fontSize: 10.5, fontWeight: 700, color: "#b45309", border: "1px solid #fcd34d", borderRadius: 10, padding: "1px 7px" }}>
+                        style={{ marginLeft: 8, fontSize: 10.5, fontWeight: 600, color: "var(--warning)", background: "var(--warning-tint)", border: "1px solid transparent", borderRadius: 10, padding: "1px 7px" }}>
                         POSSIBLE SPLIT — not saved
                       </span>
                     )}
@@ -5181,6 +5043,7 @@ function ReportFormSubjectsModal({ onClose, showToast }) {
      • A main exam    -> every subject scheduled in it, with its marks
 ═══════════════════════════════════════════════════════════ */
 function ReportCardMarksModal({ onClose, showToast }) {
+  const askConfirm = useConfirm();
   const C = useC();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -5240,7 +5103,7 @@ function ReportCardMarksModal({ onClose, showToast }) {
 
   const release = async () => {
     if (!rel?.complete || !rel.ready) return;
-    if (!window.confirm(`Release ${rel.ready} marked result${rel.ready === 1 ? "" : "s"} to the marks table? Students will be notified and the report card will show them.`)) return;
+    if (!(await askConfirm(`Release ${rel.ready} marked result${rel.ready === 1 ? "" : "s"} to the marks table? Students will be notified and the report card will show them.`))) return;
     setReleasing(true);
     try {
       const { data } = await API.put("/e-assessments/admin/report-card-release");
@@ -5262,7 +5125,7 @@ function ReportCardMarksModal({ onClose, showToast }) {
       <label style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer" }}>
         <input type="radio" checked={mode === value} onChange={() => setMode(value)} style={{ marginTop: 3 }} />
         <span>
-          <span style={{ display: "block", fontWeight: 700, color: C.textPri, fontSize: 14 }}>{title}</span>
+          <span style={{ display: "block", fontWeight: 600, color: C.textPri, fontSize: 14 }}>{title}</span>
           <span style={{ display: "block", color: C.textMuted, fontSize: 12, marginTop: 2 }}>{hint}</span>
         </span>
       </label>
@@ -5296,7 +5159,7 @@ function ReportCardMarksModal({ onClose, showToast }) {
 
           {savedMode !== "none" && (
             <div style={{ marginTop: 22, paddingTop: 18, borderTop: `1px solid ${C.border}` }}>
-              <div style={{ fontWeight: 800, color: C.textPri, fontSize: 14, marginBottom: 4 }}>
+              <div style={{ fontWeight: 600, color: C.textPri, fontSize: 14, marginBottom: 4 }}>
                 Release marks — “{opts.current?.name}”
               </div>
               <p style={{ color: C.textMuted, fontSize: 12, margin: "0 0 10px" }}>
@@ -5312,7 +5175,7 @@ function ReportCardMarksModal({ onClose, showToast }) {
                       return (
                         <div key={it.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 12px", fontSize: 13, borderBottom: `1px solid ${C.border}`, color: C.textPri }}>
                           <span>{it.subject || it.title}</span>
-                          <span style={{ color: it.total === 0 ? C.textMuted : done ? C.success || "#16a34a" : C.warning || "#d97706", fontWeight: 600 }}>
+                          <span style={{ color: it.total === 0 ? C.textMuted : done ? C.success : C.warning, fontWeight: 600 }}>
                             {it.total === 0 ? "no submissions"
                               : done ? (it.ready ? `marked · ${it.ready} to release` : "released")
                               : `${it.unmarked + it.remark_open} left to mark`}
@@ -5321,11 +5184,11 @@ function ReportCardMarksModal({ onClose, showToast }) {
                       );
                     })}
                   </div>
-                  {rel.reason && <p style={{ color: C.warning || "#d97706", fontSize: 12.5, margin: "0 0 10px" }}>{rel.reason}</p>}
+                  {rel.reason && <p style={{ color: C.warning, fontSize: 12.5, margin: "0 0 10px" }}>{rel.reason}</p>}
                   {unsaved && <p style={{ color: C.textMuted, fontSize: 12, margin: "0 0 10px" }}>You changed the selection — save it first. This section is about the saved one.</p>}
                   <button onClick={release} disabled={releasing || unsaved || !rel.complete || !rel.ready}
                     style={{
-                      width: "100%", padding: 13, border: "none", borderRadius: 9, fontWeight: 700, fontSize: 14,
+                      width: "100%", padding: 13, border: "none", borderRadius: 9, fontWeight: 600, fontSize: 14,
                       background: (!rel.complete || !rel.ready || unsaved) ? C.textMuted : C.accent, color: C.white,
                       cursor: (!rel.complete || !rel.ready || unsaved || releasing) ? "not-allowed" : "pointer",
                       opacity: (!rel.complete || !rel.ready || unsaved) ? 0.55 : 1,
@@ -5343,19 +5206,16 @@ function ReportCardMarksModal({ onClose, showToast }) {
 }
 
 function ModalInput({ value, onChange, placeholder, type = "text" }) {
-  const C = useC();
   return (
-    <input type={type} value={value} placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
-      style={{ width: "100%", padding: "10px 13px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.bgAlt, color: C.textPri, fontSize: 14, outline: "none", marginBottom: 14, boxSizing: "border-box" }} />
+    <input type={type} value={value} placeholder={placeholder} className="dc-input"
+      onChange={(e) => onChange(e.target.value)} style={{ marginBottom: 14 }} />
   );
 }
 
 function ModalSelect({ value, onChange, options, placeholder }) {
-  const C = useC();
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)}
-      style={{ width: "100%", padding: "10px 13px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.bgAlt, color: value ? C.textPri : C.textMuted, fontSize: 14, outline: "none", marginBottom: 14, boxSizing: "border-box", cursor: "pointer" }}>
+    <select value={value} onChange={(e) => onChange(e.target.value)} className="dc-select"
+      style={{ marginBottom: 14, color: value ? undefined : "var(--text-muted)" }}>
       <option value="">{placeholder}</option>
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
@@ -5414,7 +5274,7 @@ function CheckList({ items, value, onChange, allLabel = "Select all" }) {
   const rowStyle = { display: "flex", alignItems: "center", gap: 10, padding: "7px 12px", fontSize: 13, color: C.textPri, cursor: "pointer" };
   return (
     <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, background: C.card, marginBottom: 14, overflow: "hidden" }}>
-      <label style={{ ...rowStyle, background: C.bgAlt, fontWeight: 700, borderBottom: `1px solid ${C.border}` }}>
+      <label style={{ ...rowStyle, background: C.bgAlt, fontWeight: 600, borderBottom: `1px solid ${C.border}` }}>
         <input type="checkbox" checked={all} onChange={() => onChange(all ? [] : items.map((i) => i.value))} style={{ accentColor: C.accent }} />
         {allLabel} ({items.length})
         <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500, color: C.textMuted }}>{value.length} selected</span>
@@ -5459,7 +5319,7 @@ function ClassMultiSelect({ value, onChange, classes }) {
       {classes.length > 0 && (
         <label style={{
           display: "flex", alignItems: "center", gap: 9, padding: "7px 13px",
-          cursor: "pointer", fontSize: 13.5, fontWeight: 700, color: C.textPri,
+          cursor: "pointer", fontSize: 13.5, fontWeight: 600, color: C.textPri,
           borderBottom: `1px solid ${C.border}`,
         }}>
           <input type="checkbox" checked={isAll} onChange={toggleAll} style={{ cursor: "pointer" }} />
@@ -5516,7 +5376,7 @@ function SubjectMultiSelect({ value, onChange, subjects }) {
       {subjects.length > 0 && (
         <label style={{
           display: "flex", alignItems: "center", gap: 9, padding: "7px 13px",
-          cursor: "pointer", fontSize: 13.5, fontWeight: 700, color: C.textPri,
+          cursor: "pointer", fontSize: 13.5, fontWeight: 600, color: C.textPri,
           borderBottom: `1px solid ${C.border}`,
         }}>
           <input type="checkbox" checked={isAll} onChange={toggleAll} style={{ cursor: "pointer" }} />
@@ -5607,7 +5467,7 @@ function AssessmentTargetSelect({ value, onChange, classes, classesByYear }) {
         );
       })}
 
-      <div style={{ padding: "8px 13px 4px", fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: C.textMuted, borderTop: `1px solid ${C.border}` }}>
+      <div style={{ padding: "8px 13px 4px", fontSize: 11, fontWeight: 600, color: C.textMuted, borderTop: `1px solid ${C.border}` }}>
         Or specific classes
       </div>
       {!classes.length && <span style={{ display: "block", padding: "6px 13px 10px", fontSize: 13, color: C.textMuted }}>No classes found</span>}
@@ -5633,11 +5493,10 @@ function AssessmentTargetSelect({ value, onChange, classes, classesByYear }) {
 ═══════════════════════════════════════════════════════════ */
 function s(C) {
   return {
-    page:       { minHeight: "100vh", background: C.bg, color: C.textPri, padding: "28px 28px 80px", fontFamily: "'Inter', system-ui, sans-serif", maxWidth: "100%", margin: "0 auto", transition: "background .15s ease, color .15s ease" },
-    spinner:    { width: 38, height: 38, border: `3px solid ${C.border}`, borderTop: `3px solid ${C.accent}`, borderRadius: "50%" },
-    toast:      { position: "fixed", top: 22, right: 22, zIndex: 999, padding: "12px 16px", borderRadius: 10, border: "1px solid", background: C.card, display: "flex", alignItems: "center", gap: 10, boxShadow: "0 10px 30px rgba(0,0,0,.3)", minWidth: 220 },
+    page:       { minHeight: "100vh", background: C.bg, color: C.textPri },
+    toast:      { position: "fixed", top: "calc(var(--navbar-h, 0px) + 16px)", right: 16, zIndex: 999, padding: "12px 16px", borderRadius: 10, border: "1px solid", background: C.card, display: "flex", alignItems: "center", gap: 10, boxShadow: "var(--shadow-lg)", minWidth: 220 },
     header:     { display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 20, marginBottom: 32 },
-    pageTitle:  { margin: "10px 0 4px", fontSize: 25, fontWeight: 800, color: C.textPri, letterSpacing: "-0.01em" },
+    pageTitle:  { margin: "10px 0 4px", fontSize: 25, fontWeight: 600, color: C.textPri, letterSpacing: "-0.01em" },
     pageSub:    { margin: 0, fontSize: 13, color: C.textSec, lineHeight: 1.5 },
     backBtn:    { display: "flex", alignItems: "center", gap: 6, padding: "6px 12px", border: `1px solid ${C.border}`, borderRadius: 7, background: C.card, color: C.textSec, cursor: "pointer", fontSize: 12, marginBottom: 8 },
     tabBar:     { display: "flex", gap: 2, marginBottom: 28, borderBottom: `1px solid ${C.border}`, flexWrap: "wrap" },
@@ -5645,26 +5504,26 @@ function s(C) {
     tabActive:  { color: C.textPri, borderBottom: `2px solid ${C.accent}` },
     filterRow:  { display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 24 },
     searchWrap: { position: "relative", display: "flex", alignItems: "center", flex: 1, minWidth: 220 },
-    searchInput:{ flex: 1, padding: "9px 34px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.textPri, fontSize: 14, outline: "none" },
+    searchInput:{ flex: 1, height: 38, padding: "0 34px", borderRadius: "var(--radius-sm)", border: `1px solid ${C.border}`, background: C.card, color: C.textPri, fontSize: 14, outline: "none" },
     clearBtn:   { position: "absolute", right: 10, background: "none", border: "none", color: C.textMuted, cursor: "pointer", display: "flex" },
-    select:     { padding: "9px 12px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.textSec, fontSize: 13, outline: "none", cursor: "pointer" },
+    select:     { height: 38, padding: "0 12px", borderRadius: "var(--radius-sm)", border: `1px solid ${C.border}`, background: C.card, color: C.textSec, fontSize: 13, outline: "none", cursor: "pointer" },
     iconBtn:    { padding: "8px 10px", border: `1px solid ${C.border}`, borderRadius: 8, background: C.card, color: C.textSec, cursor: "pointer", display: "flex", alignItems: "center" },
-    bulkBtn:    { display: "flex", alignItems: "center", gap: 6, padding: "9px 14px", border: `1px solid ${C.border}`, borderRadius: 8, background: C.card, color: C.textSec, fontWeight: 600, cursor: "pointer", fontSize: 13 },
-    saveBtn:    { width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: 13, border: "none", borderRadius: 9, background: C.accent, color: C.white, fontWeight: 700, fontSize: 14, cursor: "pointer" },
+    bulkBtn:    { display: "flex", alignItems: "center", gap: 6, height: 38, padding: "0 14px", border: `1px solid ${C.border}`, borderRadius: "var(--radius-sm)", background: C.card, color: C.textSec, fontWeight: 600, cursor: "pointer", fontSize: 13 },
+    saveBtn:    { width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: 13, border: "none", borderRadius: 9, background: C.accent, color: C.white, fontWeight: 600, fontSize: 14, cursor: "pointer" },
     statsGrid:  { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginBottom: 26 },
     assignGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 12, marginBottom: 12 },
-    assignCard: { background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: 16 },
+    assignCard: { background: C.card, border: `1px solid ${C.border}`, borderRadius: "var(--radius)", padding: 16, boxShadow: "var(--shadow-sm)" },
     cardGrid:   { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 14 },
-    tableWrap:  { background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, overflow: "hidden" },
+    tableWrap:  { background: C.card, border: `1px solid ${C.border}`, borderRadius: "var(--radius)", overflow: "auto", boxShadow: "var(--shadow-sm)" },
     table:      { width: "100%", borderCollapse: "collapse" },
-    subjectBlock:{ marginBottom: 18, background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, overflow: "hidden" },
+    subjectBlock:{ marginBottom: 18, background: C.card, border: `1px solid ${C.border}`, borderRadius: "var(--radius)", overflow: "hidden", boxShadow: "var(--shadow-sm)" },
     subjectHead: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "15px 18px", background: C.bgAlt, borderBottom: `1px solid ${C.border}`, flexWrap: "wrap", gap: 12 },
-    remarkCard: { background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 18 },
-    dropdown:   { position: "absolute", top: 44, right: 0, background: C.card, border: `1px solid ${C.borderHi}`, borderRadius: 10, overflow: "hidden", minWidth: 260, zIndex: 60, boxShadow: "0 12px 34px rgba(0,0,0,.3)" },
+    remarkCard: { background: C.card, border: `1px solid ${C.border}`, borderRadius: "var(--radius)", padding: 18, boxShadow: "var(--shadow-sm)" },
+    dropdown:   { position: "absolute", top: 44, right: 0, background: C.card, border: `1px solid ${C.borderHi}`, borderRadius: 10, overflow: "hidden", minWidth: 260, zIndex: 60, boxShadow: "var(--shadow-lg)" },
     textarea:   { width: "100%", minHeight: 90, padding: "10px 13px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.bgAlt, color: C.textPri, fontSize: 14, lineHeight: 1.6, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box", marginBottom: 14 },
     tabTopRow:  { display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 22, flexWrap: "wrap", gap: 12 },
-    tabTitle:   { margin: 0, fontSize: 19, fontWeight: 800, color: C.textPri },
-    tabSub:     { margin: "6px 0 0", color: C.textSec, fontSize: 13, maxWidth: 640, lineHeight: 1.6 },
+    tabTitle:   { margin: 0, fontSize: 17, fontWeight: 600, color: C.textPri, letterSpacing: "-0.01em" },
+    tabSub:     { margin: "6px 0 0", color: C.textSec, fontSize: 13, lineHeight: 1.6 },
     formHint:   { fontSize: 12, color: C.textMuted, lineHeight: 1.7, marginTop: -6, marginBottom: 14 },
     infoBox:    { padding: "12px 16px", background: C.bgAlt, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 13, color: C.textSec, marginBottom: 16, lineHeight: 1.7 },
     reasonBox:  { marginTop: 14, padding: "10px 14px", background: C.bgAlt, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 13, color: C.textSec, lineHeight: 1.6 },
@@ -5678,7 +5537,7 @@ function s(C) {
    scrollbar/reduced-motion handled globally by dash-tokens
 ═══════════════════════════════════════════════════════════ */
 const globalStyles = `
-  .row-hover:hover td { background: var(--bg); }
+  .row-hover:hover td { background: var(--hover); }
   .btn-hover:hover { filter: brightness(1.08); }
   .btn-hover:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
     outline: 2px solid var(--primary);
@@ -5721,13 +5580,13 @@ function MarkingOptionPanel({ teachers, showToast }) {
   };
 
   const seg = (active) => ({
-    padding: "6px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", border: "none",
+    padding: "6px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", border: "none",
     background: active ? C.accent : "transparent", color: active ? "#fff" : C.textPri,
   });
 
   return (
     <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: 16 }}>
-      <p style={{ margin: "0 0 4px", fontWeight: 800, fontSize: 15, color: C.textPri }}>Marking option per teacher</p>
+      <p style={{ margin: "0 0 4px", fontWeight: 600, fontSize: 15, color: C.textPri }}>Marking option per teacher</p>
       <p style={{ margin: "0 0 14px", fontSize: 12.5, color: C.textMuted, lineHeight: 1.5 }}>
         <b>Option 1</b> (default): the teacher selects words and a ✓ point is added straight away; tapping the ✓ turns it into ✗.<br />
         <b>Option 2</b>: the teacher selects words and a ✓ highlight is added straight away; tapping the ✓ turns it into ✗.<br />

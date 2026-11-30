@@ -4,29 +4,29 @@ import API from "../api";
 import { useTheme } from "../context/ThemeContext";
 import {
   ArrowLeft, Plus, RefreshCw, CalendarRange, Users, BookOpenCheck,
-  CheckCircle2, Archive, ClipboardList, ClipboardCheck, Download, GraduationCap,
-  Wallet, AlertTriangle, Send, Link2,
+  CheckCircle2, ClipboardCheck, GraduationCap, Wallet, AlertTriangle, Send, Link2, X, Search,
 } from "lucide-react";
 import SendReportLinksModal from "../components/mainExams/SendReportLinksModal";
 import ReportDownloadLinkModal from "../components/mainExams/ReportDownloadLinkModal";
 import TranscriptsModal from "../components/mainExams/TranscriptsModal";
+import { injectStyles, extract, fmtDate } from "../components/mainExams/shared";
 import {
-  injectStyles, useC, extract, ThemeToggle, EmptyState, ActionButton,
-  Modal, ModalInput, ModalSelect, ModalTextarea, SaveButton, FieldLabel,
-  Chip, MiniBtn, pageSx, fmtDate, globalStyles,
-} from "../components/mainExams/shared";
+  Screen, PageHeader, Panel, Button, Badge, EmptyState, Skeleton, Toast, ThemeToggle,
+} from "../components/dashboard/DashboardKit";
 
 /* ═══════════════════════════════════════════════════════════
    MAIN EXAMINATIONS — LIST + CREATE (§3, §47)
-   Reached from Dashboard → E-Assessments → Main Examinations
-   (an "Main Examinations" button on the E-Assessment Administration
-   page routes here). Lists every Main Examination as a card and lets
-   an admin create a new one; clicking a card opens its dashboard at
-   /main-exams/:id (MainExaminationDashboard.jsx).
+   Reached from Dashboard → E-Assessments → Main Examinations.
+   Lists every Main Examination as a card and lets an admin create
+   a new one; clicking a card opens its dashboard at /main-exams/:id
+   (MainExaminationDashboard.jsx).
+
+   The create form is a full page view (UI_RULES §2), not a popup.
 ═══════════════════════════════════════════════════════════ */
+const STATUS_TONE = { draft: "warning", published: "info", ongoing: "success", completed: "primary", archived: undefined };
+
 export default function MainExaminations() {
-  injectStyles();
-  const C = useC();
+  injectStyles(); // still needed by the report-link / transcript modals
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
 
@@ -133,7 +133,7 @@ export default function MainExaminations() {
   const clearPicked = () => setPickedIds(new Set());
 
   const showToast = useCallback((msg, type = "success") => {
-    setToast({ msg, type });
+    setToast({ msg, type, id: Date.now() });
     setTimeout(() => setToast(null), 3500);
   }, []);
 
@@ -233,85 +233,216 @@ export default function MainExaminations() {
     }
   };
 
-  const sx = pageSx;
+  const setField = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const openCreate = () => { setFundingError(null); setFundMode("whole"); setPickedIds(new Set()); setPickerSearch(""); setCreateOpen(true); };
 
+  /* ---------------- CREATE (full page view) ---------------- */
+  if (createOpen) {
+    return (
+      <Screen>
+        <Toast toast={toast} />
+        <PageHeader
+          title="New main examination"
+          Icon={CalendarRange}
+          desc="Credits are reserved for every funded student when the examination is created."
+          actions={
+            <>
+              <Button Icon={X} onClick={() => setCreateOpen(false)}>Cancel</Button>
+              <Button variant="primary" Icon={Plus} onClick={create} loading={saving} disabled={saving}>{saving ? "Creating…" : "Create examination"}</Button>
+            </>
+          }
+        />
+
+        {walletState?.availableCredits != null && (
+          <div className="dc-inline" style={{ marginBottom: 16 }}>
+            <Wallet size={15} color="var(--text-muted)" />
+            <span>
+              <strong className="dc-num" style={{ fontWeight: 600 }}>{walletState.availableCredits}</strong> wallet credit{walletState.availableCredits === 1 ? "" : "s"} available
+              {walletState.registeredEligibleStudents != null && (
+                <> · <strong className="dc-num" style={{ fontWeight: 600 }}>{walletState.registeredEligibleStudents}</strong> eligible student{walletState.registeredEligibleStudents === 1 ? "" : "s"} registered</>
+              )}
+              . One credit funds one student for the whole examination.
+            </span>
+          </div>
+        )}
+
+        {fundingError && (
+          <div className="dc-alert" role="alert" style={{ alignItems: "flex-start" }}>
+            <AlertTriangle size={16} style={{ marginTop: 1 }} />
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 600, marginBottom: 2 }}>Couldn't fund this examination</div>
+              <div>{fundingError.message}</div>
+              {fundingError.code === "NO_CREDITS" && (
+                <Link to="/wallet" style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, fontWeight: 600, color: "var(--primary)", textDecoration: "none" }}>
+                  <Wallet size={13} /> Request credits from the Wallet page
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="dc-grid dc-grid-2" style={{ alignItems: "start" }}>
+          <Panel title="Details" delay={0}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 }}>
+              <label className="dc-field" style={{ gridColumn: "1 / -1" }}>
+                <span className="dc-field-label">Examination name</span>
+                <input className="dc-input" value={form.name} onChange={setField("name")} placeholder="e.g. 2026 Second Year Final Examination" autoFocus />
+              </label>
+              <label className="dc-field">
+                <span className="dc-field-label">Academic year</span>
+                <input className="dc-input" value={form.academic_year} onChange={setField("academic_year")} placeholder="e.g. 2026" />
+              </label>
+              <label className="dc-field">
+                <span className="dc-field-label">Term / semester</span>
+                <input className="dc-input" value={form.term} onChange={setField("term")} placeholder="e.g. Term 3" />
+              </label>
+              <label className="dc-field">
+                <span className="dc-field-label">Programme</span>
+                <input className="dc-input" value={form.programme} onChange={setField("programme")} placeholder="e.g. DTE" />
+              </label>
+              <label className="dc-field">
+                <span className="dc-field-label">Department</span>
+                <input className="dc-input" value={form.department} onChange={setField("department")} placeholder="e.g. Engineering" />
+              </label>
+              <label className="dc-field">
+                <span className="dc-field-label">Start date</span>
+                <input className="dc-input" type="date" value={form.start_date} onChange={setField("start_date")} />
+              </label>
+              <label className="dc-field">
+                <span className="dc-field-label">End date</span>
+                <input className="dc-input" type="date" value={form.end_date} onChange={setField("end_date")} />
+              </label>
+              <label className="dc-field" style={{ gridColumn: "1 / -1" }}>
+                <span className="dc-field-label">Description</span>
+                <textarea className="dc-input dc-textarea" rows={3} value={form.description} onChange={setField("description")} placeholder="Optional notes about this examination" />
+              </label>
+            </div>
+          </Panel>
+
+          <Panel title="Funding" desc="Who this examination reserves credits for." delay={1}>
+            <label className="dc-field">
+              <span className="dc-field-label">Cohort / year of study</span>
+              <input className="dc-input" type="number" value={form.cohort_year} onChange={setField("cohort_year")} placeholder="e.g. 2" />
+              <span className="dc-field-hint">Leave blank to fund every registered active student; set a year to fund only that cohort.</span>
+            </label>
+
+            <div style={{ display: "flex", gap: 8, margin: "16px 0 12px", flexWrap: "wrap" }}>
+              <button type="button" aria-pressed={fundMode === "whole"} className={`dc-btn dc-btn-sm ${fundMode === "whole" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => setFundMode("whole")}>Whole eligible cohort</button>
+              <button type="button" aria-pressed={fundMode === "picked"} className={`dc-btn dc-btn-sm ${fundMode === "picked" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => setFundMode("picked")}>Pick specific students</button>
+            </div>
+
+            {fundMode === "picked" && (
+              <>
+                <div className="dc-input-wrap">
+                  <Search size={15} />
+                  <input
+                    className="dc-input"
+                    value={pickerSearch}
+                    onChange={(e) => { setPickerSearch(e.target.value); loadPickerStudents(form.cohort_year, e.target.value); }}
+                    placeholder="Name or admission number"
+                    aria-label="Search eligible students"
+                  />
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "10px 0" }}>
+                  <span className="dc-num" style={{ fontSize: 12.5, color: walletState?.availableCredits != null && pickedIds.size > walletState.availableCredits ? "var(--destructive)" : "var(--text-muted)" }}>
+                    {pickedIds.size} selected{walletState?.availableCredits != null && pickedIds.size > walletState.availableCredits ? ` · short by ${pickedIds.size - walletState.availableCredits} credits` : ""}
+                  </span>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <Button size="sm" onClick={pickAllVisible}>Select all shown</Button>
+                    <Button size="sm" variant="ghost" onClick={clearPicked}>Clear</Button>
+                  </div>
+                </div>
+                <div className="dc-table-wrap" style={{ maxHeight: 320 }}>
+                  {pickerLoading ? (
+                    <div style={{ display: "grid", gap: 10, padding: 14 }}>{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} h={18} />)}</div>
+                  ) : pickerStudents.length === 0 ? (
+                    <EmptyState Icon={Users} title="No eligible students match" />
+                  ) : (
+                    <table className="dc-table" aria-label="Eligible students">
+                      <tbody>
+                        {pickerStudents.map((st) => (
+                          <tr key={st.id} className={`is-clickable${pickedIds.has(st.id) ? " is-checked" : ""}`} onClick={() => togglePicked(st.id)}>
+                            <td style={{ width: 36 }}><input type="checkbox" readOnly checked={pickedIds.has(st.id)} aria-label={`Fund ${st.name}`} /></td>
+                            <td style={{ fontWeight: 500 }}>{st.name}</td>
+                            <td className="dc-num dc-muted">{st.admissionNo}</td>
+                            <td className="dc-muted">{st.studentClass}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </>
+            )}
+          </Panel>
+        </div>
+      </Screen>
+    );
+  }
+
+  /* ---------------- LIST ---------------- */
   return (
-    <div className="dash-main" style={sx.page} data-theme={theme}>
-      <style>{globalStyles}</style>
+    <Screen>
+      <Toast toast={toast} />
+      <PageHeader
+        title="Main examinations"
+        Icon={CalendarRange}
+        desc="Scheduled examination events. Each one groups several subject papers that open and close automatically."
+        actions={
+          <>
+            <Button Icon={ArrowLeft} onClick={() => navigate("/e-assessments")}>E-Assessments</Button>
+            <Button variant="primary" Icon={Plus} disabled={!!createBlockedReason} onClick={openCreate} title={createBlockedReason || undefined}>
+              New examination
+            </Button>
+          </>
+        }
+      />
 
-      {toast && (
-        <div style={{
-          position: "fixed", top: "calc(var(--navbar-h, 0px) + 20px)", right: 20, zIndex: 60, display: "flex", alignItems: "center", gap: 8,
-          padding: "11px 16px", borderRadius: 9, background: C.card, border: `1px solid ${toast.type === "error" ? C.danger : C.success}`, boxShadow: "var(--shadow)",
-        }}>
-          <span style={{ color: C.textPri, fontSize: 14 }}>{toast.msg}</span>
-        </div>
-      )}
-
-      <div style={{
-        ...sx.header,
-        background: `linear-gradient(120deg, ${C.accent}26 0%, ${C.info}14 55%, transparent 100%)`,
-        border: `1px solid ${C.accent}33`,
-        borderRadius: 14,
-        padding: "18px 22px",
-      }}>
-        <div>
-          <button style={sx.backBtn} className="dash-icon-btn" onClick={() => navigate("/e-assessments")}>
-            <ArrowLeft size={14} /> Back to E-Assessments
-          </button>
-          <h1 style={sx.pageTitle}>Main Examinations</h1>
-          <p style={sx.pageSub}>Scheduled examination events — each one groups several subjects/learning-area papers with automatic activation.</p>
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
-          <ActionButton icon={<GraduationCap size={14} />} onClick={() => setTranscriptOpen(true)}>Download Transcripts</ActionButton>
-          <ActionButton icon={<Send size={14} />} onClick={() => setLinksOpen(true)}>Send Report Links</ActionButton>
-          <ActionButton icon={<Link2 size={14} />} onClick={() => setDownloadLinkOpen(true)}>Report Download Link</ActionButton>
-          <ActionButton
-            primary
-            icon={<Plus size={14} />}
-            disabled={!!createBlockedReason}
-            onClick={() => { setFundingError(null); setFundMode("whole"); setPickedIds(new Set()); setPickerSearch(""); setCreateOpen(true); }}
-            title={createBlockedReason || undefined}
-          >
-            Create Main Examination
-          </ActionButton>
-          <button style={sx.iconBtn} className="dash-icon-btn" onClick={load} title="Refresh"><RefreshCw size={15} /></button>
-        </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 20 }}>
+        <Button Icon={GraduationCap} onClick={() => setTranscriptOpen(true)}>Download transcripts</Button>
+        <Button Icon={Send} onClick={() => setLinksOpen(true)}>Send report links</Button>
+        <Button Icon={Link2} onClick={() => setDownloadLinkOpen(true)}>Report download link</Button>
+        <span style={{ flex: 1 }} />
+        {walletState?.availableCredits != null && (
+          <span className="dc-muted dc-num" style={{ fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <Wallet size={14} /> {walletState.availableCredits} credits available
+          </span>
+        )}
+        <button type="button" className="dc-icon-btn" onClick={load} title="Refresh" aria-label="Refresh"><RefreshCw size={15} /></button>
+        <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </div>
 
       {createBlockedReason && (
-        <div style={{
-          display: "flex", alignItems: "center", gap: 8, marginBottom: 14,
-          padding: "10px 14px", borderRadius: 10, fontSize: 13,
-          background: C.warningTint || "rgba(180,83,9,0.08)", border: `1px solid ${C.warning || "#B45309"}`,
-          color: C.textPri,
-        }}>
-          <AlertTriangle size={15} style={{ color: C.warning || "#B45309", flexShrink: 0 }} />
-          <span>{createBlockedReason}</span>
+        <div className="dc-inline" data-tone="warning" style={{ marginBottom: 20 }}>
+          <AlertTriangle size={15} color="var(--warning)" />
+          <span style={{ flex: 1 }}>{createBlockedReason}</span>
           {noAvailableCredits && (
-            <Link to="/wallet" style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 700, color: C.accent, textDecoration: "none", whiteSpace: "nowrap" }}>
-              <Wallet size={13} /> Open Wallet
+            <Link to="/wallet" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 600, color: "var(--primary)", textDecoration: "none", whiteSpace: "nowrap" }}>
+              <Wallet size={13} /> Open wallet
             </Link>
           )}
         </div>
       )}
 
       {loading ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 16 }}>
-          {[1, 2, 3].map((i) => <div key={i} className="dash-skeleton" style={{ height: 168, borderRadius: 12 }} />)}
+        <div className="dc-card-grid">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="dc-panel"><div className="dc-panel-body" style={{ display: "grid", gap: 14 }}>
+              <Skeleton w="70%" h={18} /><Skeleton w="90%" h={14} /><Skeleton w="50%" h={14} /><Skeleton h={32} />
+            </div></div>
+          ))}
         </div>
       ) : list.length === 0 ? (
-        <EmptyState
-          icon={<CalendarRange size={26} />}
-          text="No Main Examinations yet. Create one to start scheduling subject papers — e.g. '2026 Second Year Final Examination'."
-        />
+        <Panel>
+          <EmptyState Icon={CalendarRange} title="No main examinations yet" hint="Create one to start scheduling subject papers, e.g. 2026 Second Year Final Examination." />
+        </Panel>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 16 }}>
-          {list.map((exam) => (
+        <div className="dc-card-grid">
+          {list.map((exam, i) => (
             <ExamCard
               key={exam.id}
               exam={exam}
+              index={i}
               onClick={() => navigate(`/main-exams/${exam.id}`)}
               onSetReportExam={() => setReportExam(exam)}
               settingReportExam={settingReportExamId === exam.id}
@@ -322,221 +453,72 @@ export default function MainExaminations() {
 
       {linksOpen && <SendReportLinksModal onClose={() => setLinksOpen(false)} onToast={showToast} />}
       {downloadLinkOpen && <ReportDownloadLinkModal onClose={() => setDownloadLinkOpen(false)} onToast={showToast} />}
-
-      {createOpen && (
-        <Modal title="Create Main Examination" onClose={() => setCreateOpen(false)}>
-          {walletState?.availableCredits != null && (
-            <div style={{
-              display: "flex", alignItems: "center", gap: 8, marginBottom: 14,
-              padding: "9px 12px", borderRadius: 9, fontSize: 12.5,
-              background: C.bgAlt, border: `1px solid ${C.border}`, color: C.textSec,
-            }}>
-              <Wallet size={14} style={{ color: C.textMuted, flexShrink: 0 }} />
-              <span>
-                <strong style={{ color: C.textPri }}>{walletState.availableCredits}</strong> wallet credit{walletState.availableCredits === 1 ? "" : "s"} available
-                {walletState.registeredEligibleStudents != null && (
-                  <> · <strong style={{ color: C.textPri }}>{walletState.registeredEligibleStudents}</strong> eligible student{walletState.registeredEligibleStudents === 1 ? "" : "s"} registered</>
-                )}
-                . One credit funds one student for this whole examination.
-              </span>
-            </div>
-          )}
-
-          {fundingError && (
-            <div style={{
-              display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 14,
-              padding: "10px 12px", borderRadius: 9, fontSize: 13,
-              background: "rgba(220,38,38,0.08)", border: `1px solid ${C.danger || "#DC2626"}`, color: C.textPri,
-            }}>
-              <AlertTriangle size={15} style={{ color: C.danger || "#DC2626", flexShrink: 0, marginTop: 1 }} />
-              <div>
-                <div style={{ fontWeight: 700, marginBottom: 2 }}>Couldn't fund this examination</div>
-                <div>{fundingError.message}</div>
-                {fundingError.code === "NO_CREDITS" && (
-                  <Link to="/wallet" style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, fontWeight: 700, color: C.accent, textDecoration: "none" }}>
-                    <Wallet size={13} /> Request credits from the Wallet page
-                  </Link>
-                )}
-              </div>
-            </div>
-          )}
-
-          <FieldLabel>Examination Name</FieldLabel>
-          <ModalInput value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} placeholder="e.g. 2026 Second Year Final Examination" />
-
-          <FieldLabel>Academic Year</FieldLabel>
-          <ModalInput value={form.academic_year} onChange={(v) => setForm((f) => ({ ...f, academic_year: v }))} placeholder="e.g. 2026" />
-
-          <FieldLabel>Cohort / Year of Study</FieldLabel>
-          <ModalInput type="number" value={form.cohort_year} onChange={(v) => setForm((f) => ({ ...f, cohort_year: v }))} placeholder="e.g. 2" />
-          <p style={{ margin: "-6px 0 14px", fontSize: 11.5, color: C.textMuted }}>
-            Leave blank to fund every registered active student institution-wide; set a year to fund only that cohort.
-          </p>
-
-          {/* ── FUND MODE (gap fix) ──
-              "whole" is the original, still-default behavior (every
-              eligible student in the cohort above gets funded). "picked"
-              lets the admin hand-select a subset — e.g. only students
-              who've already paid the institution's own exam fee —
-              without touching the backend, which already accepted an
-              optional studentIds override. */}
-          <FieldLabel>Who gets funded</FieldLabel>
-          <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-            <MiniBtn tone={fundMode === "whole" ? "accent" : undefined} onClick={() => setFundMode("whole")}>
-              Whole eligible cohort
-            </MiniBtn>
-            <MiniBtn tone={fundMode === "picked" ? "accent" : undefined} onClick={() => setFundMode("picked")}>
-              Pick specific students
-            </MiniBtn>
-          </div>
-
-          {fundMode === "picked" && (
-            <div style={{ marginBottom: 16 }}>
-              <ModalInput
-                value={pickerSearch}
-                onChange={(v) => { setPickerSearch(v); loadPickerStudents(form.cohort_year, v); }}
-                placeholder="Search by name or admission number…"
-              />
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "6px 0" }}>
-                <span style={{ fontSize: 11.5, color: C.textMuted }}>
-                  {pickedIds.size} selected{walletState?.availableCredits != null && pickedIds.size > walletState.availableCredits
-                    ? ` · short by ${pickedIds.size - walletState.availableCredits}`
-                    : ""}
-                </span>
-                <div style={{ display: "flex", gap: 6 }}>
-                  <MiniBtn onClick={pickAllVisible}>Select all shown</MiniBtn>
-                  <MiniBtn onClick={clearPicked}>Clear</MiniBtn>
-                </div>
-              </div>
-              <div style={{ maxHeight: 240, overflowY: "auto", border: `1px solid ${C.border}`, borderRadius: 8 }}>
-                {pickerLoading && <div style={{ padding: 12, fontSize: 12.5, color: C.textMuted }}>Loading eligible students…</div>}
-                {!pickerLoading && pickerStudents.map((st) => (
-                  <div
-                    key={st.id}
-                    onClick={() => togglePicked(st.id)}
-                    style={{
-                      display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", cursor: "pointer",
-                      borderBottom: `1px solid ${C.border}`, fontSize: 12.5,
-                      background: pickedIds.has(st.id) ? C.bgAlt : "transparent",
-                    }}
-                  >
-                    <input type="checkbox" readOnly checked={pickedIds.has(st.id)} />
-                    <span style={{ fontWeight: 600 }}>{st.name}</span>
-                    <span style={{ color: C.textMuted }}>{st.admissionNo} · {st.studentClass}</span>
-                  </div>
-                ))}
-                {!pickerLoading && !pickerStudents.length && (
-                  <div style={{ padding: 12, fontSize: 12.5, color: C.textMuted }}>No eligible students match this cohort/search.</div>
-                )}
-              </div>
-            </div>
-          )}
-
-          <FieldLabel>Programme</FieldLabel>
-          <ModalInput value={form.programme} onChange={(v) => setForm((f) => ({ ...f, programme: v }))} placeholder="e.g. DTE" />
-
-          <FieldLabel>Department</FieldLabel>
-          <ModalInput value={form.department} onChange={(v) => setForm((f) => ({ ...f, department: v }))} placeholder="e.g. Engineering" />
-
-          <FieldLabel>Term / Semester</FieldLabel>
-          <ModalInput value={form.term} onChange={(v) => setForm((f) => ({ ...f, term: v }))} placeholder="e.g. Term 3" />
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>
-              <FieldLabel>Start Date</FieldLabel>
-              <ModalInput type="date" value={form.start_date} onChange={(v) => setForm((f) => ({ ...f, start_date: v }))} />
-            </div>
-            <div>
-              <FieldLabel>End Date</FieldLabel>
-              <ModalInput type="date" value={form.end_date} onChange={(v) => setForm((f) => ({ ...f, end_date: v }))} />
-            </div>
-          </div>
-
-          <FieldLabel>Description</FieldLabel>
-          <ModalTextarea value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} placeholder="Optional notes about this examination event" />
-
-          <SaveButton onClick={create} loading={saving} label="Create Examination" icon={<Plus size={14} style={{ marginRight: 4 }} />} />
-        </Modal>
-      )}
-
       {transcriptOpen && <TranscriptsModal exams={list} onClose={() => setTranscriptOpen(false)} onToast={showToast} />}
-    </div>
+    </Screen>
   );
 }
 
 /* ═══════════════════════════════════════════════════════════
    EXAM CARD (§47)
 ═══════════════════════════════════════════════════════════ */
-function ExamCard({ exam, onClick, onSetReportExam, settingReportExam }) {
-  const C = useC();
-  const statusTone = { draft: "neutral", published: "info", ongoing: "success", completed: "neutral", archived: "neutral" }[exam.status] || "neutral";
-  // Each status gets its own colour so the list reads at a glance.
-  const statusColor = {
-    draft: C.warning, published: C.info, ongoing: C.success, completed: C.accent, archived: C.textMuted,
-  }[exam.status] || C.accent;
-  const edge = exam.is_report_exam ? C.success : statusColor;
+function ExamCard({ exam, index, onClick, onSetReportExam, settingReportExam }) {
+  const status = exam.status || "draft";
   return (
-    <div className="dash-card" onClick={onClick} style={{
-      background: `linear-gradient(160deg, ${edge}1F 0%, ${C.card} 48%)`,
-      border: `1px solid ${edge}55`,
-      borderRadius: 14, padding: 20, cursor: "pointer",
-      boxShadow: `0 6px 18px -10px ${edge}99`,
-      display: "flex", flexDirection: "column", gap: 14,
-    }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: C.textPri, lineHeight: 1.3 }}>{exam.name}</h3>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-          {exam.is_report_exam && <Chip text="On Report Cards" tone="success" icon={<ClipboardCheck size={12} />} />}
-          <Chip text={exam.status || "draft"} tone={statusTone} uppercase />
+    <div
+      className="dc-panel dc-rise dc-card-link"
+      style={{ "--d": Math.min(index, 8), cursor: "pointer" }}
+      role="link"
+      tabIndex={0}
+      onClick={onClick}
+      onKeyDown={(e) => { if (e.key === "Enter") onClick(); }}
+    >
+      <div className="dc-panel-body" style={{ display: "flex", flexDirection: "column", gap: 14, height: "100%" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+          <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 600, lineHeight: 1.35, letterSpacing: "-0.01em" }}>{exam.name}</h3>
+          <Badge tone={STATUS_TONE[status]} style={{ textTransform: "capitalize", flexShrink: 0 }}>{status}</Badge>
+        </div>
+
+        <div className="dc-muted" style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}>
+          <CalendarRange size={14} />
+          <span className="dc-num">{fmtDate(exam.start_date)} – {fmtDate(exam.end_date)}</span>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, padding: "12px 0", borderTop: "1px solid var(--border)", borderBottom: "1px solid var(--border)" }}>
+          <MiniStat Icon={BookOpenCheck} label="Subjects" value={exam.subject_count ?? 0} />
+          <MiniStat Icon={Users} label="Active" value={exam.active_subject_count ?? 0} />
+          <MiniStat Icon={CheckCircle2} label="Completed" value={exam.completed_subject_count ?? 0} />
+        </div>
+
+        {(exam.academic_year || exam.programme || exam.department) && (
+          <div className="dc-muted" style={{ fontSize: 12.5 }}>
+            {[exam.academic_year, exam.programme, exam.department].filter(Boolean).join(" · ")}
+          </div>
+        )}
+
+        {/* Picks which exam students see on their report card — see setReportExam() in the parent.
+            stopPropagation so this doesn't also trigger the card's navigation. */}
+        <div style={{ marginTop: "auto" }}>
+          <Button
+            size="sm"
+            variant={exam.is_report_exam ? "secondary" : "ghost"}
+            Icon={ClipboardCheck}
+            disabled={settingReportExam}
+            onClick={(e) => { e.stopPropagation(); onSetReportExam(); }}
+            style={exam.is_report_exam ? { color: "var(--success)", borderColor: "color-mix(in srgb, var(--success) 35%, transparent)", background: "var(--success-tint)" } : undefined}
+          >
+            {settingReportExam ? "Updating…" : exam.is_report_exam ? "On report cards" : "Show on report cards"}
+          </Button>
         </div>
       </div>
-
-      <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-        <MiniStat icon={<BookOpenCheck size={14} />} label="Subjects" value={exam.subject_count ?? 0} color={C.accent} />
-        <MiniStat icon={<CheckCircle2 size={14} />} label="Completed" value={exam.completed_subject_count ?? 0} color={C.success} />
-        <MiniStat icon={<Users size={14} />} label="Active" value={exam.active_subject_count ?? 0} color={C.info} />
-      </div>
-
-      <div style={{
-        display: "inline-flex", alignItems: "center", gap: 6, alignSelf: "flex-start",
-        fontSize: 12, fontWeight: 600, color: statusColor,
-        background: `${statusColor}1A`, border: `1px solid ${statusColor}40`, borderRadius: 99, padding: "4px 10px",
-      }}>
-        <CalendarRange size={13} />
-        {fmtDate(exam.start_date)} — {fmtDate(exam.end_date)}
-      </div>
-
-      {(exam.academic_year || exam.programme) && (
-        <div style={{ fontSize: 12, color: C.textSec }}>
-          {[exam.academic_year, exam.programme, exam.department].filter(Boolean).join(" · ")}
-        </div>
-      )}
-
-      {/* Picks which exam students see on their report card — see
-          setReportExam() in the parent. stopPropagation so this
-          doesn't also trigger the card's onClick navigation. */}
-      <MiniBtn
-        icon={<ClipboardCheck size={13} />}
-        tone={exam.is_report_exam ? "success" : "accent"}
-        disabled={settingReportExam}
-        onClick={(e) => { e.stopPropagation(); onSetReportExam(); }}
-      >
-        {settingReportExam ? "Updating…" : exam.is_report_exam ? "Showing on Report Cards" : "Show on Report Cards"}
-      </MiniBtn>
     </div>
   );
 }
 
-function MiniStat({ icon, label, value, color }) {
-  const C = useC();
-  const tint = color || C.textMuted;
+function MiniStat({ Icon, label, value }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, color: C.textSec }}>
-      <span style={{
-        display: "inline-flex", alignItems: "center", justifyContent: "center",
-        width: 26, height: 26, borderRadius: 8, color: tint, background: `${tint}24`,
-      }}>{icon}</span>
-      <span><strong style={{ color: tint, fontSize: 15 }}>{value}</strong> {label}</span>
+    <div>
+      <div className="dc-muted" style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}><Icon size={13} />{label}</div>
+      <div className="dc-num" style={{ fontSize: 18, fontWeight: 600, marginTop: 3 }}>{value}</div>
     </div>
   );
 }

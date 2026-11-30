@@ -1,6 +1,6 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  ChevronLeft, Menu, LogOut, Sun, Moon, GraduationCap, X, Inbox,
+  ChevronLeft, Menu, LogOut, Sun, Moon, GraduationCap, X, Inbox, Eye, EyeOff, ArrowLeft, AlertTriangle,
 } from "lucide-react";
 
 /* Shared look for the admin, student and teacher dashboards.
@@ -10,7 +10,7 @@ import {
    inside the layouts pick up the same palette. */
 
 const CSS = `
-.dc-app {
+html:root, html:root > body, .dc-app, .dc-scope {
   --bg: #F7F7F5;
   --sidebar: #FBFBFA;
   --card: #FFFFFF;
@@ -37,7 +37,9 @@ const CSS = `
   --radius: 14px;
   --radius-sm: 10px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-
+  --backdrop: transparent;
+}
+.dc-app {
   display: flex;
   min-height: 100vh;
   background: var(--bg);
@@ -48,7 +50,8 @@ const CSS = `
   -moz-osx-font-smoothing: grayscale;
   transition: background-color .3s ease, color .3s ease;
 }
-.dc-app[data-theme='dark'] {
+html[data-theme='dark'], html[data-theme='dark'] > body, html > body[data-theme='dark'],
+.dc-app[data-theme='dark'], .dc-scope[data-theme='dark'] {
   --bg: #0C0C0E;
   --sidebar: #111113;
   --card: #161618;
@@ -74,6 +77,7 @@ const CSS = `
   --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
 }
 
+html:root > body { background: var(--bg); color: var(--text); }
 html:has(.dc-app), html:has(.dc-app) body { background: #F7F7F5; }
 html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body { background: #0C0C0E; }
 
@@ -303,6 +307,73 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-grid-main { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
 @media (max-width: 1080px) { .dc-grid-2, .dc-grid-main { grid-template-columns: minmax(0, 1fr); } }
 
+/* standalone screens (admin pages, auth pages) */
+.dc-screen {
+  min-height: 100vh; padding: 28px 32px 64px; background: var(--bg); color: var(--text);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; box-sizing: border-box;
+  transition: background-color .3s ease, color .3s ease;
+}
+.dc-screen *, .dc-screen *::before, .dc-screen *::after { box-sizing: border-box; }
+.dc-content .dc-screen { min-height: 0; padding: 0; background: transparent; }
+@media (max-width: 960px) { .dc-screen { padding: 20px 16px 48px; } }
+.dc-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 4px 0 24px; animation: dcRise .5s var(--ease) both; }
+.dc-head-title { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.022em; color: var(--text); display: flex; align-items: center; gap: 10px; }
+.dc-head-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--primary-tint); color: var(--primary); flex-shrink: 0; }
+.dc-head-desc { margin: 6px 0 0; font-size: 14px; color: var(--text-secondary); max-width: 70ch; }
+.dc-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* Auth screens (login, forced password change, profile completion).
+   Two panes that fill the viewport below the NavBar; the form column keeps a readable line length. */
+.dc-auth { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); min-height: calc(100vh - var(--navbar-h, 0px)); background: var(--card); color: var(--text);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+.dc-auth *, .dc-auth *::before, .dc-auth *::after { box-sizing: border-box; }
+.dc-auth-side { position: relative; overflow: hidden; background: #2A0B11; color: #F5EDEE; padding: 40px 44px; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; }
+.dc-auth-side img.dc-auth-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .38; }
+.dc-auth-side > * { position: relative; }
+.dc-auth-brand { display: flex; align-items: center; gap: 12px; }
+.dc-auth-logo { width: 40px; height: 40px; border-radius: 10px; background: #fff; display: grid; place-items: center; flex-shrink: 0; overflow: hidden; }
+.dc-auth-brand-name { font-size: 15px; font-weight: 600; letter-spacing: .02em; }
+.dc-auth-brand-sub { font-size: 12.5px; color: rgba(245, 237, 238, .7); margin-top: 1px; }
+.dc-auth-quote { font-size: 26px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em; margin: 0; max-width: 22ch; }
+.dc-auth-meta { font-size: 12.5px; color: rgba(245, 237, 238, .65); }
+.dc-auth-main { display: flex; flex-direction: column; padding: 28px 40px; }
+.dc-auth-top { display: flex; justify-content: flex-end; align-items: center; gap: 8px; min-height: 36px; }
+.dc-auth-body { flex: 1; display: flex; align-items: center; justify-content: center; padding: 32px 0; }
+.dc-auth-form { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 18px; animation: dcRise .5s var(--ease) both; }
+.dc-auth-form.is-wide { max-width: 560px; }
+.dc-auth-title { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.022em; }
+.dc-auth-desc { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--text-secondary); }
+.dc-auth-foot { font-size: 12px; color: var(--text-muted); text-align: center; }
+.dc-auth .dc-input, .dc-auth .dc-select { height: 44px; font-size: 16px; }
+.dc-auth .dc-btn-lg { height: 46px; font-size: 14.5px; justify-content: center; width: 100%; }
+.dc-pw { position: relative; }
+.dc-pw .dc-input { padding-right: 44px; }
+.dc-pw-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; background: transparent; color: var(--text-muted); border-radius: 8px; display: grid; place-items: center; cursor: pointer; }
+.dc-pw-toggle:hover { color: var(--text); background: var(--hover); }
+.dc-pw-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.dc-field-hint { font-size: 12.5px; color: var(--text-muted); }
+.dc-form-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.dc-form-2 > .is-full { grid-column: 1 / -1; }
+@media (max-width: 640px) { .dc-form-2 { grid-template-columns: minmax(0, 1fr); } }
+.dc-field-hint[data-tone='danger'] { color: var(--destructive); }
+@media (max-width: 900px) {
+  .dc-auth { grid-template-columns: 1fr; }
+  .dc-auth-side { padding: 22px 20px; }
+  .dc-auth-side .dc-auth-quote, .dc-auth-side .dc-auth-meta { display: none; }
+  .dc-auth-main { padding: 16px 20px 28px; }
+}
+.dc-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 20px; overflow-x: auto; }
+.dc-tab { position: relative; height: 40px; padding: 0 14px; border: 0; background: transparent; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; transition: color .15s ease; }
+.dc-tab:hover { color: var(--text); }
+.dc-tab.is-active { color: var(--text); }
+.dc-tab.is-active::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--primary); animation: dcGrow .3s var(--ease) both; }
+.dc-textarea { min-height: 96px; padding: 10px 12px; height: auto; resize: vertical; line-height: 1.5; }
+.dc-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.dc-card-link { transition: border-color .2s ease, box-shadow .2s ease, transform .2s var(--ease); }
+.dc-card-link:hover { border-color: var(--border-strong); box-shadow: var(--shadow); transform: translateY(-1px); }
+.dc-card-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
 /* buttons */
 .dc-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
@@ -458,6 +529,18 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
     animation-delay: 0ms !important; transition-duration: .01ms !important;
   }
 }
+/* Full-page view that replaces a modal: opaque, sits under the global NavBar (§2/§3). */
+.dc-overlay-page { position: fixed; top: var(--navbar-h, 0px); left: 0; right: 0; bottom: 0; z-index: 900; overflow-y: auto; background: var(--bg); color: var(--text); animation: dcRise .3s var(--ease) both; }
+.dc-overlay-page > .dc-screen { min-height: 100%; }
+/* Non-blocking confirm: toast-positioned, no backdrop. */
+.dc-confirm { position: fixed; top: calc(var(--navbar-h, 0px) + 16px); right: 16px; z-index: 10000; width: min(420px, calc(100vw - 32px));
+  padding: 16px; background: var(--card-elevated); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg);
+  animation: dcToast .3s var(--ease) both; }
+.dc-confirm-msg { display: flex; gap: 10px; font-size: 13.5px; line-height: 1.5; white-space: pre-line; }
+.dc-confirm-msg > svg { flex-shrink: 0; margin-top: 2px; color: var(--warning); }
+.dc-confirm[data-danger='true'] .dc-confirm-msg > svg { color: var(--destructive); }
+.dc-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
 `;
 
 export function useDashboardStyles() {
@@ -645,6 +728,96 @@ export function Toast({ toast }) {
   );
 }
 
+/* Standalone page wrapper — gives a route the dashboard's look outside the shells. */
+export function Screen({ children, className = "", style, ...rest }) {
+  useDashboardStyles();
+  return <div className={`dc-screen ${className}`} style={style} {...rest}>{children}</div>;
+}
+
+export function PageHeader({ title, desc, Icon, actions, children }) {
+  return (
+    <header className="dc-head">
+      <div style={{ minWidth: 0 }}>
+        <h1 className="dc-head-title">
+          {Icon && <span className="dc-head-icon"><Icon size={18} strokeWidth={2} /></span>}
+          {title}
+        </h1>
+        {desc && <p className="dc-head-desc">{desc}</p>}
+        {children}
+      </div>
+      {actions && <div className="dc-head-actions">{actions}</div>}
+    </header>
+  );
+}
+
+export function Tabs({ tabs, value, onChange }) {
+  return (
+    <div className="dc-tabs" role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          role="tab"
+          aria-selected={value === t.key}
+          className={`dc-tab${value === t.key ? " is-active" : ""}`}
+          onClick={() => onChange(t.key)}
+        >
+          {t.Icon && <t.Icon size={15} strokeWidth={2} />}{t.label}
+          {t.count != null && <span className="dc-badge" style={{ height: 19, fontSize: 11 }}>{t.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+
+/* Full-viewport sign-in style layout. `side` overrides the brand panel content. */
+export function AuthScreen({ brand = "DORAVO CORE", tagline = "Moving Education Forward", logoSrc, photoSrc, statement, top, wide, children }) {
+  useDashboardStyles();
+  const [photoOk, setPhotoOk] = useState(true);
+  const [logoOk, setLogoOk] = useState(true);
+  return (
+    <div className="dc-auth">
+      <aside className="dc-auth-side">
+        {photoSrc && photoOk && <img className="dc-auth-photo" src={photoSrc} alt="" aria-hidden="true" onError={() => setPhotoOk(false)} />}
+        <div className="dc-auth-brand">
+          <div className="dc-auth-logo">
+            {logoSrc && logoOk ? <img src={logoSrc} alt="" onError={() => setLogoOk(false)} style={{ width: 26, height: 26, objectFit: "contain" }} /> : <GraduationCap size={20} color="#8B1E2D" />}
+          </div>
+          <div>
+            <div className="dc-auth-brand-name">{brand}</div>
+            {tagline && <div className="dc-auth-brand-sub">{tagline}</div>}
+          </div>
+        </div>
+        {statement && <p className="dc-auth-quote">{statement}</p>}
+        <div className="dc-auth-meta">© {new Date().getFullYear()} Doravocore. All rights reserved.</div>
+      </aside>
+      <main className="dc-auth-main">
+        <div className="dc-auth-top">{top}</div>
+        <div className="dc-auth-body">
+          <div className={`dc-auth-form${wide ? " is-wide" : ""}`}>{children}</div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export function PasswordField({ id, label, value, onChange, autoComplete = "current-password", hint, ...rest }) {
+  const [show, setShow] = useState(false);
+  return (
+    <label className="dc-field" htmlFor={id}>
+      <span className="dc-field-label">{label}</span>
+      <div className="dc-pw">
+        <input id={id} className="dc-input" type={show ? "text" : "password"} value={value} onChange={onChange} autoComplete={autoComplete} {...rest} />
+        <button type="button" className="dc-pw-toggle" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"} aria-pressed={show}>
+          {show ? <EyeOff size={16} /> : <Eye size={16} />}
+        </button>
+      </div>
+      {hint && <span className="dc-field-hint">{hint}</span>}
+    </label>
+  );
+}
+
 /* ══════════════════════════════════════════════
    AppShell — sidebar + top bar shared by all portals
    groups:   [{ label, items: [{ key, label, Icon, badge }] }]
@@ -829,4 +1002,70 @@ export function AppShell({
       </div>
     </div>
   );
+}
+
+/* ── Modal replacement ──────────────────────────────────────────────
+   Renders `children` as an opaque full-screen page under the NavBar.
+   Drop-in for `<Modal title onClose>`; any `maxWidth` prop is ignored on purpose (§2). */
+export function PageOverlay({ title, desc, Icon, onClose, backLabel = "Back", actions, children, maxWidth: _ignored, ...rest }) {
+  useDashboardStyles();
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape" && onClose) onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="dc-overlay-page" role="region" aria-label={typeof title === "string" ? title : undefined} {...rest}>
+      <div className="dc-screen">
+        <PageHeader
+          title={title}
+          desc={desc}
+          Icon={Icon}
+          actions={<>{actions}{onClose && <Button Icon={ArrowLeft} onClick={onClose}>{backLabel}</Button>}</>}
+        />
+        <Panel>{children}</Panel>
+      </div>
+    </div>
+  );
+}
+
+/* ── Native confirm() replacement ──────────────────────────────────────
+   const askConfirm = useConfirm();  if (!(await askConfirm("Delete?", { confirmLabel: "Delete", danger: true }))) return;
+   Wrap the page in <ConfirmProvider>. Without a provider the action is refused (resolves false). */
+const ConfirmCtx = createContext(null);
+
+export function ConfirmProvider({ children }) {
+  const [req, setReq] = useState(null);
+  const ask = useCallback((message, opts = {}) => new Promise((resolve) => {
+    setReq((prev) => { if (prev) prev.resolve(false); return { message, ...opts, resolve }; });
+  }), []);
+  const close = (v) => { if (req) req.resolve(v); setReq(null); };
+  useEffect(() => {
+    if (!req) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") close(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <ConfirmCtx.Provider value={ask}>
+      {children}
+      {req && (
+        <div className="dc-confirm" role="alertdialog" aria-live="assertive" data-danger={String(!!req.danger)}>
+          <div className="dc-confirm-msg"><AlertTriangle size={16} /><span>{req.message}</span></div>
+          <div className="dc-confirm-actions">
+            <Button size="sm" onClick={() => close(false)}>{req.cancelLabel || "Cancel"}</Button>
+            <Button size="sm" variant={req.danger ? "danger" : "primary"} autoFocus onClick={() => close(true)}>{req.confirmLabel || "Confirm"}</Button>
+          </div>
+        </div>
+      )}
+    </ConfirmCtx.Provider>
+  );
+}
+
+export function useConfirm() {
+  const ask = useContext(ConfirmCtx);
+  return ask || (() => {
+    console.error("useConfirm() needs a <ConfirmProvider> above it; action cancelled.");
+    return Promise.resolve(false);
+  });
 }

@@ -1,50 +1,76 @@
 import React, { useEffect, useState } from "react";
 import API from "../api";
+import { Wallet, AlertTriangle } from "lucide-react";
+import { Screen, PageHeader, Panel, EmptyState, Skeleton, Badge, Button } from "../components/dashboard/DashboardKit";
+
+const statusTone = (s = "") => {
+  const v = String(s).toLowerCase();
+  if (v === "paid" || v === "cleared") return "success";
+  if (v === "partial") return "warning";
+  if (v === "overdue") return "danger";
+  return undefined;
+};
 
 export default function Fees() {
   const [fees, setFees] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
-  useEffect(() => {
-    const loadFees = async () => {
-      try {
-        const res = await API.get("/fees");
-        setFees(res.data || []);
-      } catch (err) {
-        console.log("Fees error:", err);
-        setFees([]);
-      } finally {
-        setLoading(false);
-      }
-    };
+  const loadFees = async () => {
+    try {
+      setLoading(true);
+      const res = await API.get("/fees");
+      setFees(res.data || []);
+      setError(false);
+    } catch (err) {
+      console.log("Fees error:", err);
+      setFees([]);
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    loadFees();
-  }, []);
+  useEffect(() => { loadFees(); }, []);
 
   return (
-    <div className="min-h-screen bg-[#0a0f1c] text-white p-6">
+    <Screen>
+      <PageHeader title="Fees" Icon={Wallet} desc="Fee records and payment status." />
 
-      <h1 className="text-2xl font-bold mb-4">💰 Fees</h1>
-
-      {loading ? (
-        <p className="text-white/60">Loading fees...</p>
-      ) : fees.length === 0 ? (
-        <p className="text-white/60">No fee records found.</p>
-      ) : (
-        <div className="space-y-3">
-          {fees.map((fee, index) => (
-            <div
-              key={index}
-              className="bg-white/5 border border-white/10 p-4 rounded-lg"
-            >
-              <p>Student: {fee.student || "N/A"}</p>
-              <p>Amount: {fee.amount || 0}</p>
-              <p>Status: {fee.status || "pending"}</p>
-            </div>
-          ))}
+      {error && (
+        <div className="dc-alert" role="alert">
+          <AlertTriangle size={16} />
+          <span style={{ flex: 1 }}>Couldn't load fee records.</span>
+          <Button size="sm" onClick={loadFees}>Retry</Button>
         </div>
       )}
 
-    </div>
+      <Panel bodyStyle={{ padding: loading || fees.length === 0 ? undefined : 0 }}>
+        {loading ? (
+          <div style={{ display: "grid", gap: 12 }}>
+            {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} h={22} />)}
+          </div>
+        ) : fees.length === 0 ? (
+          <EmptyState Icon={Wallet} title="No fee records" hint="Fee statements will appear here once the finance office posts them." />
+        ) : (
+          <div style={{ overflowX: "auto" }}>
+            <table className="dc-table" aria-label="Fee records">
+              <thead>
+                <tr><th>Student</th><th style={{ textAlign: "right" }}>Amount</th><th>Status</th></tr>
+              </thead>
+              <tbody>
+                {fees.map((fee, index) => (
+                  <tr key={index}>
+                    <td style={{ fontWeight: 500 }}>{fee.student || "—"}</td>
+                    <td className="dc-num" style={{ textAlign: "right" }}>{Number(fee.amount || 0).toLocaleString("en-KE")}</td>
+                    <td><Badge tone={statusTone(fee.status)}>{fee.status || "pending"}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </Screen>
   );
 }

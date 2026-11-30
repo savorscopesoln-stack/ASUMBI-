@@ -3,6 +3,10 @@ import { useNavigate } from "react-router-dom";
 import API from "../api";
 import UpgradePrompt, { isModuleNotLicensed } from "../components/UpgradePrompt";
 import { ensureThemeTokens } from "../utils/themeTokens";
+import {
+  BookOpen, Save, Users, ShieldCheck, Type, ClipboardCheck, HardDrive, Library, AlertTriangle, CheckCircle2, Lock, Download,
+} from "lucide-react";
+import { Screen, PageHeader, Panel, Button, Skeleton, EmptyState } from "../components/dashboard/DashboardKit";
 
 ensureThemeTokens();
 
@@ -18,10 +22,6 @@ const GRANTABLE = [
   ["lms.gradebook.view", "View gradebooks"],
   ["lms.course.delete", "Delete courses"],
 ];
-const box = { border: "1px solid var(--border)", borderRadius: "var(--radius, 14px)", padding: 16, marginBottom: 16, background: "var(--card)", boxShadow: "var(--shadow-sm)" };
-const input = { padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--bg)", color: "var(--text)", width: "100%", boxSizing: "border-box" };
-const label = { display: "block", fontSize: 13, fontWeight: 600, margin: "10px 0 4px" };
-
 export default function LmsAdmin() {
   const navigate = useNavigate();
   const [state, setState] = useState("loading"); // loading | ready | unlicensed | forbidden | error
@@ -74,82 +74,176 @@ export default function LmsAdmin() {
     } catch (e) { setMsg({ ok: false, text: e?.response?.data?.message || "Could not save permissions." }); }
   };
 
-  if (state === "loading") return <p style={{ padding: 24 }}>Loading…</p>;
+  if (state === "loading") {
+    return (
+      <Screen>
+        <PageHeader title="LMS settings" Icon={BookOpen} />
+        <div className="dc-grid dc-grid-2">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="dc-panel"><div className="dc-panel-body" style={{ display: "grid", gap: 14 }}>
+              <Skeleton w="40%" h={16} /><Skeleton h={38} /><Skeleton h={38} />
+            </div></div>
+          ))}
+        </div>
+      </Screen>
+    );
+  }
   if (state === "unlicensed") return <UpgradePrompt module="lms" onBack={() => navigate(-1)} />;
-  if (state === "forbidden") return <p style={{ padding: 24 }}>You do not have permission to manage LMS settings.{refusal ? ` ${refusal}` : ""} Platform (master) logins cannot open school LMS settings; sign in with the school's own admin account.</p>;
-  if (state === "error") return <p style={{ padding: 24 }}>Could not load LMS settings. <button type="button" onClick={load}>Retry</button></p>;
+  if (state === "forbidden") {
+    return (
+      <Screen>
+        <PageHeader title="LMS settings" Icon={BookOpen} />
+        <Panel>
+          <EmptyState Icon={Lock} title="You don't have permission to manage LMS settings"
+            hint={`${refusal ? refusal + " " : ""}Platform (master) logins can't open school LMS settings. Sign in with the school's own admin account.`} />
+        </Panel>
+      </Screen>
+    );
+  }
+  if (state === "error") {
+    return (
+      <Screen>
+        <PageHeader title="LMS settings" Icon={BookOpen} />
+        <div className="dc-alert" role="alert">
+          <AlertTriangle size={16} />
+          <span style={{ flex: 1 }}>Couldn't load LMS settings.</span>
+          <Button size="sm" onClick={load}>Retry</Button>
+        </div>
+      </Screen>
+    );
+  }
 
   const set = (path, v) => setS((x) => { const n = JSON.parse(JSON.stringify(x)); let o = n; path.slice(0, -1).forEach((k) => { o = o[k]; }); o[path.at(-1)] = v; return n; });
 
   return (
-    <main style={{ maxWidth: 760, margin: "0 auto", padding: 16, color: "var(--text)", minHeight: "100vh" }}>
-      <h1 style={{ fontSize: 22 }}>LMS settings</h1>
-      <p><button type="button" onClick={() => navigate("/lms/department")} style={{ minHeight: 44, padding: "0 14px" }}>Department dashboards</button> <button type="button" onClick={() => navigate("/lms/guardian")} style={{ minHeight: 44, padding: "0 14px" }}>Guardian links</button></p>
-      <div aria-live="polite" style={{ minHeight: 24, color: msg?.ok ? "var(--success)" : "var(--destructive)" }}>{msg?.text}</div>
+    <Screen>
+      <PageHeader
+        title="LMS settings"
+        Icon={BookOpen}
+        desc="Terminology, grading, file limits and course rules for your learning platform."
+        actions={
+          <>
+            <Button Icon={Library} onClick={() => navigate("/lms/department")}>Department dashboards</Button>
+            <Button Icon={Users} onClick={() => navigate("/lms/guardian")}>Guardian links</Button>
+            <Button variant="primary" Icon={Save} onClick={save} loading={saving} disabled={saving}>{saving ? "Saving…" : "Save settings"}</Button>
+          </>
+        }
+      />
 
-      <section style={box}>
-        <h2 style={{ fontSize: 16, margin: 0 }}>Names used in your institution</h2>
-        {TERMS.map((k) => (
-          <div key={k}><label style={label} htmlFor={`t-${k}`}>{k[0].toUpperCase() + k.slice(1)}</label>
-            <input id={`t-${k}`} style={input} maxLength={40} value={s.terminology[k]} onChange={(e) => set(["terminology", k], e.target.value)} /></div>
-        ))}
-      </section>
+      <div aria-live="polite">
+        {msg && (
+          <div className={msg.ok ? "dc-inline" : "dc-alert"} role="status" style={{ marginBottom: 20, ...(msg.ok ? { background: "var(--success-tint)", borderColor: "color-mix(in srgb, var(--success) 35%, transparent)" } : null) }}>
+            {msg.ok ? <CheckCircle2 size={16} color="var(--success)" /> : <AlertTriangle size={16} />}
+            <span>{msg.text}</span>
+          </div>
+        )}
+      </div>
 
-      <section style={box}>
-        <h2 style={{ fontSize: 16, margin: 0 }}>Assessment and grading</h2>
-        <label style={label} htmlFor="gs">Grading scale</label>
-        <select id="gs" style={input} value={s.gradingSystemId ?? ""} onChange={(e) => set(["gradingSystemId"], e.target.value ? Number(e.target.value) : null)}>
-          <option value="">Not set</option>
-          {scales.map((g) => <option key={g.id} value={g.id}>{g.systemName}</option>)}
-        </select>
-        <label style={label} htmlFor="late">Late submissions</label>
-        <select id="late" style={input} value={s.lateSubmission} onChange={(e) => set(["lateSubmission"], e.target.value)}>
-          <option value="accept">Accept</option><option value="penalise">Accept with a penalty</option><option value="block">Block</option>
-        </select>
-        {s.lateSubmission === "penalise" && (<><label style={label} htmlFor="pen">Penalty (%)</label>
-          <input id="pen" type="number" min="0" max="100" style={input} value={s.latePenaltyPercent} onChange={(e) => set(["latePenaltyPercent"], e.target.value)} /></>)}
-      </section>
+      <div className="dc-grid dc-grid-2" style={{ marginBottom: 20 }}>
+        <Panel title="Names used in your institution" Icon={Type} desc="What the LMS calls each thing across every screen." delay={0}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14 }}>
+            {TERMS.map((k) => (
+              <label key={k} className="dc-field" htmlFor={`t-${k}`}>
+                <span className="dc-field-label">{k[0].toUpperCase() + k.slice(1)}</span>
+                <input id={`t-${k}`} className="dc-input" maxLength={40} value={s.terminology[k]} onChange={(e) => set(["terminology", k], e.target.value)} />
+              </label>
+            ))}
+          </div>
+        </Panel>
 
-      <section style={box}>
-        <h2 style={{ fontSize: 16, margin: 0 }}>Files and storage</h2>
-        <label style={label} htmlFor="mf">Largest file (MB)</label>
-        <input id="mf" type="number" min="1" max="200" style={input} value={s.files.maxFileMb} onChange={(e) => set(["files", "maxFileMb"], e.target.value)} />
-        <label style={label} htmlFor="ext">Allowed file types (comma separated)</label>
-        <input id="ext" style={input} value={s.files.allowedExtensions.join(", ")} onChange={(e) => set(["files", "allowedExtensions"], e.target.value.split(",").map((x) => x.trim()).filter(Boolean))} />
-        <label style={label} htmlFor="q">Storage quota (MB)</label>
-        <input id="q" type="number" min="1" style={input} value={s.storageQuotaMb} onChange={(e) => set(["storageQuotaMb"], e.target.value)} />
-      </section>
+        <Panel title="Assessment and grading" Icon={ClipboardCheck} delay={1}>
+          <div style={{ display: "grid", gap: 14 }}>
+            <label className="dc-field" htmlFor="gs">
+              <span className="dc-field-label">Grading scale</span>
+              <select id="gs" className="dc-select" value={s.gradingSystemId ?? ""} onChange={(e) => set(["gradingSystemId"], e.target.value ? Number(e.target.value) : null)}>
+                <option value="">Not set</option>
+                {scales.map((g) => <option key={g.id} value={g.id}>{g.systemName}</option>)}
+              </select>
+            </label>
+            <label className="dc-field" htmlFor="late">
+              <span className="dc-field-label">Late submissions</span>
+              <select id="late" className="dc-select" value={s.lateSubmission} onChange={(e) => set(["lateSubmission"], e.target.value)}>
+                <option value="accept">Accept</option><option value="penalise">Accept with a penalty</option><option value="block">Block</option>
+              </select>
+            </label>
+            {s.lateSubmission === "penalise" && (
+              <label className="dc-field" htmlFor="pen">
+                <span className="dc-field-label">Penalty (%)</span>
+                <input id="pen" type="number" min="0" max="100" className="dc-input" value={s.latePenaltyPercent} onChange={(e) => set(["latePenaltyPercent"], e.target.value)} />
+              </label>
+            )}
+          </div>
+        </Panel>
 
-      <section style={box}>
-        <h2 style={{ fontSize: 16, margin: 0 }}>Courses</h2>
-        <label style={label} htmlFor="em">Default enrolment</label>
-        <select id="em" style={input} value={s.enrolment.defaultMode} onChange={(e) => set(["enrolment", "defaultMode"], e.target.value)}>
-          <option value="closed">Closed (staff enrol learners)</option><option value="approval">Needs approval</option><option value="open">Open</option>
-        </select>
-        <label style={{ ...label, display: "flex", gap: 8, alignItems: "center" }}>
-          <input type="checkbox" checked={!!s.courseApprovalRequired} onChange={(e) => set(["courseApprovalRequired"], e.target.checked)} /> Courses must be approved by a head of department before publishing
-        </label>
-      </section>
+        <Panel title="Files and storage" Icon={HardDrive} delay={2}>
+          <div className="dc-form-2">
+            <label className="dc-field" htmlFor="mf">
+              <span className="dc-field-label">Largest file (MB)</span>
+              <input id="mf" type="number" min="1" max="200" className="dc-input" value={s.files.maxFileMb} onChange={(e) => set(["files", "maxFileMb"], e.target.value)} />
+            </label>
+            <label className="dc-field" htmlFor="q">
+              <span className="dc-field-label">Storage quota (MB)</span>
+              <input id="q" type="number" min="1" className="dc-input" value={s.storageQuotaMb} onChange={(e) => set(["storageQuotaMb"], e.target.value)} />
+            </label>
+            <label className="dc-field" htmlFor="ext" style={{ gridColumn: "1 / -1" }}>
+              <span className="dc-field-label">Allowed file types</span>
+              <input id="ext" className="dc-input" value={s.files.allowedExtensions.join(", ")} onChange={(e) => set(["files", "allowedExtensions"], e.target.value.split(",").map((x) => x.trim()).filter(Boolean))} />
+              <span className="dc-field-hint">Comma separated, e.g. pdf, docx, png</span>
+            </label>
+          </div>
+        </Panel>
 
-      <button type="button" onClick={save} disabled={saving} style={{ padding: "10px 20px", borderRadius: 8, border: 0, background: "var(--primary)", color: "var(--card)", fontWeight: 600, cursor: "pointer" }}>{saving ? "Saving…" : "Save settings"}</button>
+        <Panel title="Courses" Icon={BookOpen} delay={3}>
+          <div style={{ display: "grid", gap: 14 }}>
+            <label className="dc-field" htmlFor="em">
+              <span className="dc-field-label">Default enrolment</span>
+              <select id="em" className="dc-select" value={s.enrolment.defaultMode} onChange={(e) => set(["enrolment", "defaultMode"], e.target.value)}>
+                <option value="closed">Closed (staff enrol learners)</option><option value="approval">Needs approval</option><option value="open">Open</option>
+              </select>
+            </label>
+            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14, cursor: "pointer" }}>
+              <input type="checkbox" checked={!!s.courseApprovalRequired} onChange={(e) => set(["courseApprovalRequired"], e.target.checked)} style={{ marginTop: 3 }} />
+              <span>Courses must be approved by a head of department before publishing</span>
+            </label>
+          </div>
+        </Panel>
+      </div>
 
-      <section style={{ ...box, marginTop: 24 }}>
-        <h2 style={{ fontSize: 16, margin: 0 }}>Extra permissions (for example, heads of department)</h2>
-        <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Teachers can already create and manage their own courses. Grant more here. Saving replaces the person's whole list.</p>
-        <label style={label} htmlFor="gsrc">Account type</label>
-        <select id="gsrc" style={input} value={grant.userSource} onChange={(e) => setGrant({ userSource: e.target.value, userId: "", codes: [] })}>
-          <option value="Teachers">Teacher</option><option value="Users">Staff / admin user</option>
-        </select>
-        <label style={label} htmlFor="gid">Account ID (from the Teachers or Users page)</label>
-        <input id="gid" type="number" min="1" style={input} value={grant.userId} onChange={(e) => setGrant({ ...grant, userId: e.target.value })} />
-        <button type="button" onClick={loadGrant} disabled={!grant.userId} style={{ margin: "8px 0", padding: "6px 12px" }}>Load current permissions</button>
-        {GRANTABLE.map(([code, text]) => (
-          <label key={code} style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0" }}>
-            <input type="checkbox" checked={grant.codes.includes(code)} onChange={(e) => setGrant((g) => ({ ...g, codes: e.target.checked ? [...g.codes, code] : g.codes.filter((c) => c !== code) }))} /> {text}
+      <Panel
+        title="Extra permissions"
+        Icon={ShieldCheck}
+        desc="Teachers can already create and manage their own courses. Grant more here, for example to heads of department. Saving replaces the person's whole list."
+        delay={4}
+      >
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, alignItems: "end" }}>
+          <label className="dc-field" htmlFor="gsrc">
+            <span className="dc-field-label">Account type</span>
+            <select id="gsrc" className="dc-select" value={grant.userSource} onChange={(e) => setGrant({ userSource: e.target.value, userId: "", codes: [] })}>
+              <option value="Teachers">Teacher</option><option value="Users">Staff / admin user</option>
+            </select>
           </label>
-        ))}
-        <button type="button" onClick={saveGrant} disabled={!grant.userId} style={{ marginTop: 8, padding: "8px 16px" }}>Save permissions</button>
-      </section>
-    </main>
+          <label className="dc-field" htmlFor="gid">
+            <span className="dc-field-label">Account ID</span>
+            <input id="gid" type="number" min="1" className="dc-input" value={grant.userId} onChange={(e) => setGrant({ ...grant, userId: e.target.value })} placeholder="From the Teachers or Users page" />
+          </label>
+          <div><Button Icon={Download} onClick={loadGrant} disabled={!grant.userId}>Load current permissions</Button></div>
+        </div>
+
+        <hr className="dc-divider" />
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10 }}>
+          {GRANTABLE.map(([code, text]) => (
+            <label key={code} className="dc-inline" style={{ cursor: "pointer", gap: 10 }}>
+              <input type="checkbox" checked={grant.codes.includes(code)} onChange={(e) => setGrant((g) => ({ ...g, codes: e.target.checked ? [...g.codes, code] : g.codes.filter((c) => c !== code) }))} />
+              <span style={{ fontSize: 13.5 }}>{text}</span>
+            </label>
+          ))}
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
+          <Button variant="primary" Icon={Save} onClick={saveGrant} disabled={!grant.userId}>Save permissions</Button>
+        </div>
+      </Panel>
+    </Screen>
   );
 }

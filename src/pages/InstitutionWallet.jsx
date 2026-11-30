@@ -1,6 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import API from "../api";
 import { useTheme } from "../context/ThemeContext";
+import {
+  Wallet, Mail, MessageCircle, Copy, Download, LayoutGrid, Send, FileText, Receipt, CalendarRange, History,
+  ArrowLeft, CheckCircle2, AlertTriangle, Coins, Lock, ShoppingCart, Users, Search, UserMinus,
+} from "lucide-react";
+import {
+  Screen, PageHeader, Panel, Button, Badge, EmptyState, Skeleton, Tabs, ThemeToggle, MetricStrip,
+} from "../components/dashboard/DashboardKit";
 
 /* =========================================================================
    INSTITUTION EXAMINATION WALLET
@@ -20,79 +27,14 @@ import { useTheme } from "../context/ThemeContext";
    email/WhatsApp, no internal request queue).
 ========================================================================= */
 
-const injectDesignTokens = () => {
-  if (document.getElementById("dash-tokens")) return;
-  const el = document.createElement("style");
-  el.id = "dash-tokens";
-  el.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-    :root {
-      --bg: #F8FAFC; --card: #FFFFFF; --card-elevated: #FFFFFF; --border: #E2E5EA;
-      --text: #0B0F19; --text-secondary: #384152; --text-muted: #64748B;
-      --primary: #8B1E2D; --primary-dark: #6F1725; --primary-tint: #FBEAEC;
-      --success: #15803D; --success-tint: #ECFDF3; --warning: #B45309; --warning-tint: #FFFBEB;
-      --destructive: #DC2626; --destructive-tint: #FEF2F2; --info: #1D4ED8; --info-tint: #EFF6FF;
-      --shadow-sm: 0 1px 2px rgba(16,24,40,0.04); --shadow: 0 1px 3px rgba(16,24,40,0.06);
-      --radius: 14px; --radius-sm: 10px;
-    }
-    [data-theme='dark'] {
-      --bg: #0F1115; --card: #171A21; --card-elevated: #1D2129; --border: #323844;
-      --text: #FFFFFF; --text-secondary: #C7CCD6; --text-muted: #9198A6;
-      --primary: #E8A0A8; --primary-dark: #F3C0C6; --primary-tint: rgba(139,30,45,0.28);
-      --success: #4ADE80; --success-tint: rgba(22,163,74,0.18); --warning: #FBBF24; --warning-tint: rgba(217,119,6,0.18);
-      --destructive: #FB7185; --destructive-tint: rgba(220,38,38,0.18); --info: #7DA6FF; --info-tint: rgba(37,99,235,0.18);
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3); --shadow: 0 1px 3px rgba(0,0,0,0.4);
-    }
-    body { background: var(--bg); transition: background-color .2s ease; }
-    .wlt-row:hover { background: var(--card-elevated) !important; }
-    .wlt-tab:hover { filter: brightness(0.97); }
-    .wlt-checkrow:hover { background: var(--card-elevated) !important; }
-  `;
-  document.head.appendChild(el);
-};
-
-const s = {
-  page: { fontFamily: "Inter, sans-serif", background: "var(--bg)", color: "var(--text)", minHeight: "100vh", padding: 28 },
-  headerRow: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 18 },
-  h1: { fontSize: 22, fontWeight: 800, margin: 0 },
-  muted: { color: "var(--text-muted)", fontSize: 13 },
-  card: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 20, boxShadow: "var(--shadow-sm)", marginBottom: 16 },
-  statGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginBottom: 16 },
-  stat: { background: "var(--card-elevated)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: 14 },
-  statVal: { fontSize: 24, fontWeight: 800 },
-  tabs: { display: "flex", gap: 6, marginBottom: 20, flexWrap: "wrap" },
-  tab: (active) => ({
-    padding: "8px 14px", borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: "pointer",
-    background: active ? "var(--primary)" : "var(--card-elevated)",
-    color: active ? "#fff" : "var(--text-secondary)", border: "1px solid var(--border)",
-  }),
-  btn: { padding: "10px 18px", borderRadius: "var(--radius-sm)", border: "none", background: "var(--primary)", color: "#fff", fontWeight: 700, cursor: "pointer", fontSize: 14 },
-  btnSecondary: { padding: "10px 18px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)", background: "var(--card-elevated)", color: "var(--text)", fontWeight: 700, cursor: "pointer", fontSize: 14 },
-  btnDisabled: { padding: "10px 18px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)", background: "var(--card-elevated)", color: "var(--text-muted)", fontWeight: 700, cursor: "not-allowed", fontSize: 14 },
-  input: { width: "100%", padding: "9px 12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text)", fontSize: 14, marginBottom: 10 },
-  table: { width: "100%", borderCollapse: "collapse", fontSize: 13 },
-  th: { textAlign: "left", padding: "8px 6px", color: "var(--text-muted)", borderBottom: "1px solid var(--border)", fontWeight: 600 },
-  td: { padding: "8px 6px", borderBottom: "1px solid var(--border)" },
-  banner: (tone) => ({
-    padding: "10px 14px", borderRadius: "var(--radius-sm)", marginBottom: 14, fontSize: 13,
-    background: tone === "error" ? "var(--destructive-tint)" : tone === "warning" ? "var(--warning-tint)" : "var(--success-tint)",
-    color: tone === "error" ? "var(--destructive)" : tone === "warning" ? "var(--warning)" : "var(--success)",
-  }),
-  badge: { fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "var(--primary-tint)", color: "var(--primary)" },
-};
-
 const TABS = ["Overview", "Request Credits", "Invoices", "Receipts", "Examinations", "Ledger"];
 
 const fmtMoney = (currency, n) =>
   `${currency || ""} ${Number(n || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim();
 const fmtDay = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—");
-const statusTone = (st) =>
-  st === "paid" ? { background: "var(--success-tint)", color: "var(--success)" }
-  : st === "void" ? { background: "var(--destructive-tint)", color: "var(--destructive)" }
-  : { background: "var(--warning-tint)", color: "var(--warning)" };
-
+const statusTone = (st) => (st === "paid" ? "success" : st === "void" ? "danger" : "warning");
+const TAB_ICONS = { Overview: LayoutGrid, "Request Credits": Send, Invoices: FileText, Receipts: Receipt, Examinations: CalendarRange, Ledger: History };
 export default function InstitutionWallet() {
-  injectDesignTokens();
   const { theme, toggleTheme } = useTheme();
 
   const [tab, setTab] = useState("Overview");
@@ -325,326 +267,322 @@ export default function InstitutionWallet() {
 
   const shortfall = Math.max(0, selectedStudentIds.size - availableCredits);
 
-  return (
-    <div style={s.page}>
-      <div style={s.headerRow}>
-        <div>
-          <h1 style={s.h1}>💳 Examination Wallet</h1>
-          <p style={s.muted}>{overview?.institution?.schoolName || ""}</p>
-        </div>
-        <button onClick={toggleTheme} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 16 }}>
-          {theme === "dark" ? "☀" : "🌙"}
-        </button>
-      </div>
+  const Empty = ({ cols, text }) => (
+    <tr><td colSpan={cols} className="dc-muted" style={{ textAlign: "center", padding: "28px 12px" }}>{text}</td></tr>
+  );
+  const dlBtn = (key, path, name, label) => (
+    <Button size="sm" Icon={Download} loading={downloadingKey === key} disabled={downloadingKey === key} onClick={() => downloadPdf(key, path, name)}>
+      {downloadingKey === key ? "Preparing…" : label}
+    </Button>
+  );
 
-      {message && <div style={s.banner(message.tone)}>{message.text}</div>}
-      {loading && <p style={s.muted}>Loading…</p>}
+  return (
+    <Screen>
+      <PageHeader
+        title="Examination wallet"
+        Icon={Wallet}
+        desc={overview?.institution?.schoolName || "Credits that fund students for main examinations."}
+        actions={<ThemeToggle theme={theme} onToggle={toggleTheme} />}
+      />
+
+      {message && (
+        <div
+          className={message.tone === "error" ? "dc-alert" : "dc-inline"}
+          data-tone={message.tone === "warning" ? "warning" : undefined}
+          role="status"
+          style={{ marginBottom: 20, ...(message.tone === "success" ? { background: "var(--success-tint)", borderColor: "color-mix(in srgb, var(--success) 35%, transparent)" } : null) }}
+        >
+          {message.tone === "success" ? <CheckCircle2 size={16} color="var(--success)" /> : <AlertTriangle size={16} />}
+          <span>{message.text}</span>
+        </div>
+      )}
+
+      <MetricStrip
+        delay={0}
+        loading={loading}
+        items={[
+          { label: "Available", value: overview?.wallet?.available_credits ?? 0, Icon: Coins, foot: "Ready to allocate" },
+          { label: "Reserved", value: overview?.wallet?.reserved_credits ?? 0, Icon: Lock, foot: "Held for examinations" },
+          { label: "Purchased", value: overview?.wallet?.total_purchased ?? 0, Icon: ShoppingCart, foot: "All-time" },
+          { label: "Allocated", value: overview?.wallet?.total_allocated ?? 0, Icon: CheckCircle2, foot: "All-time" },
+          { label: "Eligible students", value: overview?.registeredEligibleStudents ?? 0, Icon: Users, foot: "Registered and active" },
+        ]}
+      />
 
       {!loading && (
-        <>
-          <div style={s.statGrid}>
-            <div style={s.stat}><div style={s.muted}>Available credits</div><div style={s.statVal}>{overview?.wallet?.available_credits ?? 0}</div></div>
-            <div style={s.stat}><div style={s.muted}>Reserved credits</div><div style={s.statVal}>{overview?.wallet?.reserved_credits ?? 0}</div></div>
-            <div style={s.stat}><div style={s.muted}>Total purchased</div><div style={s.statVal}>{overview?.wallet?.total_purchased ?? 0}</div></div>
-            <div style={s.stat}><div style={s.muted}>Total allocated</div><div style={s.statVal}>{overview?.wallet?.total_allocated ?? 0}</div></div>
-            <div style={s.stat}><div style={s.muted}>Registered eligible students</div><div style={s.statVal}>{overview?.registeredEligibleStudents ?? 0}</div></div>
+        <Panel delay={1} bodyStyle={{ paddingTop: 0 }}>
+          <div style={{ paddingTop: 8 }}>
+            <Tabs value={tab} onChange={setTab} tabs={TABS.map((t) => ({ key: t, label: t === "Request Credits" ? "Request credits" : t, Icon: TAB_ICONS[t] }))} />
           </div>
 
-          <div style={s.tabs}>
-            {TABS.map((t) => (
-              <div key={t} className="wlt-tab" style={s.tab(tab === t)} onClick={() => setTab(t)}>{t}</div>
-            ))}
-          </div>
-
+          <div key={tab + (allocatingExam ? "-alloc" : "")} className="dc-route">
           {tab === "Overview" && (
-            <div style={s.card}>
-              <p style={s.muted}>
-                Each credit funds one student for one complete main examination — every subject, scheduling,
-                submissions, marking, analytics, results and report card. Out of credits? Use "Request Credits" to
-                reach Doravo Finance by email or WhatsApp. Your invoices and payment receipts are under "Invoices" and
-                "Receipts". Once Finance verifies your payment and deposits credits,
-                come back here and allocate them to eligible students under "Examinations".
-              </p>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+              {[
+                [Coins, "One credit, one student", "Each credit funds one student for one complete main examination: every subject, submissions, marking, results and the report card."],
+                [Send, "Request credits", "Out of credits? Contact Doravo Finance by email or WhatsApp from the Request credits tab."],
+                [FileText, "Invoices and receipts", "Pay against an invoice. A receipt appears once Finance confirms the payment and deposits the credits."],
+                [CalendarRange, "Allocate", "Assign deposited credits to eligible students from the Examinations tab."],
+              ].map(([Icon, t, d]) => (
+                <div key={t} className="dc-inline" style={{ alignItems: "flex-start", flexDirection: "column", gap: 8, padding: 16 }}>
+                  <span className="dc-head-icon" style={{ width: 32, height: 32 }}><Icon size={16} /></span>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{t}</div>
+                  <div className="dc-muted" style={{ fontSize: 13, lineHeight: 1.5 }}>{d}</div>
+                </div>
+              ))}
             </div>
           )}
 
           {tab === "Request Credits" && (
-            <div style={s.card}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" }}>How many credits do you want to request? (optional)</label>
-              <input style={s.input} type="number" min="1" step="1" value={requestedQuantity}
-                onChange={(e) => setRequestedQuantity(e.target.value)}
-                onBlur={loadRequestInfo} placeholder="e.g. 50" />
+            <div style={{ display: "grid", gap: 16 }}>
+              <label className="dc-field" style={{ width: "min(320px, 100%)" }}>
+                <span className="dc-field-label">Credits to request (optional)</span>
+                <input className="dc-input" type="number" min="1" step="1" value={requestedQuantity}
+                  onChange={(e) => setRequestedQuantity(e.target.value)} onBlur={loadRequestInfo} placeholder="e.g. 50" />
+              </label>
 
-              {requestLoading && <p style={s.muted}>Preparing…</p>}
+              {requestLoading && <Skeleton w={360} h={38} />}
 
               {requestInfo && (
-                <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   {requestInfo.email?.configured ? (
-                    <a href={requestInfo.email.mailtoUrl} style={{ textDecoration: "none" }}>
-                      <button style={s.btn}>✉️ Request via Email</button>
-                    </a>
+                    <a href={requestInfo.email.mailtoUrl} className="dc-btn dc-btn-primary" style={{ textDecoration: "none" }}><Mail size={15} /> Request by email</a>
                   ) : (
-                    <button style={s.btnDisabled} disabled title={requestInfo.email?.message}>✉️ Request via Email</button>
+                    <Button Icon={Mail} disabled title={requestInfo.email?.message}>Request by email</Button>
                   )}
-
                   {requestInfo.whatsapp?.configured ? (
-                    <a href={requestInfo.whatsapp.waUrl} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>
-                      <button style={s.btn}>💬 Request via WhatsApp</button>
-                    </a>
+                    <a href={requestInfo.whatsapp.waUrl} target="_blank" rel="noreferrer" className="dc-btn dc-btn-primary" style={{ textDecoration: "none" }}><MessageCircle size={15} /> Request on WhatsApp</a>
                   ) : (
-                    <button style={s.btnDisabled} disabled title={requestInfo.whatsapp?.message}>💬 Request via WhatsApp</button>
+                    <Button Icon={MessageCircle} disabled title={requestInfo.whatsapp?.message}>Request on WhatsApp</Button>
                   )}
-
-                  <button
-                    style={s.btnSecondary}
+                  <Button
+                    Icon={Copy}
                     onClick={() => navigator.clipboard?.writeText(
                       `${overview?.institution?.schoolName || ""} (tenant: ${overview?.tenant || ""}) — Ref: ${requestInfo.reference}`
                     )}
                   >
-                    📋 Copy institution & wallet details
-                  </button>
+                    Copy institution and wallet details
+                  </Button>
                 </div>
               )}
               {(requestInfo?.email?.message || requestInfo?.whatsapp?.message) && (
-                <p style={{ ...s.muted, marginTop: 10 }}>
-                  {requestInfo?.email?.message} {requestInfo?.whatsapp?.message}
-                </p>
+                <p className="dc-muted" style={{ margin: 0, fontSize: 13 }}>{requestInfo?.email?.message} {requestInfo?.whatsapp?.message}</p>
               )}
             </div>
           )}
 
           {tab === "Invoices" && (
-            <div style={s.card}>
-              <p style={{ ...s.muted, marginTop: 0 }}>
-                Invoices Doravo Finance has raised for your institution. Quote the invoice number as your payment
-                reference; a receipt appears under "Receipts" once Finance confirms the payment.
+            <>
+              <p className="dc-muted" style={{ margin: "0 0 14px", fontSize: 13 }}>
+                Quote the invoice number as your payment reference. A receipt appears under Receipts once Finance confirms the payment.
               </p>
-              <table style={s.table}>
-                <thead>
-                  <tr><th style={s.th}>Invoice</th><th style={s.th}>Issued</th><th style={s.th}>Due</th><th style={s.th}>Credits</th><th style={s.th}>Total</th><th style={s.th}>Status</th><th style={s.th}></th></tr>
-                </thead>
-                <tbody>
-                  {invoices.map((inv) => (
-                    <tr key={inv.id} className="wlt-row">
-                      <td style={{ ...s.td, fontWeight: 700 }}>{inv.invoice_number}</td>
-                      <td style={s.td}>{fmtDay(inv.issue_date)}</td>
-                      <td style={s.td}>{inv.due_date ? fmtDay(inv.due_date) : "On receipt"}</td>
-                      <td style={s.td}>{inv.credit_quantity}</td>
-                      <td style={s.td}>{fmtMoney(inv.currency, inv.total_amount)}</td>
-                      <td style={s.td}><span style={{ ...s.badge, ...statusTone(inv.status) }}>{String(inv.status).toUpperCase()}</span></td>
-                      <td style={s.td}>
-                        <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                          <button style={{ ...s.btnSecondary, padding: "6px 10px", fontSize: 12 }}
-                            disabled={downloadingKey === `inv-${inv.id}`}
-                            onClick={() => downloadPdf(`inv-${inv.id}`, `/wallet/invoices/${inv.id}/pdf`, `${inv.invoice_number}.pdf`)}>
-                            {downloadingKey === `inv-${inv.id}` ? "Preparing…" : "⬇ Invoice"}
-                          </button>
-                          {inv.receipt_id && (
-                            <button style={{ ...s.btnSecondary, padding: "6px 10px", fontSize: 12 }}
-                              disabled={downloadingKey === `rct-${inv.receipt_id}`}
-                              onClick={() => downloadPdf(`rct-${inv.receipt_id}`, `/wallet/receipts/${inv.receipt_id}/pdf`, "receipt.pdf")}>
-                              {downloadingKey === `rct-${inv.receipt_id}` ? "Preparing…" : "⬇ Receipt"}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                  {!invoices.length && <tr><td style={s.td} colSpan={7}><span style={s.muted}>No invoices yet.</span></td></tr>}
-                </tbody>
-              </table>
-            </div>
+              <div className="dc-table-wrap">
+                <table className="dc-table" aria-label="Invoices">
+                  <thead>
+                    <tr><th>Invoice</th><th>Issued</th><th>Due</th><th style={{ textAlign: "right" }}>Credits</th><th style={{ textAlign: "right" }}>Total</th><th>Status</th><th /></tr>
+                  </thead>
+                  <tbody>
+                    {invoices.map((inv) => (
+                      <tr key={inv.id}>
+                        <td className="dc-num" style={{ fontWeight: 500 }}>{inv.invoice_number}</td>
+                        <td className="dc-num">{fmtDay(inv.issue_date)}</td>
+                        <td className="dc-num">{inv.due_date ? fmtDay(inv.due_date) : "On receipt"}</td>
+                        <td className="dc-num" style={{ textAlign: "right" }}>{inv.credit_quantity}</td>
+                        <td className="dc-num" style={{ textAlign: "right" }}>{fmtMoney(inv.currency, inv.total_amount)}</td>
+                        <td><Badge tone={statusTone(inv.status)} style={{ textTransform: "capitalize" }}>{inv.status}</Badge></td>
+                        <td>
+                          <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                            {dlBtn(`inv-${inv.id}`, `/wallet/invoices/${inv.id}/pdf`, `${inv.invoice_number}.pdf`, "Invoice")}
+                            {inv.receipt_id && dlBtn(`rct-${inv.receipt_id}`, `/wallet/receipts/${inv.receipt_id}/pdf`, "receipt.pdf", "Receipt")}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {!invoices.length && <Empty cols={7} text="No invoices yet." />}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
 
           {tab === "Receipts" && (
-            <div style={s.card}>
-              <p style={{ ...s.muted, marginTop: 0 }}>
-                A receipt is issued for every payment Doravo Finance confirms. Credits are added to your wallet
-                separately once issued.
+            <>
+              <p className="dc-muted" style={{ margin: "0 0 14px", fontSize: 13 }}>
+                A receipt is issued for every payment Finance confirms. Credits are added to your wallet separately.
               </p>
-              <table style={s.table}>
-                <thead>
-                  <tr><th style={s.th}>Receipt</th><th style={s.th}>Date</th><th style={s.th}>Invoice</th><th style={s.th}>Method</th><th style={s.th}>Reference</th><th style={s.th}>Amount</th><th style={s.th}></th></tr>
-                </thead>
-                <tbody>
-                  {receipts.map((r) => (
-                    <tr key={r.id} className="wlt-row">
-                      <td style={{ ...s.td, fontWeight: 700 }}>{r.receipt_number}</td>
-                      <td style={s.td}>{fmtDay(r.issued_at)}</td>
-                      <td style={s.td}>{r.invoice_number || "—"}</td>
-                      <td style={s.td}>{r.payment_method || "—"}</td>
-                      <td style={s.td}>{r.payment_reference}</td>
-                      <td style={s.td}>{fmtMoney(r.currency, r.amount)}</td>
-                      <td style={s.td}>
-                        <button style={{ ...s.btnSecondary, padding: "6px 10px", fontSize: 12 }}
-                          disabled={downloadingKey === `rct-${r.id}`}
-                          onClick={() => downloadPdf(`rct-${r.id}`, `/wallet/receipts/${r.id}/pdf`, `${r.receipt_number}.pdf`)}>
-                          {downloadingKey === `rct-${r.id}` ? "Preparing…" : "⬇ Download"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {!receipts.length && <tr><td style={s.td} colSpan={7}><span style={s.muted}>No receipts yet.</span></td></tr>}
-                </tbody>
-              </table>
-            </div>
+              <div className="dc-table-wrap">
+                <table className="dc-table" aria-label="Receipts">
+                  <thead>
+                    <tr><th>Receipt</th><th>Date</th><th>Invoice</th><th>Method</th><th>Reference</th><th style={{ textAlign: "right" }}>Amount</th><th /></tr>
+                  </thead>
+                  <tbody>
+                    {receipts.map((r) => (
+                      <tr key={r.id}>
+                        <td className="dc-num" style={{ fontWeight: 500 }}>{r.receipt_number}</td>
+                        <td className="dc-num">{fmtDay(r.issued_at)}</td>
+                        <td className="dc-num">{r.invoice_number || "—"}</td>
+                        <td>{r.payment_method || "—"}</td>
+                        <td className="dc-num dc-muted">{r.payment_reference}</td>
+                        <td className="dc-num" style={{ textAlign: "right" }}>{fmtMoney(r.currency, r.amount)}</td>
+                        <td style={{ textAlign: "right" }}>{dlBtn(`rct-${r.id}`, `/wallet/receipts/${r.id}/pdf`, `${r.receipt_number}.pdf`, "Download")}</td>
+                      </tr>
+                    ))}
+                    {!receipts.length && <Empty cols={7} text="No receipts yet." />}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
 
           {tab === "Examinations" && !allocatingExam && (
-            <div style={s.card}>
-              <table style={s.table}>
+            <div className="dc-table-wrap">
+              <table className="dc-table" aria-label="Examinations">
                 <thead>
-                  <tr><th style={s.th}>Examination</th><th style={s.th}>Status</th><th style={s.th}>Reserved</th><th style={s.th}>Consumed</th><th style={s.th}></th></tr>
+                  <tr><th>Examination</th><th>Status</th><th style={{ textAlign: "right" }}>Reserved</th><th style={{ textAlign: "right" }}>Consumed</th><th /></tr>
                 </thead>
                 <tbody>
                   {exams.map((ex) => (
                     <tr key={ex.id}>
-                      <td style={s.td}>{ex.name}</td>
-                      <td style={s.td}><span style={s.badge}>{ex.status}</span></td>
-                      <td style={s.td}>{ex.reserved_count}</td>
-                      <td style={s.td}>{ex.consumed_count}</td>
-                      <td style={s.td}>
-                        {ex.status !== "cancelled" && (
-                          <button style={s.btnSecondary} onClick={() => openAllocation(ex)}>Allocate credits</button>
-                        )}
+                      <td style={{ fontWeight: 500 }}>{ex.name}</td>
+                      <td><Badge style={{ textTransform: "capitalize" }}>{ex.status}</Badge></td>
+                      <td className="dc-num" style={{ textAlign: "right" }}>{ex.reserved_count}</td>
+                      <td className="dc-num" style={{ textAlign: "right" }}>{ex.consumed_count}</td>
+                      <td style={{ textAlign: "right" }}>
+                        {ex.status !== "cancelled" && <Button size="sm" Icon={Coins} onClick={() => openAllocation(ex)}>Allocate credits</Button>}
                       </td>
                     </tr>
                   ))}
-                  {!exams.length && <tr><td style={s.td} colSpan={5}><span style={s.muted}>No examinations yet.</span></td></tr>}
+                  {!exams.length && <Empty cols={5} text="No examinations yet." />}
                 </tbody>
               </table>
             </div>
           )}
 
           {tab === "Examinations" && allocatingExam && (
-            <div style={s.card}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                <h3 style={{ margin: 0 }}>Allocate credits — {allocatingExam.name}</h3>
-                <button style={s.btnSecondary} onClick={() => setAllocatingExam(null)}>← Back</button>
+            <div style={{ display: "grid", gap: 20 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Allocate credits: {allocatingExam.name}</h3>
+                  <p className="dc-num" style={{ margin: "4px 0 0", fontSize: 13, color: shortfall > 0 ? "var(--destructive)" : "var(--text-muted)" }}>
+                    {availableCredits} available · {selectedStudentIds.size} selected{shortfall > 0 ? ` · short by ${shortfall}` : ""}
+                  </p>
+                </div>
+                <Button Icon={ArrowLeft} onClick={() => setAllocatingExam(null)}>All examinations</Button>
               </div>
 
-              <p style={s.muted}>{availableCredits} credit(s) available · {selectedStudentIds.size} selected{shortfall > 0 ? ` · short by ${shortfall}` : ""}</p>
-
-              <input style={s.input} placeholder="Search by name or admission number…" value={studentSearch}
-                onChange={(e) => searchEligible(e.target.value)} />
-
-              <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-                <button style={s.btnSecondary} onClick={selectAllVisible}>Select all shown</button>
-                <button style={s.btnSecondary} onClick={clearSelection}>Clear selection</button>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <div className="dc-input-wrap" style={{ flex: "1 1 280px" }}>
+                  <Search size={15} />
+                  <input className="dc-input" placeholder="Name or admission number" value={studentSearch} onChange={(e) => searchEligible(e.target.value)} aria-label="Search eligible students" />
+                </div>
+                <Button onClick={selectAllVisible}>Select all shown</Button>
+                <Button variant="ghost" onClick={clearSelection}>Clear</Button>
               </div>
 
-              <div style={{ maxHeight: 320, overflowY: "auto", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)" }}>
-                <table style={s.table}>
-                  <thead><tr><th style={s.th}></th><th style={s.th}>Name</th><th style={s.th}>Admission No.</th><th style={s.th}>Class</th></tr></thead>
+              <div className="dc-table-wrap" style={{ maxHeight: 340 }}>
+                <table className="dc-table" aria-label="Eligible students">
+                  <thead><tr><th style={{ width: 40 }} /><th>Name</th><th>Admission no.</th><th>Class</th></tr></thead>
                   <tbody>
                     {eligibleStudents.map((st) => (
-                      <tr key={st.id} className="wlt-checkrow" style={{ cursor: "pointer" }} onClick={() => toggleStudent(st.id)}>
-                        <td style={s.td}><input type="checkbox" readOnly checked={selectedStudentIds.has(st.id)} /></td>
-                        <td style={s.td}>{st.name}</td>
-                        <td style={s.td}>{st.admissionNo}</td>
-                        <td style={s.td}>{st.studentClass}</td>
+                      <tr key={st.id} className={`is-clickable${selectedStudentIds.has(st.id) ? " is-checked" : ""}`} onClick={() => toggleStudent(st.id)}>
+                        <td><input type="checkbox" readOnly checked={selectedStudentIds.has(st.id)} aria-label={`Select ${st.name}`} /></td>
+                        <td style={{ fontWeight: 500 }}>{st.name}</td>
+                        <td className="dc-num dc-muted">{st.admissionNo}</td>
+                        <td>{st.studentClass}</td>
                       </tr>
                     ))}
-                    {!eligibleStudents.length && <tr><td style={s.td} colSpan={4}><span style={s.muted}>No eligible students found.</span></td></tr>}
+                    {!eligibleStudents.length && <Empty cols={4} text="No eligible students found." />}
                   </tbody>
                 </table>
               </div>
 
               {allocConfirming && (
-                <div style={s.banner(shortfall > 0 ? "error" : "warning")}>
-                  {shortfall > 0
-                    ? `Cannot allocate — need ${selectedStudentIds.size} credits, only ${availableCredits} available.`
-                    : `Confirm: allocate 1 credit each to ${selectedStudentIds.size} student(s) for "${allocatingExam.name}"? This reserves ${selectedStudentIds.size} credit(s) and cannot be undone except by Doravo Finance.`}
+                <div className={shortfall > 0 ? "dc-alert" : "dc-inline"} data-tone={shortfall > 0 ? undefined : "warning"} role="status" style={{ margin: 0 }}>
+                  <AlertTriangle size={16} color={shortfall > 0 ? undefined : "var(--warning)"} />
+                  <span>
+                    {shortfall > 0
+                      ? `Can't allocate: ${selectedStudentIds.size} credits needed, ${availableCredits} available.`
+                      : `Allocate 1 credit each to ${selectedStudentIds.size} student(s) for "${allocatingExam.name}"? This reserves ${selectedStudentIds.size} credit(s) and only Doravo Finance can undo it.`}
+                  </span>
                 </div>
               )}
 
-              <button
-                style={selectedStudentIds.size === 0 ? s.btnDisabled : s.btn}
-                disabled={selectedStudentIds.size === 0 || allocBusy || (allocConfirming && shortfall > 0)}
-                onClick={submitAllocation}
-              >
-                {allocBusy ? "Allocating…" : allocConfirming ? "Confirm allocation" : "Review allocation"}
-              </button>
+              <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                <Button
+                  variant="primary"
+                  Icon={CheckCircle2}
+                  loading={allocBusy}
+                  disabled={selectedStudentIds.size === 0 || allocBusy || (allocConfirming && shortfall > 0)}
+                  onClick={submitAllocation}
+                >
+                  {allocBusy ? "Allocating…" : allocConfirming ? "Confirm allocation" : "Review allocation"}
+                </Button>
+              </div>
 
-              {/* ── MANAGE ALLOCATIONS (gap fix) ──
-                  Everyone currently holding a reserved (not yet
-                  consumed) credit on this exam, with a way to release
-                  a single one back to available — e.g. the student
-                  withdrew or transferred. Consumed credits (the exam
-                  already ran for that student) don't appear here; only
-                  Doravo Finance can reverse those. */}
-              <h4 style={{ margin: "22px 0 8px" }}>Currently allocated ({allocatedStudents.length})</h4>
-              <p style={{ ...s.muted, marginTop: -4, marginBottom: 10 }}>
-                These students each hold one reserved credit on this examination. Removing one releases that credit
-                back to your available balance.
-              </p>
-              <div style={{ maxHeight: 320, overflowY: "auto", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)" }}>
-                <table style={s.table}>
-                  <thead><tr><th style={s.th}>Name</th><th style={s.th}>Admission No.</th><th style={s.th}>Class</th><th style={s.th}>Allocated</th><th style={s.th}></th></tr></thead>
-                  <tbody>
-                    {allocatedStudents.map((st) => (
-                      <tr key={st.id}>
-                        <td style={s.td}>{st.name}</td>
-                        <td style={s.td}>{st.admissionNo}</td>
-                        <td style={s.td}>{st.studentClass}</td>
-                        <td style={s.td}>{st.allocated_at ? new Date(st.allocated_at).toLocaleDateString() : "—"}</td>
-                        <td style={s.td}>
-                          {removeConfirmId === st.id ? (
-                            <div style={{ display: "flex", gap: 6 }}>
-                              <button
-                                style={{ ...s.btn, padding: "6px 10px", fontSize: 12, background: "var(--destructive)" }}
-                                disabled={removeBusy}
-                                onClick={() => removeAllocation(st)}
-                              >
-                                {removeBusy ? "Removing…" : "Confirm remove"}
-                              </button>
-                              <button
-                                style={{ ...s.btnSecondary, padding: "6px 10px", fontSize: 12 }}
-                                disabled={removeBusy}
-                                onClick={() => setRemoveConfirmId(null)}
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              style={{ ...s.btnSecondary, padding: "6px 10px", fontSize: 12 }}
-                              onClick={() => removeAllocation(st)}
-                            >
-                              Remove
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                    {!allocatedStudents.length && <tr><td style={s.td} colSpan={5}><span style={s.muted}>No students currently allocated.</span></td></tr>}
-                  </tbody>
-                </table>
+              {/* ── MANAGE ALLOCATIONS ──
+                  Everyone currently holding a reserved (not yet consumed) credit on this exam, with a way to
+                  release one back to available. Consumed credits don't appear; only Doravo Finance can reverse those. */}
+              <div>
+                <h4 style={{ margin: "4px 0 4px", fontSize: 15, fontWeight: 600 }}>Currently allocated <span className="dc-muted dc-num" style={{ fontWeight: 400 }}>({allocatedStudents.length})</span></h4>
+                <p className="dc-muted" style={{ margin: "0 0 12px", fontSize: 13 }}>
+                  Each of these students holds one reserved credit. Removing one returns the credit to your available balance.
+                </p>
+                <div className="dc-table-wrap" style={{ maxHeight: 340 }}>
+                  <table className="dc-table" aria-label="Currently allocated students">
+                    <thead><tr><th>Name</th><th>Admission no.</th><th>Class</th><th>Allocated</th><th /></tr></thead>
+                    <tbody>
+                      {allocatedStudents.map((st) => (
+                        <tr key={st.id}>
+                          <td style={{ fontWeight: 500 }}>{st.name}</td>
+                          <td className="dc-num dc-muted">{st.admissionNo}</td>
+                          <td>{st.studentClass}</td>
+                          <td className="dc-num">{st.allocated_at ? new Date(st.allocated_at).toLocaleDateString() : "—"}</td>
+                          <td style={{ textAlign: "right" }}>
+                            {removeConfirmId === st.id ? (
+                              <div style={{ display: "inline-flex", gap: 6 }}>
+                                <Button size="sm" disabled={removeBusy} onClick={() => setRemoveConfirmId(null)}>Cancel</Button>
+                                <Button size="sm" variant="danger" loading={removeBusy} disabled={removeBusy} onClick={() => removeAllocation(st)}>
+                                  {removeBusy ? "Removing…" : "Remove"}
+                                </Button>
+                              </div>
+                            ) : (
+                              <Button size="sm" variant="ghost" Icon={UserMinus} onClick={() => removeAllocation(st)}>Remove</Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                      {!allocatedStudents.length && <Empty cols={5} text="No students currently allocated." />}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
 
           {tab === "Ledger" && (
-            <div style={s.card}>
-              <table style={s.table}>
-                <thead><tr><th style={s.th}>Type</th><th style={s.th}>Δ</th><th style={s.th}>Available after</th><th style={s.th}>Reserved after</th><th style={s.th}>When</th></tr></thead>
+            <div className="dc-table-wrap">
+              <table className="dc-table" aria-label="Wallet ledger">
+                <thead><tr><th>Type</th><th style={{ textAlign: "right" }}>Change</th><th style={{ textAlign: "right" }}>Available after</th><th style={{ textAlign: "right" }}>Reserved after</th><th>When</th></tr></thead>
                 <tbody>
                   {ledger.map((l) => (
                     <tr key={l.id}>
-                      <td style={s.td}>{l.entry_type}</td>
-                      <td style={s.td}>{l.credit_delta > 0 ? `+${l.credit_delta}` : l.credit_delta}</td>
-                      <td style={s.td}>{l.available_after}</td>
-                      <td style={s.td}>{l.reserved_after}</td>
-                      <td style={s.td}>{new Date(l.createdAt).toLocaleString()}</td>
+                      <td style={{ textTransform: "capitalize" }}>{String(l.entry_type || "").replace(/_/g, " ")}</td>
+                      <td className="dc-num" style={{ textAlign: "right", color: l.credit_delta > 0 ? "var(--success)" : l.credit_delta < 0 ? "var(--destructive)" : undefined }}>
+                        {l.credit_delta > 0 ? `+${l.credit_delta}` : l.credit_delta}
+                      </td>
+                      <td className="dc-num" style={{ textAlign: "right" }}>{l.available_after}</td>
+                      <td className="dc-num" style={{ textAlign: "right" }}>{l.reserved_after}</td>
+                      <td className="dc-num dc-muted">{new Date(l.createdAt).toLocaleString()}</td>
                     </tr>
                   ))}
-                  {!ledger.length && <tr><td style={s.td} colSpan={5}><span style={s.muted}>No transactions yet.</span></td></tr>}
+                  {!ledger.length && <Empty cols={5} text="No transactions yet." />}
                 </tbody>
               </table>
             </div>
           )}
-        </>
+          </div>
+        </Panel>
       )}
-    </div>
+    </Screen>
   );
 }

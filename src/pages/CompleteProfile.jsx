@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import API from "../api";
+import { AlertTriangle, UserCheck, LogOut } from "lucide-react";
+import { AuthScreen, Button } from "../components/dashboard/DashboardKit";
 
 /* =========================================================
    COMPLETE PROFILE (STUDENTS)
@@ -103,194 +105,83 @@ export default function CompleteProfile() {
     navigate("/login", { replace: true });
   };
 
+  const user = getUser();
+
   return (
-    <div style={styles.page}>
-      <form onSubmit={submit} style={styles.card}>
-        <h1 style={styles.heading}>Complete your profile</h1>
-        <p style={styles.subtext}>
-          Before you continue, fill in your details below. Your name and
-          admission number were set by the school and can't be changed here.
+    <AuthScreen wide statement="Finish setting up your student account.">
+      <div>
+        <h1 className="dc-auth-title">Complete your profile</h1>
+        <p className="dc-auth-desc">
+          Fill in your details to continue. Your name and admission number were set by the school and can't be changed here.
         </p>
+      </div>
 
-        {error && <div style={styles.error}>{error}</div>}
+      {(user.name || user.admissionNo) && (
+        <div className="dc-inline" style={{ justifyContent: "space-between" }}>
+          <span style={{ fontWeight: 500 }}>{user.name || "—"}</span>
+          <span className="dc-num dc-muted">{user.admissionNo || ""}</span>
+        </div>
+      )}
 
-        <div style={styles.field}>
-          <label style={styles.label} htmlFor="studentClass">Class</label>
+      {error && (
+        <div className="dc-alert" role="alert">
+          <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
+        <label className="dc-field" htmlFor="studentClass">
+          <span className="dc-field-label">Class</span>
           <select
             id="studentClass"
+            className="dc-select"
             value={studentClass}
             onChange={(e) => setStudentClass(e.target.value)}
-            style={styles.input}
             disabled={classesLoading}
           >
-            <option value="">
-              {classesLoading ? "Loading classes…" : "Select class"}
-            </option>
-            {classOptions.map((name) => (
-              <option key={name} value={name}>{name}</option>
-            ))}
+            <option value="">{classesLoading ? "Loading classes…" : "Select class"}</option>
+            {classOptions.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
-          {classesError && (
-            <div style={{ fontSize: 12, marginTop: 6, color: "#b91c1c" }}>
-              Couldn't load the class list — refresh the page to try again.
-            </div>
-          )}
+          {classesError && <span className="dc-field-hint" data-tone="danger">Couldn't load the class list. Refresh the page to try again.</span>}
           {!classesLoading && !classesError && classOptions.length === 0 && (
-            <div style={{ fontSize: 12, marginTop: 6, color: "#6b7280" }}>
-              No classes have been set up yet — contact your administrator.
-            </div>
+            <span className="dc-field-hint">No classes have been set up yet. Contact your administrator.</span>
           )}
-        </div>
+        </label>
 
-        <div style={styles.field}>
-          <label style={styles.label} htmlFor="gender">Gender</label>
-          <select
-            id="gender"
-            value={gender}
-            onChange={(e) => setGender(e.target.value)}
-            style={styles.input}
-          >
+        <label className="dc-field" htmlFor="gender">
+          <span className="dc-field-label">Gender</span>
+          <select id="gender" className="dc-select" value={gender} onChange={(e) => setGender(e.target.value)}>
             <option value="">Select gender</option>
             <option value="Male">Male</option>
             <option value="Female">Female</option>
           </select>
+        </label>
+
+        <label className="dc-field" htmlFor="email">
+          <span className="dc-field-label">Email</span>
+          <input id="email" type="email" className="dc-input" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+        </label>
+
+        <label className="dc-field" htmlFor="phone">
+          <span className="dc-field-label">Phone number</span>
+          <input id="phone" type="tel" className="dc-input" placeholder="07XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+        </label>
+
+        <label className="dc-field" htmlFor="assessmentNumber" style={{ gridColumn: "1 / -1" }}>
+          <span className="dc-field-label">Assessment number</span>
+          <input id="assessmentNumber" type="text" className="dc-input" value={assessmentNumber} onChange={(e) => setAssessmentNumber(e.target.value)} />
+        </label>
+
+        <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 10, marginTop: 4 }}>
+          <Button type="submit" variant="primary" className="dc-btn-lg" Icon={UserCheck} loading={loading} disabled={loading}>
+            {loading ? "Saving…" : "Save and continue"}
+          </Button>
+          <Button type="button" variant="ghost" Icon={LogOut} onClick={logout} style={{ alignSelf: "center" }}>
+            Log out instead
+          </Button>
         </div>
-
-        <div style={styles.field}>
-          <label style={styles.label} htmlFor="email">Email</label>
-          <input
-            id="email"
-            type="email"
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            style={styles.input}
-            autoComplete="email"
-          />
-        </div>
-
-        <div style={styles.field}>
-          <label style={styles.label} htmlFor="phone">Phone Number</label>
-          <input
-            id="phone"
-            type="tel"
-            placeholder="07XXXXXXXX"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            style={styles.input}
-            autoComplete="tel"
-          />
-        </div>
-
-        <div style={styles.field}>
-          <label style={styles.label} htmlFor="assessmentNumber">
-            Assessment Number
-          </label>
-          <input
-            id="assessmentNumber"
-            type="text"
-            value={assessmentNumber}
-            onChange={(e) => setAssessmentNumber(e.target.value)}
-            style={styles.input}
-          />
-        </div>
-
-        <button type="submit" disabled={loading} style={styles.submitBtn}>
-          {loading ? "Saving..." : "Save & continue"}
-        </button>
-
-        <button type="button" onClick={logout} style={styles.logoutBtn}>
-          Log out instead
-        </button>
       </form>
-    </div>
+    </AuthScreen>
   );
 }
-
-const styles = {
-  page: {
-    minHeight: "100vh",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    background: "var(--bg, #0F1115)",
-    padding: 20,
-  },
-  card: {
-    width: 440,
-    maxWidth: "100%",
-    background: "var(--card, #171A21)",
-    border: "1px solid var(--border, #323844)",
-    borderRadius: 16,
-    padding: 28,
-    display: "flex",
-    flexDirection: "column",
-    gap: 14,
-  },
-  heading: {
-    margin: 0,
-    fontSize: 22,
-    fontWeight: 800,
-    color: "var(--text, #fff)",
-  },
-  subtext: {
-    margin: "0 0 6px 0",
-    fontSize: 14,
-    color: "var(--text-muted, #9198A6)",
-    lineHeight: 1.5,
-  },
-  error: {
-    background: "var(--destructive-tint, rgba(220,38,38,0.18))",
-    color: "var(--destructive, #FB7185)",
-    padding: "10px 12px",
-    borderRadius: 10,
-    fontSize: 13,
-  },
-  field: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 6,
-  },
-  label: {
-    fontSize: 11,
-    fontWeight: 700,
-    textTransform: "uppercase",
-    letterSpacing: "0.04em",
-    color: "var(--text-secondary, #C7CCD6)",
-  },
-  optional: {
-    textTransform: "none",
-    fontWeight: 500,
-    color: "var(--text-muted, #9198A6)",
-  },
-  input: {
-    width: "100%",
-    padding: "10px 12px",
-    borderRadius: 11,
-    border: "1px solid var(--border, #323844)",
-    background: "var(--bg, #0F1115)",
-    color: "var(--text, #fff)",
-    fontSize: 13.5,
-    boxSizing: "border-box",
-    fontFamily: "inherit",
-  },
-  submitBtn: {
-    marginTop: 6,
-    padding: "12px 16px",
-    borderRadius: 11,
-    border: "none",
-    background: "var(--primary, #8B1E2D)",
-    color: "#fff",
-    fontWeight: 700,
-    cursor: "pointer",
-  },
-  logoutBtn: {
-    padding: "10px 16px",
-    borderRadius: 11,
-    border: "1px solid var(--border, #323844)",
-    background: "transparent",
-    color: "var(--text-secondary, #C7CCD6)",
-    fontWeight: 600,
-    cursor: "pointer",
-  },
-};

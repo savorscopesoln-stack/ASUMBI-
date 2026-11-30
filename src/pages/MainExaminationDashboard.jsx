@@ -17,11 +17,15 @@ import {
 } from "recharts";
 import {
   injectStyles, useC, extract, ThemeToggle, EmptyState, ActionButton, MiniBtn,
-  Modal, ModalInput, ModalSelect, ModalTextarea, SaveButton, FieldLabel,
+  ModalInput, ModalSelect, ModalTextarea, SaveButton, FieldLabel,
   Chip, LifecycleBadge, CountdownToActive, Th, Td, DetailRow, pageSx, fmtDate, fmtTime,
   fmtDateTime, fmtDayName, dateKeyOf, globalStyles, SectionHeader, TabErrorBoundary,
 } from "../components/mainExams/shared";
 import useSchoolSettings from "../hooks/useSchoolSettings";
+import {
+  Screen, PageHeader, Tabs, MetricStrip, Panel, Button, Badge, Skeleton, Toast,
+  ThemeToggle as KitThemeToggle, PageOverlay, ConfirmProvider, useConfirm,
+} from "../components/dashboard/DashboardKit";
 
 /* ═══════════════════════════════════════════════════════════
    MAIN EXAMINATION DASHBOARD (§10-§13, Phase 7)
@@ -41,7 +45,7 @@ const TABS = [
   { key: "analytics", label: "Analytics", icon: BarChart3 },
   { key: "reports", label: "Reports", icon: FileText },
   { key: "settings", label: "Settings", icon: IconSettings },
-  { key: "audit", label: "Audit Log", icon: History },
+  { key: "audit", label: "Audit log", icon: History },
 ];
 
 export default function MainExaminationDashboard() {
@@ -64,7 +68,7 @@ export default function MainExaminationDashboard() {
   const [toast, setToast] = useState(null);
 
   const showToast = useCallback((msg, type = "success") => {
-    setToast({ msg, type });
+    setToast({ msg, type, id: Date.now() });
     setTimeout(() => setToast(null), 4000);
   }, []);
 
@@ -112,72 +116,67 @@ export default function MainExaminationDashboard() {
   useEffect(() => { loadDashboard(); loadPickerData(); }, [loadDashboard, loadPickerData]);
   useEffect(() => { if (activeTab === "audit" && !auditLoaded) loadAuditLog(); }, [activeTab, auditLoaded, loadAuditLog]);
 
-  const sx = pageSx;
+  const STATUS_TONE = { draft: undefined, published: "info", ongoing: "success", completed: undefined, archived: undefined };
+  const headerActions = (
+    <>
+      <Button variant="ghost" Icon={ArrowLeft} onClick={() => navigate("/main-exams")}>All examinations</Button>
+      <Button Icon={RefreshCw} onClick={loadDashboard} loading={loading} disabled={loading} aria-label="Refresh" title="Refresh" />
+      <KitThemeToggle theme={theme} onToggle={toggleTheme} />
+    </>
+  );
 
   if (loading && !examination) {
     return (
-      <div className="dash-main" style={sx.page} data-theme={theme}>
-        <div className="dash-skeleton" style={{ height: 120, borderRadius: 12, marginBottom: 20 }} />
-        <div className="dash-skeleton" style={{ height: 300, borderRadius: 12 }} />
-      </div>
+      <Screen>
+        <div style={{ marginBottom: 24 }}><Skeleton w={280} h={26} /><Skeleton w={420} h={14} style={{ marginTop: 10 }} /></div>
+        <MetricStrip loading items={[{ label: "" }, { label: "" }, { label: "" }, { label: "" }]} />
+        <Skeleton h={300} r={12} />
+      </Screen>
     );
   }
 
   if (!examination) {
     return (
-      <div className="dash-main" style={sx.page} data-theme={theme}>
-        <EmptyState icon={<CalendarRange size={26} />} text="This Main Examination could not be found." />
-      </div>
+      <Screen>
+        <PageHeader title="Examination not found" Icon={CalendarRange} actions={headerActions} />
+        <Panel>
+          <EmptyState icon={<CalendarRange size={26} />} text="This examination could not be found. It may have been deleted." />
+        </Panel>
+      </Screen>
     );
   }
 
   return (
-    <div className="dash-main" style={sx.page} data-theme={theme}>
+    <ConfirmProvider>
+    <Screen data-theme={theme}>
       <style>{globalStyles}</style>
+      <div className="no-print"><Toast toast={toast} /></div>
 
-      {toast && (
-        <div className="no-print" style={{
-          position: "fixed", top: "calc(var(--navbar-h, 0px) + 20px)", right: 20, zIndex: 60, display: "flex", alignItems: "center", gap: 8,
-          padding: "11px 16px", borderRadius: 9, background: C.card, border: `1px solid ${toast.type === "error" ? C.danger : C.success}`, boxShadow: "var(--shadow)",
-        }}>
-          <span style={{ color: C.textPri, fontSize: 14 }}>{toast.msg}</span>
-        </div>
-      )}
+      <div className="no-print">
+        <PageHeader
+          title={examination.name}
+          Icon={CalendarRange}
+          desc={
+            <>
+              {[examination.academic_year, examination.programme, examination.department, examination.term].filter(Boolean).join(" · ") || "—"}
+              <span className="dc-num"> · {fmtDate(examination.start_date)} – {fmtDate(examination.end_date)}</span>
+            </>
+          }
+          actions={headerActions}
+        >
+          <div style={{ marginTop: 10 }}>
+            <Badge tone={STATUS_TONE[examination.status]} style={{ textTransform: "capitalize" }}>{examination.status || "draft"}</Badge>
+          </div>
+        </PageHeader>
 
-      <div className="no-print" style={sx.header}>
-        <div>
-          <button style={sx.backBtn} className="dash-icon-btn" onClick={() => navigate("/dashboard")}>
-            <ArrowLeft size={14} /> Back to Dashboard
-          </button>
-          <button style={sx.backBtn} className="dash-icon-btn" onClick={() => navigate("/main-exams")}>
-            <ArrowLeft size={14} /> All Main Examinations
-          </button>
-          <h1 style={sx.pageTitle}>{examination.name}</h1>
-          <p style={sx.pageSub}>
-            {[examination.academic_year, examination.programme, examination.department, examination.term].filter(Boolean).join(" · ") || "—"}
-            {"  ·  "}{fmtDate(examination.start_date)} — {fmtDate(examination.end_date)}
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <Chip text={examination.status || "draft"} tone={{ draft: "neutral", published: "info", ongoing: "success", completed: "neutral", archived: "neutral" }[examination.status] || "neutral"} uppercase />
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
-          <button style={sx.iconBtn} className="dash-icon-btn" onClick={loadDashboard} title="Refresh"><RefreshCw size={15} /></button>
-        </div>
-      </div>
+        {/* ── Summary (§10) ── */}
+        <SummaryCards summary={summary} />
 
-      {/* ── Summary cards (§10) ── */}
-      <div className="no-print"><SummaryCards summary={summary} /></div>
-
-      {/* ── Tabs ── */}
-      <div className="no-print" style={sx.tabBar}>
-        {TABS.map((t) => (
-          <button key={t.key} style={{ ...sx.tab, ...(activeTab === t.key ? sx.tabActive : {}) }} onClick={() => setActiveTab(t.key)}>
-            <t.icon size={15} />{t.label}
-          </button>
-        ))}
+        <Tabs value={activeTab} onChange={setActiveTab} tabs={TABS.map((t) => ({ key: t.key, label: t.label, Icon: t.icon }))} />
       </div>
 
       <TabErrorBoundary resetKey={activeTab}>
+        <div key={activeTab} className="dc-route">
         {activeTab === "overview" && <OverviewTab summary={summary} subjects={subjects} />}
 
         {activeTab === "subjects" && (
@@ -216,8 +215,10 @@ export default function MainExaminationDashboard() {
         )}
 
         {activeTab === "audit" && <AuditLogTab events={auditEvents} loaded={auditLoaded} />}
+        </div>
       </TabErrorBoundary>
-    </div>
+    </Screen>
+    </ConfirmProvider>
   );
 }
 
@@ -225,48 +226,37 @@ export default function MainExaminationDashboard() {
    SUMMARY CARDS (§10)
 ═══════════════════════════════════════════════════════════ */
 function SummaryCards({ summary }) {
-  const C = useC();
   if (!summary) return null;
+  const pct = (v) => (v != null ? `${v}%` : "—");
   return (
-    <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginBottom: 10 }}>
-        <SmallStat label="Subjects" value={summary.subjects_total} icon={<BookOpenCheck size={16} />} />
-        <SmallStat label="Scheduled" value={summary.subjects_scheduled} icon={<CalendarRange size={16} />} />
-        <SmallStat label="Active" value={summary.subjects_active} icon={<PlayCircle size={16} />} tone="success" />
-        <SmallStat label="Completed" value={summary.subjects_completed} icon={<CheckCircle2 size={16} />} />
-        <SmallStat label="Upcoming" value={summary.subjects_upcoming} icon={<Clock size={16} />} tone="info" />
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14, marginBottom: 28 }}>
-        <SmallStat label="Candidates" value={summary.candidates} icon={<Users size={16} />} />
-        <SmallStat label="Completed Attempts" value={summary.completed_attempts} icon={<ListChecks size={16} />} />
-        <SmallStat
-          label="Average Performance"
-          value={summary.average_performance != null ? `${summary.average_performance}%` : "—"}
-          icon={<TrendingUp size={16} />}
-          tone="success"
-        />
-        <SmallStat
-          label="Overall Pass Rate"
-          value={summary.pass_rate != null ? `${summary.pass_rate}%` : "N/A"}
-          icon={<BarChart3 size={16} />}
-          subtext={summary.pass_rate == null ? summary.pass_rate_note : null}
-        />
-      </div>
-    </>
+    <MetricStrip
+      items={[
+        {
+          label: "Subjects", value: summary.subjects_total ?? 0, Icon: BookOpenCheck,
+          foot: `${summary.subjects_scheduled ?? 0} scheduled · ${summary.subjects_active ?? 0} active · ${summary.subjects_upcoming ?? 0} upcoming · ${summary.subjects_completed ?? 0} done`,
+        },
+        { label: "Candidates", value: summary.candidates ?? 0, Icon: Users, foot: `${summary.completed_attempts ?? 0} completed attempts` },
+        { label: "Average performance", value: pct(summary.average_performance), Icon: TrendingUp, foot: "Across marked attempts" },
+        {
+          label: "Pass rate", value: summary.pass_rate != null ? `${summary.pass_rate}%` : "N/A", Icon: BarChart3,
+          foot: summary.pass_rate == null ? (summary.pass_rate_note || "Not available yet") : "Overall",
+        },
+      ]}
+    />
   );
 }
 
+/* Compact stat tile used inside tabs; matches the dashboard metric style. */
 function SmallStat({ label, value, icon, tone, subtext }) {
-  const C = useC();
-  const tint = tone ? C[tone] : C.textPri;
+  const tint = tone ? `var(--${tone === "danger" ? "destructive" : tone})` : "var(--text-muted)";
   return (
-    <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "14px 16px" }} title={subtext || undefined}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <span style={{ fontSize: 10.5, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.06em" }}>{label}</span>
-        <span style={{ color: tint }}>{icon}</span>
+    <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: "14px 16px", minWidth: 0 }} title={subtext || undefined}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--text-secondary)" }}>
+        {icon && <span style={{ color: tint, display: "inline-flex" }}>{icon}</span>}
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
       </div>
-      <div style={{ fontSize: 22, fontWeight: 800, color: C.textPri, marginTop: 6 }}>{value ?? "—"}</div>
-      {subtext && <div style={{ fontSize: 10.5, color: C.textMuted, marginTop: 4 }}>{subtext}</div>}
+      <div className="dc-num" style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: "var(--text)", marginTop: 6 }}>{value ?? "—"}</div>
+      {subtext && <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>{subtext}</div>}
     </div>
   );
 }
@@ -275,42 +265,32 @@ function SmallStat({ label, value, icon, tone, subtext }) {
    OVERVIEW TAB (§48)
 ═══════════════════════════════════════════════════════════ */
 function OverviewTab({ summary, subjects }) {
-  const C = useC();
   const active = subjects.filter((s) => s.status === "active");
   const upcoming = subjects.filter((s) => s.status === "scheduled" || s.status === "draft")
     .sort((a, b) => new Date(a.start_time || 0) - new Date(b.start_time || 0));
   const completed = subjects.filter((s) => s.status === "ended" || s.status === "completed");
 
   return (
-    <div>
+    <div style={{ display: "grid", gap: 20 }}>
       {active.length > 0 && (
-        <>
-          <div style={{ fontSize: 12, fontWeight: 700, color: C.success, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 10 }}>
-            Active Now
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 12, marginBottom: 26 }}>
+        <Panel title="Active now" Icon={PlayCircle} desc={`${active.length} paper${active.length === 1 ? "" : "s"} open`}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12 }}>
             {active.map((s) => <SubjectMiniCard key={s.id} s={s} />)}
           </div>
-        </>
+        </Panel>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }} className="dash-two-col">
-        <div>
-          <div style={{ fontSize: 12, fontWeight: 700, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 10 }}>
-            Upcoming Subjects
-          </div>
+      <div className="dc-grid dc-grid-2">
+        <Panel title="Upcoming" Icon={Clock} desc={upcoming.length > 6 ? `Next 6 of ${upcoming.length}` : undefined}>
           {upcoming.length === 0
             ? <EmptyState icon={<Clock size={22} />} text="Nothing upcoming." />
             : upcoming.slice(0, 6).map((s) => <SubjectMiniCard key={s.id} s={s} />)}
-        </div>
-        <div>
-          <div style={{ fontSize: 12, fontWeight: 700, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 10 }}>
-            Completed Subjects
-          </div>
+        </Panel>
+        <Panel title="Completed" Icon={CheckCircle2} desc={completed.length > 6 ? `Latest 6 of ${completed.length}` : undefined}>
           {completed.length === 0
             ? <EmptyState icon={<CheckCircle2 size={22} />} text="No subjects have finished yet." />
             : completed.slice(0, 6).map((s) => <SubjectMiniCard key={s.id} s={s} />)}
-        </div>
+        </Panel>
       </div>
     </div>
   );
@@ -321,7 +301,7 @@ function SubjectMiniCard({ s }) {
   return (
     <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 14px", marginBottom: 10 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-        <span style={{ fontWeight: 700, fontSize: 13.5, color: C.textPri }}>{s.subject}{s.paper_label ? ` — ${s.paper_label}` : ""}</span>
+        <span style={{ fontWeight: 600, fontSize: 13.5, color: C.textPri }}>{s.subject}{s.paper_label ? ` — ${s.paper_label}` : ""}</span>
         <LifecycleBadge status={s.status} />
       </div>
       <div style={{ fontSize: 12, color: C.textMuted, marginTop: 4 }}>
@@ -359,6 +339,7 @@ function splitDateTime(dtStr) {
 }
 
 function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainExam, onChanged, showToast }) {
+  const askConfirm = useConfirm();
   const C = useC();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null); // subject row being edited, or null for create
@@ -432,7 +413,7 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
   };
 
   const removeSubject = async (s) => {
-    if (!window.confirm(`Remove "${s.subject}" from this examination?`)) return;
+    if (!(await askConfirm(`Remove "${s.subject}" from this examination?`))) return;
     try {
       await API.delete(`/main-exams/${id}/subjects/${s.id}`);
       showToast("Subject removed");
@@ -447,7 +428,7 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
     const msg = target === "done"
       ? `Mark "${s.subject}" as done?\n\nIt closes now: nobody can start it any more. Use this for a paper that was already sat (or won't run). You can still replay it for individual students.`
       : `Schedule "${s.subject}"?\n\nIt opens automatically at its start time and closes at its end time.`;
-    if (!window.confirm(msg)) return;
+    if (!(await askConfirm(msg))) return;
     try {
       const r = await API.put(`/main-exams/${id}/subjects/${s.id}/status`, { status: target });
       showToast(r.data?.message || (target === "done" ? "Marked as done" : "Scheduled"));
@@ -511,7 +492,7 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
       )}
 
       {formOpen && (
-        <Modal title={editing ? `Edit Schedule — ${editing.subject}` : "Add Subject / Learning Area"} onClose={() => setFormOpen(false)}>
+        <PageOverlay title={editing ? `Edit Schedule — ${editing.subject}` : "Add Subject / Learning Area"} onClose={() => setFormOpen(false)}>
           {locked && (
             <div style={{ marginBottom: 14, padding: "10px 12px", background: C.bgAlt, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12.5, color: C.textSec }}>
               This subject is {editing.status} — its schedule is locked, but you can still update venue/instructions/assessment and the Concurrent / split paper setting.
@@ -591,7 +572,7 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
           <ModalTextarea value={form.instructions} onChange={(v) => setForm((f) => ({ ...f, instructions: v }))} placeholder="Optional instructions shown to candidates" />
 
           <SaveButton onClick={save} loading={saving} label={editing ? "Save Schedule" : "Add Subject"} icon={<Plus size={14} style={{ marginRight: 4 }} />} />
-        </Modal>
+        </PageOverlay>
       )}
     </div>
   );
@@ -616,7 +597,7 @@ function SubjectRow({ s, onEdit, onDelete, onMove, assessmentOptions, onAttach, 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontWeight: 800, fontSize: 15, color: C.textPri }}>{s.subject}{s.paper_label ? ` — ${s.paper_label}` : ""}</span>
+            <span style={{ fontWeight: 600, fontSize: 15, color: C.textPri }}>{s.subject}{s.paper_label ? ` — ${s.paper_label}` : ""}</span>
             {s.allow_concurrent ? <Chip text="Concurrent" tone="info" /> : null}
             <LifecycleBadge status={s.status} />
           </div>
@@ -697,7 +678,7 @@ function AddTimeModal({ mainExamId, s, onClose, onDone, showToast }) {
   };
 
   return (
-    <Modal title={`Add time — ${s.subject}${s.paper_label ? ` (${s.paper_label})` : ""}`} onClose={onClose} maxWidth={460}>
+    <PageOverlay title={`Add time — ${s.subject}${s.paper_label ? ` (${s.paper_label})` : ""}`} onClose={onClose}>
       <p style={{ margin: "0 0 14px", fontSize: 12.5, color: C.textSec, lineHeight: 1.5 }}>
         Everyone currently sitting this exam gets the extra minutes on their countdown, and the exam closes later by the same amount.
       </p>
@@ -709,7 +690,7 @@ function AddTimeModal({ mainExamId, s, onClose, onDone, showToast }) {
       <FieldLabel>Extra minutes (1–240)</FieldLabel>
       <ModalInput type="number" value={minutes} onChange={setMinutes} placeholder="e.g. 15" />
       <SaveButton onClick={save} loading={saving} disabled={!valid} label={valid ? `Add ${n} minute${n === 1 ? "" : "s"}` : "Add time"} icon={<TimerReset size={14} />} />
-    </Modal>
+    </PageOverlay>
   );
 }
 
@@ -719,6 +700,7 @@ function AddTimeModal({ mainExamId, s, onClose, onDone, showToast }) {
    searches, so several students can be picked one search at a time.
 ═══════════════════════════════════════════════════════════ */
 function ReplayPaperModal({ mainExamId, s, onClose, showToast }) {
+  const askConfirm = useConfirm();
   const C = useC();
   const base = `/main-exams/${mainExamId}/subjects/${s.id}/replay`;
   const [scope, setScope] = useState("sat"); // "sat" = students who sat the paper · "absent" = students who didn't
@@ -771,7 +753,7 @@ function ReplayPaperModal({ mainExamId, s, onClose, showToast }) {
   const grant = async () => {
     if (!selectedCount) return;
     const absentNote = (allAbsent || Object.values(picked).some((v) => v.absent)) ? "\n\nThose who never sat it get their first sitting." : "";
-    if (!window.confirm(`Let ${selectedCount} selected student${selectedCount === 1 ? "" : "s"} sit "${s.subject}"?${absentNote}\n\nOnly they can enter; the paper stays closed to everyone else.`)) return;
+    if (!(await askConfirm(`Let ${selectedCount} selected student${selectedCount === 1 ? "" : "s"} sit "${s.subject}"?${absentNote}\n\nOnly they can enter; the paper stays closed to everyone else.`))) return;
     setSaving(true);
     try {
       const body = { score_policy: policy, student_ids: pickedIds.map(Number) };
@@ -805,7 +787,7 @@ function ReplayPaperModal({ mainExamId, s, onClose, showToast }) {
         border: `1px solid ${C.border}`, background: scope === key ? C.accent : C.card, color: scope === key ? "#fff" : C.textPri }}>{label}</button>
   );
   return (
-    <Modal title={`Replay paper — ${s.subject}${s.paper_label ? ` (${s.paper_label})` : ""}`} onClose={onClose} maxWidth={720}>
+    <PageOverlay title={`Replay paper — ${s.subject}${s.paper_label ? ` (${s.paper_label})` : ""}`} onClose={onClose}>
       <p style={{ margin: "0 0 14px", fontSize: 12.5, color: C.textSec, lineHeight: 1.5 }}>
         Only the students you tick can sit this paper — each gets a new token and the full duration. It stays closed to everyone else.
         Pick students who sat it (to retake) or students who didn't sit it at all.
@@ -813,7 +795,7 @@ function ReplayPaperModal({ mainExamId, s, onClose, showToast }) {
       {sm && (
         <div style={{ display: "flex", gap: 28, marginBottom: 14, flexWrap: "wrap" }}>
           {[["Sat the paper", sm.sat], ["Didn't sit", sm.absent ?? 0], ["Replay waiting", sm.pending], ["Already replayed", sm.replayed]].map(([label, n]) => (
-            <div key={label}><div style={{ fontSize: 26, fontWeight: 900, color: C.textPri, lineHeight: 1 }}>{n}</div><div style={{ fontSize: 11.5, color: C.textMuted, marginTop: 3 }}>{label}</div></div>
+            <div key={label}><div style={{ fontSize: 26, fontWeight: 600, color: C.textPri, lineHeight: 1 }}>{n}</div><div style={{ fontSize: 11.5, color: C.textMuted, marginTop: 3 }}>{label}</div></div>
           ))}
         </div>
       )}
@@ -885,7 +867,7 @@ function ReplayPaperModal({ mainExamId, s, onClose, showToast }) {
       <ModalSelect value={policy} onChange={setPolicy}
         options={[{ value: "replace", label: "The replay mark replaces the old one" }, { value: "keep_best", label: "Keep whichever mark is higher" }]} />
       <SaveButton onClick={grant} loading={saving} disabled={!selectedCount} label={`Allow replay for ${selectedCount || ""} selected`.trim()} icon={<RotateCw size={14} />} />
-    </Modal>
+    </PageOverlay>
   );
 }
 
@@ -946,7 +928,7 @@ function ExamCodeCard({ id, examination, onChanged, showToast }) {
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 12, color: C.textMuted }}>Exam code (for the local exam server)</div>
           {code ? (
-            <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: 2, color: C.textPri, fontFamily: "monospace" }}>{code}</div>
+            <div style={{ fontSize: 18, fontWeight: 600, letterSpacing: 2, color: C.textPri, fontFamily: "monospace" }}>{code}</div>
           ) : (
             <div style={{ fontSize: 12.5, color: C.textSec }}>Not generated yet — the whole exam can't be pulled offline until it is.</div>
           )}
@@ -970,6 +952,7 @@ function ExamCodeCard({ id, examination, onChanged, showToast }) {
 }
 
 function TimetableTab({ id, subjects, examination, onChanged, showToast }) {
+  const askConfirm = useConfirm();
   const C = useC();
   const [publishing, setPublishing] = useState(false);
   const [unpublishing, setUnpublishing] = useState(false);
@@ -1011,7 +994,7 @@ function TimetableTab({ id, subjects, examination, onChanged, showToast }) {
   };
 
   const unpublish = async () => {
-    if (!window.confirm("Revert this timetable to draft? Subjects that haven't started yet will go back to draft and stop being schedule-driven until you publish again.")) return;
+    if (!(await askConfirm("Revert this timetable to draft? Subjects that haven't started yet will go back to draft and stop being schedule-driven until you publish again."))) return;
     try {
       setUnpublishing(true);
       await API.put(`/main-exams/${id}/unpublish`);
@@ -1125,7 +1108,7 @@ function ExamTimetableTable({ byDay, print = false }) {
   const C = useC();
   const border = print ? "#7B8494" : C.border;
   const cell = { padding: "7px 10px", border: `1px solid ${border}`, verticalAlign: "top", textAlign: "left", fontSize: print ? 11.5 : 13 };
-  const head = { ...cell, fontWeight: 700, textTransform: "uppercase", fontSize: print ? 9.5 : 11, letterSpacing: "0.04em", background: print ? "#F1F3F6" : C.bgAlt, color: print ? "#0B0F19" : C.textMuted, verticalAlign: "middle" };
+  const head = { ...cell, fontWeight: 600, textTransform: "uppercase", fontSize: print ? 9.5 : 11, letterSpacing: "0.04em", background: print ? "#F1F3F6" : C.bgAlt, color: print ? "#0B0F19" : C.textMuted, verticalAlign: "middle" };
   const breakBg = "rgba(112,173,71,0.45)";
 
   let sn = 0;
@@ -1148,10 +1131,10 @@ function ExamTimetableTable({ byDay, print = false }) {
       const first = i === 0;
       const dayCells = first ? (
         <>
-          <td rowSpan={rows.length} style={{ ...cell, fontWeight: 700, textAlign: "center", width: 34 }}>{dayIdx + 1}.</td>
+          <td rowSpan={rows.length} style={{ ...cell, fontWeight: 600, textAlign: "center", width: 34 }}>{dayIdx + 1}.</td>
           <td rowSpan={rows.length} style={{ ...cell, minWidth: 110 }}>
-            <div style={{ fontWeight: 800, textTransform: "uppercase" }}>{fmtDayName(key)}</div>
-            <div style={{ marginTop: 6, fontWeight: 700 }}>{_dayLabel(key)}</div>
+            <div style={{ fontWeight: 600, textTransform: "uppercase" }}>{fmtDayName(key)}</div>
+            <div style={{ marginTop: 6, fontWeight: 600 }}>{_dayLabel(key)}</div>
           </td>
         </>
       ) : null;
@@ -1160,10 +1143,10 @@ function ExamTimetableTable({ byDay, print = false }) {
         body.push(
           <tr key={`${key}-b-${i}`}>
             {dayCells}
-            <td style={{ ...cell, background: breakBg, fontWeight: 700, whiteSpace: "nowrap" }}>{_clock(r.from)} – {_clock(r.to)}</td>
+            <td style={{ ...cell, background: breakBg, fontWeight: 600, whiteSpace: "nowrap" }}>{_clock(r.from)} – {_clock(r.to)}</td>
             <td style={{ ...cell, background: breakBg }} />
-            <td style={{ ...cell, background: breakBg, fontWeight: 700 }}>Break</td>
-            <td style={{ ...cell, background: breakBg, fontWeight: 700 }}>{_dur(r.to - r.from)}</td>
+            <td style={{ ...cell, background: breakBg, fontWeight: 600 }}>Break</td>
+            <td style={{ ...cell, background: breakBg, fontWeight: 600 }}>{_dur(r.to - r.from)}</td>
             <td style={{ ...cell, background: breakBg }} />
           </tr>
         );
@@ -1176,7 +1159,7 @@ function ExamTimetableTable({ byDay, print = false }) {
             {dayCells}
             <td style={{ ...cell, whiteSpace: "nowrap" }}>{st !== null ? _clock(st) : "—"}{en !== null ? ` – ${_clock(en)}` : ""}</td>
             <td style={{ ...cell, textAlign: "center", width: 40 }}>{sn}.</td>
-            <td style={{ ...cell, fontWeight: 700 }}>{s.subject}{s.paper_label ? ` — ${s.paper_label}` : ""}</td>
+            <td style={{ ...cell, fontWeight: 600 }}>{s.subject}{s.paper_label ? ` — ${s.paper_label}` : ""}</td>
             <td style={cell}>{_dur(dur)}</td>
             <td style={cell}>{s.venue || "—"}</td>
           </tr>
@@ -1215,14 +1198,14 @@ function TimetableListView({ byDay, unscheduled }) {
       {unscheduled.length > 0 && (
         <div style={{ border: `1px solid ${C.border}`, borderRadius: 12, overflow: "hidden" }}>
           <div style={{ padding: "10px 14px", background: C.bgAlt, borderBottom: `1px solid ${C.border}` }}>
-            <span style={{ fontWeight: 800, fontSize: 13.5, color: C.textMuted }}>Not yet scheduled</span>
+            <span style={{ fontWeight: 600, fontSize: 13.5, color: C.textMuted }}>Not yet scheduled</span>
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
             <thead><tr><Th>Subject</Th><Th>Venue</Th><Th>Status</Th></tr></thead>
             <tbody>
               {unscheduled.map((s) => (
                 <tr key={s.id}>
-                  <Td style={{ fontWeight: 700, color: C.textPri }}>{s.subject}{s.paper_label ? ` — ${s.paper_label}` : ""}</Td>
+                  <Td style={{ fontWeight: 600, color: C.textPri }}>{s.subject}{s.paper_label ? ` — ${s.paper_label}` : ""}</Td>
                   <Td>{s.venue || "—"}</Td>
                   <Td><LifecycleBadge status={s.status} /></Td>
                 </tr>
@@ -1284,7 +1267,7 @@ function TimetableCalendarView({ byDay, sorted }) {
         <button className="dash-icon-btn" style={{ ...pageSx.iconBtn }} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} title="Previous month">
           <ChevronLeft size={16} />
         </button>
-        <span style={{ fontWeight: 800, fontSize: 15, color: C.textPri, minWidth: 160, textAlign: "center" }}>{monthLabel}</span>
+        <span style={{ fontWeight: 600, fontSize: 15, color: C.textPri, minWidth: 160, textAlign: "center" }}>{monthLabel}</span>
         <button className="dash-icon-btn" style={{ ...pageSx.iconBtn }} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} title="Next month">
           <ChevronRight size={16} />
         </button>
@@ -1293,7 +1276,7 @@ function TimetableCalendarView({ byDay, sorted }) {
       <div style={{ border: `1px solid ${C.border}`, borderRadius: 12, overflow: "hidden" }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", background: C.bgAlt, borderBottom: `1px solid ${C.border}` }}>
           {WEEKDAYS.map((d) => (
-            <div key={d} style={{ padding: "9px 6px", textAlign: "center", fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>{d}</div>
+            <div key={d} style={{ padding: "9px 6px", textAlign: "center", fontSize: 11, fontWeight: 600, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>{d}</div>
           ))}
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)" }}>
@@ -1337,7 +1320,7 @@ function TimetableCalendarView({ byDay, sorted }) {
       {selectedKey && selectedSessions.length > 0 && (
         <div style={{ marginTop: 16, border: `1px solid ${C.border}`, borderRadius: 12, overflow: "hidden" }}>
           <div style={{ padding: "10px 14px", background: C.bgAlt, borderBottom: `1px solid ${C.border}`, display: "flex", alignItems: "baseline", gap: 8 }}>
-            <span style={{ fontWeight: 800, fontSize: 13.5, color: C.textPri }}>{fmtDate(selectedKey)}</span>
+            <span style={{ fontWeight: 600, fontSize: 13.5, color: C.textPri }}>{fmtDate(selectedKey)}</span>
             <span style={{ fontSize: 12, color: C.textMuted }}>{fmtDayName(selectedKey)}</span>
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
@@ -1346,7 +1329,7 @@ function TimetableCalendarView({ byDay, sorted }) {
               {selectedSessions.map((s) => (
                 <tr key={s.id}>
                   <Td>{fmtTime(s.start_time)}–{fmtTime(s.end_time)}</Td>
-                  <Td style={{ fontWeight: 700, color: C.textPri }}>{s.subject}{s.paper_label ? ` — ${s.paper_label}` : ""}</Td>
+                  <Td style={{ fontWeight: 600, color: C.textPri }}>{s.subject}{s.paper_label ? ` — ${s.paper_label}` : ""}</Td>
                   <Td>{s.duration_minutes ? `${s.duration_minutes} min` : "—"}</Td>
                   <Td>{s.venue || "—"}</Td>
                   <Td><LifecycleBadge status={s.status} /></Td>
@@ -1377,14 +1360,14 @@ function TimetablePrintSheet({ examination, byDay, unscheduled }) {
         .mx-print-only, .mx-print-only * { color: #0B0F19 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .mx-print-only table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
         .mx-print-only th, .mx-print-only td { border: 1px solid #C7CCD6; padding: 6px 9px; text-align: left; }
-        .mx-print-only th { background: #F1F3F6; font-weight: 700; text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.04em; }
+        .mx-print-only th { background: #F1F3F6; font-weight: 600; text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.04em; }
         .mx-print-only h3 { font-size: 12px; margin: 16px 0 6px; }
       `}</style>
 
       <div style={{ display: "flex", alignItems: "center", gap: 14, borderBottom: "2px solid #0B0F19", paddingBottom: 10, marginBottom: 14 }}>
         {settings?.logoUrl && <img src={settings.logoUrl} alt="" style={{ width: 52, height: 52, objectFit: "contain" }} />}
         <div>
-          <div style={{ fontSize: 16, fontWeight: 800 }}>{settings?.schoolName || "Institution"}</div>
+          <div style={{ fontSize: 16, fontWeight: 600 }}>{settings?.schoolName || "Institution"}</div>
           {(settings?.address || settings?.phone || settings?.email) && (
             <div style={{ fontSize: 10.5, color: "#384152" }}>
               {[settings?.address, settings?.phone, settings?.email].filter(Boolean).join(" · ")}
@@ -1398,7 +1381,7 @@ function TimetablePrintSheet({ examination, byDay, unscheduled }) {
         {settings?.governmentLogoUrl && <img src={resolveFileUrl(settings.governmentLogoUrl)} alt="" style={{ width: 52, height: 52, objectFit: "contain" }} />}
       </div>
 
-      <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 2 }}>{examination?.name}</div>
+      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 2 }}>{examination?.name}</div>
       <div style={{ fontSize: 11, color: "#384152", marginBottom: 4 }}>
         {[examination?.academic_year, examination?.programme, examination?.department, examination?.term].filter(Boolean).join(" · ") || "—"}
         {"  ·  "}{fmtDate(examination?.start_date)} — {fmtDate(examination?.end_date)}
@@ -1525,7 +1508,7 @@ function CandidatesTab({ id, showToast }) {
             <tbody>
               {students.map((s) => (
                 <tr key={s.student_id} style={{ cursor: "pointer" }} onClick={() => openCandidate(s.student_id, s.name)}>
-                  <Td style={{ fontWeight: 700, color: C.textPri }}>{s.name}</Td>
+                  <Td style={{ fontWeight: 600, color: C.textPri }}>{s.name}</Td>
                   <Td>{s.admission_no || "—"}</Td>
                   <Td>{s.subjects_registered}</Td>
                   <Td>{s.subjects_completed}</Td>
@@ -1626,7 +1609,7 @@ function ResultsTab({ id, classes, showToast }) {
             <tbody>
               {filteredRows.map((r) => (
                 <tr key={r.student_id}>
-                  <Td style={{ fontWeight: 700, color: C.textPri }}>{r.name}</Td>
+                  <Td style={{ fontWeight: 600, color: C.textPri }}>{r.name}</Td>
                   <Td>{r.admission_no || "—"}</Td>
                   {r.subjects.map((sm, i) => (
                     <Td key={i}>{sm.percentage != null ? `${sm.percentage}%` : "—"}</Td>
@@ -1769,7 +1752,7 @@ function ReportsTab({ id, subjects, classes, showToast }) {
     <div>
       <SectionHeader title="Reports" />
       <SubjectCodesCard id={id} showToast={showToast} onSaved={() => setData(null)} />
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, maxWidth: 680 }} className="dash-two-col">
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }} className="dash-two-col">
         <div>
           <FieldLabel>Report Type</FieldLabel>
           <ModalSelect value={reportKey} onChange={changeReport} placeholder="Select a report…" options={REPORT_TYPES.map((r) => ({ value: r.key, label: r.label }))} />
@@ -1939,7 +1922,7 @@ function SubjectCodesCard({ id, showToast, onSaved }) {
         style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", background: "none", border: "none", cursor: "pointer", color: C.textPri, textAlign: "left" }}
       >
         <Key size={16} />
-        <span style={{ fontWeight: 700, fontSize: 14 }}>Subject codes &amp; key</span>
+        <span style={{ fontWeight: 600, fontSize: 14 }}>Subject codes &amp; key</span>
         <span style={{ fontSize: 12.5, color: C.textMuted, flex: 1 }}>Edit the code and wording shown on the report columns and key</span>
         <ChevronDown size={16} style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
       </button>
@@ -1967,7 +1950,7 @@ function SubjectCodesCard({ id, showToast, onSaved }) {
                       const bad = dupes.has(r.code.trim().toUpperCase());
                       return (
                         <tr key={r.session_id}>
-                          <Td style={{ fontWeight: 700, color: C.textPri }}>
+                          <Td style={{ fontWeight: 600, color: C.textPri }}>
                             {r.subject}
                             {mergedInto(r.session_id).length > 0 && (
                               <div style={{ fontWeight: 500, fontSize: 12, color: C.textSec, marginTop: 2 }}>
@@ -2062,7 +2045,7 @@ function RowsTable({ rows, columns, emptyText }) {
           {rows.map((r, i) => (
             <tr key={r.id ?? r.session_id ?? r.student_id ?? r.question_id ?? i}>
               {columns.map((c) => (
-                <Td key={c.key} style={c.strong ? { fontWeight: 700 } : undefined}>
+                <Td key={c.key} style={c.strong ? { fontWeight: 600 } : undefined}>
                   {c.fmt ? c.fmt(r[c.key], r) : (r[c.key] ?? "—")}
                 </Td>
               ))}
@@ -2276,7 +2259,7 @@ function SubjectAnalysisTable({ rows }) {
     .filter((r) => r.mean != null)
     .map((r) => ({ name: r.code ? `${r.code}` : r.subject, subject: r.subject, mean: r.mean, pass_rate: r.pass_rate ?? 0 }));
 
-  const subTitle = { fontSize: 13, fontWeight: 700, color: C.textPri, margin: "4px 0 10px" };
+  const subTitle = { fontSize: 13, fontWeight: 600, color: C.textPri, margin: "4px 0 10px" };
 
   return (
     <div>
@@ -2314,15 +2297,15 @@ function SubjectAnalysisTable({ rows }) {
                 key={r.session_id ?? i}
                 style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderTop: i ? `1px solid ${C.border}` : "none" }}
               >
-                <div style={{ width: 28, fontWeight: 800, color: C.textSec }}>{i + 1}</div>
-                <div style={{ flex: "0 0 32%", minWidth: 120, fontWeight: 700, color: C.textPri }}>
+                <div style={{ width: 28, fontWeight: 600, color: C.textSec }}>{i + 1}</div>
+                <div style={{ flex: "0 0 32%", minWidth: 120, fontWeight: 600, color: C.textPri }}>
                   {r.subject}{r.code ? <span style={{ fontWeight: 500, color: C.textMuted }}> · {r.code}</span> : null}
                 </div>
                 <div style={{ flex: 1, height: 8, borderRadius: 999, background: C.border, overflow: "hidden", minWidth: 60 }}>
                   <div style={{ width: `${Math.max(0, Math.min(100, Number(r.mean) || 0))}%`, height: "100%", background: C.accent }} />
                 </div>
-                <div style={{ width: 56, textAlign: "right", fontWeight: 700, color: C.textPri }}>{p(r.mean)}</div>
-                <div style={{ width: 104, textAlign: "right", fontWeight: 700, color: C.textSec, whiteSpace: "nowrap" }}>{r.result || "—"}</div>
+                <div style={{ width: 56, textAlign: "right", fontWeight: 600, color: C.textPri }}>{p(r.mean)}</div>
+                <div style={{ width: 104, textAlign: "right", fontWeight: 600, color: C.textSec, whiteSpace: "nowrap" }}>{r.result || "—"}</div>
               </div>
             ))}
           </div>
@@ -2391,14 +2374,14 @@ function RankedCandidatesTable({ rows, subjects, positionKey, emptyText }) {
               <tr key={r.student_id}>
                 <Td>{r[positionKey] ?? "—"}</Td>
                 <Td>{r.admission_no || "—"}</Td>
-                <Td style={{ fontWeight: 700, color: C.textPri }}>{r.name}</Td>
+                <Td style={{ fontWeight: 600, color: C.textPri }}>{r.name}</Td>
                 <Td>{r.class || "—"}</Td>
                 {(r.marks || []).map((m, i) => (
                   <Td key={i}>{m.absent && !m.not_registered ? "AB" : m.not_registered || m.percentage == null ? "—" : `${m.percentage}%`}</Td>
                 ))}
                 <Td style={{ whiteSpace: "nowrap" }}>{(r.total_obtained != null && r.total_possible) ? `${r.total_obtained}/${r.total_possible}` : "—"}</Td>
                 <Td>{r.average_percentage != null ? `${r.average_percentage}%` : "—"}</Td>
-                <Td style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{r.result || "—"}</Td>
+                <Td style={{ fontWeight: 600, whiteSpace: "nowrap" }}>{r.result || "—"}</Td>
               </tr>
             ))}
           </tbody>
@@ -2474,7 +2457,7 @@ function NominalRollTable({ data }) {
                 <Td>{r.class_position ?? "—"}</Td>
                 <Td>{r.admission_no || "—"}</Td>
                 <Td>{r.gender || "—"}</Td>
-                <Td style={{ fontWeight: 700, color: C.textPri }}>{r.name}</Td>
+                <Td style={{ fontWeight: 600, color: C.textPri }}>{r.name}</Td>
                 {r.marks.map((m, i) => (
                   <Td key={i}>{m.absent && !m.not_registered ? "AB" : m.not_registered || m.percentage == null ? "—" : `${m.percentage}%`}</Td>
                 ))}
@@ -2551,7 +2534,7 @@ function ClassResultsReportView({ data }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.student_id}>
-                  <Td style={{ fontWeight: 700, color: C.textPri }}>{r.name}</Td>
+                  <Td style={{ fontWeight: 600, color: C.textPri }}>{r.name}</Td>
                   <Td>{r.admission_no || "—"}</Td>
                   {r.subjects.map((sm, i) => <Td key={i}>{sm.percentage != null ? `${sm.percentage}%` : "—"}</Td>)}
                   <Td>{r.total_marks_obtained != null ? `${r.total_marks_obtained}/${r.total_marks_possible}` : "—"}</Td>
@@ -2881,7 +2864,7 @@ function AnalyticsTab({ id, subjects, classes, showToast }) {
                   <tbody>
                     {subjectRows.map((s) => (
                       <tr key={s.session_id} style={{ cursor: "pointer" }} onClick={() => openSubject(s.session_id, s.subject)}>
-                        <Td style={{ fontWeight: 700, color: C.textPri }}>{s.subject}</Td>
+                        <Td style={{ fontWeight: 600, color: C.textPri }}>{s.subject}</Td>
                         <Td>{s.registered}</Td>
                         <Td>{s.attempted}</Td>
                         <Td>{s.completed}</Td>
@@ -2941,7 +2924,7 @@ function ClassesAnalyticsList({ classes, onSelect }) {
             >
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <Building2 size={16} color={C.accent} />
-                <span style={{ fontWeight: 700, color: C.textPri, fontSize: 14 }}>{c.name}</span>
+                <span style={{ fontWeight: 600, color: C.textPri, fontSize: 14 }}>{c.name}</span>
               </div>
               <ChevronRight size={15} color={C.textMuted} />
             </div>
@@ -2972,7 +2955,7 @@ function ClassAnalyticsView({ label, loading, data, onBack, onSelectStudent }) {
   return (
     <div>
       <button style={pageSx.backBtn} className="dash-icon-btn" onClick={onBack}><ArrowLeft size={14} /> Back to Analytics</button>
-      <h3 style={{ fontSize: 17, fontWeight: 800, color: C.textPri, margin: "14px 0 16px" }}>{label}</h3>
+      <h3 style={{ fontSize: 17, fontWeight: 600, color: C.textPri, margin: "14px 0 16px" }}>{label}</h3>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginBottom: 18 }}>
         <SmallStat label="Candidates" value={rows.length} icon={<Users size={16} />} />
@@ -2993,7 +2976,7 @@ function ClassAnalyticsView({ label, loading, data, onBack, onSelectStudent }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.student_id} style={{ cursor: "pointer" }} onClick={() => onSelectStudent?.(r.student_id, r.name)}>
-                  <Td style={{ fontWeight: 700, color: C.textPri }}>{r.name}</Td>
+                  <Td style={{ fontWeight: 600, color: C.textPri }}>{r.name}</Td>
                   <Td>{r.admission_no || "—"}</Td>
                   {r.subjects.map((sm, i) => <Td key={i}>{sm.percentage != null ? `${sm.percentage}%` : "—"}</Td>)}
                   <Td style={{ whiteSpace: "nowrap" }}>{r.total_marks_obtained != null ? `${r.total_marks_obtained}/${r.total_marks_possible}` : "—"}</Td>
@@ -3039,7 +3022,7 @@ function StudentsAnalyticsList({ students, loading, search, setSearch, onSearch,
             <tbody>
               {students.map((s) => (
                 <tr key={s.student_id} style={{ cursor: "pointer" }} onClick={() => onSelect(s.student_id, s.name)}>
-                  <Td style={{ fontWeight: 700, color: C.textPri }}>{s.name}</Td>
+                  <Td style={{ fontWeight: 600, color: C.textPri }}>{s.name}</Td>
                   <Td>{s.admission_no || "—"}</Td>
                   <Td>{s.subjects_registered}</Td>
                   <Td>{s.subjects_completed}</Td>
@@ -3083,7 +3066,7 @@ function SubjectAnalyticsView({ label, loading, data, onBack }) {
   return (
     <div>
       <button style={pageSx.backBtn} className="dash-icon-btn" onClick={onBack}><ArrowLeft size={14} /> Back to Analytics</button>
-      <h3 style={{ margin: "6px 0 20px", fontSize: 18, fontWeight: 800, color: C.textPri }}>{label}</h3>
+      <h3 style={{ margin: "6px 0 20px", fontSize: 18, fontWeight: 600, color: C.textPri }}>{label}</h3>
 
       <SectionHeader title="Candidates" />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 14, marginBottom: 8 }}>
@@ -3180,7 +3163,7 @@ function SubjectAnalyticsView({ label, loading, data, onBack }) {
       ) : (
         mcq_distractors.map((d) => (
           <div key={d.question_id} className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "14px 16px", marginBottom: 10 }}>
-            <p style={{ margin: "0 0 10px", fontSize: 13.5, fontWeight: 700, color: C.textPri }}>{d.question_text}</p>
+            <p style={{ margin: "0 0 10px", fontSize: 13.5, fontWeight: 600, color: C.textPri }}>{d.question_text}</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {d.options.map((o) => (
                 <span key={o.option_label} style={{
@@ -3189,7 +3172,7 @@ function SubjectAnalyticsView({ label, loading, data, onBack }) {
                   background: o.is_correct ? C.success + "22" : C.bgAlt,
                   color: o.is_correct ? C.success : C.textSec,
                 }}>
-                  {o.option_label} — {o.pct_selected != null ? `${o.pct_selected}%` : "—"} {o.is_correct ? "✓" : ""}
+                  {o.option_label} — {o.pct_selected != null ? `${o.pct_selected}%` : "—"} {o.is_correct ? "(correct)" : ""}
                 </span>
               ))}
             </div>
@@ -3235,7 +3218,7 @@ function StudentProfileView({ loading, data, onBack }) {
   return (
     <div>
       <button style={pageSx.backBtn} className="dash-icon-btn" onClick={onBack}><ArrowLeft size={14} /> Back to Analytics</button>
-      <h3 style={{ margin: "6px 0 2px", fontSize: 18, fontWeight: 800, color: C.textPri }}>{student.name}</h3>
+      <h3 style={{ margin: "6px 0 2px", fontSize: 18, fontWeight: 600, color: C.textPri }}>{student.name}</h3>
       <p style={{ margin: "0 0 20px", fontSize: 13, color: C.textSec }}>
         {student.admission_no || "—"} {student.class ? `· ${student.class}` : ""}
       </p>
@@ -3285,6 +3268,7 @@ function StudentProfileView({ loading, data, onBack }) {
    SETTINGS TAB (§41)
 ═══════════════════════════════════════════════════════════ */
 function SettingsTab({ id, examination, onChanged, showToast, navigate }) {
+  const askConfirm = useConfirm();
   const C = useC();
   const [form, setForm] = useState({
     name: examination.name || "",
@@ -3314,7 +3298,7 @@ function SettingsTab({ id, examination, onChanged, showToast, navigate }) {
   };
 
   const archive = async () => {
-    if (!window.confirm("Archive this Main Examination? It will be hidden from active lists but kept for records.")) return;
+    if (!(await askConfirm("Archive this Main Examination? It will be hidden from active lists but kept for records."))) return;
     try {
       await API.put(`/main-exams/${id}/archive`);
       showToast("Examination archived");
@@ -3325,7 +3309,7 @@ function SettingsTab({ id, examination, onChanged, showToast, navigate }) {
   };
 
   const remove = async () => {
-    if (!window.confirm("Delete this Main Examination? This only works if it has no scheduled subjects.")) return;
+    if (!(await askConfirm("Delete this Main Examination? This only works if it has no scheduled subjects."))) return;
     try {
       await API.delete(`/main-exams/${id}`);
       showToast("Examination deleted");
@@ -3336,7 +3320,7 @@ function SettingsTab({ id, examination, onChanged, showToast, navigate }) {
   };
 
   return (
-    <div style={{ maxWidth: 640 }}>
+    <div>
       <FieldLabel>Examination Name</FieldLabel>
       <ModalInput value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} />
 
@@ -3392,7 +3376,7 @@ function AuditLogTab({ events, loaded }) {
           <div key={e.id} className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 16px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
               <div>
-                <span style={{ fontWeight: 700, fontSize: 13.5, color: C.textPri }}>{formatAction(e.action)}</span>
+                <span style={{ fontWeight: 600, fontSize: 13.5, color: C.textPri }}>{formatAction(e.action)}</span>
                 {e.subject_name && <span style={{ fontSize: 12.5, color: C.textSec }}> — {e.subject_name}</span>}
               </div>
               <span style={{ fontSize: 11.5, color: C.textMuted, whiteSpace: "nowrap" }}>{fmtDateTime(e.createdAt)}</span>

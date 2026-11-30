@@ -1,40 +1,51 @@
-
 import React, { useEffect, useMemo, useState } from "react";
 import API from "../api";
-
-import Tabs from "../components/Tabs";
 import MarksTable from "../components/MarksTable";
 import Analytics from "../components/Analytics";
 import ResultsTable from "../components/ResultsTable";
 import BulkActions from "../components/BulkActions";
+import {
+  ClipboardList, Plus, Save, X, Pencil, Trash2, Power, Clock, CheckCircle2, Users, CalendarClock,
+  PenSquare, BarChart3, Trophy, AlertTriangle,
+} from "lucide-react";
+import {
+  Screen, PageHeader, MetricStrip, Panel, Button, Badge, EmptyState, Tabs, Toast,
+} from "../components/dashboard/DashboardKit";
+
+const EMPTY_FORM = {
+  name: "",
+  assessmentType: "Exam",
+  subjectId: [],
+  targetClass: [],
+  term: "",
+  year: "",
+  totalMarks: 100,
+  startDate: "",
+  endDate: "",
+  startTime: "",
+  endTime: "",
+};
+
+const STATUS_TONE = { Active: "success", Scheduled: "warning", Expired: "danger", Inactive: undefined };
 
 export default function AssessmentFeature() {
   const [activeTab, setActiveTab] = useState("marks");
-
   const [subjects, setSubjects] = useState([]);
   const [classes, setClasses] = useState([]);
   const [assessments, setAssessments] = useState([]);
   const [students, setStudents] = useState([]);
   const [selectedStudents, setSelectedStudents] = useState([]);
-
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [form, setForm] = useState(EMPTY_FORM);
 
-  const [form, setForm] = useState({
-    name: "",
-    assessmentType: "Exam",
-    subjectId: [],
-    targetClass: [],
-    term: "",
-    year: "",
-    totalMarks: 100,
-    startDate: "",
-    endDate: "",
-    startTime: "",
-    endTime: "",
-  });
+  const notify = (msg, type = "success") => {
+    setToast({ msg, type, id: Date.now() });
+    setTimeout(() => setToast(null), 3200);
+  };
 
-  /* ================= LOAD ================= */
   useEffect(() => {
     fetchSubjects();
     fetchClasses();
@@ -71,19 +82,12 @@ export default function AssessmentFeature() {
     }
   };
 
-  /* ================= STUDENTS ================= */
   const fetchStudents = async (classList) => {
     if (!classList?.length) return;
-
     try {
       let query = "/students?status=Active";
-
-      if (!classList.includes("ALL")) {
-        query += `&classLevel=${classList.join(",")}`;
-      }
-
+      if (!classList.includes("ALL")) query += `&classLevel=${classList.join(",")}`;
       const res = await API.get(query);
-
       setStudents(res.data || []);
     } catch (err) {
       console.error("Students error:", err);
@@ -92,903 +96,382 @@ export default function AssessmentFeature() {
   };
 
   useEffect(() => {
-    if (form.targetClass.length > 0) {
-      fetchStudents(form.targetClass);
-    }
+    if (form.targetClass.length > 0) fetchStudents(form.targetClass);
+    else setStudents([]);
   }, [form.targetClass]);
 
-  /* ================= TIME TICK ================= */
+  // Re-evaluate statuses/countdowns every minute.
   const [nowTick, setNowTick] = useState(Date.now());
-
   useEffect(() => {
-    const interval = setInterval(() => {
-      setNowTick(Date.now());
-    }, 60000);
-
+    const interval = setInterval(() => setNowTick(Date.now()), 60000);
     return () => clearInterval(interval);
   }, []);
 
-  /* ================= HELPERS ================= */
-  const cleanArray = (arr) => {
-    if (!Array.isArray(arr)) return [];
-
-    return arr
-      .filter((v) => v && v !== "ALL")
-      .map((v) => String(v).trim());
-  };
+  const cleanArray = (arr) =>
+    Array.isArray(arr) ? arr.filter((v) => v && v !== "ALL").map((v) => String(v).trim()) : [];
 
   const safeDateTime = (date, time) => {
     if (!date) return null;
-
     try {
-      const combined = time ? `${date}T${time}` : `${date}T00:00`;
-      return new Date(combined).toISOString();
+      return new Date(time ? `${date}T${time}` : `${date}T00:00`).toISOString();
     } catch {
       return null;
     }
   };
 
   const resetForm = () => {
-    setForm({
-      name: "",
-      assessmentType: "Exam",
-      subjectId: [],
-      targetClass: [],
-      term: "",
-      year: "",
-      totalMarks: 100,
-      startDate: "",
-      endDate: "",
-      startTime: "",
-      endTime: "",
-    });
-
+    setForm(EMPTY_FORM);
     setStudents([]);
     setSelectedStudents([]);
     setEditingId(null);
   };
 
-  /* ================= CLASS ================= */
-  const handleClassChange = (value) => {
-    let updated = [...form.targetClass];
-
-    if (value === "ALL") {
-      updated = ["ALL"];
-    } else {
-      updated = updated.includes(value)
+  // "ALL" is exclusive; picking anything else clears it.
+  const toggleMulti = (field) => (value) => {
+    setForm((prev) => {
+      let updated = [...prev[field]];
+      if (value === "ALL") updated = updated.includes("ALL") ? [] : ["ALL"];
+      else updated = updated.includes(value)
         ? updated.filter((v) => v !== value)
         : [...updated.filter((v) => v !== "ALL"), value];
-    }
-
-    setForm((prev) => ({
-      ...prev,
-      targetClass: updated,
-    }));
+      return { ...prev, [field]: updated };
+    });
   };
+  const handleSubjectChange = toggleMulti("subjectId");
+  const handleClassChange = toggleMulti("targetClass");
 
-  /* ================= SUBJECT ================= */
-  const handleSubjectChange = (value) => {
-    let updated = [...form.subjectId];
+  const toggleStudent = (id) =>
+    setSelectedStudents((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-    if (value === "ALL") {
-      updated = ["ALL"];
-    } else {
-      updated = updated.includes(value)
-        ? updated.filter((v) => v !== value)
-        : [...updated.filter((v) => v !== "ALL"), value];
-    }
-
-    setForm((prev) => ({
-      ...prev,
-      subjectId: updated,
-    }));
-  };
-
-  /* ================= STUDENT SELECT ================= */
-  const toggleStudent = (id) => {
-    setSelectedStudents((prev) =>
-      prev.includes(id)
-        ? prev.filter((x) => x !== id)
-        : [...prev, id]
-    );
-  };
-
-  const selectAll = () => {
-    setSelectedStudents(students.map((s) => s.id));
-  };
-
-  const clearAll = () => {
-    setSelectedStudents([]);
-  };
-
-  /* ================= TOGGLE ACTIVE ================= */
   const toggleActive = async (a) => {
     try {
       const res = await API.put(`/assessments/${a.id}/toggle`);
-
       const updatedStatus = res.data?.status;
-
-      setAssessments((prev) =>
-        prev.map((item) =>
-          item.id === a.id
-            ? {
-                ...item,
-                status: updatedStatus || item.status,
-              }
-            : item
-        )
-      );
+      setAssessments((prev) => prev.map((item) => (item.id === a.id ? { ...item, status: updatedStatus || item.status } : item)));
     } catch (err) {
       console.error(err);
+      notify("Couldn't change the status", "error");
     }
   };
 
-  /* ================= EDIT ================= */
   const editAssessment = (a) => {
     setEditingId(a.id);
-
     setForm({
       name: a.name || "",
       assessmentType: a.assessmentType || "Exam",
-      subjectId: a.subjectId
-        ? String(a.subjectId).split(",")
-        : [],
-      targetClass: a.targetClass
-        ? String(a.targetClass).split(",")
-        : [],
+      subjectId: a.subjectId ? String(a.subjectId).split(",") : [],
+      targetClass: a.targetClass ? String(a.targetClass).split(",") : [],
       term: a.term || "",
       year: a.year || "",
       totalMarks: a.totalMarks || 100,
-
-      startDate: a.startDate
-        ? new Date(a.startDate).toISOString().split("T")[0]
-        : "",
-
-      endDate: a.endDate
-        ? new Date(a.endDate).toISOString().split("T")[0]
-        : "",
-
-      startTime: a.startDate
-        ? new Date(a.startDate).toTimeString().slice(0, 5)
-        : "",
-
-      endTime: a.endDate
-        ? new Date(a.endDate).toTimeString().slice(0, 5)
-        : "",
+      startDate: a.startDate ? new Date(a.startDate).toISOString().split("T")[0] : "",
+      endDate: a.endDate ? new Date(a.endDate).toISOString().split("T")[0] : "",
+      startTime: a.startDate ? new Date(a.startDate).toTimeString().slice(0, 5) : "",
+      endTime: a.endDate ? new Date(a.endDate).toTimeString().slice(0, 5) : "",
     });
-
     setSelectedStudents(a.students || []);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  /* ================= DELETE ================= */
   const deleteAssessment = async (id) => {
-    if (!window.confirm("Delete this assessment?")) return;
-
+    setConfirmDeleteId(null);
     try {
       await API.delete(`/assessments/${id}`);
       fetchAssessments();
-
-      if (editingId === id) {
-        resetForm();
-      }
+      if (editingId === id) resetForm();
+      notify("Assessment deleted");
     } catch (err) {
       console.error(err);
+      notify("Delete failed", "error");
     }
   };
 
-  /* ================= SAVE ================= */
   const saveAssessment = async () => {
-    if (!form.name) {
-      return alert("Assessment name required");
-    }
-
-    if (!form.subjectId.length) {
-      return alert("Select at least one subject");
-    }
-
-    if (!form.targetClass.length) {
-      return alert("Select at least one class");
-    }
+    if (!form.name.trim()) return notify("Give the assessment a name", "error");
+    if (!form.subjectId.length) return notify("Select at least one subject", "error");
+    if (!form.targetClass.length) return notify("Select at least one class", "error");
 
     try {
       setLoading(true);
-
       const payload = {
         name: form.name,
         assessmentType: form.assessmentType,
         term: form.term,
         year: form.year,
         totalMarks: Number(form.totalMarks || 100),
-
         subjects: cleanArray(form.subjectId).map(Number),
-
         targetClass: cleanArray(form.targetClass).join(","),
-
         students: selectedStudents,
-
         startDate: safeDateTime(form.startDate, form.startTime),
         endDate: safeDateTime(form.endDate, form.endTime),
       };
-
-      if (!editingId) {
-        await API.post("/assessments", payload);
-      } else {
-        await API.put(`/assessments/${editingId}`, payload);
-      }
-
+      if (!editingId) await API.post("/assessments", payload);
+      else await API.put(`/assessments/${editingId}`, payload);
       await fetchAssessments();
+      notify(editingId ? "Assessment updated" : "Assessment created");
       resetForm();
-
-      alert(editingId ? "Assessment updated" : "Assessment created");
     } catch (err) {
       console.error(err);
-      alert("Failed to save assessment");
+      notify("Couldn't save the assessment", "error");
     } finally {
       setLoading(false);
     }
   };
 
-  /* ================= STATUS ================= */
   const getStatus = (a) => {
     const now = new Date(nowTick);
-
     const start = a.startDate ? new Date(a.startDate) : null;
     const end = a.endDate ? new Date(a.endDate) : null;
-
-    if (a.status === "Inactive") {
-      return "Inactive";
-    }
-
-    if (start && now < start) {
-      return "Scheduled";
-    }
-
-    if (end && now > end) {
-      return "Expired";
-    }
-
+    if (a.status === "Inactive") return "Inactive";
+    if (start && now < start) return "Scheduled";
+    if (end && now > end) return "Expired";
     return "Active";
   };
 
-  /* ================= COUNTDOWN ================= */
   const getCountdown = (a) => {
-    if (!a?.startDate || !a?.endDate) return "";
-
+    if (!a?.startDate || !a?.endDate || a.status === "Inactive") return "";
     const now = new Date(nowTick);
     const start = new Date(a.startDate);
     const end = new Date(a.endDate);
-
-    let diff = 0;
-    let label = "";
-
-    if (a.status === "Inactive") return "";
-
-    if (now < start) {
-      diff = start - now;
-      label = "Starts in";
-    } else if (now >= start && now <= end) {
-      diff = end - now;
-      label = "Ends in";
-    } else {
-      return "";
-    }
-
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-    const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-    const minutes = Math.floor((diff / (1000 * 60)) % 60);
-
-    return `${label} ${days}d ${hours}h ${minutes}m`;
+    let diff, label;
+    if (now < start) { diff = start - now; label = "Starts in"; }
+    else if (now <= end) { diff = end - now; label = "Ends in"; }
+    else return "";
+    const days = Math.floor(diff / 86400000);
+    const hours = Math.floor((diff / 3600000) % 24);
+    const minutes = Math.floor((diff / 60000) % 60);
+    return `${label} ${days ? `${days}d ` : ""}${hours}h ${minutes}m`;
   };
 
-  /* ================= MEMOS ================= */
-  const activeAssessments = useMemo(() => {
-    return assessments.filter((a) => getStatus(a) === "Active").length;
+  const counts = useMemo(() => {
+    const c = { Active: 0, Scheduled: 0, Expired: 0, Inactive: 0 };
+    assessments.forEach((a) => { c[getStatus(a)]++; });
+    return c;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assessments, nowTick]);
 
+  const subjectName = (id) => (id === "ALL" ? "All subjects" : subjects.find((s) => String(s.id) === String(id))?.name || id);
+  const update = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
   return (
-    <div style={styles.page}>
-      {/* ================= HEADER ================= */}
-      <div style={styles.header}>
-        <h1 style={styles.title}>📊 Assessment System</h1>
-        <p style={styles.subtitle}>
-          Create, schedule & manage assessments
-        </p>
-      </div>
+    <Screen>
+      <Toast toast={toast} />
+      <PageHeader
+        title="Assessments"
+        Icon={ClipboardList}
+        desc="Create and schedule assessments, then enter and review marks."
+        actions={editingId && <Badge tone="primary"><Pencil size={11} /> Editing</Badge>}
+      />
 
-      {/* ================= TOP BUTTONS ================= */}
-      <div style={styles.topBar}>
-        <button onClick={saveAssessment} style={styles.saveBtn}>
-          {loading
-            ? "Saving..."
-            : editingId
-            ? "Update Assessment"
-            : "Create Assessment"}
-        </button>
+      <MetricStrip
+        delay={1}
+        items={[
+          { label: "Assessments", value: assessments.length, Icon: ClipboardList, foot: `${counts.Inactive} inactive` },
+          { label: "Active now", value: counts.Active, Icon: CheckCircle2, foot: "Open for marks" },
+          { label: "Scheduled", value: counts.Scheduled, Icon: CalendarClock, foot: "Not started yet" },
+          { label: "Students selected", value: selectedStudents.length, Icon: Users, foot: students.length ? `of ${students.length} in class` : "Pick a class first" },
+        ]}
+      />
 
-        {editingId && (
-          <button onClick={resetForm} style={styles.cancelBtn}>
-            Cancel Edit
-          </button>
-        )}
-      </div>
-
-      {/* ================= STATS ================= */}
-      <div style={styles.statsGrid}>
-        <div style={styles.statCard}>
-          <h3>Total Assessments</h3>
-          <h1>{assessments.length}</h1>
+      <Panel
+        title={editingId ? "Edit assessment" : "New assessment"}
+        desc="Name, scope and schedule."
+        delay={2}
+        style={{ marginBottom: 20 }}
+        actions={
+          <>
+            {editingId && <Button variant="ghost" Icon={X} onClick={resetForm}>Cancel</Button>}
+            <Button variant="primary" Icon={editingId ? Save : Plus} onClick={saveAssessment} loading={loading} disabled={loading}>
+              {loading ? "Saving…" : editingId ? "Save changes" : "Create assessment"}
+            </Button>
+          </>
+        }
+      >
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 }}>
+          <label className="dc-field" style={{ gridColumn: "span 2" }}>
+            <span className="dc-field-label">Name</span>
+            <input className="dc-input" value={form.name} onChange={update("name")} placeholder="e.g. End of Term 3 Exam" />
+          </label>
+          <label className="dc-field">
+            <span className="dc-field-label">Type</span>
+            <select className="dc-select" value={form.assessmentType} onChange={update("assessmentType")}>
+              {["Exam", "Assignment", "Test", "CAT", "Practical"].map((t) => <option key={t}>{t}</option>)}
+            </select>
+          </label>
+          <label className="dc-field">
+            <span className="dc-field-label">Total marks</span>
+            <input className="dc-input" type="number" value={form.totalMarks} onChange={update("totalMarks")} />
+          </label>
+          <label className="dc-field">
+            <span className="dc-field-label">Term</span>
+            <input className="dc-input" value={form.term} onChange={update("term")} placeholder="e.g. Term 3" />
+          </label>
+          <label className="dc-field">
+            <span className="dc-field-label">Year</span>
+            <input className="dc-input" value={form.year} onChange={update("year")} placeholder="e.g. 2026" />
+          </label>
+          <label className="dc-field">
+            <span className="dc-field-label">Opens on</span>
+            <input className="dc-input" type="date" value={form.startDate} onChange={update("startDate")} />
+          </label>
+          <label className="dc-field">
+            <span className="dc-field-label">Opening time</span>
+            <input className="dc-input" type="time" value={form.startTime} onChange={update("startTime")} />
+          </label>
+          <label className="dc-field">
+            <span className="dc-field-label">Closes on</span>
+            <input className="dc-input" type="date" value={form.endDate} onChange={update("endDate")} />
+          </label>
+          <label className="dc-field">
+            <span className="dc-field-label">Closing time</span>
+            <input className="dc-input" type="time" value={form.endTime} onChange={update("endTime")} />
+          </label>
         </div>
 
-        <div style={styles.statCard}>
-          <h3>Active</h3>
-          <h1>{activeAssessments}</h1>
-        </div>
+        <hr className="dc-divider" />
 
-        <div style={styles.statCard}>
-          <h3>Students Selected</h3>
-          <h1>{selectedStudents.length}</h1>
-        </div>
-      </div>
-
-      {/* ================= FORM ================= */}
-      <div style={styles.card}>
-        <h2 style={styles.sectionTitle}>Assessment Form</h2>
-
-        <div style={styles.grid}>
-          <input
-            value={form.name}
-            onChange={(e) =>
-              setForm({ ...form, name: e.target.value })
-            }
-            placeholder="Assessment Name"
-            style={styles.input}
-          />
-
-          <select
-            value={form.assessmentType}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                assessmentType: e.target.value,
-              })
-            }
-            style={styles.input}
-          >
-            <option>Exam</option>
-            <option>Assignment</option>
-            <option>Test</option>
-            <option>CAT</option>
-            <option>Practical</option>
-          </select>
-
-          <input
-            type="number"
-            value={form.totalMarks}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                totalMarks: e.target.value,
-              })
-            }
-            placeholder="Total Marks"
-            style={styles.input}
-          />
-
-          <input
-            value={form.term}
-            onChange={(e) =>
-              setForm({ ...form, term: e.target.value })
-            }
-            placeholder="Term"
-            style={styles.input}
-          />
-
-          <input
-            value={form.year}
-            onChange={(e) =>
-              setForm({ ...form, year: e.target.value })
-            }
-            placeholder="Year"
-            style={styles.input}
-          />
-
-          <select
-            onChange={(e) => handleSubjectChange(e.target.value)}
-            style={styles.input}
-          >
-            <option value="">Select Subject</option>
-            <option value="ALL">All Subjects</option>
-
-            {subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            onChange={(e) => handleClassChange(e.target.value)}
-            style={styles.input}
-          >
-            <option value="">Select Class</option>
-            <option value="ALL">All Classes</option>
-
-            {classes.map((c, i) => (
-              <option key={i} value={c.studentClass}>
-                {c.studentClass}
-              </option>
-            ))}
-          </select>
-
-          <input
-            type="date"
-            value={form.startDate}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                startDate: e.target.value,
-              })
-            }
-            style={styles.input}
-          />
-
-          <input
-            type="time"
-            value={form.startTime}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                startTime: e.target.value,
-              })
-            }
-            style={styles.input}
-          />
-
-          <input
-            type="date"
-            value={form.endDate}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                endDate: e.target.value,
-              })
-            }
-            style={styles.input}
-          />
-
-          <input
-            type="time"
-            value={form.endTime}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                endTime: e.target.value,
-              })
-            }
-            style={styles.input}
-          />
-        </div>
-
-        {/* ================= SELECTED TAGS ================= */}
-        <div style={styles.tagsWrap}>
-          {form.subjectId.map((s, i) => (
-            <span key={i} style={styles.tag}>
-              Subject: {s}
-            </span>
-          ))}
-
-          {form.targetClass.map((c, i) => (
-            <span key={i} style={styles.tag2}>
-              Class: {c}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      {/* ================= STUDENTS ================= */}
-      {students.length > 0 && (
-        <div style={styles.card}>
-          <div style={styles.studentsHeader}>
-            <h2>Students ({students.length})</h2>
-
-            <div style={{ display: "flex", gap: 10 }}>
-              <button onClick={selectAll} style={styles.smallBtn}>
-                Select All
-              </button>
-
-              <button onClick={clearAll} style={styles.smallBtn2}>
-                Clear
-              </button>
-            </div>
-          </div>
-
-          <div style={styles.studentGrid}>
-            {students.map((s) => (
-              <div
-                key={s.id}
-                onClick={() => toggleStudent(s.id)}
-                style={{
-                  ...styles.studentCard,
-                  background: selectedStudents.includes(s.id)
-                    ? "linear-gradient(135deg,#16a34a,#15803d)"
-                    : "linear-gradient(135deg,#7f1d1d,#450a0a)",
-                }}
-              >
-                {s.name}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ================= ASSESSMENT LIST ================= */}
-      <div style={styles.card}>
-        <h1 style={styles.title2}>Available Assessments</h1>
-        <p style={styles.subtitle}>Edit, activate and manage assessments</p>
-
-        {assessments.length === 0 && (
-          <div style={styles.emptyState}>
-            No assessments available
-          </div>
-        )}
-
-        {assessments.map((a) => {
-          const status = getStatus(a);
-          const countdown = getCountdown(a);
-
-          return (
-            <div key={a.id} style={styles.item}>
-              <div style={styles.assessmentTop}>
-                <div>
-                  <h3 style={{ margin: 0 }}>{a.name}</h3>
-
-                  <p style={{ marginTop: 6, opacity: 0.9 }}>
-                    {a.assessmentType} • {a.term} • {a.year}
-                  </p>
-                </div>
-
-                <span
-                  style={{
-                    ...styles.statusBadge,
-                    background:
-                      status === "Active"
-                        ? "#16a34a"
-                        : status === "Scheduled"
-                        ? "#f59e0b"
-                        : status === "Expired"
-                        ? "#dc2626"
-                        : "#6b7280",
-                  }}
-                >
-                  {status}
-                </span>
-              </div>
-
-              {countdown && (
-                <p style={styles.countdown}>
-                  ⏳ {countdown}
-                </p>
-              )}
-
-              <div style={styles.actionRow}>
-                <button
-                  onClick={() => editAssessment(a)}
-                  style={styles.editBtn}
-                >
-                  ✏️ Edit
-                </button>
-
-                <button
-                  onClick={() => deleteAssessment(a.id)}
-                  style={styles.deleteBtn}
-                >
-                  🗑 Delete
-                </button>
-
-                <button
-                  onClick={() => toggleActive(a)}
-                  style={styles.toggleBtn}
-                >
-                  {a.status === "Inactive"
-                    ? "Activate"
-                    : "Deactivate"}
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* ================= TABS ================= */}
-      <div style={styles.tabsWrapper}>
-        <Tabs
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
+        <ChipPicker
+          label="Subjects"
+          options={[{ value: "ALL", label: "All subjects" }, ...subjects.map((s) => ({ value: String(s.id), label: s.name }))]}
+          value={form.subjectId.map(String)}
+          onToggle={handleSubjectChange}
         />
-      </div>
+        <div style={{ height: 12 }} />
+        <ChipPicker
+          label="Classes"
+          options={[{ value: "ALL", label: "All classes" }, ...classes.map((c) => ({ value: c.studentClass, label: c.studentClass }))]}
+          value={form.targetClass}
+          onToggle={handleClassChange}
+        />
 
-      {/* ================= CONTENT ================= */}
-      <div style={styles.card}>
-        <div style={styles.contentHeader}>
-          {activeTab === "marks" && "📊 Marks Management"}
-          {activeTab === "analytics" && "📈 Performance Analytics"}
-          {activeTab === "results" && "🏆 Results Overview"}
-        </div>
+        {students.length > 0 && (
+          <>
+            <hr className="dc-divider" />
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>Students</span>
+              <span className="dc-muted dc-num" style={{ fontSize: 13 }}>{selectedStudents.length} of {students.length} selected</span>
+              <span style={{ flex: 1 }} />
+              <Button size="sm" onClick={() => setSelectedStudents(students.map((s) => s.id))}>Select all</Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelectedStudents([])}>Clear</Button>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {students.map((s) => {
+                const on = selectedStudents.includes(s.id);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-pressed={on}
+                    className={`dc-btn dc-btn-sm ${on ? "dc-btn-primary" : "dc-btn-secondary"}`}
+                    onClick={() => toggleStudent(s.id)}
+                  >
+                    {on && <CheckCircle2 size={13} />}{s.name}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
 
-        <div style={styles.contentBody}>
-          {activeTab === "marks" && (
-            <MarksTable
-              assessmentId={editingId || assessments[0]?.id}
-            />
-          )}
+        {form.subjectId.length > 0 && (
+          <p className="dc-muted" style={{ fontSize: 12.5, margin: "14px 0 0" }}>
+            Subjects: {form.subjectId.map(subjectName).join(", ")}
+          </p>
+        )}
+      </Panel>
 
+      <Panel title="All assessments" desc="Edit, activate or remove an assessment." delay={3} style={{ marginBottom: 20 }}>
+        {assessments.length === 0 ? (
+          <EmptyState Icon={ClipboardList} title="No assessments yet" hint="Create one above to get started." />
+        ) : (
+          <div className="dc-table-wrap" style={{ maxHeight: 520 }}>
+            <table className="dc-table" aria-label="Assessments">
+              <thead>
+                <tr><th>Name</th><th>Type</th><th>Term</th><th>Status</th><th>Timing</th><th style={{ width: 1 }} /></tr>
+              </thead>
+              <tbody>
+                {assessments.map((a) => {
+                  const status = getStatus(a);
+                  const countdown = getCountdown(a);
+                  return (
+                    <tr key={a.id} className={editingId === a.id ? "is-selected" : undefined}>
+                      <td style={{ fontWeight: 500 }}>{a.name}</td>
+                      <td>{a.assessmentType}</td>
+                      <td className="dc-muted">{[a.term, a.year].filter(Boolean).join(" · ") || "—"}</td>
+                      <td><Badge tone={STATUS_TONE[status]}>{status}</Badge></td>
+                      <td className="dc-muted dc-num">
+                        {countdown ? <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Clock size={13} />{countdown}</span> : "—"}
+                      </td>
+                      <td>
+                        {confirmDeleteId === a.id ? (
+                          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                            <span style={{ fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 5 }}><AlertTriangle size={13} color="var(--destructive)" /> Delete?</span>
+                            <Button size="sm" onClick={() => setConfirmDeleteId(null)}>No</Button>
+                            <Button size="sm" variant="danger" onClick={() => deleteAssessment(a.id)}>Delete</Button>
+                          </div>
+                        ) : (
+                          <div style={{ display: "flex", gap: 4 }}>
+                            <Button size="sm" variant="ghost" Icon={Pencil} onClick={() => editAssessment(a)}>Edit</Button>
+                            <Button size="sm" variant="ghost" Icon={Power} onClick={() => toggleActive(a)}>
+                              {a.status === "Inactive" ? "Activate" : "Deactivate"}
+                            </Button>
+                            <button type="button" className="dc-icon-btn is-danger" style={{ width: 30, height: 30 }} onClick={() => setConfirmDeleteId(a.id)} aria-label={`Delete ${a.name}`} title="Delete">
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      <Panel delay={4} style={{ marginBottom: 20 }}>
+        <Tabs
+          value={activeTab}
+          onChange={setActiveTab}
+          tabs={[
+            { key: "marks", label: "Marks", Icon: PenSquare },
+            { key: "analytics", label: "Analytics", Icon: BarChart3 },
+            { key: "results", label: "Results", Icon: Trophy },
+          ]}
+        />
+        <div style={{ minHeight: 220 }} key={activeTab} className="dc-route">
+          {activeTab === "marks" && <MarksTable assessmentId={editingId || assessments[0]?.id} />}
           {activeTab === "analytics" && <Analytics />}
-
           {activeTab === "results" && <ResultsTable />}
         </div>
-      </div>
+      </Panel>
 
-      {/* ================= BULK ACTIONS ================= */}
-      <div style={styles.card}>
+      <Panel title="Bulk actions" delay={5}>
         <BulkActions />
-      </div>
-    </div>
+      </Panel>
+    </Screen>
   );
 }
 
-/* ================= STYLES ================= */
-const styles = {
-  page: {
-    padding: 28,
-    background: "linear-gradient(135deg,#f4f4f4,#eef2f7)",
-    minHeight: "100vh",
-    fontFamily: "Arial, sans-serif",
-  },
-
-  header: {
-    marginBottom: 24,
-  },
-
-  title: {
-    fontSize: 32,
-    fontWeight: 900,
-    color: "#1f2937",
-    marginBottom: 6,
-  },
-
-  title2: {
-    fontSize: 24,
-    fontWeight: 800,
-    color: "#111827",
-  },
-
-  subtitle: {
-    color: "#6b7280",
-    fontSize: 14,
-  },
-
-  sectionTitle: {
-    marginBottom: 18,
-    color: "#111827",
-  },
-
-  topBar: {
-    display: "flex",
-    gap: 12,
-    marginBottom: 18,
-  },
-
-  saveBtn: {
-    flex: 1,
-    padding: "14px 18px",
-    borderRadius: 12,
-    border: "none",
-    background: "linear-gradient(135deg,#7f1d1d,#991b1b)",
-    color: "white",
-    fontWeight: 700,
-    cursor: "pointer",
-  },
-
-  cancelBtn: {
-    padding: "14px 18px",
-    borderRadius: 12,
-    border: "none",
-    background: "#d1d5db",
-    fontWeight: 700,
-    cursor: "pointer",
-  },
-
-  statsGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))",
-    gap: 16,
-    marginBottom: 18,
-  },
-
-  statCard: {
-    background: "#670b0b",
-    padding: 20,
-    borderRadius: 16,
-    boxShadow: "0 4px 12px rgba(0,0,0,0.06)",
-  },
-
-  card: {
-    background: "#fff",
-    padding: 22,
-    borderRadius: 16,
-    marginBottom: 18,
-    boxShadow: "0 6px 18px rgba(0,0,0,0.06)",
-    border: "1px solid #f1f1f1",
-  },
-
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))",
-    gap: 12,
-  },
-
-  input: {
-    padding: "12px 14px",
-    borderRadius: 12,
-    border: "1px solid #d1d5db",
-    fontSize: 14,
-    outline: "none",
-  },
-
-  tagsWrap: {
-    display: "flex",
-    gap: 10,
-    flexWrap: "wrap",
-    marginTop: 18,
-  },
-
-  tag: {
-    padding: "6px 12px",
-    borderRadius: 999,
-    background: "#dbeafe",
-    color: "#1d4ed8",
-    fontSize: 12,
-    fontWeight: 700,
-  },
-
-  tag2: {
-    padding: "6px 12px",
-    borderRadius: 999,
-    background: "#dcfce7",
-    color: "#15803d",
-    fontSize: 12,
-    fontWeight: 700,
-  },
-
-  studentsHeader: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 18,
-  },
-
-  studentGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))",
-    gap: 12,
-  },
-
-  studentCard: {
-    padding: "12px 14px",
-    borderRadius: 12,
-    color: "white",
-    textAlign: "center",
-    fontWeight: 700,
-    cursor: "pointer",
-    transition: "0.2s",
-  },
-
-  smallBtn: {
-    padding: "10px 14px",
-    border: "none",
-    borderRadius: 10,
-    background: "#2563eb",
-    color: "white",
-    cursor: "pointer",
-  },
-
-  smallBtn2: {
-    padding: "10px 14px",
-    border: "none",
-    borderRadius: 10,
-    background: "#dc2626",
-    color: "white",
-    cursor: "pointer",
-  },
-
-  emptyState: {
-    padding: 30,
-    textAlign: "center",
-    color: "#6b7280",
-  },
-
-  item: {
-    padding: 18,
-    background: "linear-gradient(135deg,#4a0f0f,#3c0606)",
-    borderRadius: 16,
-    color: "white",
-    marginBottom: 14,
-  },
-
-  assessmentTop: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-
-  statusBadge: {
-    padding: "8px 12px",
-    borderRadius: 999,
-    fontSize: 12,
-    fontWeight: 700,
-  },
-
-  countdown: {
-    marginTop: 12,
-    color: "#7dd3fc",
-    fontWeight: 700,
-  },
-
-  actionRow: {
-    display: "flex",
-    gap: 10,
-    flexWrap: "wrap",
-    marginTop: 14,
-  },
-
-  editBtn: {
-    padding: "10px 14px",
-    border: "none",
-    borderRadius: 10,
-    background: "#2563eb",
-    color: "white",
-    cursor: "pointer",
-    fontWeight: 700,
-  },
-
-  deleteBtn: {
-    padding: "10px 14px",
-    border: "none",
-    borderRadius: 10,
-    background: "#dc2626",
-    color: "white",
-    cursor: "pointer",
-    fontWeight: 700,
-  },
-
-  toggleBtn: {
-    padding: "10px 14px",
-    border: "none",
-    borderRadius: 10,
-    background: "#f59e0b",
-    color: "white",
-    cursor: "pointer",
-    fontWeight: 700,
-  },
-
-  tabsWrapper: {
-    marginBottom: 18,
-    padding: 10,
-    borderRadius: 16,
-    background: "white",
-    boxShadow: "0 4px 12px rgba(0,0,0,0.06)",
-  },
-
-  contentHeader: {
-    padding: 16,
-    borderRadius: 12,
-    background: "linear-gradient(135deg,#111827,#1f2937)",
-    color: "white",
-    fontWeight: 700,
-    marginBottom: 16,
-  },
-
-  contentBody: {
-    minHeight: 220,
-  },
-};
+function ChipPicker({ label, options, value, onToggle }) {
+  return (
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+      <span className="dc-field-label" style={{ width: 70 }}>{label}</span>
+      {options.map((o) => {
+        const on = value.includes(o.value);
+        return (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={on}
+            className={`dc-btn dc-btn-sm ${on ? "dc-btn-primary" : "dc-btn-secondary"}`}
+            onClick={() => onToggle(o.value)}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
