@@ -303,12 +303,12 @@ export default function Login() {
   };
 
   const { theme, toggleTheme } = useTheme();
- 
+  
   return (
     <AuthScreen
       logoSrc="/assets/doravo-icon.png"
       photoSrc={HERO_IMAGE_SRC}
-      statement={schoolName ? ` — student, staff and finance portal.` : "One sign-in for students, staff and finance."}
+      statement={"One sign-in for Admin, students, staff "}
       top={<ThemeToggle theme={theme} onToggle={toggleTheme} />}
     >
       <div>
