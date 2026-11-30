@@ -1,10 +1,11 @@
 import React from "react";
 import MarkingLeaderboard from "../../components/eassessment/MarkingLeaderboard";
+import { Screen } from "../../components/dashboard/DashboardKit";
 
 export default function TeacherMarkingLeaderboard() {
   return (
-    <div style={{ padding: 16, maxWidth: 1200, margin: "0 auto" }}>
-      <MarkingLeaderboard title="Marking Leaderboard" />
-    </div>
+    <Screen>
+      <MarkingLeaderboard title="Marking leaderboard" />
+    </Screen>
   );
 }

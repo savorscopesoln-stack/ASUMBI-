@@ -2,79 +2,60 @@ import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import API from "../../api";
 import EvidenceGallery from "../../components/eassessment/EvidenceGallery";
-import { useTheme } from "../../context/ThemeContext";
 import jsPDF from "jspdf";
 import { getSchoolInfo, drawSchoolHeader } from "../../utils/schoolInfo";
+import {
+  Inbox, Search, X, RefreshCw, Lock, Unlock, CheckCircle2, Clock, FileDown, Download,
+  ChevronUp, ChevronDown, ChevronsUpDown, AlertTriangle, Layers, Sigma, Percent,
+  Camera, MessageSquareWarning, FileText, PenLine, Send,
+} from "lucide-react";
+import { Screen, PageHeader, Panel, MetricStrip, Badge, Button, EmptyState, Toast, PageOverlay } from "../../components/dashboard/DashboardKit";
 
-/* ─────────────────────────────────────────────
-   Design tokens — now shares the same palette as
-   TeacherProfile / TeacherEAssessments (maroon
-   primary, warm neutrals, Inter type). Every value
-   below is a CSS custom property so the whole page
-   repaints instantly on toggle with no re-render.
-───────────────────────────────────────────── */
-const C = {
-  bg:         "var(--bg)",
-  surface:    "var(--surface)",
-  card:       "var(--card)",
-  cardHover:  "var(--card-hover)",
-  elevated:   "var(--elevated)",
-  border:     "var(--border)",
-  borderHi:   "var(--border-hi)",
-  white:      "var(--invert)",       // the accent — maroon primary in both themes
-  invertText: "var(--invert-text)",  // text drawn on top of the accent
-  textPri:    "var(--text-pri)",
-  textSec:    "var(--text-sec)",
-  textMuted:  "var(--text-muted)",
+const TS_CSS = `
+.tsb-search { position: relative; }
+.tsb-search > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+.tsb-search .dc-input { padding-left: 32px; padding-right: 30px; width: 220px; }
+.tsb-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); display: grid; place-items: center; cursor: pointer; }
+.tsb-clear:hover { background: var(--hover); color: var(--text); }
+.tsb-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.tsb-sort:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.tsb-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.tsb-reason { font-size: 12px; color: var(--text-secondary); margin-top: 3px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tsb-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; white-space: nowrap; }
+.tsb-bulk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--hover); font-size: 13px; color: var(--text-secondary); }
+.tsb-bulk b { color: var(--text); font-variant-numeric: tabular-nums; }
+.tsb-row[data-selected="true"] > td { background: var(--primary-tint); }
+.tsb-check { width: 16px; height: 16px; accent-color: var(--primary-solid); cursor: pointer; }
+.tsb-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 12.5px; color: var(--text-muted); }
+@media (max-width: 760px) { .tsb-search .dc-input { width: 100%; } }
+`;
+
+const STATUS_TONE = {
+  "Marked": { tone: "success", Icon: CheckCircle2 },
+  "Submitted": { tone: undefined, Icon: Clock },
+  "Pending": { tone: undefined, Icon: Clock },
+  "Remark requested": { tone: "warning", Icon: Clock },
+  "Approved for remark": { tone: "info", Icon: Unlock },
+  "Returned for re-mark": { tone: "info", Icon: Unlock },
 };
 
-const FONT_UI   = "'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
-const FONT_MONO = "'IBM Plex Mono', 'SF Mono', ui-monospace, monospace";
+function StatusPill({ status }) {
+  const t = STATUS_TONE[status] || STATUS_TONE.Submitted;
+  const I = t.Icon;
+  return <Badge tone={t.tone}><I size={12} />{status}</Badge>;
+}
 
-
-/* ─────────────────────────────────────────────
-   Icon set — thin, precise, single-stroke.
-   Every icon shares stroke width + cap style so
-   the set reads as one considered family.
-───────────────────────────────────────────── */
-const Icon = ({ children, size = 16, style }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.6"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    style={{ display: "block", flexShrink: 0, ...style }}
-  >
-    {children}
-  </svg>
-);
-
-const IconSearch    = (p) => <Icon {...p}><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></Icon>;
-const IconX          = (p) => <Icon {...p}><path d="M18 6L6 18M6 6l12 12" /></Icon>;
-const IconRefresh    = (p) => <Icon {...p}><path d="M3 12a9 9 0 0 1 15.3-6.4L21 8M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-15.3 6.4L3 16M3 21v-5h5" /></Icon>;
-const IconArrowLeft  = (p) => <Icon {...p}><path d="M19 12H5M11 18l-6-6 6-6" /></Icon>;
-const IconLock       = (p) => <Icon {...p}><rect x="4.5" y="10.5" width="15" height="10" rx="2" /><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" /></Icon>;
-const IconUnlock     = (p) => <Icon {...p}><rect x="4.5" y="10.5" width="15" height="10" rx="2" /><path d="M8 10.5V7a4 4 0 0 1 7.5-2" /></Icon>;
-const IconCheck      = (p) => <Icon {...p}><path d="M20 6L9 17l-5-5" /></Icon>;
-const IconCheckCircle= (p) => <Icon {...p}><circle cx="12" cy="12" r="8.5" /><path d="M8.5 12.2l2.4 2.4 4.6-4.8" /></Icon>;
-const IconClock      = (p) => <Icon {...p}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></Icon>;
-const IconFile       = (p) => <Icon {...p}><path d="M7 3.5h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-16a1 1 0 0 1 1-1z" /><path d="M14 3.5V8h4" /></Icon>;
-const IconDownload   = (p) => <Icon {...p}><path d="M12 4v11m0 0l-4-4m4 4l4-4" /><path d="M5 18.5h14" /></Icon>;
-const IconChevron    = ({ dir = "down", ...p }) => <Icon {...p}><path d={dir === "up" ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></Icon>;
-const IconChevronsUD = (p) => <Icon {...p}><path d="M8 9l4-4 4 4M8 15l4 4 4-4" /></Icon>;
-const IconAlert      = (p) => <Icon {...p}><path d="M12 3.5L2.5 20h19L12 3.5z" /><path d="M12 10v4.2" /><circle cx="12" cy="17.3" r="0.6" fill="currentColor" stroke="none" /></Icon>;
-const IconInbox      = (p) => <Icon {...p}><path d="M4 12h4l2 3h4l2-3h4" /><path d="M5 12L4 5.5a1 1 0 0 1 1-1.1h14a1 1 0 0 1 1 1.1L19 12v6.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V12z" /></Icon>;
-const IconLayers     = (p) => <Icon {...p}><path d="M12 3l9 5-9 5-9-5 9-5z" /><path d="M3 13l9 5 9-5M3 17.5l9 5 9-5" /></Icon>;
-const IconTrend      = (p) => <Icon {...p}><path d="M4 16l6-6 4 4 6-8" /><path d="M14 6h6v6" /></Icon>;
-const IconSigma      = (p) => <Icon {...p}><path d="M18 5H7l6 7-6 7h11" /></Icon>;
-const IconPercent    = (p) => <Icon {...p}><path d="M18 6L6 18" /><circle cx="7.5" cy="7.5" r="1.5" /><circle cx="16.5" cy="16.5" r="1.5" /></Icon>;
-const IconFilter     = (p) => <Icon {...p}><path d="M4 5h16M7 12h10M10.5 19h3" /></Icon>;
-const IconSun        = (p) => <Icon {...p}><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.6M12 18.9v2.6M4.5 4.5l1.8 1.8M17.7 17.7l1.8 1.8M2.5 12h2.6M18.9 12h2.6M4.5 19.5l1.8-1.8M17.7 6.3l1.8-1.8" /></Icon>;
-const IconMoon       = (p) => <Icon {...p}><path d="M20.2 14.7A8.5 8.5 0 1 1 9.3 3.8a7 7 0 0 0 10.9 10.9z" /></Icon>;
+function SortHead({ field, label, sortField, sortDir, onSort }) {
+  const active = sortField === field;
+  const I = !active ? ChevronsUpDown : sortDir === "asc" ? ChevronUp : ChevronDown;
+  return (
+    <th aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" className="tsb-sort" onClick={() => onSort(field)}>
+        {label}<I size={12} style={{ color: active ? "var(--text)" : "var(--text-muted)" }} />
+      </button>
+    </th>
+  );
+}
 
 export default function TeacherSubmissions() {
   const { id } = useParams();
@@ -92,21 +73,14 @@ export default function TeacherSubmissions() {
   const [selectedIds, setSelectedIds]   = useState(new Set());
   const [toast, setToast]               = useState(null);
   const [requestingId, setRequestingId] = useState(null);
-  const [remarkModal, setRemarkModal]   = useState(null);
+  const [remarkModal, setRemarkModal]   = useState(null); // full-page form, not a modal
   const [remarkReason, setRemarkReason] = useState("");
   const [remarkReasonErr, setRemarkReasonErr] = useState("");
   const reasonRef = useRef(null);
 
-  /* ─────────────────────────────────────────────
-     Theme — persisted in localStorage, falls back
-     to the OS-level preference on first visit.
-  ───────────────────────────────────────────── */
-  /* ── Theme — shared app-wide context (exam screens open light) ── */
-  const { theme, toggleTheme } = useTheme();
-
   const showToast = (msg, type = "success") => {
-    setToast({ msg, type });
-    setTimeout(() => setToast(null), 3500);
+    setToast({ msg, type, id: Date.now() });
+    setTimeout(() => setToast(null), 3200);
   };
 
   /* ─────────────────────────────────────────────
@@ -213,7 +187,11 @@ export default function TeacherSubmissions() {
     }
   };
 
-  useEffect(() => { if (assessmentId) fetchSubmissions(); }, [assessmentId]);
+  useEffect(() => {
+    if (assessmentId) fetchSubmissions();
+    else setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assessmentId]);
 
   /* ── Stats ── */
   const stats = useMemo(() => {
@@ -257,10 +235,6 @@ export default function TeacherSubmissions() {
     if (sortField === field) setSortDir(d => d === "asc" ? "desc" : "asc");
     else { setSortField(field); setSortDir("desc"); }
   };
-  const SortIcon = ({ field }) => {
-    if (sortField !== field) return <IconChevronsUD size={12} style={{ color: C.textMuted, marginLeft: 5 }} />;
-    return <IconChevron dir={sortDir === "asc" ? "up" : "down"} size={12} style={{ color: C.textPri, marginLeft: 5 }} />;
-  };
 
   const toggleSelect = (id) =>
     setSelectedIds(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
@@ -268,7 +242,7 @@ export default function TeacherSubmissions() {
     setSelectedIds(prev =>
       prev.size === processed.length ? new Set() : new Set(processed.map(s => s.id)));
 
-  /* ── Open remark modal ── */
+  /* ── Open the remark request page ── */
   const openRemarkModal = (sub) => {
     if (isPending(sub)) {
       showToast("Remark already requested for this submission.", "error");
@@ -288,7 +262,7 @@ export default function TeacherSubmissions() {
   ── */
   const submitRemarkRequest = async () => {
     if (!remarkReason.trim()) {
-      setRemarkReasonErr("Please enter a reason before submitting.");
+      setRemarkReasonErr("Enter a reason before sending.");
       return;
     }
     const sub = remarkModal.sub;
@@ -332,7 +306,7 @@ export default function TeacherSubmissions() {
     const top = drawSchoolHeader(doc, school, { margin: 20, top: 12 });
     doc.setFontSize(15);
     doc.setFont("helvetica", "bold");
-    doc.text("Bulk Assessment Report", 20, top + 6);
+    doc.text("Submissions report", 20, top + 6);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(11);
     let y = top + 18;
@@ -384,141 +358,104 @@ export default function TeacherSubmissions() {
     showToast("PDF downloaded.");
   };
 
-  const ThemeToggle = () => (
-    <button
-      className="tv-btn tv-btn-icon"
-      onClick={toggleTheme}
-      title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-      aria-label="Toggle color theme"
-    >
-      {theme === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
-    </button>
-  );
+  const studentLabel = (sub) => sub.student_name || `Student #${sub.student_id}`;
 
-  if (loading) return (
-    <div style={{ ...s.page, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }} data-theme={theme}>
-      <GlobalStyle />
-      <div style={s.spinner} />
-      <p style={{ color: C.textSec, marginTop: 18, fontSize: 13, letterSpacing: "0.02em" }}>Loading submissions…</p>
-    </div>
-  );
+  /* ── Camera photos: full page ── */
+  if (photoView) {
+    return (
+      <PageOverlay title="Camera photos" desc={`${photoView.name} · captured during the exam`} Icon={Camera} onClose={() => setPhotoView(null)} backLabel="Back to submissions">
+        {photoView.loading
+          ? <p className="dc-muted" role="status" style={{ margin: 0, fontSize: 13.5 }}>Loading photos…</p>
+          : <EvidenceGallery evidence={photoView.evidence} title={null} />}
+      </PageOverlay>
+    );
+  }
+
+  /* ── Remark request: full page ── */
+  if (remarkModal) {
+    const sub = remarkModal.sub;
+    const busy = requestingId === sub.id;
+    return (
+      <PageOverlay
+        title="Request a remark"
+        desc={`${studentLabel(sub)} · ${sub.score} pts`}
+        Icon={MessageSquareWarning}
+        onClose={() => setRemarkModal(null)}
+        backLabel="Cancel"
+      >
+        <Toast toast={toast} />
+        <p className="dc-muted" style={{ margin: "0 0 16px", fontSize: 13.5 }}>
+          This script is locked because it has been marked. The admin must approve a remark before you can change the score.
+        </p>
+        <label className="dc-field">
+          <span className="dc-field-label">Reason for remark</span>
+          <textarea
+            ref={reasonRef}
+            rows={5}
+            className="dc-input dc-textarea"
+            placeholder="Explain why this submission should be re-marked"
+            value={remarkReason}
+            onChange={(e) => { setRemarkReason(e.target.value); setRemarkReasonErr(""); }}
+            aria-invalid={remarkReasonErr ? "true" : undefined}
+            style={remarkReasonErr ? { borderColor: "var(--destructive)" } : undefined}
+          />
+        </label>
+        {remarkReasonErr && (
+          <p role="alert" style={{ margin: "8px 0 0", fontSize: 12.5, color: "var(--destructive)", display: "flex", alignItems: "center", gap: 6 }}>
+            <AlertTriangle size={13} /> {remarkReasonErr}
+          </p>
+        )}
+        <div style={{ display: "flex", gap: 8, marginTop: 20 }}>
+          <Button variant="primary" Icon={Send} loading={busy} disabled={busy} onClick={submitRemarkRequest}>{busy ? "Sending…" : "Send request"}</Button>
+          <Button onClick={() => setRemarkModal(null)}>Cancel</Button>
+        </div>
+      </PageOverlay>
+    );
+  }
+
+  const filtersOn = search || statusFilter !== "all";
 
   return (
-    <div style={s.page} data-theme={theme}>
-      <GlobalStyle />
+    <Screen>
+      <style>{TS_CSS}</style>
+      <Toast toast={toast} />
+      <PageHeader
+        title="Submissions"
+        desc={assessmentId ? `Assessment #${assessmentId}` : "No assessment selected"}
+        Icon={Inbox}
+        actions={<Button Icon={RefreshCw} onClick={fetchSubmissions} disabled={loading || !assessmentId}>Refresh</Button>}
+      />
 
-      {/* Toast */}
-      {toast && (
-        <div style={s.toast} className="tv-toast">
-          <span style={{ color: C.textPri, opacity: 0.9 }}>
-            {toast.type === "error" ? <IconX size={15} /> : <IconCheck size={15} />}
-          </span>
-          {toast.msg}
+      <MetricStrip
+        loading={loading}
+        items={[
+          { label: "Submissions", value: stats.total, Icon: Layers, foot: `${stats.pending} waiting to be marked` },
+          { label: "Marked", value: stats.marked, Icon: CheckCircle2, foot: `${stats.locked} locked after marking` },
+          { label: "Average score", value: stats.average, Icon: Sigma, foot: stats.highest === "—" ? "No scores yet" : `Highest ${stats.highest}` },
+          { label: "Pass rate", value: stats.passRate === "—" ? "—" : `${stats.passRate}%`, Icon: Percent, foot: "Scores of 50 and above" },
+        ]}
+      />
+
+      {error && (
+        <div className="dc-inline" data-tone="danger" role="alert" style={{ marginTop: 0, marginBottom: 20 }}>
+          <AlertTriangle size={15} style={{ color: "var(--destructive)", flexShrink: 0 }} />
+          <span className="dc-inline-text">{error}</span>
+          <Button size="sm" onClick={fetchSubmissions}>Retry</Button>
         </div>
       )}
 
-      {/* Camera photos modal */}
-      {photoView && (
-        <div style={s.modalBackdrop} onClick={() => setPhotoView(null)}>
-          <div style={s.modalBox} onClick={e => e.stopPropagation()}>
-            <h2 style={{ margin: "0 0 12px", fontSize: 16, fontWeight: 800, color: C.textPri }}>
-              Camera photos — {photoView.name}
-            </h2>
-            {photoView.loading ? (
-              <p style={{ color: C.textSec, fontSize: 13 }}>Loading photos…</p>
-            ) : (
-              <EvidenceGallery evidence={photoView.evidence} title={null} />
-            )}
-            <div style={{ marginTop: 16, textAlign: "right" }}>
-              <button className="tv-btn tv-btn-ghost tv-btn-sm" onClick={() => setPhotoView(null)}>Close</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Remark-reason modal */}
-      {remarkModal && (
-        <div style={s.modalBackdrop} onClick={() => setRemarkModal(null)}>
-          <div style={s.modalBox} onClick={e => e.stopPropagation()}>
-            <h2 style={{ margin: "0 0 6px", fontSize: 16, fontWeight: 800, color: C.textPri, letterSpacing: "-0.01em" }}>
-              Request remark
-            </h2>
-            <p style={{ margin: "0 0 20px", fontSize: 13, color: C.textSec }}>
-              {remarkModal.sub.student_name || `Student #${remarkModal.sub.student_id}`}
-              <span style={{ color: C.textMuted, margin: "0 8px" }}>·</span>
-              <span style={{ fontFamily: FONT_MONO, color: C.textPri }}>{remarkModal.sub.score} pts</span>
-            </p>
-
-            <label style={s.label}>
-              Reason for remark
+      <Panel
+        title="Scripts"
+        desc="Marked scripts lock automatically. Ask the admin for a remark if a score needs to change."
+        Icon={FileText}
+        actions={
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <label className="tsb-search">
+              <Search size={15} />
+              <input className="dc-input" type="search" placeholder="Search student" aria-label="Search student" value={search} onChange={(e) => setSearch(e.target.value)} />
+              {search && <button type="button" className="tsb-clear" onClick={() => setSearch("")} aria-label="Clear search"><X size={13} /></button>}
             </label>
-            <textarea
-              ref={reasonRef}
-              rows={4}
-              placeholder="Explain why this submission should be re-marked…"
-              value={remarkReason}
-              onChange={e => { setRemarkReason(e.target.value); setRemarkReasonErr(""); }}
-              style={{ ...s.textarea, borderColor: remarkReasonErr ? "var(--destructive)" : C.border }}
-              className="tv-textarea"
-            />
-            {remarkReasonErr && (
-              <p style={{ margin: "7px 0 0", fontSize: 12, color: "var(--destructive)", display: "flex", alignItems: "center", gap: 6 }}>
-                <IconAlert size={13} /> {remarkReasonErr}
-              </p>
-            )}
-
-            <div style={{ display: "flex", gap: 8, marginTop: 22, justifyContent: "flex-end" }}>
-              <button className="tv-btn tv-btn-ghost" onClick={() => setRemarkModal(null)}>
-                Cancel
-              </button>
-              <button
-                className="tv-btn tv-btn-solid"
-                style={{ opacity: requestingId === remarkModal.sub.id ? 0.5 : 1 }}
-                disabled={requestingId === remarkModal.sub.id}
-                onClick={submitRemarkRequest}
-              >
-                {requestingId === remarkModal.sub.id ? "Requesting…" : "Send request"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Header */}
-      <div style={s.header}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <button className="tv-btn tv-btn-ghost tv-btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => navigate(-1)}>
-            <IconArrowLeft size={14} /> Back
-          </button>
-          <div>
-            <h1 style={s.title}>Submissions</h1>
-            <p style={s.subtitle}>
-              Assessment <span style={{ fontFamily: FONT_MONO, color: C.textPri }}>#{assessmentId}</span>
-            </p>
-          </div>
-        </div>
-
-        <div style={s.headerActions}>
-          <div style={s.searchWrap}>
-            <IconSearch size={15} style={{ position: "absolute", left: 12, color: C.textMuted }} />
-            <input
-              type="text"
-              placeholder="Search student…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              style={s.search}
-              className="tv-input"
-            />
-            {search && (
-              <button style={s.clearBtn} onClick={() => setSearch("")} aria-label="Clear search">
-                <IconX size={13} />
-              </button>
-            )}
-          </div>
-
-          <div style={s.selectWrap}>
-            <IconFilter size={13} style={{ position: "absolute", left: 12, color: C.textMuted, pointerEvents: "none" }} />
-            <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={s.select} className="tv-input">
+            <select className="dc-select" style={{ width: "auto" }} aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="all">All statuses</option>
               <option value="marked">Marked</option>
               <option value="pending">Pending</option>
@@ -527,418 +464,111 @@ export default function TeacherSubmissions() {
               <option value="approved">Approved for remark</option>
             </select>
           </div>
-
-          <button className="tv-btn tv-btn-icon" onClick={fetchSubmissions} title="Refresh" aria-label="Refresh">
-            <IconRefresh size={15} />
-          </button>
-
-          <ThemeToggle />
-        </div>
-      </div>
-
-      {/* Stats */}
-      <div style={s.statsGrid}>
-        <StatCard label="Total"     value={stats.total}    icon={<IconLayers size={17} />} />
-        <StatCard label="Marked"    value={stats.marked}   icon={<IconCheckCircle size={17} />} />
-        <StatCard label="Pending"   value={stats.pending}  icon={<IconClock size={17} />} />
-        <StatCard label="Locked"    value={stats.locked}   icon={<IconLock size={17} />} />
-        <StatCard label="Avg score" value={stats.average}  icon={<IconSigma size={17} />} mono />
-        <StatCard label="Highest"   value={stats.highest}  icon={<IconTrend size={17} />} mono />
-        <StatCard label="Pass rate"
-          value={stats.passRate === "—" ? "—" : `${stats.passRate}%`}
-          icon={<IconPercent size={17} />} mono />
-      </div>
-
-      {/* Error */}
-      {error && (
-        <div style={s.errorBanner}>
-          <IconAlert size={16} />
-          <span>{error}</span>
-          <button className="tv-btn tv-btn-ghost tv-btn-sm" style={{ marginLeft: "auto" }} onClick={fetchSubmissions}>Retry</button>
-        </div>
-      )}
-
-      {/* Bulk toolbar */}
-      {selectedIds.size > 0 && (
-        <div style={s.bulkBar}>
-          <span style={{ color: C.textSec, fontSize: 13 }}>
-            <span style={{ fontFamily: FONT_MONO, color: C.textPri }}>{selectedIds.size}</span> selected
-          </span>
-          <button className="tv-btn tv-btn-solid tv-btn-sm" onClick={exportSelected}>
-            <IconDownload size={14} /> Export PDF
-          </button>
-          <button className="tv-btn tv-btn-ghost tv-btn-sm" onClick={() => setSelectedIds(new Set())}>Clear</button>
-        </div>
-      )}
-
-      {/* Table */}
-      {!error && processed.length === 0 ? (
-        <div style={s.empty}>
-          <IconInbox size={30} style={{ color: C.textMuted, marginBottom: 14 }} />
-          <p style={{ color: C.textSec, fontSize: 14 }}>No submissions match your filters.</p>
-          {(search || statusFilter !== "all") && (
-            <button
-              className="tv-btn tv-btn-ghost tv-btn-sm"
-              style={{ marginTop: 16 }}
-              onClick={() => { setSearch(""); setStatusFilter("all"); }}
-            >
-              Clear filters
-            </button>
-          )}
-        </div>
-      ) : (
-        <div style={s.tableWrap}>
-          <table style={s.table}>
-            <thead>
-              <tr>
-                <Th style={{ width: 40 }}>
-                  <input type="checkbox"
-                    checked={selectedIds.size === processed.length && processed.length > 0}
-                    onChange={toggleAll}
-                    className="tv-checkbox"
-                  />
-                </Th>
-                <Th>#</Th>
-                <Th>Student</Th>
-                <Th onClick={() => handleSort("score")} style={{ cursor: "pointer" }}>
-                  Score <SortIcon field="score" />
-                </Th>
-                <Th>Status</Th>
-                <Th onClick={() => handleSort("submitted_at")} style={{ cursor: "pointer" }}>
-                  Submitted <SortIcon field="submitted_at" />
-                </Th>
-                <Th>Photos</Th>
-                <Th>Actions</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {processed.map((sub, i) => {
-                const marked   = isMarked(sub);
-                const locked   = isLocked(sub);
-                const approved = isApproved(sub);
-                const pending  = isPending(sub);
-                const isSelected = selectedIds.has(sub.id);
-
-                /* ── Status label driven entirely by DB columns ── */
-                let statusLabel;
-                if (!marked) {
-                  statusLabel = sub.status || "Submitted";
-                } else if (hasReturned(sub)) {
-                  statusLabel = "Returned for re-mark";
-                } else if (approved) {
-                  statusLabel = "Approved for remark";
-                } else if (pending) {
-                  statusLabel = "Remark requested";
-                } else {
-                  statusLabel = "Marked";
-                }
-
-                return (
-                  <tr key={sub.id} className="tv-row" style={{ background: isSelected ? "var(--card-hover)" : "transparent" }}>
-                    <Td>
-                      <input type="checkbox" checked={isSelected} onChange={() => toggleSelect(sub.id)} className="tv-checkbox" />
-                    </Td>
-                    <Td style={{ color: C.textMuted, fontSize: 12, fontFamily: FONT_MONO }}>{i + 1}</Td>
-                    <Td>
-                      <div style={{ fontWeight: 600, color: C.textPri, fontSize: 13.5, display: "flex", alignItems: "center", gap: 7 }}>
-                        {sub.student_name || `Student #${sub.student_id}`}
-                        {locked && !approved && (
-                          <span title="Locked — awaiting admin approval to remark" style={{ color: C.textMuted, display: "flex" }}>
-                            <IconLock size={12} />
-                          </span>
-                        )}
-                        {approved && (
-                          <span title="Approved by admin — you may remark" style={{ color: "var(--invert)", display: "flex" }}>
-                            <IconUnlock size={12} />
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ fontSize: 11, color: C.textMuted, marginTop: 2, fontFamily: FONT_MONO }}>ID {sub.id}</div>
-                      {sub.remark_reason && (
-                        <div
-                          style={{ fontSize: 11, color: C.textSec, marginTop: 3, fontStyle: "italic", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                          title={sub.remark_reason}
-                        >
-                          {sub.remark_reason}
-                        </div>
-                      )}
-                    </Td>
-                    <Td>
-                      {marked
-                        ? <ScoreBadge score={sub.score} />
-                        : <span style={{ color: C.textMuted, fontSize: 13 }}>—</span>}
-                    </Td>
-                    <Td><StatusPill status={statusLabel} /></Td>
-                    <Td style={{ color: C.textSec, fontSize: 12.5, fontFamily: FONT_MONO }}>
-                      {sub.submitted_at
-                        ? new Date(sub.submitted_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-                        : "—"}
-                    </Td>
-                    <Td>
-                      {Number(sub.photo_count) > 0 ? (
-                        <button
-                          className="tv-btn tv-btn-ghost tv-btn-sm"
-                          onClick={() => openPhotos(sub)}
-                          title="View camera photos taken during the exam"
-                        >
-                          📷 {sub.photo_count}
-                        </button>
-                      ) : (
-                        <span style={{ color: C.textMuted, fontSize: 13 }}>—</span>
-                      )}
-                    </Td>
-                    <Td>
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-
-                        {/* Mark (unmarked) or Remark (approved) — hidden while locked+pending */}
-                        {(!marked || (approved && !isRemarkCompleted(sub))) && (
-                          <button
-                            className="tv-btn tv-btn-ghost tv-btn-sm"
-                            onClick={() => navigate(`/teacher/e-assessments/marking/${sub.id}`)}
-                          >
-                            {marked ? "Remark" : "Mark"}
-                          </button>
-                        )}
-
-                        {/* Request Remark — only when locked and not yet pending */}
-                        {locked && !pending && !approved && !isRemarkCompleted(sub) && (
-                          <button
-                            className="tv-btn tv-btn-ghost tv-btn-sm"
-                            onClick={() => openRemarkModal(sub)}
-                          >
-                            Request remark
-                          </button>
-                        )}
-
-                        {/* Awaiting admin — when remark_requested=1 and remark_status=pending */}
-                        {pending && (
-                          <span className="tv-btn tv-btn-sm" style={{ color: C.textMuted, border: `1px solid ${C.border}`, cursor: "default", display: "inline-flex", alignItems: "center", gap: 5 }}>
-                            <IconClock size={12} /> Awaiting admin
-                          </span>
-                        )}
-
-                        <button
-                          className="tv-btn tv-btn-icon tv-btn-sm"
-                          onClick={() => downloadReport(sub)}
-                          title="Download PDF"
-                          aria-label="Download PDF"
-                        >
-                          <IconFile size={13} />
-                        </button>
-                      </div>
-                    </Td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          <div style={s.tableFooter}>
-            <span>{processed.length} of {submissions.length} submissions</span>
-            {selectedIds.size > 0 && <span style={{ color: C.textPri }}>{selectedIds.size} selected</span>}
+        }
+      >
+        {selectedIds.size > 0 && (
+          <div className="tsb-bulk">
+            <span><b>{selectedIds.size}</b> selected</span>
+            <Button size="sm" variant="primary" Icon={Download} onClick={exportSelected}>Export PDF</Button>
+            <Button size="sm" onClick={() => setSelectedIds(new Set())}>Clear</Button>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+
+        {loading ? (
+          <p className="dc-muted" role="status" style={{ margin: 0, fontSize: 13.5 }}>Loading submissions…</p>
+        ) : !error && processed.length === 0 ? (
+          <EmptyState Icon={Inbox} title={filtersOn ? "No submissions match your filters" : "No submissions yet"} hint={filtersOn ? undefined : "Scripts appear here as students submit."}>
+            {filtersOn && <Button size="sm" onClick={() => { setSearch(""); setStatusFilter("all"); }}>Clear filters</Button>}
+          </EmptyState>
+        ) : (
+          <>
+            <div className="dc-table-wrap" style={{ maxHeight: "none" }}>
+              <table className="dc-table" aria-label="Submissions">
+                <thead>
+                  <tr>
+                    <th style={{ width: 40 }}>
+                      <input type="checkbox" className="tsb-check" aria-label="Select all"
+                        checked={selectedIds.size === processed.length && processed.length > 0}
+                        onChange={toggleAll} />
+                    </th>
+                    <th style={{ width: 40 }}>#</th>
+                    <th>Student</th>
+                    <SortHead field="score" label="Score" sortField={sortField} sortDir={sortDir} onSort={handleSort} />
+                    <th>Status</th>
+                    <SortHead field="submitted_at" label="Submitted" sortField={sortField} sortDir={sortDir} onSort={handleSort} />
+                    <th>Photos</th>
+                    <th style={{ textAlign: "right" }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {processed.map((sub, i) => {
+                    const marked   = isMarked(sub);
+                    const locked   = isLocked(sub);
+                    const approved = isApproved(sub);
+                    const pending  = isPending(sub);
+                    const isSelected = selectedIds.has(sub.id);
+
+                    let statusLabel;
+                    if (!marked) statusLabel = sub.status || "Submitted";
+                    else if (hasReturned(sub)) statusLabel = "Returned for re-mark";
+                    else if (approved) statusLabel = "Approved for remark";
+                    else if (pending) statusLabel = "Remark requested";
+                    else statusLabel = "Marked";
+
+                    return (
+                      <tr key={sub.id} className="tsb-row" data-selected={isSelected ? "true" : undefined}>
+                        <td>
+                          <input type="checkbox" className="tsb-check" aria-label={`Select ${studentLabel(sub)}`} checked={isSelected} onChange={() => toggleSelect(sub.id)} />
+                        </td>
+                        <td className="dc-num dc-muted">{i + 1}</td>
+                        <td>
+                          <div style={{ fontWeight: 500, display: "flex", alignItems: "center", gap: 6 }}>
+                            {studentLabel(sub)}
+                            {locked && !approved && <Lock size={12} color="var(--text-muted)" aria-label="Locked: awaiting admin approval to remark" />}
+                            {approved && <Unlock size={12} color="var(--info)" aria-label="Approved by admin: you may remark" />}
+                          </div>
+                          <div className="tsb-sub">ID {sub.id}</div>
+                          {sub.remark_reason && <div className="tsb-reason" title={sub.remark_reason}>{sub.remark_reason}</div>}
+                        </td>
+                        <td className="dc-num">
+                          {marked ? <><b style={{ fontWeight: 600 }}>{sub.score}</b> <span className="dc-muted" style={{ fontSize: 11.5 }}>pts</span></> : <span className="dc-muted">—</span>}
+                        </td>
+                        <td><StatusPill status={statusLabel} /></td>
+                        <td className="dc-num" style={{ whiteSpace: "nowrap", color: "var(--text-secondary)" }}>
+                          {sub.submitted_at ? new Date(sub.submitted_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—"}
+                        </td>
+                        <td>
+                          {Number(sub.photo_count) > 0
+                            ? <Button size="sm" Icon={Camera} onClick={() => openPhotos(sub)} title="View camera photos taken during the exam">{sub.photo_count}</Button>
+                            : <span className="dc-muted">—</span>}
+                        </td>
+                        <td>
+                          <div className="tsb-actions">
+                            {(!marked || (approved && !isRemarkCompleted(sub))) && (
+                              <Button size="sm" variant="primary" Icon={PenLine} onClick={() => navigate(`/teacher/e-assessments/marking/${sub.id}`)}>
+                                {marked ? "Remark" : "Mark"}
+                              </Button>
+                            )}
+                            {locked && !pending && !approved && !isRemarkCompleted(sub) && (
+                              <Button size="sm" onClick={() => openRemarkModal(sub)}>Request remark</Button>
+                            )}
+                            {pending && <Badge tone="warning"><Clock size={12} />Awaiting admin</Badge>}
+                            <Button size="sm" Icon={FileDown} onClick={() => downloadReport(sub)} title="Download PDF" aria-label="Download PDF" />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="tsb-foot">
+              <span>{processed.length} of {submissions.length} submissions</span>
+              {selectedIds.size > 0 && <span>{selectedIds.size} selected</span>}
+            </div>
+          </>
+        )}
+      </Panel>
+    </Screen>
   );
 }
-
-/* ── Sub-components ── */
-function StatCard({ label, value, icon, mono }) {
-  return (
-    <div className="tv-stat" style={s.statCard}>
-      <div style={s.statIconWrap}>{icon}</div>
-      <div>
-        <div style={{ fontSize: 10.5, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.09em", marginBottom: 5, fontWeight: 700 }}>{label}</div>
-        <div style={{ fontSize: 22, fontWeight: 800, color: C.textPri, fontFamily: mono ? FONT_MONO : FONT_UI, letterSpacing: "-0.01em" }}>{value}</div>
-      </div>
-    </div>
-  );
-}
-
-function StatusPill({ status }) {
-  const map = {
-    "Marked":               { filled: true,  Icon: IconCheckCircle },
-    "Submitted":            { filled: false, Icon: IconClock },
-    "Pending":               { filled: false, Icon: IconClock },
-    "Remark requested":      { filled: false, Icon: IconClock },
-    "Approved for remark":   { filled: true,  Icon: IconUnlock },
-    "Returned for re-mark":  { filled: true,  Icon: IconUnlock },
-  };
-  const t = map[status] || map["Submitted"];
-  const { Icon: I, filled } = t;
-  return (
-    <span style={{
-      fontSize: 11.5, fontWeight: 700, padding: "4px 10px 4px 8px", borderRadius: 99,
-      background: filled ? C.white : "transparent",
-      color: filled ? C.invertText : C.textSec,
-      border: `1px solid ${filled ? C.white : C.border}`,
-      display: "inline-flex", alignItems: "center", gap: 5, whiteSpace: "nowrap",
-    }}>
-      <I size={11.5} />
-      {status}
-    </span>
-  );
-}
-
-function ScoreBadge({ score }) {
-  return (
-    <span style={{ fontWeight: 700, fontSize: 14, color: C.textPri, fontFamily: FONT_MONO }}>
-      {score}<span style={{ fontSize: 10.5, color: C.textMuted, marginLeft: 3, fontFamily: FONT_UI }}>pts</span>
-    </span>
-  );
-}
-
-function Th({ children, style, onClick }) {
-  return (
-    <th onClick={onClick} style={{ padding: "13px 14px", textAlign: "left", fontSize: 10.5, fontWeight: 700, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.08em", borderBottom: `1px solid ${C.border}`, whiteSpace: "nowrap", userSelect: "none", ...style }}>
-      <span style={{ display: "inline-flex", alignItems: "center" }}>{children}</span>
-    </th>
-  );
-}
-
-function Td({ children, style }) {
-  return (
-    <td style={{ padding: "13px 14px", borderBottom: `1px solid ${C.border}`, verticalAlign: "middle", ...style }}>
-      {children}
-    </td>
-  );
-}
-
-/* ── Global stylesheet: same design-token palette as
-      TeacherProfile / TeacherEAssessments (maroon
-      primary, warm neutrals, Inter type) — kept out of
-      React state so theme swaps don't re-render. ── */
-function GlobalStyle() {
-  return (
-    <style>{`
-      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-      [data-theme='dark'] {
-        --bg:#0F1115; --surface:#171A21; --card:#171A21; --card-hover:#1D2129; --elevated:#1D2129;
-        --border:#323844; --border-hi:#454C5A;
-        --text-pri:#FFFFFF; --text-sec:#C7CCD6; --text-muted:#9198A6;
-        --invert:#E8A0A8; --invert-text:#2A0A10;
-        --destructive:#FB7185;
-        --selection: rgba(232,160,168,0.25);
-        --shadow-toast: 0 12px 32px rgba(0,0,0,0.5);
-        --shadow-modal: 0 24px 64px rgba(0,0,0,0.55);
-        --backdrop: rgba(0,0,0,0.65);
-      }
-      [data-theme='light'] {
-        --bg:#F8FAFC; --surface:#FFFFFF; --card:#FFFFFF; --card-hover:#F8FAFC; --elevated:#FFFFFF;
-        --border:#E2E5EA; --border-hi:#C9CED8;
-        --text-pri:#0B0F19; --text-sec:#384152; --text-muted:#64748B;
-        --invert:#8B1E2D; --invert-text:#FFFFFF;
-        --destructive:#DC2626;
-        --selection: rgba(139,30,45,0.15);
-        --shadow-toast: 0 8px 24px rgba(16,24,40,0.1);
-        --shadow-modal: 0 20px 48px rgba(16,24,40,0.16);
-        --backdrop: rgba(11,15,25,0.4);
-      }
-
-      @keyframes tv-spin { to { transform: rotate(360deg); } }
-      @keyframes tv-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
-      * { box-sizing: border-box; }
-      ::selection { background: var(--selection); }
-
-      .tv-row { transition: background-color 0.12s ease; }
-      .tv-row:hover { background: var(--card-hover) !important; }
-
-      .tv-btn {
-        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-        border: 1px solid var(--border); background: transparent; color: var(--text-pri);
-        padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;
-        font-family: ${FONT_UI}; cursor: pointer; white-space: nowrap;
-        transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease, transform 0.08s ease;
-      }
-      .tv-btn:hover { background: var(--card-hover); border-color: var(--border-hi); }
-      .tv-btn:active { transform: scale(0.97); }
-      .tv-btn:disabled { cursor: default; }
-      .tv-btn-sm { padding: 6px 11px; font-size: 12.5px; border-radius: 7px; }
-      .tv-btn-icon { padding: 8px; width: 34px; height: 34px; }
-      .tv-btn-ghost { border-color: var(--border); }
-      .tv-btn-solid { background: var(--invert); color: var(--invert-text); border-color: var(--invert); font-weight: 600; }
-      .tv-btn-solid:hover { filter: brightness(0.94); }
-
-      .tv-input {
-        background: var(--surface); border: 1px solid var(--border); color: var(--text-pri);
-        font-family: ${FONT_UI}; outline: none; transition: border-color 0.12s ease;
-      }
-      .tv-input:focus { border-color: var(--invert); }
-      .tv-input::placeholder { color: var(--text-muted); }
-
-      .tv-textarea { transition: border-color 0.12s ease; }
-      .tv-textarea:focus { outline: none; border-color: var(--invert) !important; }
-
-      .tv-checkbox {
-        appearance: none; -webkit-appearance: none; width: 16px; height: 16px;
-        border: 1px solid var(--border-hi); border-radius: 4px; cursor: pointer; position: relative;
-        transition: background-color 0.12s ease, border-color 0.12s ease;
-      }
-      .tv-checkbox:checked { background: var(--invert); border-color: var(--invert); }
-      .tv-checkbox:checked::after {
-        content: ""; position: absolute; left: 5px; top: 1px; width: 4px; height: 8px;
-        border: solid var(--invert-text); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg);
-      }
-
-      .tv-stat { transition: border-color 0.15s ease, background-color 0.15s ease; }
-      .tv-stat:hover { border-color: var(--border-hi); background: var(--card-hover); }
-
-      .tv-toast { animation: tv-in 0.18s ease; }
-
-      select.tv-input { appearance: none; -webkit-appearance: none; cursor: pointer; }
-    `}</style>
-  );
-}
-
-const s = {
-  page: {
-    minHeight: "100vh", background: C.bg, color: C.textPri,
-    padding: "32px 2.5% 60px", fontFamily: FONT_UI, width: "95%", margin: "0 auto",
-    transition: "background-color 0.15s ease, color 0.15s ease",
-  },
-  spinner: {
-    width: 28, height: 28, border: `2px solid ${C.border}`, borderTopColor: C.textPri,
-    borderRadius: "50%", animation: "tv-spin 0.7s linear infinite",
-  },
-  toast: {
-    position: "fixed", top: 22, right: 22, zIndex: 9999, padding: "12px 18px",
-    borderRadius: 9, border: `1px solid ${C.borderHi}`, background: C.elevated,
-    fontSize: 13.5, color: C.textPri, display: "flex", alignItems: "center", gap: 10,
-    boxShadow: "var(--shadow-toast)",
-  },
-  modalBackdrop: {
-    position: "fixed", inset: 0, zIndex: 9998, background: C.bg,
-    display: "flex", alignItems: "stretch", justifyContent: "stretch", overflowY: "auto",
-  },
-  modalBox: {
-    background: C.elevated, border: `1px solid ${C.borderHi}`, borderRadius: 0,
-    padding: "28px 28px 40px", width: "100%", minHeight: "100%", boxSizing: "border-box",
-    boxShadow: "none",
-  },
-  label: { display: "block", fontSize: 11, fontWeight: 700, color: C.textSec, marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" },
-  textarea: {
-    width: "100%", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8,
-    color: C.textPri, fontSize: 13.5, padding: "10px 13px", resize: "vertical",
-    fontFamily: "inherit", boxSizing: "border-box", lineHeight: 1.55,
-  },
-  header: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 20, marginBottom: 30 },
-  title: { margin: 0, fontSize: 22, fontWeight: 800, color: C.textPri, letterSpacing: "-0.015em" },
-  subtitle: { margin: "4px 0 0", fontSize: 13, color: C.textSec, fontWeight: 500 },
-  headerActions: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" },
-  searchWrap: { position: "relative", display: "flex", alignItems: "center" },
-  search: { padding: "9px 34px 9px 34px", borderRadius: 10, fontSize: 13.5, minWidth: 210 },
-  clearBtn: { position: "absolute", right: 9, background: "none", border: "none", color: C.textMuted, cursor: "pointer", padding: 3, display: "flex" },
-  selectWrap: { position: "relative", display: "flex", alignItems: "center" },
-  select: { padding: "9px 14px 9px 32px", borderRadius: 10, fontSize: 13.5, cursor: "pointer" },
-  statsGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(148px, 1fr))", gap: 10, marginBottom: 26 },
-  statCard: { background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: "16px 18px", display: "flex", alignItems: "center", gap: 14 },
-  statIconWrap: { width: 36, height: 36, borderRadius: 10, background: "var(--selection)", color: "var(--invert)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
-  errorBanner: { background: C.surface, border: `1px solid ${C.borderHi}`, borderRadius: 10, padding: "13px 16px", marginBottom: 18, display: "flex", gap: 11, alignItems: "center", color: C.textPri, fontSize: 13.5 },
-  bulkBar: { background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 14px", marginBottom: 14, display: "flex", gap: 10, alignItems: "center" },
-  tableWrap: { background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, overflow: "hidden" },
-  table: { width: "100%", borderCollapse: "collapse" },
-  tableFooter: { padding: "11px 16px", borderTop: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", fontSize: 12.5, color: C.textMuted },
-  empty: { background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: "56px 24px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center" },
-};

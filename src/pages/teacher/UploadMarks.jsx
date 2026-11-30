@@ -1,14 +1,36 @@
 import React, { useEffect, useState } from "react";
 import API from "../../api";
 import * as XLSX from "xlsx";
+import { PenSquare, ClipboardList, BookOpen, School, Upload, Save, FileSpreadsheet, CheckCircle2, AlertTriangle, Users } from "lucide-react";
+import { Screen, PageHeader, Panel, Badge, Button, EmptyState, Toast } from "../../components/dashboard/DashboardKit";
 
-/* ================= GRADE ================= */
 const getGrade = (p) => {
-  if (p >= 75) return { g: "Distinction", c: "#22c55e" };
-  if (p >= 60) return { g: "Credit", c: "#facc15" };
-  if (p >= 40) return { g: "Pass", c: "#f97316" };
-  return { g: "Fail", c: "#ef4444" };
+  if (p >= 75) return { g: "Distinction", tone: "success" };
+  if (p >= 60) return { g: "Credit", tone: "info" };
+  if (p >= 40) return { g: "Pass", tone: "warning" };
+  return { g: "Fail", tone: "danger" };
 };
+
+const UM_CSS = `
+.um-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+.um-step-n { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11.5px; font-weight: 600; background: var(--hover); color: var(--text-secondary); border: 1px solid var(--border); flex: none; }
+.um-step-n[data-done="true"] { background: var(--success-tint); color: var(--success); border-color: color-mix(in srgb, var(--success) 40%, transparent); }
+.um-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.um-chip { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1; cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
+.um-chip:hover { border-color: var(--border-strong); background: var(--hover); }
+.um-chip[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-tint); color: var(--primary); }
+.um-chip small { color: var(--text-muted); font-weight: 400; margin-left: 4px; }
+.um-drop { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px; margin-top: 16px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: var(--hover); }
+.um-drop p { margin: 0; font-size: 12.5px; color: var(--text-secondary); flex: 1; min-width: 220px; }
+.um-drop code { font-size: 12px; padding: 1px 5px; border-radius: 5px; background: var(--card); border: 1px solid var(--border); }
+.um-table th.dc-num, .um-table td.dc-num { text-align: right; }
+.um-score { width: 96px; height: 32px; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 960px) { .um-steps { grid-template-columns: minmax(0, 1fr); } }
+`;
+
+function StepTitle({ n, done, children }) {
+  return <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="um-step-n" data-done={done ? "true" : undefined}>{done ? <CheckCircle2 size={13} /> : n}</span>{children}</span>;
+}
 
 export default function MarksEntryUpload() {
   const [assessments, setAssessments] = useState([]);
@@ -16,7 +38,6 @@ export default function MarksEntryUpload() {
 
   const [classes, setClasses] = useState([]);
 
-  // 🔥 FIXED: SUBJECT STATE WAS MISSING
   const [subjects, setSubjects] = useState([]);
 
   const [selectedClass, setSelectedClass] = useState("");
@@ -28,7 +49,9 @@ export default function MarksEntryUpload() {
   const [saving, setSaving] = useState(false);
 
   const [uploading, setUploading] = useState(false);
-  const [uploadMsg, setUploadMsg] = useState("");
+  const [uploadMsg, setUploadMsg] = useState(null);
+  const [toast, setToast] = useState(null);
+  const notify = (msg, type = "success") => { setToast({ msg, type, id: Date.now() }); setTimeout(() => setToast(null), 3200); };
 
   /* ================= LOAD ================= */
   useEffect(() => {
@@ -44,7 +67,7 @@ export default function MarksEntryUpload() {
     setSelectedSubject(null);
     setStudents([]);
     setMarks({});
-    setSubjects([]); // 🔥 reset subjects properly
+    setSubjects([]);
 
     try {
       const id = a.id;
@@ -58,7 +81,7 @@ export default function MarksEntryUpload() {
       const subjectList = Array.isArray(subjectRes.data) ? subjectRes.data : [];
 
       setStudents(studentList);
-      setSubjects(subjectList); // 🔥 FIX: NOW SUBJECTS WILL SHOW
+      setSubjects(subjectList);
 
       const uniqueClasses = [
         ...new Set(studentList.map((s) => s.studentClass)),
@@ -66,7 +89,7 @@ export default function MarksEntryUpload() {
 
       setClasses(uniqueClasses);
     } catch (err) {
-      console.log(err);
+      console.error(err);
     }
   };
 
@@ -80,7 +103,7 @@ export default function MarksEntryUpload() {
 
   /* ================= CLASS ================= */
   const selectClass = async (cls) => {
-    if (!selectedSubject) return alert("Select subject first");
+    if (!selectedSubject) { notify("Select a subject first.", "error"); return; }
 
     setSelectedClass(cls);
 
@@ -112,7 +135,7 @@ export default function MarksEntryUpload() {
 
       setMarks(map);
     } catch (err) {
-      console.log(err);
+      console.error(err);
     }
   };
 
@@ -140,9 +163,10 @@ export default function MarksEntryUpload() {
         })),
       });
 
-      alert("Saved successfully");
+      notify("Marks saved.");
     } catch (err) {
-      console.log(err);
+      console.error(err);
+      notify("Marks could not be saved. Try again.", "error");
     } finally {
       setSaving(false);
     }
@@ -183,10 +207,10 @@ export default function MarksEntryUpload() {
           data: payload,
         });
 
-        setUploadMsg("✔ Upload Successful");
+        setUploadMsg({ tone: "success", text: `Uploaded ${payload.length} marks from ${file.name}.` });
       } catch (err) {
-        console.log(err);
-        setUploadMsg("❌ Upload Failed");
+        console.error(err);
+        setUploadMsg({ tone: "danger", text: "The upload failed. Check the file and try again." });
       } finally {
         setUploading(false);
       }
@@ -195,186 +219,113 @@ export default function MarksEntryUpload() {
     reader.readAsArrayBuffer(file);
   };
 
-  const locked = !selected;
+  const fileInputId = "um-file";
 
   return (
-    <div style={styles.page}>
-      <h2 style={styles.title}>MARKS ENTRY SYSTEM</h2>
+    <Screen>
+      <style>{UM_CSS}</style>
+      <Toast toast={toast} />
+      <PageHeader title="Marks entry" desc="Pick an assessment, subject and class, then type the marks or upload a spreadsheet." Icon={PenSquare} />
 
-      {/* ================= ASSESSMENTS ================= */}
-      <div style={styles.card}>
-        <h3 style={styles.h3}>Assessments</h3>
-        {assessments.map((a) => (
-          <button
-            key={a.id}
-            onClick={() => selectAssessment(a)}
-            style={{
-              ...styles.btn,
-              background: selected?.id === a.id ? "#800000" : "#111",
-            }}
-          >
-            {a.name}
-          </button>
-        ))}
+      <div className="um-steps">
+        <Panel title={<StepTitle n={1} done={!!selected}>Assessment</StepTitle>} style={{ alignSelf: "start" }}>
+          {assessments.length ? (
+            <div className="um-chips">
+              {assessments.map((a) => (
+                <button key={a.id} type="button" className="um-chip" aria-pressed={selected?.id === a.id} onClick={() => selectAssessment(a)}>{a.name}</button>
+              ))}
+            </div>
+          ) : <EmptyState Icon={ClipboardList} title="No assessments" hint="Assessments created by the admin appear here." />}
+        </Panel>
+
+        <Panel title={<StepTitle n={2} done={!!selectedSubject}>Subject</StepTitle>} style={{ alignSelf: "start" }}>
+          {!selected ? (
+            <p className="dc-muted" style={{ margin: 0, fontSize: 13 }}>Choose an assessment first.</p>
+          ) : subjects.length === 0 ? (
+            <EmptyState Icon={BookOpen} title="No subjects found" hint="This assessment has no subjects yet." />
+          ) : (
+            <div className="um-chips">
+              {subjects.map((s) => (
+                <button key={s.id} type="button" className="um-chip" aria-pressed={selectedSubject?.id === s.id} onClick={() => selectSubject(s)}>
+                  {s.name}<small>{s.code}</small>
+                </button>
+              ))}
+            </div>
+          )}
+        </Panel>
+
+        <Panel title={<StepTitle n={3} done={!!selectedClass}>Class</StepTitle>} style={{ alignSelf: "start" }}>
+          {!selected ? (
+            <p className="dc-muted" style={{ margin: 0, fontSize: 13 }}>Choose an assessment first.</p>
+          ) : (
+            <div className="um-chips">
+              {classes.map((c, i) => (
+                <button key={i} type="button" className="um-chip" aria-pressed={selectedClass === c.studentClass} onClick={() => selectClass(c.studentClass)}>{c.studentClass}</button>
+              ))}
+            </div>
+          )}
+        </Panel>
       </div>
 
-      {/* ================= SUBJECTS (NOW FIXED) ================= */}
       {selected && (
-        <div style={styles.card}>
-          <h3 style={styles.h3}>Subjects</h3>
-
-          {subjects.length === 0 && (
-            <p style={{ color: "yellow" }}>No subjects found</p>
-          )}
-
-          {subjects.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => selectSubject(s)}
-              style={{
-                ...styles.btn,
-                background:
-                  selectedSubject?.id === s.id ? "#16a34a" : "#222",
-              }}
-            >
-              {s.name} ({s.code})
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* ================= CLASSES + UPLOAD ================= */}
-      {selected && (
-        <div style={styles.card}>
-          <h3 style={styles.h3}>Classes</h3>
-
-          {classes.map((c, i) => (
-            <button
-              key={i}
-              onClick={() => selectClass(c.studentClass)}
-              style={{
-                ...styles.btn,
-                background:
-                  selectedClass === c.studentClass ? "#800000" : "#222",
-              }}
-            >
-              {c.studentClass}
-            </button>
-          ))}
-
-          {/* UPLOAD */}
-          <div style={styles.uploadBox}>
-            <h4 style={{ color: "yellow" }}>Upload Excel Marks</h4>
-
-            <input
-              type="file"
-              onChange={(e) => handleUpload(e.target.files[0])}
-              style={styles.file}
-            />
-
-            {uploading && <p style={{ color: "lightgreen" }}>Uploading...</p>}
-            {uploadMsg && <p style={{ color: "yellow" }}>{uploadMsg}</p>}
+        <Panel title="Upload a spreadsheet" desc="Saves marks for every subject in one go." Icon={FileSpreadsheet} style={{ marginBottom: 20 }}>
+          <div className="um-drop" style={{ marginTop: 0 }}>
+            <p>Use an Excel sheet with an <code>ADM.NO</code> column and one column per subject code{subjects.length ? <> (for example <code>{subjects[0].code}</code>)</> : null}.</p>
+            <input id={fileInputId} type="file" accept=".xlsx,.xls,.csv" hidden onChange={(e) => { handleUpload(e.target.files[0]); e.target.value = ""; }} />
+            <Button Icon={Upload} loading={uploading} disabled={uploading} onClick={() => document.getElementById(fileInputId)?.click()}>
+              {uploading ? "Uploading…" : "Choose file"}
+            </Button>
           </div>
-        </div>
+          {uploadMsg && (
+            <div className="dc-inline" data-tone={uploadMsg.tone} role="status">
+              {uploadMsg.tone === "success" ? <CheckCircle2 size={15} style={{ color: "var(--success)", flexShrink: 0 }} /> : <AlertTriangle size={15} style={{ color: "var(--destructive)", flexShrink: 0 }} />}
+              <span className="dc-inline-text">{uploadMsg.text}</span>
+            </div>
+          )}
+        </Panel>
       )}
 
-      {/* ================= MARKS ================= */}
-      {students.length > 0 && (
-        <div style={styles.card}>
-          <h3 style={styles.h3}>
-            Enter Marks - {selectedSubject?.name}
-          </h3>
-
-          <table style={styles.table}>
-            <thead>
-              <tr>
-                <th>Student</th>
-                <th>Marks</th>
-                <th>%</th>
-                <th>Grade</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {students.map((s) => {
-                const raw = marks[s.id] || 0;
-                const grade = getGrade(raw);
-
-                return (
-                  <tr key={s.id}>
-                    <td>{s.name}</td>
-                    <td>
-                      <input
-                        value={marks[s.id] || ""}
-                        onChange={(e) =>
-                          changeMark(s.id, e.target.value)
-                        }
-                        style={styles.input}
-                      />
-                    </td>
-                    <td>{raw}%</td>
-                    <td style={{ color: grade.c }}>{grade.g}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          <button onClick={saveAll} style={styles.saveBtn}>
-            {saving ? "Saving..." : "Save All"}
-          </button>
-        </div>
-      )}
-    </div>
+      {students.length > 0 && selectedSubject && selectedClass ? (
+        <Panel
+          title={`Marks · ${selectedSubject?.name}`}
+          desc={`${selectedClass} · ${students.length} students`}
+          Icon={Users}
+          actions={<Button variant="primary" Icon={Save} loading={saving} disabled={saving} onClick={saveAll}>{saving ? "Saving…" : "Save all"}</Button>}
+        >
+          <div className="dc-table-wrap">
+            <table className="dc-table um-table" aria-label={`Marks for ${selectedSubject?.name}, ${selectedClass}`}>
+              <thead>
+                <tr><th>Student</th><th className="dc-num">Marks</th><th className="dc-num">%</th><th>Grade</th></tr>
+              </thead>
+              <tbody>
+                {students.map((s) => {
+                  const blank = marks[s.id] === undefined || marks[s.id] === "";
+                  const raw = marks[s.id] || 0;
+                  const grade = getGrade(raw);
+                  return (
+                    <tr key={s.id}>
+                      <td>{s.name}</td>
+                      <td className="dc-num">
+                        <input
+                          className="dc-input um-score"
+                          inputMode="decimal"
+                          aria-label={`Marks for ${s.name}`}
+                          value={marks[s.id] || ""}
+                          onChange={(e) => changeMark(s.id, e.target.value)}
+                        />
+                      </td>
+                      <td className="dc-num">{blank ? <span className="dc-muted">—</span> : `${raw}%`}</td>
+                      <td>{blank ? <span className="dc-muted">Not entered</span> : <Badge tone={grade.tone}>{grade.g}</Badge>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      ) : selected ? (
+        <Panel><EmptyState Icon={School} title="Pick a subject and class" hint="The class list with mark boxes appears here." /></Panel>
+      ) : null}
+    </Screen>
   );
 }
-
-/* ================= STYLES ================= */
-const styles = {
-  page: { padding: 20, background: "#000", minHeight: "100vh", color: "#fff" },
-  title: { color: "yellow" },
-  h3: { color: "#fff" },
-
-  card: {
-    background: "#1a0000",
-    padding: 15,
-    marginBottom: 15,
-    borderRadius: 10,
-    border: "1px solid #800000",
-  },
-
-  btn: {
-    margin: 5,
-    padding: 10,
-    borderRadius: 6,
-    color: "#fff",
-    border: "none",
-  },
-
-  table: { width: "100%", marginTop: 10, color: "#fff" },
-
-  input: {
-    width: 80,
-    padding: 5,
-    background: "#111",
-    color: "#fff",
-    border: "1px solid #800000",
-  },
-
-  saveBtn: {
-    marginTop: 15,
-    padding: 10,
-    background: "#800000",
-    color: "#fff",
-    border: "none",
-    width: "100%",
-  },
-
-  uploadBox: {
-    marginTop: 15,
-    padding: 10,
-    border: "1px dashed yellow",
-  },
-
-  file: { marginTop: 10, color: "#fff" },
-};

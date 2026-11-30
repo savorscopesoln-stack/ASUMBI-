@@ -1,6 +1,10 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { useParams } from "react-router-dom";
-import { createPortal } from "react-dom";
+import {
+  AlertTriangle, Flag, BookOpen, X, Check, PenLine, Highlighter, Bold, Italic, Underline, List,
+  Monitor, ChevronLeft, ChevronRight, SkipForward, Save, CheckCircle2, ListChecks, Users, Eye, RotateCcw,
+  LayoutDashboard, TrendingUp, ArrowRight, Inbox, Repeat,
+} from "lucide-react";
 import API, { BASE_URL } from "../../api";
 import MusicMarkingPanel from "../../components/music/MusicMarkingPanel";
 import { hasDrawing } from "../../utils/musicAnswer";
@@ -18,24 +22,107 @@ import { useIsPhone } from "../../utils/deviceType";
 import useMarkingOption from "../../hooks/useMarkingOption";
 import MarkingDeadlineBanner from "../../components/eassessment/MarkingDeadlineBanner";
 import {
-  ClipboardCheck,
-  AlertTriangle,
-  Flag,
-  Pencil,
-  BookOpen,
-  Loader2,
-  CheckCircle2,
-  LayoutDashboard,
-  TrendingUp,
-  ListChecks,
-  Users,
-  ArrowRight,
-  Inbox,
-} from "lucide-react";
+  Screen, PageHeader, Panel, MetricStrip, Badge, Button, ProgressBar, StatusCard, EmptyState, Tabs,
+} from "../../components/dashboard/DashboardKit";
 
-/* ═══════════════════════════════════════════════════════════
-   HELPERS  (unchanged logic)
-═══════════════════════════════════════════════════════════ */
+/* Highlight marks (.hl-mark / .hl-status / .hl-blank-x) are written into the saved answer
+   HTML by the marking logic, so those class names must stay as they are. */
+const MK_CSS = `
+.mk-essay { user-select: text; caret-color: transparent; outline: none; }
+.mk-essay img[data-music-sheet] { display: none; }
+.mk-essay table { border-collapse: collapse; margin: 8px 0; max-width: 100%; }
+.mk-essay th, .mk-essay td { border: 1px solid var(--border); padding: 6px 10px; vertical-align: top; min-width: 48px; }
+.mk-essay th { background: var(--hover); font-weight: 600; }
+.hl-mark { color: inherit; background: color-mix(in srgb, var(--success) 18%, transparent); text-decoration: underline; text-decoration-color: var(--success); text-decoration-thickness: 2px; text-underline-offset: 3px; border-radius: 3px; padding: 1px 3px; cursor: pointer; position: relative; transition: background .15s ease; }
+.hl-mark:hover { background: color-mix(in srgb, var(--success) 30%, transparent); }
+.hl-mark[data-status="wrong"] { background: color-mix(in srgb, var(--destructive) 12%, transparent); text-decoration-color: var(--destructive); }
+.hl-mark[data-status="wrong"]:hover { background: color-mix(in srgb, var(--destructive) 26%, transparent); }
+.hl-mark[data-status="wrong"] .hl-status { text-decoration: none; }
+.hl-blank-x { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 140px; color: var(--destructive); font-size: 88px; font-weight: 700; line-height: 1; user-select: none; }
+.hl-blank-x::after { content: "No answer given"; font-size: 12px; font-weight: 500; margin-top: 6px; color: var(--text-muted); }
+.hl-status { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 3px; border-radius: 50%; font-size: 9px; font-weight: 700; line-height: 1; cursor: pointer; vertical-align: middle; color: #fff; user-select: none; text-decoration: none; }
+.hl-status[data-status="correct"] { background: var(--success); }
+.hl-status[data-status="wrong"] { background: var(--destructive-solid, var(--destructive)); width: 18px; height: 18px; font-size: 11px; }
+.mk-hint { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
+.mk-meter { display: flex; align-items: center; gap: 10px; min-width: 160px; }
+.mk-meter > span { font-size: 12.5px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mk-viewer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+.mk-editor-row { display: flex; align-items: stretch; }
+.mk-gutter { flex: 0 0 64px; border-left: 1px solid var(--border); }
+.mk-gutter-inner { position: sticky; top: calc(var(--navbar-h, 0px) + 16px); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 0; }
+.mk-points { margin-top: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.mk-points-head { padding: 9px 12px; font-size: 12px; font-weight: 600; color: var(--text-secondary); background: var(--hover); border-bottom: 1px solid var(--border); }
+.mk-point { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+.mk-point:last-child { border-bottom: 0; }
+.mk-point-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
+.mk-point[data-wrong="true"] .mk-point-dot { background: var(--destructive); }
+.mk-point-text { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-point .dc-input { grid-column: 2 / -1; height: 32px; font-size: 12.5px; }
+.mk-stepper { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.mk-stepper button { width: 28px; height: 28px; border: 0; background: var(--card); color: var(--text-secondary); cursor: pointer; font: inherit; font-size: 15px; }
+.mk-stepper button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.mk-stepper button:disabled { opacity: .4; cursor: not-allowed; }
+.mk-stepper span { min-width: 34px; text-align: center; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); border-left: 1px solid var(--border); border-right: 1px solid var(--border); line-height: 28px; }
+.mk-linkbtn { border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px; font-weight: 500; color: var(--text-secondary); cursor: pointer; }
+.mk-linkbtn:hover { color: var(--destructive); }
+.mk-tri { display: grid; grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr); gap: 20px; align-items: start; }
+.mk-tri[data-opt3="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.mk-controls { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 34px; position: sticky; top: calc(var(--navbar-h, 0px) + 16px); }
+.mk-qm { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; border: 1px solid var(--border); background: var(--card); color: var(--text-secondary); cursor: pointer; font: inherit; font-weight: 600; transition: background .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease); }
+.mk-qm:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.mk-qm[data-kind="full"] { color: var(--success); }
+.mk-qm[data-kind="full"]:hover { background: var(--success-tint); border-color: var(--success); }
+.mk-qm[data-kind="zero"] { color: var(--destructive); }
+.mk-qm[data-kind="zero"]:hover { background: var(--destructive-tint); border-color: var(--destructive); }
+.mk-qm[data-kind="review"] { color: var(--warning); }
+.mk-qm[data-kind="review"]:hover, .mk-qm[data-kind="review"][aria-pressed="true"] { background: var(--warning-tint); border-color: var(--warning); }
+.mk-frac { width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--border); display: grid; place-items: center; font-weight: 600; font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; background: var(--hover); }
+.mk-col-label { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.mk-qbox { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--hover); font-size: 14px; line-height: 1.6; color: var(--text); white-space: pre-wrap; margin-bottom: 18px; }
+.mk-guide { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; background: var(--card); }
+.mk-guide b { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+.mk-guide p { margin: 0; font-size: 13.5px; line-height: 1.65; color: var(--text); white-space: pre-wrap; }
+.mk-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 16px; }
+.mk-toolbar code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: var(--text-secondary); }
+.mk-rich { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); overflow: hidden; transition: border-color .15s var(--ease), box-shadow .15s var(--ease); }
+.mk-rich:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
+.mk-rich-bar { display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--border); background: var(--hover); }
+.mk-rich-bar button { height: 28px; min-width: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.mk-rich-bar button:hover { background: var(--card); color: var(--text); }
+.mk-rich-bar i.sep { width: 1px; height: 16px; background: var(--border); margin: 0 4px; }
+.mk-rich-area { min-height: 96px; padding: 10px 12px; font-size: 13.5px; line-height: 1.6; color: var(--text); outline: none; }
+.mk-rich-area:empty::before { content: attr(data-placeholder); color: var(--text-muted); }
+.mk-rail { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.mk-chip { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--text-secondary); font: inherit; font-size: 12.5px; cursor: pointer; transition: background .15s var(--ease), border-color .15s var(--ease); }
+.mk-chip:hover { background: var(--hover); }
+.mk-chip[aria-current="true"] { border-color: var(--primary); color: var(--text); box-shadow: 0 0 0 3px var(--ring); }
+.mk-chip .dc-avatar { width: 24px; height: 24px; font-size: 10px; }
+.mk-chip b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.mk-chip[data-done="true"] b { color: var(--success); }
+.mk-dots { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+.mk-dot { width: 12px; height: 12px; border-radius: 3px; border: 0; padding: 0; background: var(--track); cursor: pointer; }
+.mk-dot[data-scored="true"] { background: var(--success); }
+.mk-dot[data-flagged="true"] { box-shadow: inset 0 0 0 2px var(--warning); }
+.mk-dot[aria-current="true"] { background: var(--primary-solid); outline: 2px solid var(--ring); outline-offset: 1px; }
+.mk-nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.mk-nav > div { display: flex; gap: 8px; flex-wrap: wrap; }
+.mk-kbd { font-size: 12px; color: var(--text-muted); }
+.mk-kbd kbd { font-family: inherit; font-size: 11px; padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--hover); color: var(--text-secondary); }
+.mk-flagrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text); }
+.mk-flagrow:last-child { border-bottom: 0; }
+.mk-stack > * + * { margin-top: 20px; }
+@media (max-width: 900px) {
+  .mk-tri, .mk-tri[data-opt3="true"] { grid-template-columns: minmax(0, 1fr); }
+  .mk-controls { flex-direction: row; justify-content: center; padding-top: 0; position: static; }
+}
+
+.mk-prow { display: grid; grid-template-columns: 140px minmax(0, 1fr) 64px; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.mk-prow:last-child { border-bottom: 0; }
+.mk-prow b { font-weight: 500; color: var(--text); }
+.mk-prow span { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+`;
+
+/* ═══ HELPERS (logic unchanged) ═══ */
 function interleave(groups) {
   const result = [];
   const maxLen = Math.max(...groups.map((g) => g.length), 0);
@@ -56,23 +143,7 @@ function toDisplayHTML(raw) {
   return div.innerHTML.replace(/\n/g, "<br/>");
 }
 
-function initials(name) {
-  if (!name) return "?";
-  const str = String(name).trim();
-  if (!str) return "?";
-  const parts = str.split(/\s+/);
-  if (parts.length === 1) return str.slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-/* ═══════════════════════════════════════════════════════════
-   MARKING SESSION CACHE (local half) — see the server half in
-   controllers/eAssessment.controller.js (getMarkingSession /
-   saveMarkingSession). One draft per (assessment, browser); the server
-   copy is what actually makes "continue on another device" possible —
-   this local copy just makes the common case (same tab, refresh, or a
-   brief connectivity blip) instant and offline-safe.
-═══════════════════════════════════════════════════════════ */
+/* ═══ LOCAL SESSION CACHE (logic unchanged) ═══ */
 const SESSION_CACHE_PREFIX = "mkp_session_";
 
 function readLocalMarkingCache(assessmentId) {
@@ -108,398 +179,8 @@ function clearLocalMarkingCache(assessmentId) {
   }
 }
 
-/* ═══════════════════════════════════════════════════════════
-   GLOBAL STYLES
-   1. The shared design-token stylesheet — byte-for-byte the same id
-      and tokens as TeacherProfile / StudentProfile, so it is a no-op
-      when the layout or another page has already mounted it.
-   2. Marking-specific rules (media queries, keyframes, pseudo
-      elements) — all colours come from the shared tokens, so the
-      page follows the app's light / dark theme automatically.
-═══════════════════════════════════════════════════════════ */
-function injectMarkingStyles() {
-  if (typeof document === "undefined") return;
 
-  /* ─── shared tokens (identical to the Profile pages) ─── */
-  if (!document.getElementById("dash-tokens")) {
-    const el = document.createElement("style");
-    el.id = "dash-tokens";
-    el.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-    :root {
-      --bg: #F8FAFC;
-      --card: #FFFFFF;
-      --card-elevated: #FFFFFF;
-      --border: #E2E5EA;
-      --text: #0B0F19;
-      --text-secondary: #384152;
-      --text-muted: #64748B;
-      --primary: #8B1E2D;
-      --primary-dark: #6F1725;
-      --primary-tint: #FBEAEC;
-      --success: #15803D;
-      --success-tint: #ECFDF3;
-      --warning: #B45309;
-      --warning-tint: #FFFBEB;
-      --destructive: #DC2626;
-      --destructive-tint: #FEF2F2;
-      --info: #1D4ED8;
-      --info-tint: #EFF6FF;
-      --on-primary: #FFFFFF;
-      --shadow-sm: 0 1px 2px rgba(16,24,40,0.04);
-      --shadow: 0 1px 3px rgba(16,24,40,0.06);
-      --radius: 14px;
-      --radius-sm: 10px;
-    }
-    [data-theme='dark'] {
-      --bg: #0F1115;
-      --card: #171A21;
-      --card-elevated: #1D2129;
-      --border: #323844;
-      --text: #FFFFFF;
-      --text-secondary: #C7CCD6;
-      --text-muted: #9198A6;
-      --primary: #E8A0A8;
-      --primary-dark: #F3C0C6;
-      --primary-tint: rgba(139,30,45,0.28);
-      --success: #4ADE80;
-      --success-tint: rgba(22,163,74,0.18);
-      --warning: #FBBF24;
-      --warning-tint: rgba(217,119,6,0.18);
-      --destructive: #FB7185;
-      --destructive-tint: rgba(220,38,38,0.18);
-      --info: #7DA6FF;
-      --info-tint: rgba(37,99,235,0.18);
-      --on-primary: #3A0F16;
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
-      --shadow: 0 1px 3px rgba(0,0,0,0.4);
-    }
-
-    body { background: var(--bg); transition: background-color .2s ease; }
-
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .dash-spin { animation: spin 0.8s linear infinite; }
-
-    input:focus-visible, button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
-      outline: 2px solid var(--primary);
-      outline-offset: 2px;
-      border-radius: 6px;
-    }
-
-    .profile-btn:hover { filter: brightness(0.95); }
-
-    @media (max-width: 900px) {
-      .dash-main { padding: 20px 16px 48px !important; }
-    }
-    @media (max-width: 640px) {
-      .profile-two-col { grid-template-columns: 1fr !important; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-    }
-  `;
-    document.head.appendChild(el);
-  }
-
-  /* drop the previous dark-only stylesheet if it is still mounted (HMR) */
-  const legacy = document.getElementById("mkp-style-block-v2");
-  if (legacy) legacy.remove();
-
-  if (document.getElementById("mkp-style-block-v3")) return;
-  const style = document.createElement("style");
-  style.id = "mkp-style-block-v3";
-  style.textContent = `
-    @keyframes mkp-spin { to { transform: rotate(360deg); } }
-    @keyframes mkp-fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes mkp-toast-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
-    @keyframes mkp-pop { 0% { background-color: rgba(251,191,36,.7); transform: scale(1.03); } 100% { background-color: rgba(251,191,36,.32); transform: scale(1); } }
-    @keyframes mkp-shimmer { 0% { background-position: -200px 0; } 100% { background-position: 200px 0; } }
-    @keyframes mkp-pulse-ring { 0%,100% { box-shadow: 0 0 0 0 rgba(251,191,36,.5); } 50% { box-shadow: 0 0 0 6px rgba(251,191,36,0); } }
-    @keyframes mkp-ring-in { from { stroke-dashoffset: 999; } }
-    @keyframes mkp-stamp-in { from { opacity: 0; transform: scale(1.4) rotate(-14deg); } to { opacity: 1; transform: scale(1) rotate(-8deg); } }
-
-    .mkp-root, .mkp-root * { box-sizing: border-box; }
-
-    /* Page fills the whole area and the content column is 95% of its width
-       (2.5% breathing room each side). */
-    .mkp-root {
-      width: 100%;
-      min-height: 100vh;
-      padding: 24px 2.5% 110px;
-      background: var(--bg);
-      color: var(--text);
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    }
-    @media (max-width: 720px) { .mkp-root { padding: 16px 2.5% 100px; } }
-
-    .mkp-card { animation: mkp-fade-up .28s cubic-bezier(.2,.8,.3,1) both; }
-
-    .mkp-topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
-    @media (max-width: 560px) { .mkp-topbar { flex-direction: column; align-items: stretch; } .mkp-topbar > button, .mkp-topbar-actions { width: 100%; } }
-
-    .mkp-stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
-    @media (max-width: 560px) { .mkp-stats-row { grid-template-columns: 1fr 1fr; } .mkp-stats-row > :last-child { grid-column: span 2; } }
-
-    .mkp-essay-readonly { user-select: text; caret-color: transparent; outline: none; }
-    .mkp-essay-readonly img[data-music-sheet] { display: none; } /* drawn sheets are marked in the Mark-the-drawing panel */
-    .mkp-essay-readonly:focus { outline: none; }
-    .mkp-essay-readonly table { border-collapse: collapse; margin: 8px 0; max-width: 100%; }
-    .mkp-essay-readonly th, .mkp-essay-readonly td { border: 1px solid var(--border); padding: 6px 10px; vertical-align: top; min-width: 48px; }
-    .mkp-essay-readonly th { background: var(--card); font-weight: 700; }
-    /* right = green highlight, wrong = red underline with a ✗ at the end of the answer */
-    .hl-mark { color: inherit; background: rgba(34,197,94,.20); border-bottom: 2px solid #22c55e; border-radius: 3px; padding: 1px 3px; cursor: pointer; position: relative; animation: mkp-pop .45s ease; transition: background .15s ease; }
-    .hl-mark:hover { background: rgba(34,197,94,.35); }
-    .hl-mark[data-status="wrong"] { background: rgba(239,68,68,.12); border-bottom: none; text-decoration: underline; text-decoration-color: #ef4444; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-    .hl-mark[data-status="wrong"]:hover { background: rgba(239,68,68,.35); }
-    .hl-mark[data-status="wrong"] .hl-status { text-decoration: none; }
-    /* blank answer: one big ✗ fills the answer space */
-    .hl-blank-x { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 140px; color: #ef4444; font-size: 96px; font-weight: 800; line-height: 1; user-select: none; }
-    .hl-blank-x::after { content: "No answer given"; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; margin-top: 6px; }
-    .hl-status { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 3px; border-radius: 50%; font-size: 9px; font-weight: 800; line-height: 1; cursor: pointer; vertical-align: middle; color: #fff; user-select: none; }
-    .hl-status[data-status="correct"] { background: var(--success, #22c55e); }
-    .hl-status[data-status="wrong"] { background: #ef4444; width: 18px; height: 18px; font-size: 12px; }
-    .hl-status:hover { filter: brightness(1.1); }
-
-    .mkp-btn { transition: transform .15s ease, box-shadow .2s ease, background .2s ease, opacity .2s ease, filter .2s ease; cursor: pointer; font-family: inherit; }
-    .mkp-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(0.95); box-shadow: var(--shadow); }
-    .mkp-btn:active:not(:disabled) { transform: translateY(0); }
-    .mkp-btn:disabled { cursor: not-allowed; }
-
-    .mkp-dot { transition: all .2s ease; }
-    .mkp-dot.mkp-dot-flagged { box-shadow: 0 0 0 2px var(--warning) inset; }
-    .mkp-dot.mkp-dot-current { animation: mkp-pulse-ring 1.7s ease infinite; }
-
-    .mkp-progress-track { position: relative; overflow: hidden; }
-    .mkp-progress-fill { position: relative; overflow: hidden; background: var(--primary); }
-    .mkp-progress-fill::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); background-size: 200px 100%; animation: mkp-shimmer 1.7s linear infinite; }
-
-    .mkp-toast { animation: mkp-toast-in .28s cubic-bezier(.2,.9,.3,1.15); }
-    .mkp-stepper-btn { transition: background .15s ease, opacity .15s ease; }
-    .mkp-stepper-btn:hover:not(:disabled) { background: var(--primary-tint); }
-    .mkp-stepper-btn:disabled { opacity: .35; cursor: not-allowed; }
-    .mkp-flag-btn.active { background: var(--warning-tint) !important; border-color: var(--warning) !important; color: var(--warning) !important; }
-
-    .mkp-rail-wrap { display: flex; gap: 14px; overflow-x: auto; padding: 4px 2px 14px; margin-bottom: 4px; }
-    .mkp-rail-wrap::-webkit-scrollbar { height: 6px; }
-    .mkp-rail-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
-    .mkp-rail-chip { transition: transform .18s ease, filter .18s ease; cursor: pointer; }
-    .mkp-rail-chip:hover { transform: translateY(-2px); filter: brightness(0.95); }
-    .mkp-rail-chip.current { animation: mkp-pulse-ring 1.9s ease infinite; border-radius: 50%; }
-    .mkp-rail-ring circle.mkp-ring-fill { animation: mkp-ring-in .5s ease-out; }
-
-    .mkp-qcard-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
-    .mkp-qcard-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-
-    .mkp-navrow { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); flex-wrap: wrap; gap: 12px; }
-    @media (max-width: 560px) { .mkp-navrow { flex-direction: column; align-items: stretch; } .mkp-navrow-side { display: flex; gap: 10px; justify-content: space-between; } .mkp-navrow-side > button { flex: 1; } .mkp-nav-counter { order: 3; text-align: center; } }
-
-    .mkp-rich-wrap:focus-within { border-color: var(--primary) !important; }
-    .mkp-rich-btn:hover { background: var(--primary-tint) !important; color: var(--primary) !important; }
-    .mkp-rich-area:empty::before { content: attr(data-placeholder); color: var(--text-muted); pointer-events: none; }
-
-    .mkp-stamp { display: inline-flex; align-items: center; gap: 8px; border: 2.5px dashed var(--success); background: var(--success-tint); color: var(--success); border-radius: 12px; padding: 10px 22px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; font-size: 13px; transform: rotate(-8deg); animation: mkp-stamp-in .4s cubic-bezier(.2,.9,.3,1.2) both; }
-
-    /* ── KNEC-style marking layout: toolbar strip, answer / quick-mark / scheme
-       three-up, and a bottom coloured action bar — see this file's render,
-       and the identical block in Marking.jsx which this mirrors. ── */
-    .mkp-toolbar-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
-      padding: 10px 14px; margin: 14px 0 18px; flex-wrap: wrap;
-    }
-    .mkp-response-id { font-size: 12.5px; font-weight: 700; color: var(--success); font-variant-numeric: tabular-nums; }
-    .mkp-flagbar-btn {
-      background: var(--warning-tint); border: 1px solid var(--warning); color: var(--warning);
-      border-radius: 8px; padding: 7px 14px; font-size: 12.5px; font-weight: 700;
-      display: inline-flex; align-items: center; gap: 6px;
-    }
-    .mkp-flagbar-btn.active { background: var(--warning); color: #fff; }
-    .mkp-skipbar-btn {
-      background: var(--destructive-tint); border: 1px solid var(--destructive); color: var(--destructive);
-      border-radius: 8px; padding: 7px 14px; font-size: 12.5px; font-weight: 700;
-    }
-
-    .mkp-triptych { display: grid; grid-template-columns: 1fr 96px 1fr; gap: 20px; align-items: start; margin-top: 4px; }
-    @media (max-width: 780px) {
-      .mkp-triptych { grid-template-columns: 1fr; }
-      .mkp-triptych-controls { flex-direction: row !important; justify-content: center; }
-    }
-
-    .mkp-triptych-controls { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 30px; }
-    /* option 3: ✓ / ✗ live INSIDE the answer editor, in a column right beside the text that
-       follows the marker while they scroll — no middle column, no R */
-    .mkp-triptych--opt3 { grid-template-columns: 1fr 1fr; }
-    @media (max-width: 780px) { .mkp-triptych--opt3 { grid-template-columns: 1fr; } }
-    .mkp-editor-row { display: flex; align-items: stretch; }
-    .mkp-editor-gutter { flex: 0 0 64px; border-left: 1px solid var(--border); background: var(--card, var(--bg)); }
-    .mkp-editor-gutter-inner { position: sticky; top: 80px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 0; }
-
-    .mkp-quickmark {
-      width: 44px; height: 44px; border-radius: 10px; font-size: 18px; font-weight: 800;
-      display: flex; align-items: center; justify-content: center; border: 1px solid var(--border);
-      background: var(--card); color: var(--text-secondary);
-    }
-    .mkp-quickmark.full { color: var(--success); border-color: var(--success); }
-    .mkp-quickmark.full:hover:not(:disabled) { background: var(--success-tint); }
-    .mkp-quickmark.zero { color: var(--destructive); border-color: var(--destructive); }
-    .mkp-quickmark.zero:hover:not(:disabled) { background: var(--destructive-tint); }
-    .mkp-quickmark.review { color: var(--warning); border-color: var(--warning); }
-    .mkp-quickmark.review:hover:not(:disabled) { background: var(--warning-tint); }
-    .mkp-quickmark.review.active { background: var(--warning); color: #fff; }
-    .mkp-score-fraction {
-      width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--primary);
-      display: flex; align-items: center; justify-content: center; color: var(--primary);
-      font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; text-align: center;
-    }
-
-    .mkp-scheme-heading { color: var(--destructive); font-weight: 800; font-size: 13px; text-decoration: underline; margin: 0 0 8px; }
-    .mkp-answer-heading { color: var(--destructive); font-weight: 500; font-size: 13px; text-decoration: underline; margin: 0 0 8px; text-transform: lowercase; }
-
-    .mkp-actionbar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 24px; }
-    @media (max-width: 560px) { .mkp-actionbar { grid-template-columns: 1fr 1fr; } }
-    .mkp-actionbtn { border: none; border-radius: var(--radius-sm); padding: 12px 10px; font-size: 13px; font-weight: 700; color: #fff; }
-    .mkp-actionbtn.back { background: var(--info); }
-    .mkp-actionbtn.skip { background: var(--destructive); }
-    .mkp-actionbtn.done { background: var(--success); }
-
-    /* ── top tab strip mirroring the KNEC dashboard's
-       DashBoard / MarkingProgress / Review / Live Marking / Flags row ── */
-    .mkp-tabstrip { display: flex; align-items: center; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 20px; overflow-x: auto; }
-    .mkp-tab { background: none; border: none; border-bottom: 2px solid transparent; padding: 12px 18px; font-size: 13.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; font-family: inherit; }
-    .mkp-tab { cursor: pointer; }
-    .mkp-tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 800; }
-    .mkp-tab:hover:not(.active) { color: var(--text); }
-
-    .mkp-dash-grid { grid-template-columns: repeat(4, 1fr); }
-    @media (max-width: 780px) { .mkp-dash-grid { grid-template-columns: 1fr 1fr; } }
-    @media (max-width: 480px) { .mkp-dash-grid { grid-template-columns: 1fr; } }
-    .mkp-dash-secondary { grid-template-columns: 1fr 1fr; }
-    @media (max-width: 720px) { .mkp-dash-secondary { grid-template-columns: 1fr; } }
-
-    @media (prefers-reduced-motion: reduce) {
-      .mkp-progress-fill::after, .mkp-dot.mkp-dot-current, .mkp-rail-chip.current { animation: none; }
-    }
-  `;
-  document.head.appendChild(style);
-}
-
-function useGlobalMarkingStyles() {
-  // Idempotent + synchronous (same pattern as the Profile pages) so the
-  // first paint is already themed.
-  injectMarkingStyles();
-}
-
-/* ═══════════════════════════════════════════════════════════
-   TOAST
-═══════════════════════════════════════════════════════════ */
-function Toast({ toast, onDismiss }) {
-  if (!toast) return null;
-  const accent = {
-    success: "var(--success)",
-    error: "var(--destructive)",
-    info: "var(--info)",
-  }[toast.type || "info"];
-  return (
-    <div
-      className="mkp-toast"
-      style={{
-        position: "fixed", bottom: 20, right: 20, left: 20, zIndex: 1000, margin: "0 auto", maxWidth: 380,
-        background: "var(--card-elevated)", border: "1px solid var(--border)",
-        color: "var(--text)", padding: "12px 16px", borderRadius: "var(--radius-sm)",
-        boxShadow: "0 12px 30px rgba(16,24,40,.22)",
-        display: "flex", alignItems: "center", gap: 14, fontSize: 13.5, fontWeight: 600,
-      }}
-    >
-      <span style={{ flex: 1 }}>{toast.message}</span>
-      {toast.action && (
-        <button
-          onClick={() => { toast.action.onClick(); onDismiss(); }}
-          style={{ background: "none", border: "none", color: "var(--primary)", fontWeight: 800, cursor: "pointer", fontSize: 13, padding: 0, fontFamily: "inherit" }}
-        >
-          {toast.action.label}
-        </button>
-      )}
-      <button onClick={onDismiss} aria-label="Dismiss" style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 18, padding: 0, lineHeight: 1 }}>
-        ×
-      </button>
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════
-   SCORE GAUGE
-═══════════════════════════════════════════════════════════ */
-function ScoreGauge({ value, max, size = 56 }) {
-  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
-  const r = size / 2 - 6;
-  const c = 2 * Math.PI * r;
-  const offset = c - (pct / 100) * c;
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-      <circle cx={size / 2} cy={size / 2} r={r} stroke="var(--border)" strokeWidth="6" fill="none" />
-      <circle
-        cx={size / 2} cy={size / 2} r={r} stroke="var(--primary)" strokeWidth="6" fill="none"
-        strokeDasharray={c} strokeDashoffset={offset} strokeLinecap="round"
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        style={{ transition: "stroke-dashoffset .6s cubic-bezier(.4,0,.2,1)" }}
-      />
-      <text x="50%" y="52%" textAnchor="middle" dominantBaseline="middle" fill="var(--text)" fontSize={size * 0.24} fontWeight="800" fontFamily="'Inter', system-ui, sans-serif">
-        {max > 0 ? `${Math.round(pct)}%` : "–"}
-      </text>
-    </svg>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════
-   STUDENT PROGRESS RAIL
-═══════════════════════════════════════════════════════════ */
-function StudentRail({ stats, currentSubmissionId, onJump }) {
-  if (stats.length === 0) return null;
-  const size = 46;
-  const r = size / 2 - 4;
-  const c = 2 * Math.PI * r;
-
-  return (
-    <div className="mkp-rail-wrap">
-      {stats.map((st) => {
-        const pct = st.total > 0 ? st.marked / st.total : 0;
-        const offset = c - pct * c;
-        const isCurrent = st.submissionId === currentSubmissionId;
-        const isComplete = st.total > 0 && st.marked === st.total;
-        return (
-          <button
-            key={st.submissionId ?? st.studentId}
-            onClick={() => onJump(st.submissionId)}
-            className={`mkp-rail-chip${isCurrent ? " current" : ""}`}
-            title={`Student ${st.studentId ?? "?"} — ${st.marked}/${st.total} marked`}
-            style={s.railChip}
-          >
-            <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="mkp-rail-ring">
-              <circle cx={size / 2} cy={size / 2} r={r} stroke="var(--border)" strokeWidth="3.5" fill="none" />
-              <circle
-                className="mkp-ring-fill" cx={size / 2} cy={size / 2} r={r}
-                stroke={isComplete ? "var(--success)" : "var(--primary)"} strokeWidth="3.5" fill="none"
-                strokeDasharray={c} strokeDashoffset={offset} strokeLinecap="round"
-                transform={`rotate(-90 ${size / 2} ${size / 2})`}
-                style={{ transition: "stroke-dashoffset .5s ease" }}
-              />
-              <text x="50%" y="52%" textAnchor="middle" dominantBaseline="middle" fill={isCurrent ? "var(--primary)" : "var(--text-secondary)"} fontSize={12} fontWeight="800" fontFamily="'Inter', system-ui, sans-serif">
-                {initials(st.studentId != null ? `S${st.studentId}` : "?")}
-              </text>
-            </svg>
-            <span style={s.railLabel}>{isComplete ? "done" : `${st.marked}/${st.total}`}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════
-   RICH REMARK EDITOR
-═══════════════════════════════════════════════════════════ */
+/* ── Feedback editor ── */
 function RichEditor({ value, onChange, placeholder }) {
   const ref = useRef(null);
   const isComposing = useRef(false);
@@ -517,106 +198,57 @@ function RichEditor({ value, onChange, placeholder }) {
   };
 
   return (
-    <div className="mkp-rich-wrap" style={s.richWrap}>
-      <div style={s.richToolbar}>
-        {[
-          { label: "B", cmd: "bold", title: "Bold", w: 700 },
-          { label: "I", cmd: "italic", title: "Italic", i: true },
-          { label: "U", cmd: "underline", title: "Underline", u: true },
-        ].map(({ label, cmd, title, w, i, u }) => (
-          <button
-            key={cmd}
-            className="mkp-rich-btn"
-            onMouseDown={(e) => { e.preventDefault(); execCmd(cmd); }}
-            title={title}
-            style={s.richBtn}
-          >
-            <span style={{ fontWeight: w, fontStyle: i ? "italic" : "normal", textDecoration: u ? "underline" : "none" }}>{label}</span>
-          </button>
-        ))}
-        <div style={s.richDivider} />
-        <button className="mkp-rich-btn" onMouseDown={(e) => { e.preventDefault(); execCmd("insertUnorderedList"); }} title="Bullet list" style={s.richBtn}>
-          • List
-        </button>
-        <button
-          className="mkp-rich-btn"
-          onMouseDown={(e) => { e.preventDefault(); if (ref.current) ref.current.innerHTML = ""; onChange(""); }}
-          title="Clear"
-          style={{ ...s.richBtn, color: "var(--destructive)" }}
-        >
-          Clear
-        </button>
+    <div className="mk-rich">
+      <div className="mk-rich-bar" role="toolbar" aria-label="Formatting">
+        <button type="button" title="Bold" aria-label="Bold" onMouseDown={(e) => { e.preventDefault(); execCmd("bold"); }}><Bold size={14} /></button>
+        <button type="button" title="Italic" aria-label="Italic" onMouseDown={(e) => { e.preventDefault(); execCmd("italic"); }}><Italic size={14} /></button>
+        <button type="button" title="Underline" aria-label="Underline" onMouseDown={(e) => { e.preventDefault(); execCmd("underline"); }}><Underline size={14} /></button>
+        <i className="sep" aria-hidden="true" />
+        <button type="button" title="Bullet list" aria-label="Bullet list" onMouseDown={(e) => { e.preventDefault(); execCmd("insertUnorderedList"); }}><List size={14} /></button>
+        <button type="button" title="Clear" style={{ marginLeft: "auto" }} onMouseDown={(e) => { e.preventDefault(); if (ref.current) ref.current.innerHTML = ""; onChange(""); }}>Clear</button>
       </div>
       <div
         ref={ref}
-        className="mkp-rich-area"
+        className="mk-rich-area"
         contentEditable
         suppressContentEditableWarning
-        data-placeholder={placeholder || "Add a note for this student…"}
+        role="textbox"
+        aria-multiline="true"
+        aria-label="Feedback for the student"
+        data-placeholder={placeholder || "Add a note for this student"}
         onCompositionStart={() => (isComposing.current = true)}
         onCompositionEnd={() => { isComposing.current = false; onChange(ref.current?.innerHTML || ""); }}
         onInput={() => { if (!isComposing.current) onChange(ref.current?.innerHTML || ""); }}
-        style={s.richArea}
       />
     </div>
   );
 }
 
-/* ═══════════════════════════════════════════════════════════
-   PHONE BLOCK — marking is disabled on phones and tablets
-═══════════════════════════════════════════════════════════ */
-function PhoneMarkingBlocked() {
+/* ── Marking toast: kit look, plus an optional action (Undo) and dismiss ── */
+function MarkToast({ toast, onDismiss }) {
+  if (!toast) return null;
+  const tone = toast.type === "error" ? "danger" : "success";
   return (
-    <div className="mkp-root">
-      <div style={{ maxWidth: 420, margin: "80px auto 0", padding: "28px 24px", textAlign: "center", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 16 }}>
-        <p style={{ fontSize: 17, fontWeight: 800, color: "var(--text)", margin: "0 0 8px" }}>Marking isn't available on this device</p>
-        <p style={{ fontSize: 13.5, lineHeight: 1.55, color: "var(--text-secondary)", margin: 0 }}>
-          Marking is only available on a laptop, PC or MacBook. Please open this assessment on a computer to mark it.
-        </p>
-      </div>
+    <div className="dc-toast" role="status" aria-live="polite" key={toast.tId}>
+      <span className="dc-toast-dot" data-tone={tone} />
+      <span style={{ flex: 1 }}>{toast.message}</span>
+      {toast.action && (
+        <button type="button" className="mk-linkbtn" style={{ color: "var(--primary)", fontWeight: 600 }} onClick={() => { toast.action.onClick(); onDismiss(); }}>
+          {toast.action.label}
+        </button>
+      )}
+      <button type="button" className="mk-linkbtn" aria-label="Dismiss" onClick={onDismiss} style={{ display: "inline-flex" }}><X size={15} /></button>
     </div>
   );
 }
 
-/* ═══════════════════════════════════════════════════════════
-   ✓ / ✗ POPUP — appears over the words the teacher highlighted
-═══════════════════════════════════════════════════════════ */
-function MarkChoicePopup({ rect, onPick, leaving }) {
-  if (!rect || typeof document === "undefined") return null;
-  const W = 108;
-  const left = Math.min(Math.max(8, rect.left + rect.width / 2 - W / 2), window.innerWidth - W - 8);
-  const above = rect.top - 56;
-  const top = above >= 8 ? above : Math.min(rect.bottom + 10, window.innerHeight - 56);
-  const btn = (bg) => ({
-    width: 44, height: 44, borderRadius: 12, border: "none", background: bg, color: "#fff",
-    fontSize: 22, fontWeight: 800, lineHeight: 1, cursor: "pointer", fontFamily: "inherit",
-    display: "inline-flex", alignItems: "center", justifyContent: "center",
-  });
-  return createPortal(
-    <div
-      data-mark-popup
-      role="dialog"
-      aria-label="Mark this selection"
-      onMouseDown={(e) => e.preventDefault()}
-      style={{
-        position: "fixed", left, top, width: W, zIndex: 10000, display: "flex", gap: 8, padding: 6,
-        background: "var(--card, #fff)", border: "1px solid var(--border, #ddd)", borderRadius: 16,
-        boxShadow: "0 8px 28px rgba(0,0,0,.22)",
-        animation: leaving ? "mkp-choice-out .15s ease forwards" : "mkp-choice-in .15s ease both",
-        pointerEvents: leaving ? "none" : "auto",
-      }}
-    >
-      <style>{"@keyframes mkp-choice-in{from{opacity:0;transform:translateY(6px) scale(.9)}to{opacity:1;transform:none}}@keyframes mkp-choice-out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(6px) scale(.9)}}"}</style>
-      <button type="button" aria-label="Correct — give the point" title="Correct — give the point" style={btn("var(--success, #22c55e)")} onClick={() => onPick(true)}>✓</button>
-      <button type="button" aria-label="Wrong — give 0" title="Wrong — give 0" style={btn("#ef4444")} onClick={() => onPick(false)}>✗</button>
-    </div>,
-    document.body
+function PhoneMarkingBlocked() {
+  return (
+    <StatusCard Icon={Monitor} title="Marking needs a computer" message="Open this assessment on a laptop or desktop to mark it. Marking is turned off on phones and tablets." />
   );
 }
 
-/* ═══════════════════════════════════════════════════════════
-   READ-ONLY RICH ESSAY VIEWER — highlight-to-mark
-═══════════════════════════════════════════════════════════ */
+/* ═══ READ-ONLY ESSAY VIEWER: highlight to mark ═══ */
 // Block-level tags a contentEditable box may use for its own line breaks
 // (Chrome wraps each typed line in its own <div>; other editors may use
 // <p> or <li>). Each one is treated as a whole line on its own.
@@ -970,85 +602,72 @@ function RichEssayViewer({ answerId, html, highlights, maxMarks, onAdd, onRemove
     onAdjust(hlId, next, container ? container.innerHTML : "");
   };
 
+
   const pct = maxMarks > 0 ? Math.round((totalMarks / maxMarks) * 100) : 0;
+  const essayProps = {
+    ref: containerRef,
+    className: "mk-essay ruled-paper ruled-paper--readonly",
+    contentEditable: false,
+    suppressContentEditableWarning: true,
+    role: "document",
+    "aria-readonly": "true",
+    "aria-label": "Student's answer (read only)",
+    onMouseUp: markingOption === 2 ? handleMouseUpOpt2 : () => setTimeout(autoMark, 0),
+    onClick: handleContainerClick,
+    dangerouslySetInnerHTML: safeInner,
+  };
 
   return (
-    <div style={s.essayOuter}>
-      <div style={s.essayHeaderRow}>
-        <div style={s.essayHint}>
-          <Pencil size={13} color="var(--primary)" />
-          {markingOption === 2 ? "Select exactly the words worth credit — a highlight is added automatically. Tap the ✓ to mark that point wrong (it turns red with a ✗). An answer you move on from with no highlights is marked wrong automatically." : "Select exactly the words worth credit — a ✓ point is added automatically. Tap the ✓ to mark that point wrong (it turns red with a ✗). Click the highlighted words to remove them. An answer you move on from with no highlights is marked wrong automatically."}
-        </div>
+    <div>
+      <div className="mk-viewer-head">
+        <p className="mk-hint" style={{ margin: 0, flex: "1 1 320px" }}>
+          <Highlighter size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>
+            Select the words that earn credit and a point is added. Click a point's tick to mark it wrong.
+            {markingOption === 2 ? "" : " Click highlighted words to remove them."} An answer you leave with no highlights is marked wrong.
+          </span>
+        </p>
         {maxMarks != null && (
-          <div style={s.markMeter}>
-            <div style={s.markMeterBar}>
-              <div style={{ ...s.markMeterFill, width: `${pct}%`, background: pct >= 100 ? "var(--success)" : "var(--primary)" }} />
-            </div>
-            <span style={s.markMeterLabel}>{totalMarks} / {maxMarks}</span>
+          <div className="mk-meter">
+            <div style={{ flex: 1 }}><ProgressBar value={pct} tone={pct >= 100 ? "success" : undefined} /></div>
+            <span>{totalMarks} / {maxMarks}</span>
           </div>
         )}
       </div>
 
-
-      {/* Same ruled exercise-book paper the student typed on — read-only, highlight-only. */}
       <RuledSheetFrame html={html}>
         {inlineControls ? (
-          <div className="mkp-editor-row">
-          <div
-            key={answerId}
-            ref={containerRef}
-            className="mkp-essay-readonly ruled-paper ruled-paper--readonly"
-            style={inlineControls ? { flex: 1, minWidth: 0 } : undefined}
-            contentEditable={false}
-            suppressContentEditableWarning
-            role="document"
-            aria-readonly="true"
-            aria-label="Student's answer (read only)"
-            onMouseUp={markingOption === 2 ? handleMouseUpOpt2 : () => setTimeout(autoMark, 0)}
-            onClick={handleContainerClick}
-            dangerouslySetInnerHTML={safeInner}
-          />
-            <div className="mkp-editor-gutter"><div className="mkp-editor-gutter-inner">{inlineControls}</div></div>
+          <div className="mk-editor-row">
+            <div {...essayProps} key={answerId} style={{ flex: 1, minWidth: 0 }} />
+            <div className="mk-gutter"><div className="mk-gutter-inner">{inlineControls}</div></div>
           </div>
         ) : (
-          <div
-            key={answerId}
-            ref={containerRef}
-            className="mkp-essay-readonly ruled-paper ruled-paper--readonly"
-            style={inlineControls ? { flex: 1, minWidth: 0 } : undefined}
-            contentEditable={false}
-            suppressContentEditableWarning
-            role="document"
-            aria-readonly="true"
-            aria-label="Student's answer (read only)"
-            onMouseUp={markingOption === 2 ? handleMouseUpOpt2 : () => setTimeout(autoMark, 0)}
-            onClick={handleContainerClick}
-            dangerouslySetInnerHTML={safeInner}
-          />
+          <div {...essayProps} key={answerId} />
         )}
       </RuledSheetFrame>
 
       {highlights.length > 0 && (
-        <div style={s.hlList}>
-          <p style={s.hlListTitle}>Marked points ({highlights.length})</p>
+        <div className="mk-points">
+          <div className="mk-points-head">Marked points ({highlights.length})</div>
           {highlights.map((h) => (
-            <div key={h.id} style={s.hlItem}>
-              <span style={s.hlItemDot} />
-              <span style={s.hlItemText}>"{h.text.slice(0, 70)}{h.text.length > 70 ? "…" : ""}"</span>
-              <div style={s.stepper}>
-                <button className="mkp-stepper-btn" style={s.stepperBtn} onClick={() => adjust(h.id, -1)} disabled={(h.mark || 0) <= 0}>−</button>
-                <span style={s.stepperVal}>+{h.mark}</span>
-                <button className="mkp-stepper-btn" style={s.stepperBtn} onClick={() => adjust(h.id, 1)} disabled={maxMarks != null && totalMarks >= maxMarks}>+</button>
-              </div>
-              <button onClick={() => removeMark(h.id)} style={s.hlItemRemove}>Remove</button>
+            <div key={h.id} className="mk-point" data-wrong={(h.mark || 0) <= 0 ? "true" : undefined}>
+              <span className="mk-point-dot" aria-hidden="true" />
+              <span className="mk-point-text" title={h.text}>“{h.text.slice(0, 70)}{h.text.length > 70 ? "…" : ""}”</span>
+              <span className="mk-stepper">
+                <button type="button" aria-label="One mark less" onClick={() => adjust(h.id, -1)} disabled={(h.mark || 0) <= 0}>−</button>
+                <span>+{h.mark}</span>
+                <button type="button" aria-label="One mark more" onClick={() => adjust(h.id, 1)} disabled={maxMarks != null && totalMarks >= maxMarks}>+</button>
+              </span>
+              <button type="button" className="mk-linkbtn" onClick={() => removeMark(h.id)}>Remove</button>
               {onReason && !h.prior && (
                 <input
+                  className="dc-input"
                   type="text"
                   value={h.reason || ""}
                   maxLength={500}
                   onChange={(e) => onReason(h.id, e.target.value)}
-                  placeholder={(h.mark || 0) > 0 ? "Why this point earned credit (optional — the student sees this)" : "Why this point was marked wrong (optional — the student sees this)"}
-                  style={s.hlReasonInput}
+                  placeholder={(h.mark || 0) > 0 ? "Why this point earned credit (optional, the student sees this)" : "Why this point is wrong (optional, the student sees this)"}
+                  aria-label="Reason for this point"
                 />
               )}
             </div>
@@ -1059,11 +678,9 @@ function RichEssayViewer({ answerId, html, highlights, maxMarks, onAdd, onRemove
   );
 }
 
-/* ═══════════════════════════════════════════════════════════
-   MAIN COMPONENT
-═══════════════════════════════════════════════════════════ */
-export default function Marking() {
-  useGlobalMarkingStyles();
+
+/* ═══ MAIN COMPONENT ═══ */
+export default function AllQuestionsMarking() {
   const isPhone = useIsPhone();
   const markingOption = useMarkingOption(); // 1 (default), 2 or 3 — set per teacher by the admin; 3 behaves like 1 with a different layout
   const { id: assessmentId } = useParams();
@@ -1152,7 +769,7 @@ export default function Marking() {
         if (!isMounted) return;
 
         if (data.length === 0) {
-          setError("There's nothing to mark here yet — no one has submitted this assessment.");
+          setError("Nothing to mark yet. No one has submitted this assessment.");
           setAllDone(false);
           setQueue([]);
           return;
@@ -1349,7 +966,7 @@ export default function Marking() {
         }
 
         if (restored) {
-          showToast("Picked up right where you left off", "info");
+          showToast("Your marking session was restored.", "info");
         }
         // Local cache/dirty-tracking can start reacting to state changes now
         // that the restore is done — see the effect below.
@@ -1357,7 +974,7 @@ export default function Marking() {
       } catch (err) {
         console.error("MARKING FETCH ERROR:", err.response?.data || err);
         if (isMounted) {
-          setError("Couldn't load these submissions. Give it another try.");
+          setError("These submissions could not be loaded. Try again.");
           setQueue([]);
         }
       } finally {
@@ -1597,7 +1214,7 @@ export default function Marking() {
   }, [current]);
 
   const handleLimitReached = useCallback(() => {
-    showToast("This question's full marks are already awarded", "info");
+    showToast("This question already has its full marks.", "info");
   }, [showToast]);
 
   /* ── MARK & ADVANCE ──
@@ -1616,7 +1233,7 @@ export default function Marking() {
       const now = Date.now();
       if (now - syncFailToastRef.current > 60000) {
         syncFailToastRef.current = now;
-        showToast("Can't reach the server right now — your marks are safe on this device and will sync automatically", "error");
+        showToast("The server is unreachable. Your marks are kept on this device and will sync automatically.", "error");
       }
       return false;
     }
@@ -1845,891 +1462,566 @@ export default function Marking() {
       }
     } catch (err) {
       console.error("SAVE ERROR:", err);
-      showToast(err?.response?.data?.message || err?.message || "Couldn't save — try again", "error");
+      showToast(err?.response?.data?.message || err?.message || "The marks could not be saved. Try again.", "error");
     } finally {
       setSaving(false);
     }
   };
 
-  /* ══════════════════════════════════════════ RENDER: phones blocked ══ */
+  const awardedNow = editableHlForCurrent.reduce((sum, h) => sum + (h.mark || 0), 0);
+  const markedCount = queue.length - remaining.length;
+
+  const reviewView = reviewOpen && (
+    <ReviewMarkedModal
+      items={markedForReview}
+      startIndex={reviewStart}
+      getHtml={(q) => essayHTML[q.id] ?? q.essay_answer}
+      getScore={(q) => scores[q.id] ?? (highlights[q.id] || []).reduce((sum, h) => sum + (Number(h.mark) || 0), 0)}
+      getRemark={(q) => remarks[q.id]}
+      getAnnotations={(q) => musicAnn[q.id]}
+      isFlagged={(q) => !!flags[q.id]}
+      onRemark={(q) => { setReviewOpen(false); goToAnswer(q); }}
+      onClose={() => setReviewOpen(false)}
+    />
+  );
+
+  const headerActions = (
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <Button Icon={Eye} onClick={() => { setReviewStart(0); setReviewOpen(true); }} disabled={markedForReview.length === 0} title="Go back through everything you have marked">
+        Review marked ({markedForReview.length})
+      </Button>
+      <Button variant="primary" Icon={saved ? Check : Save} loading={saving} disabled={saving} onClick={saveMarking}>
+        {saving ? "Saving…" : saved ? "Saved" : "Save marks"}
+      </Button>
+    </div>
+  );
+
+  const scoreMetric = { label: "Score awarded", value: totalScore, suffix: maxPossible > 0 ? ` / ${maxPossible}` : "", Icon: CheckCircle2 };
+
+  /* ══ RENDER: phones blocked ══ */
   if (isPhone) return <PhoneMarkingBlocked />;
 
-  /* ══════════════════════════════════════════ RENDER: loading ══ */
-  if (loading)
-    return (
-      <div className="mkp-root">
-        <div style={s.centered}>
-          <div style={s.spinner} />
-          <p style={{ color: "var(--text-secondary)", marginTop: 20, fontSize: 13.5, fontWeight: 600 }}>Gathering the submissions…</p>
-        </div>
-      </div>
-    );
+  /* ══ RENDER: loading ══ */
+  if (loading) return <StatusCard loading title="Loading submissions" message="Gathering the answers that need marking." />;
 
   if (error)
     return (
-      <div className="mkp-root">
-        <div style={s.errorBanner}>
-          <AlertTriangle size={20} style={{ flexShrink: 0 }} />
-          <span>{error}</span>
+      <Screen>
+        <style>{MK_CSS}</style>
+        <PageHeader title="Marking" desc="Essay answers for this assessment." Icon={PenLine} />
+        <div className="dc-inline" data-tone="danger" role="alert" style={{ marginTop: 0, marginBottom: 20 }}>
+          <AlertTriangle size={15} style={{ color: "var(--destructive)", flexShrink: 0 }} />
+          <span className="dc-inline-text">{error}</span>
         </div>
-        <AllocationStatsPanel assessmentId={assessmentId} queue={queue} markedCount={queue.length - remaining.length} />
-      </div>
+        <AllocationStatsPanel assessmentId={assessmentId} queue={queue} markedCount={markedCount} />
+      </Screen>
     );
 
-  /* ══════════════════════════════════════════ RENDER: Live Marking — all done ══ */
+  /* ══ Live marking: all done ══ */
   const liveMarkingDoneView = (
-      <>
-        <div className="mkp-topbar">
-          <div style={s.headingRow}>
-            <ClipboardCheck size={20} color="var(--primary)" />
-            <div>
-              <h2 style={s.heading}>Marking complete</h2>
-              <p style={s.subheading}>Every essay question in this batch has been marked.</p>
-            </div>
-          </div>
-          <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <button type="button" className="mkp-btn" style={s.reopenBtn} onClick={() => { setReviewStart(0); setReviewOpen(true); }} disabled={markedForReview.length === 0} title="Flip through everything you have marked">
-            Review marked ({markedForReview.length})
-          </button>
-          <SaveBtn saving={saving} saved={saved} onClick={saveMarking} />
-          </span>
-        </div>
-
-        <div className="mkp-stats-row">
-          <StatCard label="Submissions" value={submissions.length} />
-          <StatCard label="Questions marked" value={Object.keys(scores).length} />
-          <div style={s.statCard}>
-            <span style={s.statLabel}>Total score</span>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 2 }}>
-              <ScoreGauge value={totalScore} max={maxPossible} size={40} />
-              <span style={{ ...s.statValue, color: "var(--primary)" }}>
-                {totalScore}{maxPossible > 0 && <span style={{ color: "var(--text-muted)", fontSize: 14, fontWeight: 700 }}> / {maxPossible}</span>}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <AllocationStatsPanel assessmentId={assessmentId} queue={queue} markedCount={queue.length - remaining.length} />
-
-        {flaggedAnswers.length > 0 && (
-          <div style={s.flagCard}>
-            <p style={s.flagCardTitle}>
-              <Flag size={14} />
-              {flaggedAnswers.length} question{flaggedAnswers.length !== 1 ? "s" : ""} flagged for a second look
-            </p>
-            {flaggedAnswers.map((a) => (
-              <div key={a.id} style={s.flagRow}>
-                <span style={s.flagRowText}>
-                  Student {a._student_id ?? "?"} — {(a.question_text || "").slice(0, 70)}{(a.question_text || "").length > 70 ? "…" : ""}
-                </span>
-                <button onClick={() => reopenAnswer(a)} className="mkp-btn" style={s.reopenBtn}>Reopen</button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div style={s.doneCard} className="mkp-card">
-          <span className="mkp-stamp"><CheckCircle2 size={16} /> Graded</span>
-          <p style={s.doneTitle}>Nice work — that's everyone marked</p>
-          <p style={s.doneSub}>Save to lock in the scores for this batch.</p>
-          <button
-            onClick={saveMarking}
-            disabled={saving}
-            className="mkp-btn"
-            style={{ ...s.primaryBtn, ...(saved ? s.savedBtn : null), marginTop: 26, padding: "13px 40px", fontSize: 14.5, opacity: saving ? 0.6 : 1 }}
-          >
-            {saving ? "Saving…" : saved ? "✓ Marks saved" : "Save & finish"}
-          </button>
-        </div>
-      </>
-  );
-
-  /* ══════════════════════════════════════════ RENDER: Live Marking — active queue ══ */
-  const liveMarkingActiveView = (
     <>
-      <MarkingDeadlineBanner assessmentId={assessmentId} />
-      <div className="mkp-topbar">
-        <div style={s.headingRow}>
-          <ClipboardCheck size={20} color="var(--primary)" />
-          <div>
-            <h2 style={s.heading}>Marking panel</h2>
-            <p style={s.subheading}>
-              <span style={s.accentText}>{remaining.length}</span> question{remaining.length !== 1 ? "s" : ""} left to mark
-              {" · "}
-              <span style={s.accentText}>{submissions.length}</span> submission{submissions.length !== 1 ? "s" : ""}
-              {flaggedAnswers.length > 0 && <span style={{ color: "var(--warning)" }}> · {flaggedAnswers.length} flagged</span>}
-              {!saved && queue.length > 0 && <span style={{ color: "var(--text-muted)" }}> · unsaved changes</span>}
-            </p>
-          </div>
-        </div>
-        <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <button type="button" className="mkp-btn" style={s.reopenBtn} onClick={() => { setReviewStart(0); setReviewOpen(true); }} disabled={markedForReview.length === 0} title="Flip through everything you have marked">
-            Review marked ({markedForReview.length})
-          </button>
-          <SaveBtn saving={saving} saved={saved} onClick={saveMarking} />
-          </span>
-      </div>
-
-      {queue.length > 0 && (
-        <div style={s.progressTrack} className="mkp-progress-track">
-          <div className="mkp-progress-fill" style={{ ...s.progressFill, width: `${progressPct}%` }} />
-        </div>
-      )}
-
-      <div className="mkp-stats-row">
-        <StatCard label="Remaining" value={remaining.length} />
-        <StatCard label="Marked" value={queue.length - remaining.length} />
-        <div style={s.statCard}>
-          <span style={s.statLabel}>Score awarded</span>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 2 }}>
-            <ScoreGauge value={totalScore} max={maxPossible} size={38} />
-            <span style={{ ...s.statValue, color: "var(--primary)" }}>{totalScore}</span>
-          </div>
-        </div>
-      </div>
-
-      <AllocationStatsPanel assessmentId={assessmentId} queue={queue} markedCount={queue.length - remaining.length} />
-
-      <StudentRail stats={studentStats} currentSubmissionId={current?._submission_id} onJump={jumpToStudent} />
-
-      {remaining.length > 0 && (
-        <div style={s.dotRow}>
-          {remaining.map((a, i) => (
-            <button
-              key={a.id}
-              onClick={() => setCurrentIdx(i)}
-              title={`Q${i + 1} — Student ${a._student_id ?? "?"}`}
-              className={`mkp-dot${i === currentIdx ? " mkp-dot-current" : ""}${flags[a.id] ? " mkp-dot-flagged" : ""}`}
-              style={{
-                ...s.dot,
-                background: i === currentIdx ? "var(--primary)" : scores[a.id] != null ? "var(--success)" : "var(--border)",
-                border: `2px solid ${i === currentIdx ? "var(--primary-tint)" : "transparent"}`,
-                transform: i === currentIdx ? "scale(1.25)" : "scale(1)",
-              }}
-            />
-          ))}
-        </div>
-      )}
-
-      {!current ? (
-        <div style={s.emptyCard}>Nothing left in the queue right now.</div>
-      ) : (
-        <div style={s.qCard} className="mkp-card" key={current.id}>
-          <div className="mkp-qcard-head">
-            <div className="mkp-qcard-badges">
-              <span style={s.badge}>Q{currentIdx + 1}</span>
-              <span style={s.essayPill}>Essay</span>
-              <span style={s.studentPill}>Student {current._student_id ?? "?"}</span>
-            </div>
-
-            <div className="mkp-qcard-badges">
-              {current.max_marks != null && (
-                <span style={s.maxMarksBadge}>Out of {current.max_marks} mark{current.max_marks !== 1 ? "s" : ""}</span>
-              )}
-              <span style={s.awardedBadge}>Awarded: {editableHlForCurrent.reduce((sum, h) => sum + (h.mark || 0), 0)}</span>
-              <span style={s.remainingBadge}>
-                Left: {Math.max(0, (current.max_marks || 0) - editableHlForCurrent.reduce((sum, h) => sum + (h.mark || 0), 0))}
-              </span>
-            </div>
-          </div>
-
-          {/* ── Response toolbar — mirrors the KNEC marking screen's
-              Response #  ·  Flag as Irregularity  ·  Skip this response row ── */}
-          <div className="mkp-toolbar-row">
-            <span className="mkp-response-id">Response #: R{String(current.id).padStart(6, "0")}</span>
-            <button
-              onClick={() => toggleFlag(current.id)}
-              className={`mkp-btn mkp-flagbar-btn${flags[current.id] ? " active" : ""}`}
-              title="Flag for a second look (F)"
-            >
-              <Flag size={13} /> {flags[current.id] ? "Flagged as irregularity" : "Flag as Irregularity"}
-            </button>
-            <button onClick={goNext} disabled={currentIdx >= remaining.length - 1} className="mkp-btn mkp-skipbar-btn">
-              Skip this response
-            </button>
-          </div>
-
-          <FieldLabel>Question</FieldLabel>
-          {current.return_status === "pending" && (
-            <div role="note" style={{ margin: "0 0 10px", padding: "10px 12px", borderRadius: 10,
-              border: "1px solid var(--warning, #f59e0b)", background: "rgba(245,158,11,.12)", fontSize: 13, lineHeight: 1.5 }}>
-              <strong>Returned by admin — you marked this 0. Please take another look.</strong>
-              {current.return_note ? <div style={{ marginTop: 4 }}>{current.return_note}</div> : null}
-            </div>
+        <div className="mk-stack">
+          <MetricStrip items={[
+            { label: "Submissions", value: submissions.length, Icon: Users },
+            { label: "Answers marked", value: Object.keys(scores).length, Icon: ListChecks },
+            { ...scoreMetric, label: "Total score" },
+            { label: "Flagged", value: flaggedAnswers.length, Icon: Flag },
+          ]} />
+          <AllocationStatsPanel assessmentId={assessmentId} queue={queue} markedCount={markedCount} />
+          {flaggedAnswers.length > 0 && (
+            <Panel title="Flagged for a second look" Icon={Flag} desc={`${flaggedAnswers.length} answer${flaggedAnswers.length !== 1 ? "s" : ""}`}>
+              {flaggedAnswers.map((a) => (
+                <div key={a.id} className="mk-flagrow">
+                  <span style={{ minWidth: 0 }}>
+                    <b style={{ fontWeight: 600 }}>Student {a._student_id ?? "?"}</b>
+                    <span className="dc-muted"> · {(a.question_text || "").slice(0, 80)}{(a.question_text || "").length > 80 ? "…" : ""}</span>
+                  </span>
+                  <Button size="sm" Icon={RotateCcw} onClick={() => reopenAnswer(a)}>Reopen</Button>
+                </div>
+              ))}
+            </Panel>
           )}
-          <div style={s.questionBox}>{current.question_text}</div>
-
-          {/* ── Answer (left) · quick-mark stack (middle) · marking scheme (right) ── */}
-          <div className={`mkp-triptych${markingOption === 3 ? " mkp-triptych--opt3" : ""}`}>
-            <div>
-              <p className="mkp-answer-heading">answer</p>
-              <RichEssayViewer
-                markingOption={markingOption}
-                inlineControls={markingOption === 3 ? (
-                  <>
-                    <button
-                      type="button"
-                      className="mkp-btn mkp-quickmark full"
-                      title="Lock in the marked points and move on"
-                      onClick={() => {
-                        const awarded = editableHlForCurrent.reduce((sum, h) => sum + (h.mark || 0), 0);
-                        handleScoreChange(current.id, awarded, current.max_marks);
-                        markAndAdvance();
-                      }}
-                    >
-                      ✓
-                    </button>
-                    <button
-                      type="button"
-                      className="mkp-btn mkp-quickmark zero"
-                      title="Award zero and move on"
-                      onClick={() => {
-                        handleScoreChange(current.id, 0, current.max_marks);
-                        markAndAdvance(true);
-                      }}
-                    >
-                      ✗
-                    </button>
-                    <div className="mkp-score-fraction">
-                      {scores[current.id] ?? editableHlForCurrent.reduce((sum, h) => sum + (h.mark || 0), 0)}/{current.max_marks ?? "–"}
-                    </div>
-                  </>
-                ) : null}
-                answerId={current.id}
-                html={essayHTML[current.id] ?? toDisplayHTML(current.essay_answer || "")}
-                highlights={editableHlForCurrent}
-                maxMarks={current.max_marks}
-                onAdd={handleEssayAdd}
-                onRemove={handleEssayRemove}
-                onAdjust={handleEssayAdjust}
-                onReason={handleEssayReason}
-                onLimitReached={handleLimitReached}
-              />
-
-              {/* Music paper: the drawing is marked here with a red pen, not in the text viewer above */}
-              {hasDrawing(current.essay_answer) && (
-                <MusicMarkingPanel
-                  key={current.id}
-                  answerHtml={current.essay_answer}
-                  modelHtml={current.model_answer_sheet}
-                  overlays={musicAnn[current.id] || []}
-                  onChange={(next) => setMusicAnn((prev) => ({ ...prev, [current.id]: next }))}
-                />
-              )}
-
-              <FieldLabel>
-                Override score{current.max_marks != null ? ` (max ${current.max_marks})` : ""}
-                <span style={s.editorSubtitle}>optional — otherwise taken from the highlights above</span>
-              </FieldLabel>
-              <input
-                type="number"
-                min={0}
-                max={current.max_marks ?? undefined}
-                placeholder="Taken from highlights"
-                value={scores[current.id] ?? ""}
-                onChange={(e) => handleScoreChange(current.id, e.target.value, current.max_marks)}
-                style={s.input}
-              />
-            </div>
-
-            {markingOption !== 3 && (
-            <div className="mkp-triptych-controls">
-              <button
-                type="button"
-                className="mkp-btn mkp-quickmark full"
-                title="Lock in the marked points and move on"
-                onClick={() => {
-                  const awarded = editableHlForCurrent.reduce((sum, h) => sum + (h.mark || 0), 0);
-                  handleScoreChange(current.id, awarded, current.max_marks);
-                  markAndAdvance();
-                }}
-              >
-                ✓
-              </button>
-              <button
-                type="button"
-                className="mkp-btn mkp-quickmark zero"
-                title="Award zero and move on"
-                onClick={() => {
-                  handleScoreChange(current.id, 0, current.max_marks);
-                  markAndAdvance(true);
-                }}
-              >
-                ✗
-              </button>
-              <button
-                type="button"
-                className="mkp-btn mkp-quickmark review"
-                title="Repetition — award no mark and move on"
-                aria-label="Mark as repetition, award no mark"
-                onClick={() => {
-                  handleScoreChange(current.id, 0, current.max_marks);
-                  const note = "<p>Repetition — no mark awarded.</p>";
-                  const existing = remarks[current.id] || "";
-                  if (!/repetition/i.test(existing)) {
-                    handleRemarkChange(current.id, existing ? `${existing}${note}` : note);
-                  }
-                  markAndAdvance();
-                }}
-              >
-                R
-              </button>
-              <div className="mkp-score-fraction">
-                {scores[current.id] ?? editableHlForCurrent.reduce((sum, h) => sum + (h.mark || 0), 0)}/{current.max_marks ?? "–"}
-              </div>
-            </div>
-            )}
-
-            <div>
-              <p className="mkp-scheme-heading">Marking scheme</p>
-              <div style={s.guideBox}>
-                <div style={s.guideEyebrow}><BookOpen size={13} /> What a full-marks answer looks like</div>
-                <div style={s.guideBody}>{current.marking_guide || "No marking guide was set for this question."}</div>
-              </div>
-              {markingOption === 4 && (
-                <WordMatchHint item={current} strictness={wmStrictness} onStrictness={setWmStrictness} onApprove={approveMany} />
-              )}
-            </div>
-          </div>
-
-          <FieldLabel>Feedback for the student</FieldLabel>
-          <RichEditor value={remarks[current.id] || ""} onChange={(html) => handleRemarkChange(current.id, html)} />
-
-          <p className="mkp-nav-counter" style={{ ...s.navCounter, textAlign: "center", marginTop: 18 }}>
-            {currentIdx + 1} of {remaining.length} <span style={{ opacity: 0.8 }}>· ← → to move, Enter to mark, F to flag</span>
-          </p>
-
-          {/* ── Bottom action bar — Back / Skip / Save and Move Next,
-              mapped onto the same Previous / Skip / Mark&next / Save actions ── */}
-          <div className="mkp-actionbar">
-            <button onClick={goPrev} disabled={currentIdx === 0} className="mkp-btn mkp-actionbtn back" style={{ opacity: currentIdx === 0 ? 0.5 : 1 }}>
-              Back
-            </button>
-            <button onClick={goNext} disabled={currentIdx >= remaining.length - 1} className="mkp-btn mkp-actionbtn skip" style={{ opacity: currentIdx >= remaining.length - 1 ? 0.5 : 1 }}>
-              Skip
-            </button>
-            <button onClick={markAndAdvance} className="mkp-btn mkp-actionbtn done">
-              Save and Move Next
-            </button>
-            <SaveBtn saving={saving} saved={saved} onClick={saveMarking} small />
-          </div>
+          <Panel>
+            <EmptyState Icon={CheckCircle2} title="Everyone in this batch is marked" hint={saved ? "The marks are saved." : "Save to lock in the scores for this batch."}>
+              <Button variant="primary" Icon={saved ? Check : Save} loading={saving} disabled={saving} onClick={saveMarking}>
+                {saving ? "Saving…" : saved ? "Marks saved" : "Save and finish"}
+              </Button>
+            </EmptyState>
+          </Panel>
         </div>
-      )}
-
-      {queue.length > 0 && (
-        <div style={s.footer}>
-          <span style={{ color: "var(--text-secondary)", fontSize: 13.5, fontWeight: 600 }}>
-            Score so far: <strong style={{ color: "var(--text)", fontWeight: 800 }}>{totalScore}</strong>
-            {maxPossible > 0 && <span style={{ color: "var(--text-muted)" }}> / {maxPossible}</span>}
-          </span>
-          <SaveBtn saving={saving} saved={saved} onClick={saveMarking} small />
-        </div>
-      )}
     </>
   );
 
-  /* ══════════════════════════════════════════ RENDER: tab dispatch ══ */
-  return (
-    <div className="mkp-root">
-      <Toast toast={toast} onDismiss={dismissToast} />
-      <MarkingTabStrip active={activeTab} onSelect={setActiveTab} />
-      {reviewOpen && (
-        <ReviewMarkedModal
-          items={markedForReview}
-          startIndex={reviewStart}
-          getHtml={(q) => essayHTML[q.id] ?? q.essay_answer}
-          getScore={(q) => scores[q.id] ?? (highlights[q.id] || []).reduce((sum, h) => sum + (Number(h.mark) || 0), 0)}
-          getRemark={(q) => remarks[q.id]}
-          getAnnotations={(q) => musicAnn[q.id]}
-          isFlagged={(q) => !!flags[q.id]}
-          onRemark={(q) => { setReviewOpen(false); goToAnswer(q); }}
-          onClose={() => setReviewOpen(false)}
-        />
-      )}
-      
-      {activeTab === "DashBoard" && (
-        <DashboardTab
-          submissions={submissions}
-          queue={queue}
-          remaining={remaining}
-          dismissed={dismissed}
-          flaggedAnswers={flaggedAnswers}
-          totalScore={totalScore}
-          maxPossible={maxPossible}
-          progressPct={progressPct}
-          onGoTo={setActiveTab}
-        />
-      )}
-
-      {activeTab === "MarkingProgress" && (
-        <ProgressTab
-          queue={queue}
-          remaining={remaining}
-          submissions={submissions}
-          studentStats={studentStats}
-          progressPct={progressPct}
-          onGoTo={setActiveTab}
-        />
-      )}
-
-      {activeTab === "Review" && (
-        <ReviewTab
-          queue={queue}
-          dismissed={dismissed}
-          scores={scores}
-          highlights={highlights}
-          flags={flags}
-          onEdit={goToAnswer}
-          onFlip={(id) => { setReviewStart(Math.max(0, markedForReview.findIndex((m) => m.id === id))); setReviewOpen(true); }}
-        />
-      )}
-
-      {activeTab === "Flags" && (
-        <FlagsTab flaggedAnswers={flaggedAnswers} dismissed={dismissed} scores={scores} onJump={goToAnswer} />
-      )}
-
-      {activeTab === "Live Marking" && (allDone ? liveMarkingDoneView : liveMarkingActiveView)}
-
-      {markingOption === 4 ? (
-      <WordMatchSuggestions
-        items={remaining}
-        strictness={wmStrictness}
-        onStrictness={setWmStrictness}
-        onApprove={approveMany}
-        onOpen={(id) => {
-          const i = remaining.findIndex((q) => q.id === id);
-          if (i >= 0) { setCurrentIdx(i); window.scrollTo({ top: 0, behavior: "smooth" }); }
-        }}
-      />
-      ) : (
-        <AiMarkingTools assessmentId={assessmentId} />
-      )}
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════
-   SUB-COMPONENTS
-═══════════════════════════════════════════════════════════ */
-function SaveBtn({ saving, saved, onClick, small }) {
-  return (
+  const quickFull = (
     <button
-      onClick={onClick}
-      disabled={saving}
-      className="mkp-btn"
-      style={{
-        ...s.primaryBtn,
-        ...(saved ? s.savedBtn : null),
-        opacity: saving ? 0.6 : 1,
-        fontSize: small ? 12.5 : 13.5,
-        padding: small ? "8px 16px" : "10px 22px",
+      type="button"
+      className="mk-qm"
+      data-kind="full"
+      title="Keep the marked points and move on (Enter)"
+      aria-label="Keep the marked points and move on"
+      onClick={() => {
+        handleScoreChange(current.id, awardedNow, current.max_marks);
+        markAndAdvance();
       }}
     >
-      {saving ? (
-        <>
-          <Loader2 size={14} className="dash-spin" /> Saving…
-        </>
-      ) : saved ? (
-        <>
-          <CheckCircle2 size={14} /> Saved
-        </>
-      ) : (
-        "Save marks"
-      )}
+      <Check size={20} />
     </button>
   );
-}
-
-function StatCard({ label, value, accent }) {
-  return (
-    <div style={s.statCard}>
-      <span style={s.statLabel}>{label}</span>
-      <span style={{ ...s.statValue, color: accent ? "var(--primary)" : "var(--text)" }}>{value}</span>
-    </div>
+  const quickZero = (
+    <button
+      type="button"
+      className="mk-qm"
+      data-kind="zero"
+      title="Give zero and move on"
+      aria-label="Give zero and move on"
+      onClick={() => {
+        handleScoreChange(current.id, 0, current.max_marks);
+        markAndAdvance(true);
+      }}
+    >
+      <X size={20} />
+    </button>
   );
-}
-
-function FieldLabel({ children }) {
-  return <p style={s.fieldLabel}>{children}</p>;
-}
-
-/* Same orientation strip as the KNEC dashboard's DashBoard/MarkingProgress/
-   Review/Live Marking/Flags row (see the identical component in
-   Marking.jsx). All five tabs are live — DashBoard, MarkingProgress, Review
-   and Flags are read-only overview panels built from the same marking
-   state; Live Marking is the original question-by-question flow. */
-function MarkingTabStrip({ active = "Live Marking", onSelect }) {
-  const tabs = ["DashBoard", "MarkingProgress", "Review", "Live Marking", "Flags"];
-  return (
-    <div className="mkp-tabstrip">
-      {tabs.map((t) => (
-        <button
-          key={t}
-          type="button"
-          className={`mkp-tab${t === active ? " active" : ""}`}
-          onClick={() => onSelect && onSelect(t)}
-        >
-          {t}
-        </button>
-      ))}
+  const fraction = current ? (
+    <div className="mk-frac" aria-label="Score for this answer">
+      {scores[current.id] ?? awardedNow}/{current.max_marks ?? "–"}
     </div>
-  );
-}
+  ) : null;
 
-/* ═══════════════════════════════════════════════════════════
-   DASHBOARD TAB — how many responses still need marking, at a glance
-═══════════════════════════════════════════════════════════ */
-function DashboardTab({ submissions, queue, remaining, flaggedAnswers, totalScore, maxPossible, progressPct, onGoTo }) {
-  const markedCount = queue.length - remaining.length;
-  return (
-    <div className="mkp-card">
-      <div className="mkp-topbar">
-        <div style={s.headingRow}>
-          <LayoutDashboard size={20} color="var(--primary)" />
-          <div>
-            <h2 style={s.heading}>Dashboard</h2>
-            <p style={s.subheading}>Overview of this marking batch</p>
-          </div>
-        </div>
-        {remaining.length > 0 && (
-          <button className="mkp-btn" style={s.primaryBtn} onClick={() => onGoTo("Live Marking")}>
-            Continue marking <ArrowRight size={15} />
-          </button>
+  /* ══ Live marking: active queue ══ */
+  const liveMarkingActiveView = (
+    <>
+      <MarkingDeadlineBanner assessmentId={assessmentId} />
+
+      <div className="mk-stack">
+        <MetricStrip items={[
+          { label: "Remaining", value: remaining.length, Icon: ListChecks, foot: queue.length > 0 ? <ProgressBar value={progressPct} /> : null },
+          { label: "Marked", value: markedCount, suffix: queue.length ? ` of ${queue.length}` : "", Icon: CheckCircle2 },
+          scoreMetric,
+          { label: "Flagged", value: flaggedAnswers.length, Icon: Flag },
+        ]} />
+
+        <AllocationStatsPanel assessmentId={assessmentId} queue={queue} markedCount={markedCount} />
+
+        {(studentStats.length > 0 || remaining.length > 0) && (
+          <Panel title="Students" Icon={Users} desc="Jump to a student, or pick an answer from the queue.">
+            {studentStats.length > 0 && (
+              <div className="mk-rail" role="list">
+                {studentStats.map((st) => {
+                  const isCurrent = st.submissionId === current?._submission_id;
+                  const isComplete = st.total > 0 && st.marked === st.total;
+                  return (
+                    <button
+                      key={st.submissionId ?? st.studentId}
+                      type="button"
+                      role="listitem"
+                      className="mk-chip"
+                      aria-current={isCurrent ? "true" : undefined}
+                      data-done={isComplete ? "true" : undefined}
+                      onClick={() => jumpToStudent(st.submissionId)}
+                      title={`Student ${st.studentId ?? "?"}: ${st.marked} of ${st.total} marked`}
+                    >
+                      Student {st.studentId ?? "?"}
+                      <b>{isComplete ? <Check size={13} style={{ verticalAlign: -2 }} /> : `${st.marked}/${st.total}`}</b>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {remaining.length > 0 && (
+              <div className="mk-dots" aria-label="Answer queue">
+                {remaining.map((a, i) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className="mk-dot"
+                    onClick={() => setCurrentIdx(i)}
+                    aria-current={i === currentIdx ? "true" : undefined}
+                    data-scored={scores[a.id] != null ? "true" : undefined}
+                    data-flagged={flags[a.id] ? "true" : undefined}
+                    title={`Answer ${i + 1}, student ${a._student_id ?? "?"}`}
+                    aria-label={`Answer ${i + 1}, student ${a._student_id ?? "?"}`}
+                  />
+                ))}
+              </div>
+            )}
+          </Panel>
         )}
+
+        {!current ? (
+          <Panel><EmptyState Icon={ListChecks} title="Queue is empty" hint="Nothing is waiting to be marked right now." /></Panel>
+        ) : (
+          <Panel
+            key={current.id}
+            title={`Answer ${currentIdx + 1} of ${remaining.length}`}
+            Icon={PenLine}
+            desc={`Student ${current._student_id ?? "?"} · essay`}
+            actions={
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {current.max_marks != null && <Badge>Out of {current.max_marks}</Badge>}
+                <Badge tone="success">Awarded {awardedNow}</Badge>
+                <Badge>Left {Math.max(0, (current.max_marks || 0) - awardedNow)}</Badge>
+              </div>
+            }
+          >
+            <div className="mk-toolbar">
+              <code>Response R{String(current.id).padStart(6, "0")}</code>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Button size="sm" Icon={Flag} aria-pressed={!!flags[current.id]} onClick={() => toggleFlag(current.id)} title="Flag for a second look (F)" style={flags[current.id] ? { borderColor: "var(--warning)", color: "var(--warning)", background: "var(--warning-tint)" } : undefined}>
+                  {flags[current.id] ? "Flagged" : "Flag answer"}
+                </Button>
+                <Button size="sm" Icon={SkipForward} onClick={goNext} disabled={currentIdx >= remaining.length - 1}>Skip</Button>
+              </div>
+            </div>
+
+            {current.return_status === "pending" && (
+              <div className="dc-inline" data-tone="warning" role="note" style={{ marginTop: 0, marginBottom: 14 }}>
+                <AlertTriangle size={15} style={{ color: "var(--warning)", flexShrink: 0 }} />
+                <span className="dc-inline-text">
+                  <b style={{ fontWeight: 600 }}>Returned by the admin.</b> You gave this answer 0. Please look at it again.
+                  {current.return_note ? <><br />{current.return_note}</> : null}
+                </span>
+              </div>
+            )}
+
+            <p className="mk-col-label">Question</p>
+            <div className="mk-qbox">{current.question_text}</div>
+
+            <div className="mk-tri" data-opt3={markingOption === 3 ? "true" : undefined}>
+              <div>
+                <p className="mk-col-label">Student's answer</p>
+                <RichEssayViewer
+                  markingOption={markingOption}
+                  inlineControls={markingOption === 3 ? <>{quickFull}{quickZero}{fraction}</> : null}
+                  answerId={current.id}
+                  html={essayHTML[current.id] ?? toDisplayHTML(current.essay_answer || "")}
+                  highlights={editableHlForCurrent}
+                  maxMarks={current.max_marks}
+                  onAdd={handleEssayAdd}
+                  onRemove={handleEssayRemove}
+                  onAdjust={handleEssayAdjust}
+                  onReason={handleEssayReason}
+                  onLimitReached={handleLimitReached}
+                />
+
+                {hasDrawing(current.essay_answer) && (
+                  <MusicMarkingPanel
+                    key={current.id}
+                    answerHtml={current.essay_answer}
+                    modelHtml={current.model_answer_sheet}
+                    overlays={musicAnn[current.id] || []}
+                    onChange={(next) => setMusicAnn((prev) => ({ ...prev, [current.id]: next }))}
+                  />
+                )}
+
+                <div className="dc-field" style={{ marginTop: 16 }}>
+                  <label className="dc-field-label" htmlFor="mk-override">
+                    Override score{current.max_marks != null ? ` (max ${current.max_marks})` : ""}
+                  </label>
+                  <input
+                    id="mk-override"
+                    className="dc-input"
+                    type="number"
+                    min={0}
+                    max={current.max_marks ?? undefined}
+                    placeholder="Taken from the highlights"
+                    value={scores[current.id] ?? ""}
+                    onChange={(e) => handleScoreChange(current.id, e.target.value, current.max_marks)}
+                    style={{ maxWidth: 220 }}
+                  />
+                  <span className="dc-field-hint">Optional. Leave empty to use the highlighted points.</span>
+                </div>
+              </div>
+
+              {markingOption !== 3 && (
+                <div className="mk-controls" aria-label="Quick marks">
+                  {quickFull}
+                  {quickZero}
+                  <button
+                    type="button"
+                    className="mk-qm"
+                    data-kind="review"
+                    title="Repetition: give no mark and move on"
+                    aria-label="Mark as repetition, give no mark"
+                    onClick={() => {
+                      handleScoreChange(current.id, 0, current.max_marks);
+                      const note = "<p>Repetition. No mark awarded.</p>";
+                      const existing = remarks[current.id] || "";
+                      if (!/repetition/i.test(existing)) {
+                        handleRemarkChange(current.id, existing ? `${existing}${note}` : note);
+                      }
+                      markAndAdvance();
+                    }}
+                  >
+                    <Repeat size={18} />
+                  </button>
+                  {fraction}
+                </div>
+              )}
+
+              <div>
+                <p className="mk-col-label">Marking scheme</p>
+                <div className="mk-guide">
+                  <b><BookOpen size={13} />What a full-marks answer contains</b>
+                  <p>{current.marking_guide || "No marking guide was set for this question."}</p>
+                </div>
+                {markingOption === 4 && (
+                  <div style={{ marginTop: 14 }}>
+                    <WordMatchHint item={current} strictness={wmStrictness} onStrictness={setWmStrictness} onApprove={approveMany} />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="dc-field" style={{ marginTop: 20 }}>
+              <span className="dc-field-label">Feedback for the student</span>
+              <RichEditor value={remarks[current.id] || ""} onChange={(html) => handleRemarkChange(current.id, html)} />
+            </div>
+
+            <div className="mk-nav">
+              <div>
+                <Button Icon={ChevronLeft} onClick={goPrev} disabled={currentIdx === 0}>Previous</Button>
+                <Button Icon={SkipForward} onClick={goNext} disabled={currentIdx >= remaining.length - 1}>Skip</Button>
+              </div>
+              <span className="mk-kbd"><kbd>←</kbd> <kbd>→</kbd> move · <kbd>Enter</kbd> mark · <kbd>F</kbd> flag</span>
+              <div>
+                <Button Icon={saved ? Check : Save} loading={saving} disabled={saving} onClick={saveMarking}>{saved ? "Saved" : "Save"}</Button>
+                <Button variant="primary" onClick={markAndAdvance}>Mark and next <ChevronRight size={15} /></Button>
+              </div>
+            </div>
+          </Panel>
+        )}
+
       </div>
+    </>
+  );
 
-      <div style={s.dashGrid} className="mkp-dash-grid">
-        <div style={{ ...s.dashStat }}>
-          <span style={s.statLabel}>Responses to be marked</span>
-          <span style={{ ...s.dashStatValue, color: "var(--primary)" }}>{remaining.length}</span>
-        </div>
-        <div style={{ ...s.dashStat }}>
-          <span style={s.statLabel}>Marked so far</span>
-          <span style={{ ...s.dashStatValue, color: "var(--success)" }}>{markedCount}</span>
-        </div>
-        <div style={{ ...s.dashStat }}>
-          <span style={s.statLabel}>Flagged</span>
-          <span style={{ ...s.dashStatValue, color: "var(--warning)" }}>{flaggedAnswers.length}</span>
-        </div>
-        <div style={{ ...s.dashStat }}>
-          <span style={s.statLabel}>Submissions</span>
-          <span style={{ ...s.dashStatValue, color: "var(--info)" }}>{submissions.length}</span>
-        </div>
-      </div>
+  const TAB_LIST = [
+    { key: "DashBoard", label: "Overview", Icon: LayoutDashboard },
+    { key: "MarkingProgress", label: "Progress", Icon: TrendingUp },
+    { key: "Live Marking", label: "Live marking", Icon: PenLine, count: remaining.length || undefined },
+    { key: "Review", label: "Review", Icon: ListChecks },
+    { key: "Flags", label: "Flags", Icon: Flag, count: flaggedAnswers.length || undefined },
+  ];
 
-      <div style={s.dashSecondaryRow} className="mkp-dash-secondary">
-        <div style={s.qCard}>
-          <p style={s.hlListTitle}>Marking progress</p>
-          <div style={s.progressTrack} className="mkp-progress-track">
-            <div className="mkp-progress-fill" style={{ ...s.progressFill, width: `${progressPct}%` }} />
-          </div>
-          <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", fontWeight: 600 }}>
-            <span style={{ color: "var(--primary)", fontWeight: 800 }}>{progressPct}%</span> of responses marked
-          </p>
-          <button className="mkp-btn" style={{ ...s.reopenBtn, marginTop: 12 }} onClick={() => onGoTo("MarkingProgress")}>
-            View full progress
-          </button>
-        </div>
+  /* ══ RENDER: tab dispatch ══ */
+  return (
+    <Screen>
+      <style>{MK_CSS}</style>
+      <MarkToast toast={toast} onDismiss={dismissToast} />
+      {reviewView}
 
-        <div style={s.qCard}>
-          <p style={s.hlListTitle}>Score awarded</p>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <ScoreGauge value={totalScore} max={maxPossible} size={48} />
-            <span style={{ ...s.statValue, fontSize: 24, color: "var(--primary)" }}>
-              {totalScore}{maxPossible > 0 && <span style={{ color: "var(--text-muted)", fontSize: 15, fontWeight: 700 }}> / {maxPossible}</span>}
-            </span>
-          </div>
-          {flaggedAnswers.length > 0 && (
-            <button className="mkp-btn" style={{ ...s.reopenBtn, marginTop: 12 }} onClick={() => onGoTo("Flags")}>
-              Review {flaggedAnswers.length} flagged response{flaggedAnswers.length !== 1 ? "s" : ""}
-            </button>
+      <PageHeader
+        title={allDone ? "Marking complete" : "Marking"}
+        desc={
+          allDone ? "Every essay answer in this batch has a mark." : (
+            <>
+              {remaining.length} answer{remaining.length !== 1 ? "s" : ""} left · {submissions.length} submission{submissions.length !== 1 ? "s" : ""}
+              {flaggedAnswers.length > 0 && <> · {flaggedAnswers.length} flagged</>}
+              {!saved && queue.length > 0 && <> · unsaved changes</>}
+            </>
+          )
+        }
+        Icon={allDone ? CheckCircle2 : PenLine}
+        actions={headerActions}
+      />
+
+      <Tabs tabs={TAB_LIST} value={activeTab} onChange={setActiveTab} />
+
+      <div style={{ marginTop: 20 }}>
+        {activeTab === "DashBoard" && (
+          <DashboardTab
+            submissions={submissions}
+            queue={queue}
+            remaining={remaining}
+            flaggedAnswers={flaggedAnswers}
+            totalScore={totalScore}
+            maxPossible={maxPossible}
+            progressPct={progressPct}
+            onGoTo={setActiveTab}
+          />
+        )}
+
+        {activeTab === "MarkingProgress" && (
+          <ProgressTab queue={queue} remaining={remaining} studentStats={studentStats} progressPct={progressPct} onGoTo={setActiveTab} />
+        )}
+
+        {activeTab === "Review" && (
+          <ReviewTab
+            queue={queue}
+            dismissed={dismissed}
+            scores={scores}
+            highlights={highlights}
+            flags={flags}
+            onEdit={goToAnswer}
+            onFlip={(id) => { setReviewStart(Math.max(0, markedForReview.findIndex((m) => m.id === id))); setReviewOpen(true); }}
+          />
+        )}
+
+        {activeTab === "Flags" && (
+          <FlagsTab flaggedAnswers={flaggedAnswers} dismissed={dismissed} scores={scores} onJump={goToAnswer} />
+        )}
+
+        {activeTab === "Live Marking" && (allDone ? liveMarkingDoneView : liveMarkingActiveView)}
+
+        <div style={{ marginTop: 20 }}>
+          {markingOption === 4 ? (
+            <WordMatchSuggestions
+              items={remaining}
+              strictness={wmStrictness}
+              onStrictness={setWmStrictness}
+              onApprove={approveMany}
+              onOpen={(id) => {
+                const i = remaining.findIndex((q) => q.id === id);
+                if (i >= 0) { setCurrentIdx(i); window.scrollTo({ top: 0, behavior: "smooth" }); }
+              }}
+            />
+          ) : (
+            <AiMarkingTools assessmentId={assessmentId} />
           )}
         </div>
       </div>
+    </Screen>
+  );
+}
 
-      {queue.length === 0 && <div style={s.emptyCard}>There's nothing to mark in this batch yet.</div>}
+/* ═══ OVERVIEW TAB ═══ */
+function DashboardTab({ submissions, queue, remaining, flaggedAnswers, totalScore, maxPossible, progressPct, onGoTo }) {
+  const markedCount = queue.length - remaining.length;
+  if (queue.length === 0) {
+    return <Panel><EmptyState Icon={Inbox} title="Nothing to mark yet" hint="Answers appear here once students submit." /></Panel>;
+  }
+  return (
+    <div className="mk-stack">
+      <MetricStrip items={[
+        { label: "To be marked", value: remaining.length, Icon: ListChecks },
+        { label: "Marked", value: markedCount, Icon: CheckCircle2 },
+        { label: "Flagged", value: flaggedAnswers.length, Icon: Flag },
+        { label: "Submissions", value: submissions.length, Icon: Users },
+      ]} />
+      <div className="dc-grid dc-grid-main">
+        <Panel
+          title="Marking progress"
+          Icon={TrendingUp}
+          desc={`${progressPct}% of answers marked`}
+          actions={remaining.length > 0 ? <Button variant="primary" size="sm" onClick={() => onGoTo("Live Marking")}>Continue marking <ArrowRight size={14} /></Button> : null}
+        >
+          <ProgressBar value={progressPct} tone={progressPct >= 100 ? "success" : undefined} height={8} />
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, fontSize: 12.5, color: "var(--text-secondary)" }}>
+            <span>{markedCount} of {queue.length} marked</span>
+            <button type="button" className="mk-linkbtn" style={{ color: "var(--primary)" }} onClick={() => onGoTo("MarkingProgress")}>See progress by student</button>
+          </div>
+        </Panel>
+        <Panel title="Score awarded" Icon={CheckCircle2} style={{ alignSelf: "start" }}>
+          <div style={{ fontSize: 28, fontWeight: 600, color: "var(--text)", fontVariantNumeric: "tabular-nums" }}>
+            {totalScore}{maxPossible > 0 && <span style={{ fontSize: 15, color: "var(--text-muted)", fontWeight: 500 }}> / {maxPossible}</span>}
+          </div>
+          {flaggedAnswers.length > 0 && (
+            <Button size="sm" Icon={Flag} style={{ marginTop: 12 }} onClick={() => onGoTo("Flags")}>
+              Review {flaggedAnswers.length} flagged answer{flaggedAnswers.length !== 1 ? "s" : ""}
+            </Button>
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }
 
-/* ═══════════════════════════════════════════════════════════
-   MARKING PROGRESS TAB — percentage + an encouraging message
-═══════════════════════════════════════════════════════════ */
-function encouragingMessage(pct, remainingCount) {
-  if (remainingCount === 0) return "All done — every response has been marked. Fantastic work!";
-  if (pct === 0) return "Let's get started — every response marked is one step closer to done.";
-  if (pct < 25) return "Great start! Keep the momentum going.";
-  if (pct < 50) return "You're making solid progress — keep going!";
-  if (pct < 75) return "More than halfway there — you've got this!";
-  if (pct < 100) return "Almost there — just a little more to go!";
-  return "All done — fantastic work!";
-}
-
-function ProgressTab({ queue, remaining, submissions, studentStats, progressPct, onGoTo }) {
+/* ═══ PROGRESS TAB ═══ */
+function ProgressTab({ queue, remaining, studentStats, progressPct, onGoTo }) {
   const markedCount = queue.length - remaining.length;
   return (
-    <div className="mkp-card">
-      <div className="mkp-topbar">
-        <div style={s.headingRow}>
-          <TrendingUp size={20} color="var(--primary)" />
-          <div>
-            <h2 style={s.heading}>Marking progress</h2>
-            <p style={s.subheading}>{markedCount} of {queue.length} responses marked</p>
-          </div>
+    <Panel
+      title="Progress by student"
+      Icon={TrendingUp}
+      desc={`${markedCount} of ${queue.length} answers marked · ${progressPct}%`}
+      actions={remaining.length > 0 ? <Button variant="primary" size="sm" onClick={() => onGoTo("Live Marking")}>Continue marking <ArrowRight size={14} /></Button> : null}
+    >
+      <ProgressBar value={progressPct} tone={progressPct >= 100 ? "success" : undefined} height={8} />
+      {studentStats.length === 0 ? (
+        <EmptyState Icon={Users} title="No students yet" hint="Students appear here once they submit." />
+      ) : (
+        <div style={{ marginTop: 14 }} role="list">
+          {studentStats.map((st) => {
+            const done = st.total > 0 && st.marked === st.total;
+            return (
+              <div key={st.submissionId ?? st.studentId} className="mk-prow" role="listitem">
+                <b>Student {st.studentId ?? "?"}</b>
+                <ProgressBar value={st.marked} max={st.total || 1} tone={done ? "success" : undefined} />
+                <span>{st.marked}/{st.total}</span>
+              </div>
+            );
+          })}
         </div>
-        {remaining.length > 0 && (
-          <button className="mkp-btn" style={s.primaryBtn} onClick={() => onGoTo("Live Marking")}>
-            Continue marking <ArrowRight size={15} />
-          </button>
-        )}
-      </div>
-
-      <div style={s.progressHero}>
-        <ScoreGauge value={markedCount} max={queue.length} size={120} />
-        <p style={s.progressEncouragement}>{encouragingMessage(progressPct, remaining.length)}</p>
-      </div>
-
-      <div style={s.progressTrack} className="mkp-progress-track">
-        <div className="mkp-progress-fill" style={{ ...s.progressFill, width: `${progressPct}%` }} />
-      </div>
-
-      {studentStats.length > 0 && (
-        <>
-          <p style={{ ...s.hlListTitle, marginTop: 22 }}>By student</p>
-          <div style={s.studentTable}>
-            {studentStats.map((st) => {
-              const pct = st.total > 0 ? Math.round((st.marked / st.total) * 100) : 0;
-              const done = st.total > 0 && st.marked === st.total;
-              return (
-                <div key={st.submissionId ?? st.studentId} style={s.studentRow}>
-                  <span style={s.studentRowLabel}>Student {st.studentId ?? "?"}</span>
-                  <div style={s.progressTrack} className="mkp-progress-track">
-                    <div
-                      className="mkp-progress-fill"
-                      style={{ ...s.progressFill, width: `${pct}%`, background: done ? "var(--success)" : "var(--primary)" }}
-                    />
-                  </div>
-                  <span style={{ ...s.railLabel, minWidth: 64, textAlign: "right" }}>{st.marked}/{st.total}</span>
-                </div>
-              );
-            })}
-          </div>
-        </>
       )}
-    </div>
+    </Panel>
   );
 }
 
-/* ═══════════════════════════════════════════════════════════
-   REVIEW TAB — the marked questions, with a way to reopen one
-═══════════════════════════════════════════════════════════ */
+/* ═══ REVIEW TAB ═══ */
 function ReviewTab({ queue, dismissed, scores, highlights, flags, onEdit, onFlip }) {
   const markedItems = queue.filter((q) => dismissed.has(q.id));
   return (
-    <div className="mkp-card">
-      <div className="mkp-topbar">
-        <div style={s.headingRow}>
-          <ListChecks size={20} color="var(--primary)" />
-          <div>
-            <h2 style={s.heading}>Review</h2>
-            <p style={s.subheading}>{markedItems.length} question{markedItems.length !== 1 ? "s" : ""} marked so far</p>
-          </div>
-        </div>
-      </div>
-
+    <Panel title="Marked answers" Icon={ListChecks} desc={`${markedItems.length} answer${markedItems.length !== 1 ? "s" : ""} marked so far`}>
       {markedItems.length === 0 ? (
-        <div style={s.emptyCard}>
-          <Inbox size={22} style={{ marginBottom: 8, opacity: 0.6 }} />
-          <div>Nothing marked yet — marked questions will show up here for review.</div>
-        </div>
+        <EmptyState Icon={Inbox} title="Nothing marked yet" hint="Marked answers show up here so you can check them again." />
       ) : (
-        <div style={s.reviewList}>
-          {markedItems.map((q) => {
-            const awarded = scores[q.id] ?? (highlights[q.id] || []).reduce((sum, h) => sum + (Number(h.mark) || 0), 0);
-            return (
-              <div key={q.id} style={s.reviewRow}>
-                <div style={{ flex: 1, minWidth: 200 }}>
-                  <div style={s.reviewRowHead}>
-                    <span style={s.studentPill}>Student {q._student_id ?? "?"}</span>
-                    {flags[q.id] && (
-                      <span style={{ ...s.flagToggle, color: "var(--warning)", borderColor: "var(--warning)" }}>
-                        <Flag size={11} /> Flagged
+        <div className="dc-table-wrap" style={{ maxHeight: "none" }}>
+          <table className="dc-table" aria-label="Marked answers">
+            <thead>
+              <tr><th>Student</th><th>Question</th><th className="dc-num">Score</th><th aria-label="Actions" /></tr>
+            </thead>
+            <tbody>
+              {markedItems.map((q) => {
+                const awarded = scores[q.id] ?? (highlights[q.id] || []).reduce((sum, h) => sum + (Number(h.mark) || 0), 0);
+                return (
+                  <tr key={q.id}>
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      Student {q._student_id ?? "?"}
+                      {flags[q.id] && <Badge tone="warning" style={{ marginLeft: 8 }}><Flag size={11} />Flagged</Badge>}
+                    </td>
+                    <td style={{ color: "var(--text-secondary)" }}>{(q.question_text || "").slice(0, 90)}{(q.question_text || "").length > 90 ? "…" : ""}</td>
+                    <td className="dc-num">{awarded} / {q.max_marks ?? "–"}</td>
+                    <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
+                      <span style={{ display: "inline-flex", gap: 6 }}>
+                        <Button size="sm" Icon={Eye} onClick={() => onFlip && onFlip(q.id)}>View</Button>
+                        <Button size="sm" Icon={RotateCcw} onClick={() => onEdit(q)}>Edit</Button>
                       </span>
-                    )}
-                  </div>
-                  <span style={s.flagRowText}>
-                    {(q.question_text || "").slice(0, 90)}{(q.question_text || "").length > 90 ? "…" : ""}
-                  </span>
-                </div>
-                <span style={s.awardedBadge}>{awarded} / {q.max_marks ?? "–"}</span>
-                <button onClick={() => onFlip && onFlip(q.id)} className="mkp-btn" style={s.reopenBtn}>View</button>
-                <button onClick={() => onEdit(q)} className="mkp-btn" style={s.reopenBtn}>Edit</button>
-              </div>
-            );
-          })}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
-    </div>
+    </Panel>
   );
 }
 
-/* ═══════════════════════════════════════════════════════════
-   FLAGS TAB — every response flagged for a second look
-═══════════════════════════════════════════════════════════ */
+/* ═══ FLAGS TAB ═══ */
 function FlagsTab({ flaggedAnswers, dismissed, scores, onJump }) {
   return (
-    <div className="mkp-card">
-      <div className="mkp-topbar">
-        <div style={s.headingRow}>
-          <Flag size={20} color="var(--warning)" />
-          <div>
-            <h2 style={s.heading}>Flags</h2>
-            <p style={s.subheading}>{flaggedAnswers.length} response{flaggedAnswers.length !== 1 ? "s" : ""} flagged for a second look</p>
-          </div>
-        </div>
-      </div>
-
+    <Panel title="Flagged answers" Icon={Flag} desc={`${flaggedAnswers.length} answer${flaggedAnswers.length !== 1 ? "s" : ""} flagged for a second look`}>
       {flaggedAnswers.length === 0 ? (
-        <div style={s.emptyCard}>
-          <Flag size={22} style={{ marginBottom: 8, opacity: 0.6 }} />
-          <div>No responses are flagged right now.</div>
-        </div>
+        <EmptyState Icon={Flag} title="No flags" hint="Answers you flag while marking are listed here." />
       ) : (
-        <div style={s.flagCard}>
-          {flaggedAnswers.map((a) => {
-            const isMarked = dismissed.has(a.id);
-            return (
-              <div key={a.id} style={s.flagRow}>
-                <span style={s.flagRowText}>
-                  Student {a._student_id ?? "?"} — {(a.question_text || "").slice(0, 70)}{(a.question_text || "").length > 70 ? "…" : ""}
-                  {isMarked ? (
-                    <span style={{ color: "var(--success)", fontWeight: 700 }}> · marked ({scores[a.id] ?? 0}/{a.max_marks ?? "–"})</span>
-                  ) : (
-                    <span style={{ color: "var(--text-muted)" }}> · not marked yet</span>
-                  )}
-                </span>
-                <button onClick={() => onJump(a)} className="mkp-btn" style={s.reopenBtn}>
-                  {isMarked ? "Reopen" : "Mark now"}
-                </button>
-              </div>
-            );
-          })}
-        </div>
+        flaggedAnswers.map((a) => {
+          const isMarked = dismissed.has(a.id);
+          return (
+            <div key={a.id} className="mk-flagrow">
+              <span style={{ minWidth: 0 }}>
+                <b style={{ fontWeight: 600 }}>Student {a._student_id ?? "?"}</b>
+                <span className="dc-muted"> · {(a.question_text || "").slice(0, 80)}{(a.question_text || "").length > 80 ? "…" : ""}</span>
+              </span>
+              <span style={{ display: "inline-flex", gap: 10, alignItems: "center", flex: "none" }}>
+                {isMarked ? <Badge tone="success">Marked {scores[a.id] ?? 0}/{a.max_marks ?? "–"}</Badge> : <Badge>Not marked</Badge>}
+                <Button size="sm" onClick={() => onJump(a)}>{isMarked ? "Reopen" : "Mark now"}</Button>
+              </span>
+            </div>
+          );
+        })
       )}
-    </div>
+    </Panel>
   );
 }
-
-/* ═══════════════════════════════════════════════════════════
-   STYLES — every colour is a shared design token (same set the
-   Profile pages use), so light / dark switching is automatic.
-   Layout & responsive rules live in the injected stylesheet.
-═══════════════════════════════════════════════════════════ */
-const s = {
-  centered: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "60vh" },
-  spinner: { width: 36, height: 36, border: "3px solid var(--border)", borderTop: "3px solid var(--primary)", borderRadius: "50%", animation: "mkp-spin 0.8s linear infinite" },
-
-  headingRow: { display: "flex", alignItems: "center", gap: 8 },
-  heading: { margin: 0, fontSize: 22, fontWeight: 800, color: "var(--text)", letterSpacing: "-0.01em" },
-  subheading: { margin: "3px 0 0", fontSize: 13, color: "var(--text-secondary)", fontWeight: 500 },
-  accentText: { color: "var(--primary)", fontWeight: 800 },
-
-  progressTrack: { height: 6, borderRadius: 4, background: "var(--border)", marginBottom: 18 },
-  progressFill: { height: "100%", borderRadius: 4, transition: "width .4s cubic-bezier(.4,0,.2,1)" },
-
-  statCard: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "14px 18px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0, boxShadow: "var(--shadow-sm)" },
-  statLabel: { fontSize: 11, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 },
-  statValue: { fontSize: 22, fontWeight: 800, fontVariantNumeric: "tabular-nums" },
-
-  railChip: { background: "none", border: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 4, flexShrink: 0, padding: 0, fontFamily: "inherit" },
-  railLabel: { fontSize: 10.5, color: "var(--text-muted)", fontWeight: 700, fontVariantNumeric: "tabular-nums" },
-
-  dotRow: { display: "flex", flexWrap: "wrap", gap: 7, marginBottom: 20 },
-  dot: { width: 12, height: 12, borderRadius: "50%", cursor: "pointer", padding: 0 },
-
-  qCard: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "22px 24px", boxShadow: "var(--shadow)" },
-
-  badge: { background: "var(--primary-tint)", color: "var(--primary)", borderRadius: 6, padding: "4px 12px", fontSize: 13.5, fontWeight: 800 },
-  essayPill: { background: "var(--info-tint)", color: "var(--info)", borderRadius: 20, padding: "3px 10px", fontSize: 11, fontWeight: 700, letterSpacing: "0.03em" },
-  studentPill: { background: "var(--bg)", color: "var(--text-secondary)", border: "1px solid var(--border)", borderRadius: 20, padding: "3px 10px", fontSize: 11, fontWeight: 700 },
-  maxMarksBadge: { fontSize: 12, fontWeight: 600, color: "var(--text-secondary)", background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 6, padding: "3px 9px" },
-  awardedBadge: { background: "var(--success-tint)", color: "var(--success)", padding: "3px 10px", borderRadius: 6, fontSize: 12, fontWeight: 700 },
-  remainingBadge: { background: "var(--bg)", border: "1px solid var(--border)", color: "var(--text-secondary)", padding: "3px 10px", borderRadius: 6, fontSize: 12, fontWeight: 600 },
-  flagToggle: { display: "inline-flex", alignItems: "center", gap: 6, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text-secondary)", borderRadius: "var(--radius-sm)", padding: "5px 12px", fontSize: 12, fontWeight: 700 },
-
-  questionBox: { background: "var(--bg)", border: "1px solid var(--border)", padding: "14px 16px", borderRadius: "var(--radius-sm)", fontSize: 15, lineHeight: 1.65, color: "var(--text)" },
-
-  guideBox: { background: "var(--info-tint)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: "14px 16px", marginBottom: 4 },
-  guideEyebrow: { display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 800, color: "var(--info)", letterSpacing: "0.02em", marginBottom: 8 },
-  guideBody: { fontSize: 14, color: "var(--text)", lineHeight: 1.7, whiteSpace: "pre-wrap" },
-
-  essayOuter: { marginTop: 4 },
-  essayHeaderRow: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 12, flexWrap: "wrap" },
-  essayHint: { fontSize: 12, color: "var(--text-secondary)", fontWeight: 500, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" },
-  markMeter: { display: "flex", alignItems: "center", gap: 8 },
-  markMeterBar: { width: 80, height: 6, background: "var(--border)", borderRadius: 99, overflow: "hidden" },
-  markMeterFill: { height: "100%", borderRadius: 99, transition: "width 0.3s ease" },
-  markMeterLabel: { fontSize: 12, color: "var(--text-secondary)", whiteSpace: "nowrap", fontWeight: 700, fontVariantNumeric: "tabular-nums" },
-
-  essayText: { background: "var(--bg)", border: "1px solid var(--border)", padding: "16px 18px", borderRadius: "var(--radius-sm)", fontSize: 15, lineHeight: 1.9, color: "var(--text)", cursor: "text", minHeight: 140 },
-
-  hlList: { marginTop: 12, display: "flex", flexDirection: "column", gap: 6 },
-  hlListTitle: { fontSize: 11, color: "var(--text-secondary)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", margin: "0 0 6px" },
-  hlItem: { background: "var(--bg)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: "8px 12px", display: "flex", alignItems: "center", gap: 10, fontSize: 13, flexWrap: "wrap" },
-  hlItemDot: { width: 7, height: 7, borderRadius: "50%", background: "var(--warning)", flexShrink: 0 },
-  hlReasonInput: { flexBasis: "100%", width: "100%", boxSizing: "border-box", padding: "7px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--card)", color: "var(--text)", fontSize: 12.5, fontFamily: "inherit", outline: "none" },
-  hlItemText: { flex: 1, color: "var(--text-secondary)", fontStyle: "italic", minWidth: 120 },
-  stepper: { display: "flex", alignItems: "center", gap: 6, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 6, padding: "2px 4px" },
-  stepperBtn: { background: "none", border: "none", color: "var(--text)", width: 22, height: 22, borderRadius: 4, cursor: "pointer", fontSize: 14, lineHeight: 1, fontFamily: "inherit" },
-  stepperVal: { color: "var(--warning)", fontWeight: 800, fontSize: 12, minWidth: 24, textAlign: "center", fontVariantNumeric: "tabular-nums" },
-  hlItemRemove: { background: "var(--destructive-tint)", border: "1px solid transparent", color: "var(--destructive)", borderRadius: 6, padding: "3px 10px", cursor: "pointer", fontSize: 11.5, fontWeight: 700, fontFamily: "inherit" },
-
-  richWrap: { border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", overflow: "hidden", background: "var(--bg)" },
-  richToolbar: { display: "flex", alignItems: "center", gap: 2, padding: "6px 10px", background: "var(--card)", borderBottom: "1px solid var(--border)", flexWrap: "wrap" },
-  richBtn: { background: "none", border: "1px solid transparent", color: "var(--text-secondary)", cursor: "pointer", fontSize: 13, fontWeight: 600, padding: "4px 10px", borderRadius: 6, fontFamily: "inherit" },
-  richDivider: { width: 1, height: 18, background: "var(--border)", margin: "0 6px" },
-  richArea: { minHeight: 90, padding: "14px 16px", color: "var(--text)", fontSize: 14, lineHeight: 1.8, outline: "none", fontFamily: "inherit" },
-
-  input: { width: "100%", padding: "10px 12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text)", fontSize: 14, boxSizing: "border-box", fontFamily: "inherit", fontVariantNumeric: "tabular-nums" },
-
-  fieldLabel: { fontSize: 11, color: "var(--text-secondary)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", margin: "18px 0 6px", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" },
-  editorSubtitle: { fontWeight: 500, textTransform: "none", letterSpacing: 0, color: "var(--text-muted)", fontSize: 11.5 },
-
-  navCounter: { fontSize: 12.5, color: "var(--text-muted)", fontWeight: 500 },
-  navBtn: { background: "var(--card)", color: "var(--text-secondary)", border: "1px solid var(--border)", padding: "9px 18px", borderRadius: "var(--radius-sm)", fontSize: 13, fontWeight: 700 },
-  markDoneBtn: { background: "var(--primary)", color: "#fff", border: "none", padding: "10px 22px", borderRadius: "var(--radius-sm)", fontSize: 13.5, fontWeight: 700 },
-
-  primaryBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, background: "var(--primary)", color: "#fff", border: "1px solid transparent", borderRadius: "var(--radius-sm)", fontWeight: 700, whiteSpace: "nowrap" },
-  savedBtn: { background: "var(--success-tint)", color: "var(--success)", border: "1px solid var(--success)" },
-
-  footer: { display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16, padding: "14px 20px", background: "var(--card)", borderRadius: "var(--radius)", border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)", flexWrap: "wrap", gap: 10 },
-  emptyCard: { background: "var(--card)", padding: "40px 24px", borderRadius: "var(--radius)", textAlign: "center", color: "var(--text-muted)", fontWeight: 600, border: "1px solid var(--border)" },
-  errorBanner: { background: "var(--destructive-tint)", border: "1px solid var(--destructive)", padding: "16px 20px", borderRadius: "var(--radius)", display: "flex", gap: 12, alignItems: "center", color: "var(--destructive)", fontSize: 13.5, fontWeight: 600 },
-
-  doneCard: { textAlign: "center", padding: "64px 24px", background: "var(--card)", borderRadius: "var(--radius)", border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)", marginTop: 24 },
-  doneTitle: { fontSize: 22, fontWeight: 800, color: "var(--text)", margin: "22px 0 8px", letterSpacing: "-0.01em" },
-  doneSub: { fontSize: 14, color: "var(--text-secondary)", fontWeight: 500, margin: 0 },
-
-  flagCard: { background: "var(--warning-tint)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "16px 20px", marginBottom: 16 },
-  flagCardTitle: { display: "flex", alignItems: "center", gap: 8, margin: "0 0 10px", fontSize: 14, fontWeight: 800, color: "var(--warning)" },
-  flagRow: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "8px 0", borderTop: "1px solid var(--border)", flexWrap: "wrap" },
-  flagRowText: { fontSize: 13, color: "var(--text)", fontWeight: 500, flex: 1, minWidth: 160 },
-  reopenBtn: { background: "var(--card)", border: "1px solid var(--border)", color: "var(--primary)", borderRadius: "var(--radius-sm)", padding: "5px 12px", fontSize: 12, cursor: "pointer", fontWeight: 700 },
-
-  /* ── DashBoard / MarkingProgress / Review / Flags tab panels ── */
-  dashGrid: { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 18 },
-  dashStat: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "16px 18px", display: "flex", flexDirection: "column", gap: 6, boxShadow: "var(--shadow-sm)" },
-  dashStatValue: { fontSize: 28, fontWeight: 800, fontVariantNumeric: "tabular-nums" },
-  dashSecondaryRow: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 },
-
-  progressHero: { display: "flex", flexDirection: "column", alignItems: "center", gap: 14, padding: "20px 10px 26px", textAlign: "center" },
-  progressEncouragement: { margin: 0, fontSize: 16, fontWeight: 700, color: "var(--text)", maxWidth: 420 },
-
-  studentTable: { display: "flex", flexDirection: "column", gap: 10 },
-  studentRow: { display: "grid", gridTemplateColumns: "120px 1fr auto", alignItems: "center", gap: 12 },
-  studentRowLabel: { fontSize: 13, color: "var(--text-secondary)", fontWeight: 700 },
-
-  reviewList: { display: "flex", flexDirection: "column", gap: 10 },
-  reviewRow: { display: "flex", alignItems: "center", gap: 14, background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: "12px 16px", flexWrap: "wrap", boxShadow: "var(--shadow-sm)" },
-  reviewRowHead: { display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" },
-};

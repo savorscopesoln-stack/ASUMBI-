@@ -8,28 +8,63 @@ import jsPDF from "jspdf";
 import useSchoolSettings from "../../hooks/useSchoolSettings";
 import useGradingSystem from "../../hooks/useGradingSystem";
 import { getGradeForScore, getPassMark } from "../../utils/grading";
-import {
-  ResponsiveContainer,
-  BarChart,
-  XAxis,
-  YAxis,
-  Tooltip,
-  Bar,
-  Cell
-} from "recharts";
+import { ResponsiveContainer, BarChart, XAxis, YAxis, Tooltip, Bar, CartesianGrid } from "recharts";
+import { FileBarChart2, Download, Gauge, Percent, TrendingUp, TrendingDown, Lightbulb, BarChart3, Trophy, AlertTriangle, CheckCircle2, Info, FileText, ClipboardList } from "lucide-react";
+import { Screen, PageHeader, Panel, MetricStrip, Button, EmptyState } from "../../components/dashboard/DashboardKit";
 
-/* ================= GRADE =================
-   Sourced from Admin → E-Assessments → Grading System (see
-   hooks/useGradingSystem.js) instead of a local hard-coded scale —
-   keeps this in sync with reports.jsx and StudentReport.jsx. */
+const chartTick = { fontSize: 11, fill: "var(--text-muted)" };
+const tooltipStyle = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12, color: "var(--text)" };
+const TONE_ICON = { danger: AlertTriangle, warning: AlertTriangle, success: CheckCircle2, info: Info };
+const TONE_VAR = { danger: "var(--destructive)", warning: "var(--warning)", success: "var(--success)", info: "var(--info)" };
 
-/* ================= THEME TOKENS ================= */
-const theme = {
-  primary: "#7f1d1d", // maroon
-  accent: "#f59e0b",
-  danger: "#ef4444",
-  glass: "rgba(255,255,255,0.06)",
-};
+const TR_CSS = `
+.trp-list { list-style: none; margin: 0; padding: 0; }
+.trp-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; font-size: 13.5px; border-top: 1px solid var(--border); }
+.trp-list li:first-child { border-top: 0; padding-top: 0; }
+.trp-rank { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11.5px; font-weight: 600; background: var(--hover); color: var(--text-secondary); flex: none; }
+.trp-list b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.trp-insights { display: grid; gap: 10px; }
+.trp-insights .dc-inline { margin-top: 0; }
+.trp-sheet-wrap { overflow-x: auto; background: var(--hover); border-radius: var(--radius-sm); padding: 20px; }
+.trp-sheet { width: 794px; min-height: 1123px; margin: 0 auto; background: #fff; color: #111; padding: 48px; position: relative; overflow: hidden; font-family: "Times New Roman", Times, serif; box-shadow: var(--shadow-sm); box-sizing: border-box; }
+.trp-sheet h1, .trp-sheet h2, .trp-sheet h3, .trp-sheet h4, .trp-sheet p { color: #111; }
+.trp-wm { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-30deg); font-size: 84px; font-weight: 700; color: #000; opacity: .05; pointer-events: none; white-space: nowrap; }
+.trp-body { position: relative; }
+.trp-head { text-align: center; padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid #111; }
+.trp-crest { width: 56px; height: 56px; border-radius: 50%; border: 1px solid #111; display: inline-grid; place-items: center; font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+.trp-head h1 { margin: 0; font-size: 20px; text-transform: uppercase; letter-spacing: .02em; }
+.trp-head p { margin: 4px 0 0; font-size: 11.5px; color: #444; }
+.trp-head h3 { margin: 12px 0 0; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; }
+.trp-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; font-size: 12.5px; margin-bottom: 18px; }
+.trp-meta b { font-weight: 700; }
+.trp-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+.trp-sum div { border: 1px solid #bbb; padding: 10px; text-align: center; }
+.trp-sum h4 { margin: 0; font-size: 11px; font-weight: 400; text-transform: uppercase; letter-spacing: .06em; color: #444; }
+.trp-sum h2 { margin: 6px 0 0; font-size: 20px; }
+.trp-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.trp-tbl th, .trp-tbl td { border: 1px solid #bbb; padding: 6px 8px; text-align: left; }
+.trp-tbl th { background: #f2f2f2; font-weight: 700; }
+.trp-tbl td.n, .trp-tbl th.n { text-align: right; }
+.trp-key { margin-top: 16px; padding-top: 10px; border-top: 1px solid #bbb; font-size: 11.5px; }
+.trp-key h4 { margin: 0 0 4px; font-size: 12px; }
+.trp-key p { margin: 0; }
+.trp-signs { display: flex; justify-content: space-between; gap: 24px; margin-top: 56px; }
+.trp-signs div { flex: 1; text-align: center; font-size: 12px; }
+.trp-signs span { display: block; border-top: 1px solid #111; margin-bottom: 6px; }
+.trp-qr { display: flex; justify-content: center; margin-top: 28px; }
+`;
+
+const RankList = ({ rows, danger }) => (
+  <ol className="trp-list">
+    {rows.map((r, i) => (
+      <li key={r.student?.id ?? i}>
+        <span className="trp-rank">{i + 1}</span>
+        <span>{r.student?.name || "Unknown student"}</span>
+        <b style={danger ? { color: "var(--destructive)" } : undefined}>{fmt2(r.avg)}</b>
+      </li>
+    ))}
+  </ol>
+);
 
 /* ================= MAIN ================= */
 export default function TeacherReports() {
@@ -39,7 +74,7 @@ export default function TeacherReports() {
   const getGrade = (score) => getGradeForScore(score, gradingSystem).label;
   const principal = getOfficial("principal") || signatory;
   const [assessmentId, setAssessmentId] = useState("");
-  const [selectedSubject, setSelectedSubject] = useState(""); // ✅ NEW
+  const [selectedSubject, setSelectedSubject] = useState("");
   const [marks, setMarks] = useState([]);
   const [students, setStudents] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -54,6 +89,7 @@ export default function TeacherReports() {
  /* ================= LOAD ================= */
 useEffect(() => {
   (async () => {
+    try {
     const [a, sub, s] = await Promise.all([
       API.get("/assessments"),
       API.get("/subjects"),
@@ -62,7 +98,10 @@ useEffect(() => {
 
     setAssessments(a.data || []);
     setSubjects(sortSubjectsByCode(sub.data || []));
-    setStudents(s.data || []);     // ✅ FIXED
+    setStudents(s.data || []);
+    } catch (err) {
+      console.error("Error loading report data:", err);
+    }
   })();
 }, []);
 
@@ -72,9 +111,15 @@ useEffect(() => {
 
   const load = async () => {
     setLoading(true);
-    const res = await API.get(`/marks/${assessmentId}`);
-    setMarks(res.data || []);
-    setLoading(false);
+    try {
+      const res = await API.get(`/marks/${assessmentId}`);
+      setMarks(res.data || []);
+    } catch (err) {
+      console.error("Error loading marks:", err);
+      setMarks([]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   load();
@@ -94,7 +139,7 @@ const subjectMarks = useMemo(() => {
   if (!subjectObj) return [];
 
   return marks.filter((m) =>
-    String(m.subjectId) === String(subjectObj.id) // ✅ safer compare
+    String(m.subjectId) === String(subjectObj.id)
   );
 }, [marks, subjectObj]);
 
@@ -115,7 +160,7 @@ const reports = useMemo(() => {
 
     const student =
       students.find((s) => String(s.id) === String(id)) ||
-      students.find((s) => String(s._id) === String(id)); // ✅ fallback safe
+      students.find((s) => String(s._id) === String(id));
 
     return {
       student,
@@ -156,31 +201,35 @@ const insights = useMemo(() => {
 
   return [
     risk > 0
-      ? `⚠ ${risk} students are at academic risk`
-      : "All students are performing above pass level",
-
+      ? { tone: "danger", text: `${risk} student${risk === 1 ? " is" : "s are"} below the pass mark of ${passMark}.` }
+      : { tone: "success", text: "Every student is at or above the pass mark." },
     top > 0
-      ? `🏆 ${top} high-performing students detected`
-      : "No outstanding top performers yet",
-
+      ? { tone: "success", text: `${top} student${top === 1 ? "" : "s"} scored ${topBandMin} or more.` }
+      : { tone: "info", text: `No student has reached ${topBandMin} yet.` },
     analytics.passRate > 70
-      ? "📈 Strong overall class performance"
-      : "📉 Class needs intervention support",
+      ? { tone: "success", text: `Pass rate is ${analytics.passRate}%, a strong class result.` }
+      : { tone: "warning", text: `Pass rate is ${analytics.passRate}%. The class may need extra support.` },
   ];
 }, [reports, analytics, gradingSystem, passMark]);
-  /* ================= CHART ================= */
-  const subjectStats = useMemo(() => {
-    if (!subjectObj) return [];
+  /* ================= CHART: GRADE DISTRIBUTION ================= */
+  const gradeStats = useMemo(() => {
+    const counts = {};
+    const top = {};
+    reports.forEach((r) => { counts[r.grade] = (counts[r.grade] || 0) + 1; top[r.grade] = Math.max(top[r.grade] ?? -Infinity, r.avg); });
+    const order = (gradingSystem?.gradeBands?.length
+      ? [...gradingSystem.gradeBands].sort((a, b) => b.minScore - a.minScore).map((b) => b.label)
+      : Object.keys(counts).sort((a, b) => top[b] - top[a]));
+    const names = [...new Set([...order, ...Object.keys(counts)])];
+    return names.filter((n) => counts[n]).map((name) => ({ name, students: counts[name] }));
+  }, [reports, gradingSystem]);
 
-    const avg =
-      subjectMarks.reduce((s, m) => s + Number(m.score), 0) /
-      (subjectMarks.length || 1);
-
-    return [{ name: subjectObj.name, avg: round2(avg) }];
-  }, [subjectMarks, subjectObj]);
+  const ranked = useMemo(() => [...reports].sort((a, b) => b.avg - a.avg), [reports]);
+  const atRisk = useMemo(() => ranked.filter((r) => r.avg < passMark).reverse(), [ranked, passMark]);
+  const assessmentName = assessments.find((a) => String(a.id) === String(assessmentId))?.name;
 
   /* ================= PDF ================= */
   const printReport = async () => {
+    if (!reportRef.current) return;
     const canvas = await html2canvas(reportRef.current, {
       scale: 3,
       useCORS: true,
@@ -189,523 +238,156 @@ const insights = useMemo(() => {
 
     const pdf = new jsPDF("p", "mm", "a4");
     pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, 210, 297);
-    pdf.save(`${activeSubject}_OFFICIAL_REPORT.pdf`);
+    pdf.save(`${activeSubject || "subject"}-report.pdf`);
   };
 
-  /* ================= UI ================= */
+  const hasData = reports.length > 0;
+  const shortName = school?.shortName || "ASUMBI TTC";
+  const crest = (school?.shortName || school?.schoolName || "S").split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
+
   return (
-    <div style={styles.page}>
+    <Screen>
+      <style>{TR_CSS}</style>
+      <PageHeader
+        title="Subject report"
+        desc={activeSubject ? `${activeSubject}${assessmentName ? ` · ${assessmentName}` : ""}` : "Choose an assessment to see how your class performed."}
+        Icon={FileBarChart2}
+        actions={
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <select className="dc-select" style={{ width: "auto", minWidth: 200 }} aria-label="Assessment" value={assessmentId} onChange={(e) => setAssessmentId(e.target.value)}>
+              <option value="">Select assessment</option>
+              {assessments.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+            <select className="dc-select" style={{ width: "auto", minWidth: 200 }} aria-label="Subject" value={selectedSubject} onChange={(e) => setSelectedSubject(e.target.value)}>
+              <option value="">{teacherSubject ? `My subject (${teacherSubject})` : "My subject"}</option>
+              {subjects.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+            </select>
+            <Button variant="primary" Icon={Download} disabled={!hasData} onClick={printReport}>Download PDF</Button>
+          </div>
+        }
+      />
 
-      {/* HERO */}
-      <div style={styles.hero}>
-        <div>
-          <h1>🏫 School ERP Analytics</h1>
-          <p>{activeSubject} • Ministry-Grade Performance System</p>
+      <MetricStrip
+        loading={loading}
+        items={[
+          { label: "Class average", value: hasData ? fmt2(analytics.avg) : "—", Icon: Gauge, foot: hasData ? `Grade ${getGrade(analytics.avg)}` : "No marks yet" },
+          { label: "Pass rate", value: hasData ? `${analytics.passRate || 0}%` : "—", Icon: Percent, foot: `Pass mark ${passMark}` },
+          { label: "Highest", value: hasData ? fmt2(analytics.highest) : "—", Icon: TrendingUp, foot: ranked[0]?.student?.name || "—" },
+          { label: "Lowest", value: hasData ? fmt2(analytics.lowest) : "—", Icon: TrendingDown, foot: hasData ? `${analytics.total} students marked` : "—" },
+        ]}
+      />
+
+      {!assessmentId ? (
+        <Panel><EmptyState Icon={ClipboardList} title="Select an assessment" hint="Pick an assessment above to load marks for your subject." /></Panel>
+      ) : !loading && !hasData ? (
+        <Panel><EmptyState Icon={BarChart3} title="No marks for this subject" hint={`Nothing has been recorded for ${activeSubject || "this subject"} in this assessment.`} /></Panel>
+      ) : (
+        <>
+          <div className="dc-grid dc-grid-main" style={{ marginBottom: 20 }}>
+            <Panel title="Grade distribution" desc="Students per grade" Icon={BarChart3}>
+              <div style={{ height: 260 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={gradeStats} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                    <CartesianGrid stroke="var(--border)" vertical={false} />
+                    <XAxis dataKey="name" tick={chartTick} axisLine={false} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={chartTick} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--hover)" }} />
+                    <Bar dataKey="students" name="Students" fill="var(--primary-solid)" radius={[6, 6, 0, 0]} maxBarSize={56} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </Panel>
+            <Panel title="Summary" Icon={Lightbulb} style={{ alignSelf: "start" }}>
+              <div className="trp-insights">
+                {insights.map((it, idx) => {
+                  const I = TONE_ICON[it.tone] || Info;
+                  return (
+                    <div key={idx} className="dc-inline" data-tone={it.tone}>
+                      <I size={15} style={{ color: TONE_VAR[it.tone], flexShrink: 0 }} />
+                      <span className="dc-inline-text">{it.text}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </Panel>
+          </div>
+
+          <div className="dc-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", marginBottom: 20 }}>
+            <Panel title="Top performers" Icon={Trophy}>
+              <RankList rows={ranked.slice(0, 5)} />
+            </Panel>
+            <Panel title="Below pass mark" desc={`Average under ${passMark}`} Icon={AlertTriangle}>
+              {atRisk.length ? <RankList rows={atRisk} danger /> : <EmptyState Icon={CheckCircle2} title="No one below the pass mark" />}
+            </Panel>
+          </div>
+        </>
+      )}
+
+      <Panel title="Official report" desc="This sheet is what Download PDF saves." Icon={FileText}>
+        <div className="trp-sheet-wrap" data-no-export>
+          <div ref={reportRef} className="trp-sheet">
+            <div className="trp-wm">{shortName} OFFICIAL</div>
+            <div className="trp-body">
+              <div className="trp-head">
+                {school?.logoUrl ? <img src={school.logoUrl} alt="" style={{ width: 56, height: 56, objectFit: "contain", marginBottom: 8 }} /> : <div className="trp-crest">{crest}</div>}
+                <h1>{school?.schoolName || "ASUMBI TEACHERS TRAINING COLLEGE"}</h1>
+                <p>
+                  {[school?.address, school?.phone && `Tel: ${school.phone}`, school?.email].filter(Boolean).join(" | ") || "P.O BOX XXX - KENYA | TEL: 07XX XXX XXX | EMAIL: info@asumbi.ac.ke"}
+                </p>
+                <h3>Teacher performance report</h3>
+              </div>
+
+              <div className="trp-meta">
+                <div><b>Teacher:</b> {user.name || "—"}</div>
+                <div><b>Subject:</b> {activeSubject || "—"}</div>
+                <div><b>Assessment:</b> {assessmentName || "N/A"}</div>
+                <div><b>Students:</b> {analytics.total || 0}</div>
+                <div><b>Average score:</b> {hasData ? `${fmt2(analytics.avg)}%` : "—"}</div>
+                <div><b>Pass rate:</b> {analytics.passRate || 0}%</div>
+                <div><b>Highest:</b> {analytics.highest ?? "—"}</div>
+                <div><b>Lowest:</b> {analytics.lowest ?? "—"}</div>
+              </div>
+
+              <div className="trp-sum">
+                <div><h4>Class average</h4><h2>{hasData ? `${fmt2(analytics.avg)}%` : "—"}</h2></div>
+                <div><h4>Students</h4><h2>{analytics.total || 0}</h2></div>
+                <div><h4>Pass rate</h4><h2>{analytics.passRate || 0}%</h2></div>
+                <div><h4>Grade</h4><h2>{hasData ? getGrade(analytics.avg) : "—"}</h2></div>
+              </div>
+
+              <table className="trp-tbl">
+                <thead><tr><th className="n" style={{ width: 40 }}>#</th><th>Student name</th><th className="n">Score</th><th>Grade</th></tr></thead>
+                <tbody>
+                  {reports.length ? reports.map((r, i) => (
+                    <tr key={i}><td className="n">{i + 1}</td><td>{r.student?.name}</td><td className="n">{fmt2(r.avg)}</td><td>{r.grade}</td></tr>
+                  )) : <tr><td colSpan={4} style={{ textAlign: "center", color: "#666" }}>No marks recorded</td></tr>}
+                </tbody>
+              </table>
+
+              <div className="trp-key">
+                <h4>Grading key</h4>
+                <p>
+                  {(gradingSystem?.gradeBands?.length ? [...gradingSystem.gradeBands].sort((a, b) => b.minScore - a.minScore) : [])
+                    .map((b) => `${b.minScore}+ ${b.label}`)
+                    .join(" | ") || "As set in the school grading system."}
+                </p>
+              </div>
+
+              <div className="trp-signs">
+                <div><span />Class teacher</div>
+                <div><span />Head of department</div>
+                {signatories.length > 0
+                  ? signatories.map((s) => <div key={s.id}><span />{s.title}</div>)
+                  : <div><span />{principal?.title || "Principal"}</div>}
+              </div>
+
+              <div className="trp-qr">
+                <QRCode value={JSON.stringify({ teacher: user.name, subject: activeSubject, avg: analytics.avg, students: analytics.total })} size={110} />
+              </div>
+            </div>
+          </div>
         </div>
-
-        <div style={styles.actions}>
-
-          {/* ASSESSMENT */}
-          <select
-            value={assessmentId}
-            onChange={(e) => setAssessmentId(e.target.value)}
-            style={styles.select}
-          >
-            <option value="">Select Assessment</option>
-            {assessments.map((a) => (
-              <option key={a.id} value={a.id}>{a.name}</option>
-            ))}
-          </select>
-
-          {/* SUBJECT FILTER (NEW) */}
-          <select
-            value={selectedSubject}
-            onChange={(e) => setSelectedSubject(e.target.value)}
-            style={styles.select}
-          >
-            <option value="">Teacher Subject</option>
-            {subjects.map((s) => (
-              <option key={s.id} value={s.name}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-
-          <button onClick={printReport} style={styles.button}>
-            Generate Official Report
-          </button>
-        </div>
-      </div>
-
-      {/* KPI */}
-      <div style={styles.kpiGrid}>
-        <KPI title="Average" value={fmt2(analytics.avg)} />
-        <KPI title="Pass Rate" value={`${analytics.passRate || 0}%`} />
-        <KPI title="Highest" value={analytics.highest} />
-        <KPI title="Lowest" value={analytics.lowest} />
-      </div>
-
-      {/* INSIGHTS */}
-      <div style={styles.glassCard}>
-        <h3>🧠 AI Academic Insights</h3>
-        {insights.map((i, idx) => (
-          <p key={idx} style={{ opacity: 0.85 }}>{i}</p>
-        ))}
-      </div>
-
-      {/* CHART */}
-      <div style={styles.glassCard}>
-        <h3>📊 Performance Analytics</h3>
-
-        <ResponsiveContainer width="100%" height={260}>
-          <BarChart data={subjectStats}>
-            <XAxis dataKey="name" stroke="#ccc" />
-            <YAxis stroke="#ccc" />
-            <Tooltip />
-            <Bar dataKey="avg" radius={[8, 8, 0, 0]}>
-              {subjectStats.map((_, i) => (
-                <Cell key={i} fill={theme.primary} />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-
-      {/* TABLE */}
-      <div style={styles.grid}>
-        <div style={styles.glassCard}>
-          <h3>🏆 Top Performers</h3>
-          {reports.sort((a, b) => b.avg - a.avg).slice(0, 5).map((r, i) => (
-            <Row key={i} name={r.student?.name} value={fmt2(r.avg)} />
-          ))}
-        </div>
-
-        <div style={styles.glassCard}>
-          <h3>⚠ At Risk</h3>
-          {reports.filter(r => r.avg < 40).map((r, i) => (
-            <Row key={i} name={r.student?.name} value={fmt2(r.avg)} danger />
-          ))}
-        </div>
-      </div>
-
-      {/* ================= REPORT ================= */}
-{/* ================= REPORT ================= */}
-<div ref={reportRef} style={printStyles.page}>
-
-  {/* WATERMARK */}
-  <div style={printStyles.watermark}>{(school?.shortName || "ASUMBI TTC")} OFFICIAL</div>
-
-  {/* ================= HEADER ================= */}
-  <div style={printStyles.header}>
-
-    <div style={printStyles.logoRow}>
-      <div style={printStyles.logoCircle}>🎓</div>
-
-      <div>
-        <h1 style={printStyles.title}>
-          {school?.schoolName || "ASUMBI TEACHERS TRAINING COLLEGE"}
-        </h1>
-
-        <p style={printStyles.subtitle}>
-          {[school?.address, school?.phone && `Tel: ${school.phone}`, school?.email]
-            .filter(Boolean)
-            .join(" | ") || "P.O BOX XXX - KENYA | TEL: 07XX XXX XXX | EMAIL: info@asumbi.ac.ke"}
-        </p>
-
-        <h3 style={printStyles.reportTitle}>
-          TEACHER OFFICIAL PERFORMANCE REPORT
-        </h3>
-      </div>
-    </div>
-
-    <hr style={printStyles.hr} />
-  </div>
-
-  {/* ================= REPORT META ================= */}
-  <div style={printStyles.metaGrid}>
-
-    <div><b>Teacher Name:</b> {user.name}</div>
-    <div><b>Subject:</b> {activeSubject}</div>
-    <div><b>Assessment:</b> {assessmentId || "N/A"}</div>
-    <div><b>Total Students:</b> {analytics.total}</div>
-    <div><b>Average Score:</b> {fmt2(analytics.avg)}%</div>
-    <div><b>Highest:</b> {analytics.highest}</div>
-    <div><b>Lowest:</b> {analytics.lowest}</div>
-    <div><b>Pass Rate:</b> {analytics.passRate || 0}%</div>
-
-  </div>
-
-  {/* ================= PERFORMANCE SUMMARY ================= */}
-  <div style={printStyles.summaryBox}>
-
-    <div style={printStyles.summaryCard}>
-      <h4>Class Performance</h4>
-      <h2>{fmt2(analytics.avg)}%</h2>
-    </div>
-
-    <div style={printStyles.summaryCard}>
-      <h4>Students</h4>
-      <h2>{analytics.total}</h2>
-    </div>
-
-    <div style={printStyles.summaryCard}>
-      <h4>Pass Rate</h4>
-      <h2>{analytics.passRate || 0}%</h2>
-    </div>
-
-    <div style={printStyles.summaryCard}>
-      <h4>Grade</h4>
-      <h2>{getGrade(analytics.avg)}</h2>
-    </div>
-
-  </div>
-
-  {/* ================= TABLE ================= */}
-  <div style={printStyles.tableWrap}>
-
-    <table style={printStyles.table}>
-
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Student Name</th>
-          <th>Score</th>
-          <th>Grade</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        {reports.map((r, i) => (
-          <tr key={i}>
-            <td>{i + 1}</td>
-            <td>{r.student?.name}</td>
-            <td>{fmt2(r.avg)}</td>
-            <td>{r.grade}</td>
-          </tr>
-        ))}
-      </tbody>
-
-    </table>
-  </div>
-
-  {/* ================= GRADING LEGEND ================= */}
-  <div style={printStyles.legend}>
-    <h4>Grading Key</h4>
-    <p>
-      {(gradingSystem?.gradeBands?.length
-        ? [...gradingSystem.gradeBands].sort((a, b) => b.minScore - a.minScore)
-        : []
-      )
-        .map((b) => `${b.minScore}+ ${b.label}`)
-        .join(" | ")}
-    </p>
-  </div>
-
-  {/* ================= SIGNATURES ================= */}
-  <div style={printStyles.signatures}>
-
-    <div style={printStyles.signBlock}>
-      <div style={printStyles.line}></div>
-      <p>Class Teacher</p>
-    </div>
-
-    <div style={printStyles.signBlock}>
-      <div style={printStyles.line}></div>
-      <p>Head of Department</p>
-    </div>
-
-    {/* One block per official flagged as a signatory in School Settings
-        (in rank/order), or the single Principal fallback if none are set. */}
-    {signatories.length > 0 ? (
-      signatories.map((s) => (
-        <div style={printStyles.signBlock} key={s.id}>
-          <div style={printStyles.line}></div>
-          <p>{s.title}</p>
-        </div>
-      ))
-    ) : (
-      <div style={printStyles.signBlock}>
-        <div style={printStyles.line}></div>
-        <p>{principal?.title || "Principal"}</p>
-      </div>
-    )}
-
-  </div>
-
-  {/* ================= QR ================= */}
-  <div style={printStyles.qr}>
-    <QRCode
-      value={JSON.stringify({
-        teacher: user.name,
-        subject: activeSubject,
-        avg: analytics.avg,
-        students: analytics.total
-      })}
-      size={120}
-    />
-  </div>
-
-</div>
-    </div>
+      </Panel>
+    </Screen>
   );
 }
-
-/* ================= COMPONENTS ================= */
-function KPI({ title, value }) {
-  return (
-    <div style={styles.kpi}>
-      <h4>{title}</h4>
-      <h2>{value || 0}</h2>
-    </div>
-  );
-}
-
-function Row({ name, value, danger }) {
-  return (
-    <div style={styles.row}>
-      <span>{name}</span>
-      <b style={{ color: danger ? theme.danger : "#fff" }}>{value}</b>
-    </div>
-  );
-}
-
-/* ================= STYLES ================= */
-const styles = {
-  page: {
-    padding: 20,
-    minHeight: "100vh",
-    background: "radial-gradient(circle at top,#1a0b0b,#000)",
-    color: "#fff",
-    fontFamily: "Poppins"
-  },
-
-  hero: { display: "flex", justifyContent: "space-between" },
-
-  actions: { display: "flex", gap: 10 },
-
-  select: {
-    padding: 10,
-    borderRadius: 10,
-    background: "#111",
-    color: "#fff",
-    border: "1px solid #333"
-  },
-
-  button: {
-    background: theme.primary,
-    color: "#fff",
-    border: "none",
-    padding: "10px 14px",
-    borderRadius: 10
-  },
-
-  kpiGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))",
-    gap: 10
-  },
-  summaryBox: {
-  display: "grid",
-  gridTemplateColumns: "repeat(4,1fr)",
-  gap: 10,
-  marginTop: 15,
-},
-
-summaryCard: {
-  border: "1px solid #ddd",
-  padding: 10,
-  textAlign: "center",
-  borderRadius: 6,
-  background: "#f8fafc",
-},
-
-tableWrap: {
-  marginTop: 15,
-},
-
-legend: {
-  marginTop: 15,
-  fontSize: 12,
-  borderTop: "1px solid #ccc",
-  paddingTop: 10,
-},
-
-qr: {
-  marginTop: 20,
-  display: "flex",
-  justifyContent: "center",
-},
-
-  kpi: {
-    background: "rgba(255,255,255,0.06)",
-    padding: 16,
-    borderRadius: 16
-  },
-
-  glassCard: {
-    marginTop: 15,
-    padding: 16,
-    borderRadius: 16,
-    background: "rgba(255,255,255,0.05)",
-    backdropFilter: "blur(12px)"
-  },
-
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(250px,1fr))",
-    gap: 10
-  },
-
-  row: {
-    display: "flex",
-    justifyContent: "space-between",
-    padding: 8
-  }
-};
-
-const printStyles = {
-  page: {
-    background: "#fff",
-    color: "#000",
-    padding: 40,
-    position: "relative",
-    overflow: "hidden",
-    fontFamily: "Times New Roman",
-  },
-
-  /* ================= WATERMARK (FIXED) ================= */
-  watermark: {
-    position: "absolute",
-    top: "50%",
-    left: "50%",
-    transform: "translate(-50%, -50%) rotate(-30deg)",
-    fontSize: 90,
-    fontWeight: 700,
-    color: "#000",
-    opacity: 0.06,
-    zIndex: 0,
-    pointerEvents: "none",
-    whiteSpace: "nowrap",
-  },
-
-  /* ================= CONTENT LAYER ================= */
-  content: {
-    position: "relative",
-    zIndex: 1,
-  },
-
-  /* ================= HEADER ================= */
-  header: {
-    textAlign: "center",
-    marginBottom: 20,
-    borderBottom: "2px solid #000",
-  },
-
-  logoRow: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 15,
-    marginBottom: 10,
-  },
-
-  logoBox: {
-    width: 60,
-    height: 60,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  logoCircle: {
-    width: 55,
-    height: 55,
-    borderRadius: "50%",
-    background: "#0b3d91",
-    color: "#fff",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: 22,
-    fontWeight: "bold",
-  },
-
-  title: {
-    margin: 0,
-    fontSize: 20,
-    fontWeight: "bold",
-  },
-
-  subtitle: {
-    margin: 0,
-    fontSize: 11,
-    opacity: 0.8,
-  },
-
-  reportTitle: {
-    marginTop: 10,
-    fontSize: 16,
-    fontWeight: "bold",
-    letterSpacing: 1,
-  },
-
-  date: {
-    fontSize: 12,
-    marginTop: 5,
-  },
-
-  hr: {
-    border: "1px solid #000",
-    marginTop: 10,
-  },
-
-  /* ================= STAMP ================= */
-  stamp: {
-    position: "absolute",
-    right: 40,
-    top: 160,
-    border: "2px dashed #000",
-    borderRadius: 8,
-    padding: 10,
-    fontSize: 10,
-    textAlign: "center",
-    opacity: 0.6,
-  },
-
-  /* ================= META ================= */
-  metaGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(2, 1fr)",
-    gap: 8,
-    fontSize: 12,
-    marginBottom: 15,
-  },
-
-  /* ================= TABLE ================= */
-  table: {
-    width: "100%",
-    borderCollapse: "collapse",
-    fontSize: 12,
-  },
-
-  /* ================= SIGNATURES ================= */
-  signatures: {
-    marginTop: 50,
-    display: "flex",
-    justifyContent: "space-between",
-  },
-
-  signBlock: {
-    textAlign: "center",
-    width: "30%",
-  },
-
-  line: {
-    borderTop: "1px solid #000",
-    marginBottom: 5,
-  },
-
-  meta: { fontSize: 12, marginTop: 10 },
-
-  signature: { marginTop: 40, textAlign: "center" }
-};
