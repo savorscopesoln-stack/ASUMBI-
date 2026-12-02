@@ -30,10 +30,11 @@ import API from "../api";
        units in a lighter weight ("12d 04h 31m 09s"). Under 3 days it turns
        amber; it stays below the NavBar (UI_RULES §3) and still does not take
        layout space or block clicks around it.
-     • Trial-ended notice: still the reviewed exception in UI_RULES (ALLOW:
-       the trial-ended notice) — but restyled as the dashboard's centred status
-       card: lock icon, plain title and message, and a kit-style "Sign out"
-       button that gets focus, so a keyboard user can leave straight away.
+     • Trial-ended notice: now an opaque full-screen page (UI_RULES §2) instead
+       of a dimmed popup over the greyed app — so it no longer needs the ALLOW
+       exception. The dashboard's centred status card sits on it: lock icon,
+       plain title and message, and a "Sign out" button that gets focus, so a
+       keyboard user can leave straight away. #root is still greyed + inert.
    Exports (unchanged): default TrialBanner, named splitRemaining(ms). */
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -56,24 +57,32 @@ export function splitRemaining(ms) {
   };
 }
 
+/* The trial-ended screen is an OPAQUE full-screen page (UI_RULES §2) — no dimmed backdrop. */
+const LOCK_PAGE = {
+  position: "fixed", inset: 0, zIndex: 3000, overflowY: "auto",
+  display: "flex", alignItems: "center", justifyContent: "center", padding: 16,
+  background: "var(--bg, #F7F7F5)",
+  fontFamily: "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif",
+};
+
 const CSS = `
 .trb-wrap { position: fixed; top: calc(var(--navbar-h, 0px) + 8px); left: 0; right: 0; z-index: 2000; display: flex; justify-content: center; padding: 0 8px; pointer-events: none; }
 .trb-pill { --trb-tint: var(--info-tint, #EFF6FF); pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
   padding: 5px 12px 5px 10px; border-radius: 999px; font: 500 12.5px/1.4 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  color: var(--info, #1D4ED8); background: var(--card, #fff); box-shadow: inset 0 0 0 999px var(--trb-tint), 0 2px 8px rgba(16,24,40,.10);
+  color: var(--info, #1D4ED8); background: var(--card, #fff); box-shadow: 0 2px 8px #1018281a; position: relative; isolation: isolate;
   border: 1px solid color-mix(in srgb, var(--info, #1D4ED8) 30%, transparent); }
 .trb-pill[data-tone="warning"] { --trb-tint: var(--warning-tint, #FFFBEB); color: var(--warning, #92400E); border-color: color-mix(in srgb, var(--warning, #B45309) 35%, transparent); }
 .trb-pill[data-tone="danger"] { --trb-tint: var(--destructive-tint, #FEF2F2); color: var(--destructive, #B91C1C); border-color: color-mix(in srgb, var(--destructive, #B91C1C) 35%, transparent); }
+/* opaque tint: the card colour underneath, the (possibly translucent) tone tint on top */
+.trb-pill::before { content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: 0; border-radius: inherit; background: var(--trb-tint); z-index: -1; }
 .trb-pill svg { flex-shrink: 0; }
 .trb-label { color: var(--text-secondary, #475569); }
 .trb-time { font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: .01em; }
 .trb-time small { font-size: 11px; font-weight: 500; opacity: .75; margin: 0 3px 0 1px; }
 .trb-time small:last-child { margin-right: 0; }
 
-.trb-lock { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(90,90,90,.25);
-  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
 .trb-card { width: min(440px, 100%); box-sizing: border-box; text-align: center; padding: 32px 28px; border-radius: var(--radius, 14px);
-  background: var(--card, #fff); color: var(--text, #111827); border: 1px solid var(--border, #E5E7EB); box-shadow: 0 12px 40px rgba(16,24,40,.22); }
+  background: var(--card, #fff); color: var(--text, #111827); border: 1px solid var(--border, #E5E7EB); box-shadow: var(--shadow-sm, 0 1px 2px #0000000f); }
 .trb-icon { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px;
   background: var(--destructive-tint, #FEF2F2); color: var(--destructive, #B91C1C); }
 .trb-title { margin: 0 0 6px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
@@ -154,9 +163,14 @@ export default function TrialBanner() {
 
   if (locked) {
     // portalled to <body>, outside #root, so the greying/inert on #root doesn't apply to the message itself
-    // (UI_RULES ALLOW list: the trial-ended notice)
     return createPortal(
-      <div className="trb-lock" role="alertdialog" aria-modal="true" aria-labelledby="trial-ended-title" aria-describedby="trial-ended-msg">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="trial-ended-title"
+        aria-describedby="trial-ended-msg"
+        style={LOCK_PAGE}
+      >
         <style>{CSS}</style>
         <div className="trb-card">
           <span className="trb-icon" aria-hidden="true"><Lock size={20} /></span>
