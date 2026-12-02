@@ -1,11 +1,14 @@
 // Landing page CSS (v3, animated). § is replaced by the page's root class.
 // Motion is CSS-first; [data-reveal] items only hide once JS adds .fx-on, so the
 // prerendered HTML is always fully visible. Everything is off for reduced motion.
+// UI_RULES §1: no coloured accent bars on cards or section titles (removed: the top bars on
+// .facts / .mod / .card and the bar above section titles; .hero-rule is now a plain spacer).
+// Maroon is the app's brand maroon #8B1E2D (was #8B1E2D), same as theme-color and the dashboard.
 export const LANDING_CSS = `
     @import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Manrope:wght@400;500;600;700;800&display=swap');
-    @property --brand{ syntax:'<color>'; inherits:true; initial-value:#7A1B36; }
+    @property --brand{ syntax:'<color>'; inherits:true; initial-value:#8B1E2D; }
 
-    §{ --maroon:#7A1B36; --maroon-2:#9B2148; --maroon-deep:#4A0E22; --ink:#161A26; --body:#2B3144; --muted:#4A5266; --paper:#F7F3EE; --cream:#FBF7F2;
+    §{ --maroon:#8B1E2D; --maroon-2:#9B2148; --maroon-deep:#4A0E22; --ink:#161A26; --body:#2B3144; --muted:#4A5266; --paper:#F7F3EE; --cream:#FBF7F2;
       --line:rgba(22,26,38,.12); --gold:#D9A63A; --gold-2:#F7D77A; --gold-3:#B5801A; --brass:#8C6B2A;
       --ease:cubic-bezier(.16,1,.3,1); --pop:cubic-bezier(.34,1.56,.64,1);
       --head:'Montserrat','Segoe UI',system-ui,sans-serif;
@@ -44,14 +47,14 @@ export const LANDING_CSS = `
     § .btn{ position:relative; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; gap:9px; min-height:46px; padding:12px 22px; border-radius:999px; font-weight:800; font-size:16px; text-decoration:none; border:2px solid transparent; cursor:pointer; white-space:nowrap; transition:background .25s,transform .3s var(--ease),border-color .25s,box-shadow .3s,color .25s; }
     § .btn:hover{ transform:translateY(-2px); }
     § .btn svg{ width:19px; height:19px; flex:none; }
-    § .btn-maroon{ background:var(--maroon); color:#fff; border-color:var(--maroon); } § .btn-maroon:hover{ background:var(--maroon-deep); border-color:var(--maroon-deep); box-shadow:0 10px 24px -10px rgba(122,27,54,.7); }
+    § .btn-maroon{ background:var(--maroon); color:#fff; border-color:var(--maroon); } § .btn-maroon:hover{ background:var(--maroon-deep); border-color:var(--maroon-deep); box-shadow:0 10px 24px -10px rgba(139,30,45,.7); }
     § .btn-wa{ background:#25D366; color:#06260F; border-color:#25D366; } § .btn-wa:hover{ background:#1fbd5a; border-color:#1fbd5a; box-shadow:0 10px 24px -10px rgba(37,211,102,.8); }
-    § .btn-line{ color:var(--maroon); border-color:rgba(122,27,54,.28); background:rgba(255,255,255,.75); } § .btn-line:hover{ border-color:var(--maroon); background:#fff; }
+    § .btn-line{ color:var(--maroon); border-color:rgba(139,30,45,.28); background:rgba(255,255,255,.75); } § .btn-line:hover{ border-color:var(--maroon); background:#fff; }
     § .btn-xl{ min-height:62px; padding:16px 40px; font-size:20px; letter-spacing:.2px; }
     § .btn-xl svg{ width:22px; height:22px; }
     § .btn-pulse{ animation:dvlBtnPulse 2s ease-out infinite; }
     § .btn-pulse:hover{ animation-play-state:paused; }
-    @keyframes dvlBtnPulse{ 0%{ box-shadow:0 0 0 0 rgba(122,27,54,.55); transform:scale(1); } 50%{ transform:scale(1.04); } 70%{ box-shadow:0 0 0 18px rgba(122,27,54,0); } 100%{ box-shadow:0 0 0 0 rgba(122,27,54,0); transform:scale(1); } }
+    @keyframes dvlBtnPulse{ 0%{ box-shadow:0 0 0 0 rgba(139,30,45,.55); transform:scale(1); } 50%{ transform:scale(1.04); } 70%{ box-shadow:0 0 0 18px rgba(139,30,45,0); } 100%{ box-shadow:0 0 0 0 rgba(139,30,45,0); transform:scale(1); } }
     § .btn-gold{ padding:8px 24px 8px 8px; color:var(--maroon-deep); font-style:italic; background:linear-gradient(180deg,#FFE7A3,var(--gold) 55%,var(--gold-3)); box-shadow:0 12px 28px -10px rgba(181,128,26,.75), inset 0 1px 0 rgba(255,255,255,.7); }
     § .btn-gold::after{ content:""; position:absolute; inset:0; background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.75) 50%,transparent 70%); transform:translateX(-120%); animation:dvlSheen 4s ease-in-out 2s infinite; pointer-events:none; }
     § .btn-gold:hover{ box-shadow:0 18px 36px -10px rgba(181,128,26,.85), inset 0 1px 0 rgba(255,255,255,.7); }
@@ -67,7 +70,7 @@ export const LANDING_CSS = `
     § .hero-bg .glow{ position:absolute; border-radius:50%; filter:blur(60px); opacity:.55; }
     § .hero-bg .glow-a{ width:520px; height:520px; left:-160px; top:-160px; background:radial-gradient(circle,#FFE7B0 0%,transparent 70%); animation:dvlDrift 14s ease-in-out infinite alternate; }
     § .hero-bg .glow-b{ width:420px; height:420px; left:30%; bottom:-200px; background:radial-gradient(circle,rgba(155,33,72,.22) 0%,transparent 70%); animation:dvlDrift 18s ease-in-out infinite alternate-reverse; }
-    § .hero-bg .grid-lines{ position:absolute; inset:0; background-image:linear-gradient(rgba(122,27,54,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(122,27,54,.05) 1px,transparent 1px); background-size:48px 48px; -webkit-mask-image:radial-gradient(70% 60% at 25% 40%,#000 0%,transparent 75%); mask-image:radial-gradient(70% 60% at 25% 40%,#000 0%,transparent 75%); }
+    § .hero-bg .grid-lines{ position:absolute; inset:0; background-image:linear-gradient(rgba(139,30,45,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(139,30,45,.05) 1px,transparent 1px); background-size:48px 48px; -webkit-mask-image:radial-gradient(70% 60% at 25% 40%,#000 0%,transparent 75%); mask-image:radial-gradient(70% 60% at 25% 40%,#000 0%,transparent 75%); }
     § .waves{ position:absolute; inset:0; width:100%; height:100%; }
     § .waves-mob{ display:none; }
     § .wave-fill{ transform-origin:100% 50%; animation:dvlWaveIn 1.3s var(--ease) .1s both; }
@@ -84,11 +87,11 @@ export const LANDING_CSS = `
     § .hero-text > *{ animation:dvlRise .9s var(--ease) both; }
     § .hero-text > :nth-child(2){ animation-delay:.12s; } § .hero-text > :nth-child(3){ animation-delay:.3s; } § .hero-text > :nth-child(4){ animation-delay:.38s; }
     § .hero-text > :nth-child(5){ animation-delay:.5s; } § .hero-text > :nth-child(6){ animation-delay:.62s; } § .hero-text > :nth-child(7){ animation-delay:.72s; }
-    § .eyebrow{ display:inline-flex; align-items:center; gap:10px; padding:7px 16px 7px 12px; border-radius:999px; background:#fff; border:1px solid rgba(217,166,58,.45); box-shadow:0 6px 18px -10px rgba(122,27,54,.4); font:700 italic 14.5px var(--head); color:var(--maroon); margin-bottom:18px; }
+    § .eyebrow{ display:inline-flex; align-items:center; gap:10px; padding:7px 16px 7px 12px; border-radius:999px; background:#fff; border:1px solid rgba(217,166,58,.45); box-shadow:0 6px 18px -10px rgba(139,30,45,.4); font:700 italic 14.5px var(--head); color:var(--maroon); margin-bottom:18px; }
     § .eyebrow .dot{ width:9px; height:9px; border-radius:50%; background:var(--gold); box-shadow:0 0 0 0 rgba(217,166,58,.6); animation:dvlPing 2.2s ease-out 1.2s infinite; }
     § .hero h1{ font-size:clamp(34px,3.7vw,56px); line-height:1.05; letter-spacing:-.03em; color:var(--maroon); max-width:17ch; }
     § .hero h1 .gold{ display:block; font-weight:900; }
-    § .hero-rule{ display:block; height:5px; width:min(380px,70%); margin:18px 0 16px; border-radius:99px; background:linear-gradient(90deg,var(--maroon),var(--gold) 60%,transparent); transform-origin:left; animation:dvlGrow 1s var(--ease) .45s both !important; }
+    § .hero-rule{ display:block; height:0; margin:20px 0 0; background:none; }
     § .hero .lede{ max-width:50ch; font-size:clamp(17px,1.3vw,20px); line-height:1.7; color:var(--body); font-weight:500; }
     § .hero-ctas{ display:flex; gap:12px; flex-wrap:wrap; margin-top:26px; }
     § .hero-proof{ display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin-top:22px; font-size:14px; font-weight:700; color:var(--muted); }
@@ -102,7 +105,7 @@ export const LANDING_CSS = `
     § .hero-visual{ position:relative; align-self:end; height:clamp(520px,calc(100svh - 100px),780px); min-height:500px; }
     § .depth{ translate:calc(var(--mx) * var(--depth,0) * 18px) calc(var(--my) * var(--depth,0) * 14px); transition:translate .6s var(--ease); }
     § .orb{ position:absolute; left:50%; top:44%; width:min(92%,620px); aspect-ratio:1; transform:translate(-50%,-50%); animation:dvlFade 1.2s ease .4s both; }
-    § .orb .core{ position:absolute; inset:14%; border-radius:50%; background:radial-gradient(circle at 40% 35%,rgba(255,228,160,.85) 0%,rgba(217,166,58,.35) 38%,rgba(122,27,54,0) 70%); animation:dvlPulse 5s ease-in-out infinite; }
+    § .orb .core{ position:absolute; inset:14%; border-radius:50%; background:radial-gradient(circle at 40% 35%,rgba(255,228,160,.85) 0%,rgba(217,166,58,.35) 38%,rgba(139,30,45,0) 70%); animation:dvlPulse 5s ease-in-out infinite; }
     § .orb .ring{ position:absolute; border-radius:50%; }
     § .orb .r1{ inset:6%; border:2px dashed rgba(247,215,122,.55); animation:dvlSpin 40s linear infinite; }
     § .orb .r2{ inset:0; background:conic-gradient(from 0deg,transparent 0 70%,rgba(247,215,122,.9) 85%,transparent 100%); -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px)); mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px)); animation:dvlSpin 9s linear infinite; }
@@ -146,7 +149,7 @@ export const LANDING_CSS = `
       § .hero .particles{ left:0; top:40%; }
       § .hero-grid{ grid-template-columns:minmax(0,1fr); min-height:0; text-align:center; }
       § .hero-text{ margin:0 auto; padding:40px 0 8px; }
-      § .hero h1{ margin:0 auto; } § .hero-rule{ margin-left:auto; margin-right:auto; transform-origin:center; background:linear-gradient(90deg,transparent,var(--maroon),var(--gold),transparent); }
+      § .hero h1{ margin:0 auto; }
       § .hero .lede{ margin:0 auto; } § .hero-ctas,§ .hero-proof,§ .hero-proof ul{ justify-content:center; }
       § .hero-visual{ height:min(82vw,620px); min-height:380px; width:min(100%,560px); margin:0 auto; }
       § .btn{ width:100%; } § .nav .btn{ width:auto; }
@@ -175,15 +178,12 @@ export const LANDING_CSS = `
     § .sec-head{ max-width:780px; margin-bottom:clamp(32px,4vw,52px); }
     § .sec-head.center{ margin-left:auto; margin-right:auto; text-align:center; }
     § .sec-head h2{ font-size:clamp(30px,3.3vw,48px); line-height:1.12; }
-    § .sec-head h2::before{ content:""; display:block; width:46px; height:4px; border-radius:4px; background:linear-gradient(90deg,var(--maroon),var(--gold)); margin-bottom:18px; transform-origin:left; transition:transform .9s var(--ease) .25s; }
-    § .sec-head.center h2::before{ margin-left:auto; margin-right:auto; transform-origin:center; }
     § .sec-head p{ margin-top:14px; font-size:clamp(17px,1.2vw,19px); color:var(--muted); line-height:1.75; }
 
     /* dark (maroon) sections */
-    § .dark{ overflow:hidden; color:#F3EAEE; background:radial-gradient(80% 120% at 100% 0%,#9B2148 0%,transparent 55%),radial-gradient(70% 100% at 0% 100%,#2E0614 0%,transparent 60%),linear-gradient(135deg,#7A1B36,#4A0E22); }
+    § .dark{ overflow:hidden; color:#F3EAEE; background:radial-gradient(80% 120% at 100% 0%,#9B2148 0%,transparent 55%),radial-gradient(70% 100% at 0% 100%,#2E0614 0%,transparent 60%),linear-gradient(135deg,#8B1E2D,#4A0E22); }
     § .dark h2,§ .dark h3{ color:#fff; }
     § .dark .sec-head p,§ .dark p{ color:rgba(255,255,255,.82); }
-    § .dark .sec-head h2::before{ background:linear-gradient(90deg,var(--gold-2),var(--gold-3)); }
     § .dark .kicker{ color:var(--gold-2); } § .dark .kicker::before{ background:linear-gradient(90deg,var(--gold-2),transparent); }
     § .dark .wrap{ position:relative; z-index:1; }
     § .swoosh{ position:absolute; left:0; right:0; bottom:0; width:100%; height:55%; pointer-events:none; opacity:.45; }
@@ -196,9 +196,8 @@ export const LANDING_CSS = `
     § .answer .def{ margin-top:18px; font-size:19px; line-height:1.75; color:var(--ink); font-weight:500; }
     § .answer .def + p{ margin-top:12px; color:var(--muted); }
     § .facts{ position:relative; border:1px solid var(--line); border-radius:18px; overflow:hidden; background:#fff; box-shadow:0 30px 60px -36px rgba(74,14,34,.45); }
-    § .facts::before{ content:""; position:absolute; left:0; right:0; top:0; height:4px; background:linear-gradient(90deg,var(--maroon),var(--gold),var(--maroon)); background-size:200% 100%; animation:dvlFlow 6s linear infinite; }
     § .facts div{ display:grid; grid-template-columns:140px 1fr; gap:14px; padding:15px 22px; border-top:1px solid var(--line); font-size:15.5px; transition:background .25s; }
-    § .facts div:first-child{ border-top:none; padding-top:19px; }
+    § .facts div:first-child{ border-top:none; }
     § .facts div:hover{ background:#FCF8F3; }
     § .facts dt{ font-weight:800; color:var(--maroon); } § .facts dd{ color:var(--muted); }
     @media (max-width:860px){ § .answer{ grid-template-columns:minmax(0,1fr); } § .facts div{ grid-template-columns:1fr; gap:2px; } }
@@ -216,13 +215,11 @@ export const LANDING_CSS = `
     @media (max-width:860px){ § .proof{ grid-template-columns:minmax(0,1fr); } § .proof ul{ grid-template-columns:minmax(0,1fr); } }
 
     /* ---------- cards with icons (modules, roles, trust) ---------- */
-    § .ico{ display:grid; place-items:center; width:54px; height:54px; border-radius:16px; color:#fff; margin-bottom:18px; background:linear-gradient(135deg,var(--maroon-2),var(--maroon-deep)); box-shadow:0 12px 24px -10px rgba(122,27,54,.6); transition:transform .5s var(--pop); }
+    § .ico{ display:grid; place-items:center; width:54px; height:54px; border-radius:16px; color:#fff; margin-bottom:18px; background:linear-gradient(135deg,var(--maroon-2),var(--maroon-deep)); box-shadow:0 12px 24px -10px rgba(139,30,45,.6); transition:transform .5s var(--pop); }
     § .ico.sm{ width:46px; height:46px; border-radius:13px; margin-bottom:16px; }
     § .ico.gold{ color:var(--maroon-deep); background:linear-gradient(135deg,#FFF1C2,var(--gold) 55%,var(--gold-3)); box-shadow:0 12px 24px -10px rgba(0,0,0,.45); }
     § .mod,§ .card{ position:relative; overflow:hidden; background:#fff; border:1px solid var(--line); border-radius:18px; transition:transform .45s var(--ease), box-shadow .45s var(--ease), border-color .3s; }
-    § .mod::before,§ .card::before{ content:""; position:absolute; left:0; right:0; top:0; height:4px; background:linear-gradient(90deg,var(--maroon),var(--gold)); transform:scaleX(0); transform-origin:left; transition:transform .5s var(--ease); }
-    § .mod:hover,§ .card:hover{ transform:translateY(-6px); box-shadow:0 28px 50px -28px rgba(74,14,34,.45); border-color:rgba(122,27,54,.2); }
-    § .mod:hover::before,§ .card:hover::before{ transform:scaleX(1); }
+    § .mod:hover,§ .card:hover{ transform:translateY(-6px); box-shadow:0 28px 50px -28px rgba(74,14,34,.45); border-color:rgba(139,30,45,.35); }
     § .mod:hover .ico,§ .card:hover .ico{ transform:rotate(-8deg) scale(1.08); }
 
     § .mod-grid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px; }
@@ -241,7 +238,6 @@ export const LANDING_CSS = `
     § .card h3{ font-size:19px; margin-bottom:6px; } § .card p{ color:var(--muted); font-size:16px; line-height:1.7; }
     § .dark .card{ background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.03)); border-color:rgba(255,255,255,.14); }
     § .dark .card:hover{ border-color:rgba(247,215,122,.5); box-shadow:0 28px 50px -24px rgba(0,0,0,.55); }
-    § .dark .card::before{ background:linear-gradient(90deg,var(--gold-2),var(--gold-3)); }
     § .dark .card p{ color:rgba(255,255,255,.78); }
     § .note{ margin-top:26px; font-size:15px; color:var(--muted); max-width:70ch; }
     § .dark .note{ color:rgba(255,255,255,.7); padding:10px 14px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.18); border-radius:10px; }
@@ -253,7 +249,7 @@ export const LANDING_CSS = `
     § .steps::before{ background:var(--line); }
     § .steps::after{ background:linear-gradient(var(--gold),var(--maroon)); transform-origin:top; transition:transform 2.2s var(--ease) .2s; }
     § .steps li{ position:relative; display:flex; gap:18px; padding:0 0 26px; }
-    § .steps .n{ position:relative; z-index:1; flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:50%; color:#fff; background:linear-gradient(135deg,var(--maroon-2),var(--maroon-deep)); box-shadow:0 0 0 5px #fff,0 10px 20px -8px rgba(122,27,54,.6); transition:transform .5s var(--pop) calc(.2s + var(--i) * .3s), opacity .4s ease calc(.2s + var(--i) * .3s); }
+    § .steps .n{ position:relative; z-index:1; flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:50%; color:#fff; background:linear-gradient(135deg,var(--maroon-2),var(--maroon-deep)); box-shadow:0 0 0 5px #fff,0 10px 20px -8px rgba(139,30,45,.6); transition:transform .5s var(--pop) calc(.2s + var(--i) * .3s), opacity .4s ease calc(.2s + var(--i) * .3s); }
     § .steps li > div{ transition:opacity .6s var(--ease) calc(.25s + var(--i) * .3s), transform .6s var(--ease) calc(.25s + var(--i) * .3s); }
     § .steps .step-no{ display:block; font:800 11.5px var(--head); letter-spacing:.14em; text-transform:uppercase; color:var(--brass); margin-bottom:2px; }
     § .steps h3{ font-size:19px; margin-bottom:4px; padding-top:2px; } § .steps p{ color:var(--muted); font-size:16px; }
@@ -266,7 +262,7 @@ export const LANDING_CSS = `
     § .shell > :last-child{ border-radius:0 !important; border:0 !important; animation:dvlFadeUp .5s var(--ease) both; }
     § .switch{ display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:4px; margin-bottom:16px; background:#fff; box-shadow:0 8px 20px -14px rgba(74,14,34,.4); }
     § .switch button{ border:0; background:none; padding:9px 20px; border-radius:999px; font:800 13.5px var(--head); cursor:pointer; color:var(--ink); transition:background .3s, color .3s; }
-    § .switch button[aria-selected="true"]{ background:linear-gradient(135deg,var(--maroon-2),var(--maroon-deep)); color:#fff; box-shadow:0 6px 14px -6px rgba(122,27,54,.7); }
+    § .switch button[aria-selected="true"]{ background:linear-gradient(135deg,var(--maroon-2),var(--maroon-deep)); color:#fff; box-shadow:0 6px 14px -6px rgba(139,30,45,.7); }
     @media (max-width:860px){ § .spot{ grid-template-columns:minmax(0,1fr); } }
 
     /* ---------- identity ---------- */
@@ -297,7 +293,7 @@ export const LANDING_CSS = `
     /* ---------- faq ---------- */
     § .faq{ max-width:860px; margin:0 auto; display:grid; gap:12px; }
     § .faq details{ background:#fff; border:1px solid var(--line); border-radius:14px; padding:0 22px; transition:box-shadow .3s, border-color .3s; }
-    § .faq details[open]{ border-color:rgba(122,27,54,.3); box-shadow:0 20px 40px -28px rgba(74,14,34,.45); }
+    § .faq details[open]{ border-color:rgba(139,30,45,.3); box-shadow:0 20px 40px -28px rgba(74,14,34,.45); }
     § .faq summary{ list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:16px; padding:18px 0; font:700 18.5px/1.45 var(--head); color:var(--ink); letter-spacing:-.01em; }
     § .faq summary::-webkit-details-marker{ display:none; }
     § .faq summary::after{ content:"+"; flex:none; display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:var(--paper); font:500 22px/1 'Manrope',sans-serif; color:var(--maroon); transition:transform .35s var(--ease), background .3s, color .3s; }
@@ -307,7 +303,7 @@ export const LANDING_CSS = `
     § .faq details[open] p{ animation:dvlFadeUp .45s var(--ease) both; }
 
     /* ---------- cta + footer ---------- */
-    § .cta{ position:relative; overflow:hidden; isolation:isolate; color:#fff; border-radius:24px; padding:clamp(36px,5vw,72px); display:flex; justify-content:space-between; align-items:center; gap:28px; flex-wrap:wrap; background:radial-gradient(80% 140% at 100% 0%,#9B2148 0%,transparent 55%),linear-gradient(120deg,#7A1B36,#4A0E22); box-shadow:0 40px 80px -40px rgba(74,14,34,.7); }
+    § .cta{ position:relative; overflow:hidden; isolation:isolate; color:#fff; border-radius:24px; padding:clamp(36px,5vw,72px); display:flex; justify-content:space-between; align-items:center; gap:28px; flex-wrap:wrap; background:radial-gradient(80% 140% at 100% 0%,#9B2148 0%,transparent 55%),linear-gradient(120deg,#8B1E2D,#4A0E22); box-shadow:0 40px 80px -40px rgba(74,14,34,.7); }
     § .cta > *{ position:relative; z-index:1; }
     § .cta .swoosh,§ .cta .particles,§ .cta-orb{ position:absolute; z-index:0; }
     § .cta .swoosh{ height:100%; }
@@ -330,7 +326,7 @@ export const LANDING_CSS = `
     § .wa-float svg{ width:28px; height:28px; }
 
     /* chat assistant (existing component classes) */
-    § .dv-chat-fab{ position:fixed; right:16px; bottom:16px; z-index:60; width:54px; height:54px; border-radius:50%; border:0; cursor:pointer; background:var(--maroon); color:#fff; font-size:26px; box-shadow:0 10px 26px rgba(122,27,54,.45); }
+    § .dv-chat-fab{ position:fixed; right:16px; bottom:16px; z-index:60; width:54px; height:54px; border-radius:50%; border:0; cursor:pointer; background:var(--maroon); color:#fff; font-size:26px; box-shadow:0 10px 26px rgba(139,30,45,.45); }
     § .dv-chat{ position:fixed; right:16px; bottom:82px; z-index:61; width:min(370px,calc(100vw - 32px)); height:min(520px,calc(100vh - 120px)); display:flex; flex-direction:column; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:0 26px 60px -20px rgba(42,10,21,.45); }
     § .dv-chat-head{ display:flex; justify-content:space-between; align-items:center; padding:14px 16px; background:var(--maroon); color:#fff; font-family:var(--head); font-weight:700; }
     § .dv-chat-head button{ background:none; border:0; color:#fff; font-size:24px; cursor:pointer; }
@@ -364,7 +360,6 @@ export const LANDING_CSS = `
     /* ---------- scroll reveal (only after JS adds .fx-on) ---------- */
     § [data-reveal]{ transition:opacity .9s var(--ease) var(--d,0s), transform .9s var(--ease) var(--d,0s), box-shadow .45s var(--ease), border-color .3s; }
     §.fx-on [data-reveal]:not(.is-in){ opacity:0; transform:translateY(34px); }
-    §.fx-on .sec-head:not(.is-in) h2::before{ transform:scaleX(0); }
     §.fx-on .mod:not(.is-in) li{ opacity:0; transform:translateY(10px); }
     §.fx-on .facts:not(.is-in) div{ opacity:0; transform:translateX(16px); }
     § .facts div{ transition:opacity .6s var(--ease) calc(.2s + var(--i) * 70ms), transform .6s var(--ease) calc(.2s + var(--i) * 70ms), background .25s; }
@@ -405,7 +400,7 @@ export const LANDING_CSS = `
     @keyframes dvlTicker{ to{ transform:translateX(-50%); } }
     @keyframes dvlFlow{ to{ background-position:-200% 0; } }
     @keyframes dvlSkeleton{ to{ background-position:-220% 0; } }
-    @keyframes dvlBrand{ 0%,20%{ --brand:#7A1B36; } 25%,45%{ --brand:#1E3A8A; } 50%,70%{ --brand:#0F766E; } 75%,95%{ --brand:#6D28D9; } 100%{ --brand:#7A1B36; } }
+    @keyframes dvlBrand{ 0%,20%{ --brand:#8B1E2D; } 25%,45%{ --brand:#1E3A8A; } 50%,70%{ --brand:#0F766E; } 75%,95%{ --brand:#6D28D9; } 100%{ --brand:#8B1E2D; } }
     @keyframes dvlSwatch{ 0%{ box-shadow:0 0 0 2px #fff,0 0 0 4px var(--c); transform:scale(1.15); } 25%,100%{ box-shadow:0 0 0 2px #fff,0 0 0 3px transparent; transform:none; } }
 
     /* mobile polish */

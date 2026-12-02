@@ -7,10 +7,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <title>Doravo Core | School Management &amp; E-Exams Platform by Doravo</title>
+    <title>School Management System &amp; Online Exams in Kenya | Doravo Core</title>
     <meta
       name="description"
-      content="Doravo Core by Doravo is a school management platform for students, staff, online assessments and e-exams, attendance, fees and everyday school operations. Request a demo on WhatsApp."
+      content="Doravo Core is a school management system with built-in e-exams: students, teachers, attendance, fees and wallets, boarding operations and notifications in one branded platform. Request a demo."
     />
     <meta
       name="keywords"
@@ -22,7 +22,7 @@
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Doravo Core" />
-    <meta property="og:title" content="Doravo Core | School Management &amp; E-Exams Platform by Doravo" />
+    <meta property="og:title" content="School Management System &amp; Online Exams in Kenya | Doravo Core" />
     <meta
       property="og:description"
       content="One connected platform for students, staff, e-exams, attendance, fees and school operations. Request a demo on WhatsApp."
@@ -39,7 +39,9 @@
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
 
     <!-- STRUCTURED DATA (SEO + AEO). id matches Landing.jsx so it is only injected once.
-         Keep the FAQ text in sync with FAQS in src/pages/Landing.jsx. -->
+         GENERATED from buildJsonLd() in landingContent.js — do not edit by hand.
+         After changing landingContent.js run: node scripts/sync-landing-seo.mjs
+         (also rewrites <title>, meta description and og:title below). -->
     <script type="application/ld+json" id="landing-jsonld">
       {
         "@context": "https://schema.org",
@@ -48,10 +50,21 @@
             "@type": "Organization",
             "@id": "https://www.doravocore.co.ke/#org",
             "name": "Doravo",
-            "alternateName": ["Doravo Core", "DoravoCore"],
+            "alternateName": [
+              "Doravo Core",
+              "DoravoCore"
+            ],
             "slogan": "Moving Education Forward",
+            "knowsAbout": [
+              "school management",
+              "online examinations",
+              "e-assessments"
+            ],
             "url": "https://www.doravocore.co.ke/",
-            "logo": "https://www.doravocore.co.ke/assets/doravo-core-lockup.png",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://www.doravocore.co.ke/assets/doravo-core-lockup.png"
+            },
             "email": "info@doravocore.co.ke",
             "telephone": "+254708903949",
             "contactPoint": {
@@ -59,24 +72,233 @@
               "contactType": "sales",
               "telephone": "+254708903949",
               "email": "info@doravocore.co.ke",
-              "availableLanguage": ["English", "Swahili"]
+              "availableLanguage": [
+                "English",
+                "Swahili"
+              ]
             }
           },
           {
             "@type": "WebSite",
+            "@id": "https://www.doravocore.co.ke/#website",
             "name": "Doravo Core",
             "url": "https://www.doravocore.co.ke/",
-            "publisher": { "@id": "https://www.doravocore.co.ke/#org" }
+            "inLanguage": "en",
+            "publisher": {
+              "@id": "https://www.doravocore.co.ke/#org"
+            }
+          },
+          {
+            "@type": "WebPage",
+            "@id": "https://www.doravocore.co.ke/#webpage",
+            "url": "https://www.doravocore.co.ke/",
+            "name": "School Management System & Online Exams in Kenya | Doravo Core",
+            "description": "Doravo Core is a school management system with built-in e-exams: students, teachers, attendance, fees and wallets, boarding operations and notifications in one branded platform. Request a demo.",
+            "inLanguage": "en",
+            "abstract": "Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked successfully.",
+            "isPartOf": {
+              "@id": "https://www.doravocore.co.ke/#website"
+            },
+            "about": {
+              "@id": "https://www.doravocore.co.ke/#app"
+            },
+            "primaryImageOfPage": {
+              "@type": "ImageObject",
+              "url": "https://www.doravocore.co.ke/assets/doravo-core-lockup.png"
+            },
+            "speakable": {
+              "@type": "SpeakableSpecification",
+              "cssSelector": [
+                "#answer-title",
+                "#answer-def"
+              ]
+            }
           },
           {
             "@type": "SoftwareApplication",
+            "@id": "https://www.doravocore.co.ke/#app",
             "name": "Doravo Core",
             "alternateName": "DoravoCore",
             "applicationCategory": "EducationApplication",
+            "applicationSubCategory": "School management system",
             "operatingSystem": "Web",
-            "description": "Doravo Core by Doravo is a school management platform for students, staff, online assessments and e-exams, attendance, fees and everyday school operations.",
+            "description": "Doravo Core is a cloud-based school management and e-examination platform made by Doravo. It brings admissions, student and teacher records, timed online exams, attendance, fees and wallets, meals, gate and leave-out control, and parent and staff notifications into one branded workspace for each school.",
             "url": "https://www.doravocore.co.ke/",
-            "publisher": { "@id": "https://www.doravocore.co.ke/#org" }
+            "publisher": {
+              "@id": "https://www.doravocore.co.ke/#org"
+            },
+            "audience": {
+              "@type": "EducationalAudience",
+              "educationalRole": [
+                "administrator",
+                "teacher",
+                "student"
+              ]
+            },
+            "featureList": [
+              "Students",
+              "Teachers",
+              "E-Assessments",
+              "Practicum",
+              "LMS",
+              "Graduation",
+              "Reports",
+              "Registration",
+              "Users",
+              "Attendance reports",
+              "Leave-out",
+              "Profile change requests",
+              "Password reset",
+              "School settings",
+              "Gate",
+              "Kitchen",
+              "Meals",
+              "Student council",
+              "Wallet",
+              "Notifications",
+              "Notification settings",
+              "Portal pages"
+            ]
+          },
+          {
+            "@type": "ItemList",
+            "name": "Doravo Core modules",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Students"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
+                "name": "Teachers"
+              },
+              {
+                "@type": "ListItem",
+                "position": 3,
+                "name": "E-Assessments"
+              },
+              {
+                "@type": "ListItem",
+                "position": 4,
+                "name": "Practicum"
+              },
+              {
+                "@type": "ListItem",
+                "position": 5,
+                "name": "LMS"
+              },
+              {
+                "@type": "ListItem",
+                "position": 6,
+                "name": "Graduation"
+              },
+              {
+                "@type": "ListItem",
+                "position": 7,
+                "name": "Reports"
+              },
+              {
+                "@type": "ListItem",
+                "position": 8,
+                "name": "Registration"
+              },
+              {
+                "@type": "ListItem",
+                "position": 9,
+                "name": "Users"
+              },
+              {
+                "@type": "ListItem",
+                "position": 10,
+                "name": "Attendance reports"
+              },
+              {
+                "@type": "ListItem",
+                "position": 11,
+                "name": "Leave-out"
+              },
+              {
+                "@type": "ListItem",
+                "position": 12,
+                "name": "Profile change requests"
+              },
+              {
+                "@type": "ListItem",
+                "position": 13,
+                "name": "Password reset"
+              },
+              {
+                "@type": "ListItem",
+                "position": 14,
+                "name": "School settings"
+              },
+              {
+                "@type": "ListItem",
+                "position": 15,
+                "name": "Gate"
+              },
+              {
+                "@type": "ListItem",
+                "position": 16,
+                "name": "Kitchen"
+              },
+              {
+                "@type": "ListItem",
+                "position": 17,
+                "name": "Meals"
+              },
+              {
+                "@type": "ListItem",
+                "position": 18,
+                "name": "Student council"
+              },
+              {
+                "@type": "ListItem",
+                "position": 19,
+                "name": "Wallet"
+              },
+              {
+                "@type": "ListItem",
+                "position": 20,
+                "name": "Notifications"
+              },
+              {
+                "@type": "ListItem",
+                "position": 21,
+                "name": "Notification settings"
+              },
+              {
+                "@type": "ListItem",
+                "position": 22,
+                "name": "Portal pages"
+              }
+            ]
+          },
+          {
+            "@type": "HowTo",
+            "name": "How to get started with Doravo Core",
+            "step": [
+              {
+                "@type": "HowToStep",
+                "position": 1,
+                "name": "Message us on WhatsApp",
+                "text": "Tell us about your school and what you want to manage."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 2,
+                "name": "See a live demo",
+                "text": "We walk you through assessments, attendance, fees and the portals your team will use."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 3,
+                "name": "Go live with your branding",
+                "text": "We set up your school with your logo and colours and help your staff get started."
+              }
+            ]
           },
           {
             "@type": "FAQPage",
@@ -84,32 +306,90 @@
               {
                 "@type": "Question",
                 "name": "What is Doravo Core?",
-                "acceptedAnswer": { "@type": "Answer", "text": "Doravo Core is an education management platform by Doravo. It brings student and staff management, assessments and e-exams, attendance, fees, communication and everyday school operations into one platform." }
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Doravo Core is a cloud-based school management and e-examination platform made by Doravo. It brings admissions, student and teacher records, timed online exams, attendance, fees and wallets, meals, gate and leave-out control, and parent and staff notifications into one branded workspace for each school."
+                }
               },
               {
                 "@type": "Question",
-                "name": "How do I request a demo of Doravo Core?",
-                "acceptedAnswer": { "@type": "Answer", "text": "Message Doravo on WhatsApp at +254 708 903 949 or email info@doravocore.co.ke. We'll arrange a walkthrough for your school." }
+                "name": "What is a school management system?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "A school management system is software that keeps a school's student records, staff, timetables, attendance, assessments, fees and communication in one place instead of separate spreadsheets and paper files. Doravo Core is one, with online exams built in."
+                }
               },
               {
                 "@type": "Question",
                 "name": "Can Doravo Core run online exams?",
-                "acceptedAnswer": { "@type": "Answer", "text": "Yes. You can create, sit and mark assessments online, including timed e-exams on dedicated exam devices, with results tied back to each student's record." }
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Teachers create and schedule assessments, students sit timed e-exams on a single device per exam token, and markers receive camera and screen evidence. Marking is shared across teachers and results are tied back to each student's record."
+                }
               },
               {
                 "@type": "Question",
-                "name": "Does Doravo Core handle school fees?",
-                "acceptedAnswer": { "@type": "Answer", "text": "Yes. Billing, payments and balances are tracked against your school's own fee structure and terms. Invoices can be downloaded and receipts are issued once a payment is confirmed." }
+                "name": "How does Doravo Core handle school fees?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Billing, payments and balances are tracked against your school's own fee structure and terms, with student wallets and a statement per student. Invoices can be downloaded and receipts are issued once a payment is confirmed."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does it support boarding schools?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. It includes leave-out requests and approvals, gate and visitor logs, kitchen and meal cards, so movement and meals are recorded alongside academic data."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Who can use Doravo Core?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Administrators, teachers, examinations officers, finance staff and students each get a portal built for their role, and they only see what that role allows."
+                }
               },
               {
                 "@type": "Question",
                 "name": "Can each school keep its own branding?",
-                "acceptedAnswer": { "@type": "Answer", "text": "Yes. Your logo, colours and report cards appear across your login screen, portals and printed documents. School groups get a dedicated workspace per campus." }
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Your logo, colours and report cards appear across your login screen, portals and printed documents. School groups get a dedicated workspace per campus."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How secure is Doravo Core?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Access is role-based, passkey sign-in (fingerprint or face) is supported on compatible devices, each school has its own workspace, and an exam token works on one device only. We do not claim certifications we have not earned; ask about hosting and data handling in your demo."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do I request a demo?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Message Doravo on WhatsApp at +254 708 903 949 or email info@doravocore.co.ke. We will arrange a walkthrough for your school."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Has Doravo Core been used in real schools?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked successfully. Ask us for a conversation with them during your demo."
+                }
               },
               {
                 "@type": "Question",
                 "name": "Who makes Doravo Core?",
-                "acceptedAnswer": { "@type": "Answer", "text": "Doravo Core is built and operated by Doravo." }
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Doravo Core is built and operated by Doravo, which describes its mission as Moving Education Forward."
+                }
               }
             ]
           }
