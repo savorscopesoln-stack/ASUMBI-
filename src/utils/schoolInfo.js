@@ -175,7 +175,14 @@ export function drawSchoolHeader(doc, info, { margin, top, color = [139, 30, 45]
   }
   if (info.contactLine) {
     doc.setTextColor(90, 90, 90);
-    const lines = doc.splitTextToSize(pdfText(info.contactLine), textW);
+    // wrap between the parts (address | Tel | Email | website), never leaving a "|" at a line end
+    const parts = pdfText(info.contactLine).split(/\s+\|\s+/).filter(Boolean);
+    const lines = [];
+    for (const part of parts) {
+      const cur = lines[lines.length - 1];
+      if (cur !== undefined && doc.getTextWidth(`${cur}  |  ${part}`) <= textW) lines[lines.length - 1] = `${cur}  |  ${part}`;
+      else lines.push(...doc.splitTextToSize(part, textW));
+    }
     doc.text(lines, cx, y, { align: "center" });
     y += lines.length * u(10);
   }

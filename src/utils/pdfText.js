@@ -24,14 +24,20 @@ const MAP = {
   "\u200b": "", "\u200c": "", "\u200d": "", "\ufeff": "", "\u2060": "",
 };
 
+// A tick/cross that is the whole cell reads as Yes/No; inside a sentence it becomes "(tick)"/"(cross)".
+const ALONE = { "✓": "Yes", "✔": "Yes", "☑": "Yes", "✗": "No", "✘": "No", "☒": "No" };
+const INLINE = { "✓": "(tick)", "✔": "(tick)", "☑": "(tick)", "✗": "(cross)", "✘": "(cross)", "☒": "(cross)" };
+
 export function pdfText(value) {
   const s = value == null ? "" : String(value);
+  if (ALONE[s.trim()]) return ALONE[s.trim()];
   let fine = true;
   for (const ch of s) if (!drawable(ch)) { fine = false; break; }
   if (fine) return s;
   let out = "";
   for (const ch of s) {
     if (drawable(ch)) { out += ch; continue; }
+    if (INLINE[ch]) { out += INLINE[ch]; continue; }
     if (MAP[ch] !== undefined) { out += MAP[ch]; continue; }
     // ĩ -> i + ◌̃ -> i ;  ₂ -> 2 ;  ﬁ -> fi
     const base = ch.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
