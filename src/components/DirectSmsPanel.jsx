@@ -2,36 +2,20 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import API from "../api";
 import {
   Send, Phone, UserPlus, Pencil, Trash2, Search, X, RefreshCw, Plus,
-  CheckCircle2, XCircle, Save,
+  CheckCircle2, XCircle, Save, MessageSquare, BookUser, History,
 } from "lucide-react";
+import { Panel, Badge, Button, EmptyState, Skeleton, ConfirmProvider, useConfirm, useDashboardStyles } from "./dashboard/DashboardKit";
+import ExportButtons from "./ExportButtons";
 
 /* ═══════════════════════════════════════════════════════════
    DIRECT SMS
    Send an SMS straight from the system to typed phone numbers and/or
    saved contacts, and manage the contacts address book.
-   Uses the same CSS variables as the rest of the admin portal, so it
-   follows light/dark theme automatically.
+     left    compose: recipients, message (with a correct SMS-part count), send
+     right   recent direct SMS (PDF / CSV export of the whole log)
+     below   contacts table (tick to add as recipients; automatic PDF / CSV)
+   Props: showToast(type, message)  — same as before.
 ═══════════════════════════════════════════════════════════ */
-
-const C = {
-  bg: "var(--bg)", card: "var(--card)", border: "var(--border)",
-  textPri: "var(--text)", textSec: "var(--text-secondary)", textMuted: "var(--text-muted)",
-  accent: "var(--primary)", success: "var(--success)", danger: "var(--destructive)",
-  warning: "var(--warning)", white: "#ffffff",
-};
-
-const sx = {
-  twoCol: { display: "grid", gridTemplateColumns: "1.1fr 0.9fr", gap: 24, alignItems: "start" },
-  card: { background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, padding: 24, boxShadow: "var(--shadow-sm)" },
-  label: { fontSize: 12, fontWeight: 700, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 10, display: "block" },
-  input: { width: "100%", padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.bg, color: C.textPri, fontSize: 14, fontFamily: "inherit", boxSizing: "border-box" },
-  textarea: { width: "100%", minHeight: 120, padding: "12px 14px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.bg, color: C.textPri, fontSize: 14, fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" },
-  primaryBtn: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "12px 22px", borderRadius: 12, border: "none", background: C.accent, color: C.white, fontSize: 14, fontWeight: 700, cursor: "pointer" },
-  secondaryBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.card, color: C.textSec, fontSize: 13, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" },
-  chip: { display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 10px 5px 12px", borderRadius: 999, background: "var(--primary-tint)", color: C.accent, fontSize: 12.5, fontWeight: 600 },
-  iconBtn: { background: "none", border: "none", cursor: "pointer", color: C.textMuted, padding: 4, display: "inline-flex" },
-  muted: { fontSize: 12, color: C.textMuted },
-};
 
 /* Mirror of the server-side normalisation, so typos are caught while typing.
    The server re-validates everything — this is only for instant feedback. */
@@ -43,9 +27,62 @@ export const normalizePhone = (raw) => {
   return /^\+\d{8,15}$/.test(p) ? p : null;
 };
 
-const SEGMENT = 160;
+/* SMS parts, the way networks count them:
+   - GSM-7 text: 160 characters in one SMS, 153 per part when longer; ^ { } \ [ ] ~ | € count as 2.
+   - Anything else (emoji, ĩ ũ, curly quotes from Word…) switches the WHOLE message to
+     Unicode: 70 characters in one SMS, 67 per part. The old count assumed 160 always. */
+const GSM = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
+const GSM_EXT = "^{}\\[~]|€";
+export function smsParts(text) {
+  const s = String(text || "");
+  let units = 0;
+  const odd = [];
+  for (const ch of s) {
+    if (GSM.includes(ch)) units += 1;
+    else if (GSM_EXT.includes(ch)) units += 2;
+    else if (!odd.includes(ch)) odd.push(ch);
+  }
+  if (odd.length) {
+    const n = s.length; // UTF-16 units, as phones count them
+    return { unicode: true, chars: n, parts: n === 0 ? 0 : n <= 70 ? 1 : Math.ceil(n / 67), odd };
+  }
+  return { unicode: false, chars: units, parts: units === 0 ? 0 : units <= 160 ? 1 : Math.ceil(units / 153), odd };
+}
 
-export default function DirectSmsPanel({ showToast }) {
+const fmtWhen = (t) => { try { return new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); } catch { return ""; } };
+
+const CSS = `
+.sms-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sms-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 11px; border-radius: 999px; font-size: 12.5px; font-weight: 500; background: var(--primary-tint); color: var(--primary); max-width: 100%; }
+.sms-chip[data-kind='typed'] { background: var(--card); color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--border); }
+.sms-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sms-chip button { all: unset; cursor: pointer; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: inherit; opacity: .75; }
+.sms-chip button:hover { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
+.sms-chip button:focus-visible { outline: 2px solid var(--primary); }
+.sms-count { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 6px; font-size: 12.5px; color: var(--text-muted); }
+.sms-results { margin-top: 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.sms-results > div { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding: 9px 14px; border-top: 1px solid var(--border); font-size: 13px; }
+.sms-results > div:first-child { border-top: 0; }
+.sms-ok, .sms-bad { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; text-align: right; }
+.sms-ok { color: var(--success); } .sms-bad { color: var(--destructive); }
+.sms-log { display: flex; flex-direction: column; max-height: 520px; overflow-y: auto; margin: -2px 0 0; }
+.sms-log-row { padding: 12px 0; border-top: 1px solid var(--border); }
+.sms-log-row:first-child { border-top: 0; padding-top: 2px; }
+.sms-log-top { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.sms-log-to { font-size: 13px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sms-log-msg { margin: 4px 0 0; font-size: 12.5px; color: var(--text-secondary); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sms-log-meta { margin: 5px 0 0; font-size: 11.5px; color: var(--text-muted); }
+.sms-form { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 16px; margin-bottom: 16px; background: var(--bg); }
+.sms-form-title { margin: 0 0 12px; font-size: 13.5px; font-weight: 600; }
+.sms-tools { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.sms-row-btns { display: flex; gap: 2px; justify-content: flex-end; }
+`;
+
+function DirectSmsPanelInner({ showToast }) {
+  useDashboardStyles();
+  const ask = useConfirm();
+  const toast = useCallback((type, msg) => { if (typeof showToast === "function") showToast(type, msg); }, [showToast]);
+
   /* ── compose ── */
   const [numberInput, setNumberInput] = useState("");
   const [typed, setTyped] = useState([]);              // normalized typed numbers
@@ -63,9 +100,11 @@ export default function DirectSmsPanel({ showToast }) {
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const formRef = useRef(null);
+  const nameRef = useRef(null);
 
   /* ── log ── */
   const [log, setLog] = useState([]);
+  const [logLoading, setLogLoading] = useState(true);
 
   const loadContacts = useCallback(async () => {
     setContactsLoading(true);
@@ -73,18 +112,21 @@ export default function DirectSmsPanel({ showToast }) {
       const res = await API.get("/broadcast-notifications/contacts");
       setContacts(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      showToast("error", err?.response?.data?.message || "Failed to load contacts");
+      toast("error", err?.response?.data?.message || "Failed to load contacts");
     } finally {
       setContactsLoading(false);
     }
-  }, [showToast]);
+  }, [toast]);
 
   const loadLog = useCallback(async () => {
+    setLogLoading(true);
     try {
       const res = await API.get("/broadcast-notifications/sms");
       setLog(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error("Failed to load SMS log", err);
+    } finally {
+      setLogLoading(false);
     }
   }, []);
 
@@ -97,14 +139,14 @@ export default function DirectSmsPanel({ showToast }) {
     const q = search.trim().toLowerCase();
     if (!q) return contacts;
     return contacts.filter((c) =>
-      c.name.toLowerCase().includes(q) || c.phone.includes(q) || (c.note || "").toLowerCase().includes(q));
+      String(c.name || "").toLowerCase().includes(q) || String(c.phone || "").includes(q) || (c.note || "").toLowerCase().includes(q));
   }, [contacts, search]);
 
   /* ── typed numbers ── */
-  // Accepts one number, or several separated by commas / spaces-after-comma / new lines
-  // (e.g. pasted from a spreadsheet).
+  // Accepts one number, or several separated by commas, semicolons or new lines (e.g. pasted from a spreadsheet).
+  const splitNumbers = (text) => text.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
   const addTyped = () => {
-    const parts = numberInput.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
+    const parts = splitNumbers(numberInput);
     if (!parts.length) return;
     const bad = [];
     const good = [];
@@ -124,6 +166,11 @@ export default function DirectSmsPanel({ showToast }) {
 
   const toggleContact = (id) =>
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const allShownPicked = filteredContacts.length > 0 && filteredContacts.every((c) => selectedIds.includes(c.id));
+  const toggleAllShown = () => {
+    const ids = filteredContacts.map((c) => c.id);
+    setSelectedIds((prev) => (allShownPicked ? prev.filter((id) => !ids.includes(id)) : [...new Set([...prev, ...ids])]));
+  };
 
   const recipientCount = useMemo(() => {
     const phones = new Set(typed);
@@ -135,273 +182,318 @@ export default function DirectSmsPanel({ showToast }) {
     // Include a number that was typed but not yet added with Enter / "Add".
     let pending = [];
     if (numberInput.trim()) {
-      const parts = numberInput.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
+      const parts = splitNumbers(numberInput);
       const bad = parts.filter((p) => !normalizePhone(p));
       if (bad.length) return setInputError(`Not a valid number: ${bad.join(", ")}`);
       pending = parts.map(normalizePhone);
     }
     const numbers = [...new Set([...typed, ...pending])];
 
-    if (!numbers.length && !selectedIds.length) return showToast("error", "Add a phone number or pick a contact");
-    if (!message.trim()) return showToast("error", "Message is required");
+    if (!numbers.length && !selectedIds.length) return toast("error", "Add a phone number or pick a contact");
+    if (!message.trim()) return toast("error", "Message is required");
 
     setSending(true);
     setResults(null);
     try {
-      const res = await API.post("/broadcast-notifications/sms", {
-        message: message.trim(),
-        numbers,
-        contactIds: selectedIds,
-      });
+      const res = await API.post("/broadcast-notifications/sms", { message: message.trim(), numbers, contactIds: selectedIds });
       setResults(res.data?.results || []);
-      showToast(res.data?.failed ? "error" : "success", res.data?.message || "SMS sent");
+      toast(res.data?.failed ? "error" : "success", res.data?.message || "SMS sent");
       if (!res.data?.failed) {
         setMessage(""); setTyped([]); setSelectedIds([]); setNumberInput(""); setInputError("");
       }
       loadLog();
     } catch (err) {
-      showToast("error", err?.response?.data?.message || "Failed to send SMS");
+      toast("error", err?.response?.data?.message || "Failed to send SMS");
     } finally {
       setSending(false);
     }
   };
 
   /* ── contacts CRUD ── */
-  const openNewContact = (prefill = {}) => {
-    setForm({ id: null, name: prefill.name || "", phone: prefill.phone || "", note: "" });
+  const openForm = (next) => {
+    setForm(next);
     setFormOpen(true);
-    setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+    setTimeout(() => { formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); nameRef.current?.focus(); }, 50);
   };
-  const openEditContact = (c) => {
-    setForm({ id: c.id, name: c.name, phone: c.phone, note: c.note || "" });
-    setFormOpen(true);
-  };
+  const openNewContact = (prefill = {}) => openForm({ id: null, name: prefill.name || "", phone: prefill.phone || "", note: "" });
+  const openEditContact = (c) => openForm({ id: c.id, name: c.name, phone: c.phone, note: c.note || "" });
 
-  const saveContact = async () => {
-    if (!form.name.trim()) return showToast("error", "Contact name is required");
-    if (!normalizePhone(form.phone)) return showToast("error", "Enter a valid phone number, e.g. 0712345678");
+  const saveContact = async (e) => {
+    e?.preventDefault();
+    if (!form.name.trim()) return toast("error", "Contact name is required");
+    if (!normalizePhone(form.phone)) return toast("error", "Enter a valid phone number, e.g. 0712345678");
     setSaving(true);
     try {
       const body = { name: form.name.trim(), phone: form.phone, note: form.note.trim() };
       if (form.id) await API.put(`/broadcast-notifications/contacts/${form.id}`, body);
       else await API.post("/broadcast-notifications/contacts", body);
-      showToast("success", form.id ? "Contact updated" : "Contact saved");
+      toast("success", form.id ? "Contact updated" : "Contact saved");
       setFormOpen(false);
       setForm({ id: null, name: "", phone: "", note: "" });
       loadContacts();
     } catch (err) {
-      showToast("error", err?.response?.data?.message || "Failed to save contact");
+      toast("error", err?.response?.data?.message || "Failed to save contact");
     } finally {
       setSaving(false);
     }
   };
 
   const deleteContact = async (c) => {
-    if (!window.confirm(`Delete contact "${c.name}"?`)) return;
+    if (!(await ask(`Delete the contact “${c.name}” (${c.phone})?`, { confirmLabel: "Delete contact", danger: true }))) return;
     try {
       await API.delete(`/broadcast-notifications/contacts/${c.id}`);
       setSelectedIds((prev) => prev.filter((id) => id !== c.id));
-      showToast("success", "Contact deleted");
+      toast("success", "Contact deleted");
       loadContacts();
     } catch (err) {
-      showToast("error", err?.response?.data?.message || "Failed to delete contact");
+      toast("error", err?.response?.data?.message || "Failed to delete contact");
     }
   };
 
-  const len = message.length;
-  const segments = Math.max(1, Math.ceil(len / SEGMENT));
+  const count = smsParts(message);
+  const totalSms = count.parts * recipientCount;
 
   return (
-    <div className="notif-two-col" style={sx.twoCol}>
-      {/* ══════════ COMPOSE ══════════ */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-        <div style={sx.card}>
-          <label style={sx.label}>Phone numbers</label>
-          <div style={{ display: "flex", gap: 8 }}>
-            <div style={{ position: "relative", flex: 1 }}>
-              <Phone size={15} style={{ position: "absolute", left: 12, top: 12, color: C.textMuted }} />
-              <input
-                type="tel"
-                inputMode="tel"
-                placeholder="e.g. 0712 345 678 or +254712345678"
-                value={numberInput}
-                onChange={(e) => { setNumberInput(e.target.value); setInputError(""); }}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTyped(); } }}
-                style={{ ...sx.input, paddingLeft: 36, borderColor: inputError ? C.danger : C.border }}
-              />
+    <div>
+      <style>{CSS}</style>
+
+      <div className="dc-grid dc-grid-main">
+        {/* ══════════ COMPOSE ══════════ */}
+        <Panel title="Send an SMS" Icon={MessageSquare} desc="Type numbers, pick saved contacts below, or both.">
+          <label className="dc-field">
+            <span className="dc-field-label">Phone numbers</span>
+            <div style={{ display: "flex", gap: 8 }}>
+              <span className="dc-input-wrap">
+                <Phone size={15} />
+                <input
+                  className="dc-input"
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="e.g. 0712 345 678 or +254712345678"
+                  value={numberInput}
+                  aria-invalid={!!inputError}
+                  onChange={(e) => { setNumberInput(e.target.value); setInputError(""); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTyped(); } }}
+                  onPaste={(e) => {
+                    // A one-line box drops line breaks, which glued a pasted spreadsheet column into one
+                    // long "number". Turn line breaks and tabs into commas instead.
+                    const t = e.clipboardData?.getData("text") || "";
+                    if (/[\r\n\t]/.test(t)) {
+                      e.preventDefault();
+                      const list = t.split(/[\r\n\t]+/).map((x) => x.trim()).filter(Boolean).join(", ");
+                      setNumberInput((v) => (v.trim() ? `${v.trim().replace(/,$/, "")}, ` : "") + list);
+                      setInputError("");
+                    }
+                  }}
+                />
+              </span>
+              <Button Icon={Plus} onClick={addTyped} disabled={!numberInput.trim()}>Add</Button>
             </div>
-            <button style={sx.secondaryBtn} onClick={addTyped}><Plus size={14} /> Add</button>
-          </div>
-          {inputError
-            ? <p style={{ ...sx.muted, color: C.danger, margin: "6px 0 0" }}>{inputError}</p>
-            : <p style={{ ...sx.muted, margin: "6px 0 0" }}>Press Enter to add. Paste several separated by commas. Numbers starting with 0 are treated as Kenyan (+254).</p>}
+            {inputError
+              ? <span className="dc-field-hint" data-tone="danger" role="alert">{inputError}</span>
+              : <span className="dc-field-hint">Press Enter to add. Paste several separated by commas or new lines. Numbers starting with 0 are treated as Kenyan (+254).</span>}
+          </label>
 
           {(typed.length > 0 || selectedIds.length > 0) && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
+            <div className="sms-chips" aria-label="Recipients">
               {selectedIds.map((id) => {
                 const c = contactById.get(id);
                 if (!c) return null;
                 return (
-                  <span key={`c${id}`} style={sx.chip}>
-                    {c.name} · {c.phone}
-                    <X size={12} style={{ cursor: "pointer" }} onClick={() => toggleContact(id)} />
+                  <span key={`c${id}`} className="sms-chip">
+                    <span>{c.name} · {c.phone}</span>
+                    <button type="button" onClick={() => toggleContact(id)} aria-label={`Remove ${c.name}`}><X size={12} /></button>
                   </span>
                 );
               })}
               {typed.map((p) => {
                 const known = contactByPhone.get(p);
                 return (
-                  <span key={`t${p}`} style={{ ...sx.chip, background: C.bg, border: `1px solid ${C.border}`, color: C.textSec }}>
-                    {known ? `${known.name} · ${p}` : p}
+                  <span key={`t${p}`} className="sms-chip" data-kind="typed">
+                    <span>{known ? `${known.name} · ${p}` : p}</span>
                     {!known && (
-                      <button
-                        title="Save as contact"
-                        style={{ ...sx.iconBtn, padding: 0, color: C.accent }}
-                        onClick={() => openNewContact({ phone: p })}
-                      >
-                        <UserPlus size={13} />
-                      </button>
+                      <button type="button" onClick={() => openNewContact({ phone: p })} aria-label={`Save ${p} as a contact`} title="Save as contact"><UserPlus size={12} /></button>
                     )}
-                    <X size={12} style={{ cursor: "pointer" }} onClick={() => setTyped((prev) => prev.filter((x) => x !== p))} />
+                    <button type="button" onClick={() => setTyped((prev) => prev.filter((x) => x !== p))} aria-label={`Remove ${p}`}><X size={12} /></button>
                   </span>
                 );
               })}
             </div>
           )}
 
-          <div style={{ marginTop: 22 }}>
-            <label style={sx.label}>Message</label>
-            <textarea
-              placeholder="Write your SMS…"
-              value={message}
-              maxLength={1000}
-              onChange={(e) => setMessage(e.target.value)}
-              style={sx.textarea}
-            />
-            <p style={{ ...sx.muted, margin: "6px 0 0", textAlign: "right" }}>
-              {len} character{len === 1 ? "" : "s"} · {segments} SMS part{segments === 1 ? "" : "s"} per recipient
-            </p>
+          <label className="dc-field" style={{ marginTop: 18 }}>
+            <span className="dc-field-label">Message</span>
+            <textarea className="dc-input dc-textarea" placeholder="Write your SMS…" value={message} maxLength={1000} rows={5}
+              onChange={(e) => setMessage(e.target.value)} />
+          </label>
+          <div className="sms-count" aria-live="polite">
+            <span>
+              {count.unicode
+                ? <>Contains {count.odd.slice(0, 3).map((c) => (c === " " ? "space" : `“${c}”`)).join(" ")}{count.odd.length > 3 ? "…" : ""}, so it is sent as Unicode (70 characters per SMS).</>
+                : "Standard SMS characters (160 per SMS)."}
+            </span>
+            <span className="dc-num">
+              {count.chars} character{count.chars === 1 ? "" : "s"} · {count.parts} SMS part{count.parts === 1 ? "" : "s"}{recipientCount > 1 && count.parts ? ` · ${totalSms} SMS in total` : ""}
+            </span>
           </div>
 
-          <button
-            style={{ ...sx.primaryBtn, width: "100%", marginTop: 20, opacity: sending ? 0.7 : 1 }}
-            onClick={handleSend}
-            disabled={sending}
-          >
-            {sending ? <RefreshCw size={15} className="dash-spin" /> : <Send size={15} />}
+          <Button variant="primary" Icon={Send} onClick={handleSend} loading={sending} disabled={sending} style={{ width: "100%", marginTop: 18, height: 40 }}>
             {sending ? "Sending…" : recipientCount > 1 ? `Send SMS to ${recipientCount} recipients` : "Send SMS"}
-          </button>
+          </Button>
 
-          {results && (
-            <div style={{ marginTop: 18, border: `1px solid ${C.border}`, borderRadius: 12 }}>
+          {results && results.length > 0 && (
+            <div className="sms-results" role="status">
               {results.map((r) => (
-                <div key={r.phone} style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", padding: "9px 14px", borderBottom: `1px solid ${C.border}`, fontSize: 13 }}>
-                  <span style={{ color: C.textPri }}>{r.name ? `${r.name} · ` : ""}{r.phone}</span>
+                <div key={r.phone}>
+                  <span>{r.name ? `${r.name} · ` : ""}{r.phone}</span>
                   {r.status === "sent"
-                    ? <span style={{ color: C.success, display: "flex", alignItems: "center", gap: 4, fontWeight: 600 }}><CheckCircle2 size={13} /> Sent</span>
-                    : <span style={{ color: C.danger, display: "flex", alignItems: "center", gap: 4, fontWeight: 600, textAlign: "right" }}><XCircle size={13} /> {r.reason || "Failed"}</span>}
+                    ? <span className="sms-ok"><CheckCircle2 size={13} /> Sent</span>
+                    : <span className="sms-bad"><XCircle size={13} /> {r.reason || "Failed"}</span>}
                 </div>
               ))}
             </div>
           )}
-        </div>
+        </Panel>
 
         {/* ══════════ RECENT ══════════ */}
-        <div style={sx.card}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-            <label style={{ ...sx.label, marginBottom: 0 }}>Recent direct SMS</label>
-            <button style={sx.iconBtn} onClick={loadLog} title="Refresh"><RefreshCw size={14} /></button>
-          </div>
-          {log.length === 0 ? (
-            <p style={{ fontSize: 13, color: C.textMuted, margin: 0 }}>No direct SMS sent yet.</p>
+        <Panel
+          title="Recent direct SMS"
+          Icon={History}
+          actions={
+            <>
+              <ExportButtons
+                title="Direct SMS log"
+                data={log}
+                columns={[
+                  { label: "Date", value: (r) => fmtWhen(r.createdAt) },
+                  { label: "Recipient", value: (r) => r.recipientName || "" },
+                  { label: "Phone", value: (r) => r.phone },
+                  { label: "Status", value: (r) => (r.status === "sent" ? "Sent" : "Failed") },
+                  { label: "Reason", value: (r) => r.reason || "" },
+                  { label: "Message", value: (r) => r.message },
+                  { label: "Sent by", value: (r) => r.createdByName || "" },
+                ]}
+                orientation="landscape"
+                disabled={!log.length}
+              />
+              <button type="button" className="dc-icon-btn" onClick={loadLog} aria-label="Refresh the SMS log" title="Refresh"><RefreshCw size={15} /></button>
+            </>
+          }
+        >
+          {logLoading && !log.length ? (
+            <div style={{ display: "grid", gap: 12 }}><Skeleton h={54} /><Skeleton h={54} /><Skeleton h={54} /></div>
+          ) : log.length === 0 ? (
+            <EmptyState Icon={History} title="No direct SMS sent yet" hint="Messages you send appear here with their delivery status." />
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 360, overflowY: "auto" }}>
+            <div className="sms-log">
               {log.map((row) => (
-                <div key={row.id} style={{ border: `1px solid ${C.border}`, borderRadius: 12, padding: 12 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: C.textPri }}>
-                      {row.recipientName ? `${row.recipientName} · ` : ""}{row.phone}
-                    </span>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, color: row.status === "sent" ? C.success : C.danger }}>
-                      {row.status === "sent" ? "Sent" : "Failed"}
-                    </span>
+                <div key={row.id} className="sms-log-row">
+                  <div className="sms-log-top">
+                    <span className="sms-log-to">{row.recipientName ? `${row.recipientName} · ` : ""}{row.phone}</span>
+                    <Badge tone={row.status === "sent" ? "success" : "danger"}>{row.status === "sent" ? "Sent" : "Failed"}</Badge>
                   </div>
-                  <p style={{ margin: "4px 0 0", fontSize: 12.5, color: C.textSec, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{row.message}</p>
-                  {row.reason && <p style={{ margin: "4px 0 0", fontSize: 11.5, color: C.warning }}>{row.reason}</p>}
-                  <p style={{ margin: "6px 0 0", ...sx.muted, fontSize: 11 }}>
-                    {new Date(row.createdAt).toLocaleString()}{row.createdByName ? ` · ${row.createdByName}` : ""}
-                  </p>
+                  <p className="sms-log-msg">{row.message}</p>
+                  {row.reason && <p className="sms-log-meta" style={{ color: "var(--warning)" }}>{row.reason}</p>}
+                  <p className="sms-log-meta">{fmtWhen(row.createdAt)}{row.createdByName ? ` · ${row.createdByName}` : ""}</p>
                 </div>
               ))}
             </div>
           )}
-        </div>
+        </Panel>
       </div>
 
       {/* ══════════ CONTACTS ══════════ */}
-      <div style={sx.card}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-          <label style={{ ...sx.label, marginBottom: 0 }}>Contacts ({contacts.length})</label>
-          <button style={sx.secondaryBtn} onClick={() => openNewContact()}><UserPlus size={14} /> Add contact</button>
-        </div>
-
+      <Panel
+        title={`Contacts · ${contacts.length}`}
+        Icon={BookUser}
+        desc="Tick contacts to add them as recipients."
+        actions={<Button size="sm" Icon={UserPlus} onClick={() => openNewContact()}>Add contact</Button>}
+      >
         {formOpen && (
-          <div ref={formRef} style={{ border: `1px solid ${C.border}`, borderRadius: 12, padding: 14, marginBottom: 14, background: C.bg }}>
-            <p style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 700, color: C.textPri }}>
-              {form.id ? "Edit contact" : "New contact"}
-            </p>
-            <input placeholder="Name" value={form.name} maxLength={150}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              style={{ ...sx.input, marginBottom: 8, background: C.card }} />
-            <input placeholder="Phone, e.g. 0712345678" type="tel" value={form.phone}
-              onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-              style={{ ...sx.input, marginBottom: 8, background: C.card }} />
-            <input placeholder="Note (optional)" value={form.note} maxLength={300}
-              onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
-              style={{ ...sx.input, marginBottom: 10, background: C.card }} />
-            <div style={{ display: "flex", gap: 8 }}>
-              <button style={{ ...sx.primaryBtn, padding: "10px 16px", fontSize: 13, opacity: saving ? 0.7 : 1 }} onClick={saveContact} disabled={saving}>
-                <Save size={14} /> {saving ? "Saving…" : "Save"}
-              </button>
-              <button style={sx.secondaryBtn} onClick={() => setFormOpen(false)}>Cancel</button>
+          <form ref={formRef} className="sms-form" onSubmit={saveContact}>
+            <p className="sms-form-title">{form.id ? "Edit contact" : "New contact"}</p>
+            <div className="dc-form-2">
+              <label className="dc-field">
+                <span className="dc-field-label">Name</span>
+                <input ref={nameRef} className="dc-input" value={form.name} maxLength={150} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+              </label>
+              <label className="dc-field">
+                <span className="dc-field-label">Phone</span>
+                <input className="dc-input" type="tel" placeholder="e.g. 0712345678" value={form.phone}
+                  aria-invalid={!!form.phone && !normalizePhone(form.phone)} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
+              </label>
+              <label className="dc-field is-full">
+                <span className="dc-field-label">Note (optional)</span>
+                <input className="dc-input" value={form.note} maxLength={300} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+              </label>
             </div>
-          </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+              <Button type="submit" variant="primary" size="sm" Icon={Save} loading={saving} disabled={saving}>{saving ? "Saving…" : "Save contact"}</Button>
+              <Button size="sm" onClick={() => setFormOpen(false)}>Cancel</Button>
+            </div>
+          </form>
         )}
 
-        <div style={{ position: "relative", marginBottom: 10 }}>
-          <Search size={15} style={{ position: "absolute", left: 12, top: 12, color: C.textMuted }} />
-          <input placeholder="Search contacts…" value={search} onChange={(e) => setSearch(e.target.value)}
-            style={{ ...sx.input, paddingLeft: 36 }} />
+        <div className="sms-tools">
+          <span className="dc-input-wrap" style={{ maxWidth: 360 }}>
+            <Search size={15} />
+            <input className="dc-input" type="search" placeholder="Search name, phone or note" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search contacts" />
+          </span>
+          {selectedIds.length > 0 && <Badge tone="primary">{selectedIds.length} selected</Badge>}
         </div>
 
-        <div style={{ maxHeight: 560, overflowY: "auto", border: `1px solid ${C.border}`, borderRadius: 10 }}>
-          {contactsLoading ? (
-            <p style={{ padding: 14, fontSize: 13, color: C.textMuted, margin: 0 }}>Loading…</p>
-          ) : filteredContacts.length === 0 ? (
-            <p style={{ padding: 14, fontSize: 13, color: C.textMuted, margin: 0 }}>
-              {contacts.length ? "No matching contacts." : "No contacts yet. Add one to message it quickly later."}
-            </p>
-          ) : (
-            filteredContacts.map((c) => {
-              const picked = selectedIds.includes(c.id);
-              return (
-                <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", borderBottom: `1px solid ${C.border}`, background: picked ? "var(--primary-tint)" : "transparent" }}>
-                  <div style={{ flex: 1, minWidth: 0, cursor: "pointer" }} onClick={() => toggleContact(c.id)} title="Click to add / remove as recipient">
-                    <div style={{ fontSize: 13.5, fontWeight: 600, color: C.textPri, display: "flex", alignItems: "center", gap: 6 }}>
-                      {c.name} {picked && <CheckCircle2 size={13} style={{ color: C.accent }} />}
-                    </div>
-                    <div style={{ fontSize: 12, color: C.textMuted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {c.phone}{c.note ? ` · ${c.note}` : ""}
-                    </div>
-                  </div>
-                  <button style={sx.iconBtn} title="Edit" onClick={() => openEditContact(c)}><Pencil size={14} /></button>
-                  <button style={{ ...sx.iconBtn, color: C.danger }} title="Delete" onClick={() => deleteContact(c)}><Trash2 size={14} /></button>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
+        {contactsLoading && !contacts.length ? (
+          <Skeleton h={180} r={10} />
+        ) : filteredContacts.length === 0 ? (
+          <EmptyState Icon={BookUser} title={contacts.length ? "No matching contacts" : "No contacts yet"} hint={contacts.length ? "Try another name or number." : "Add one to message it quickly later."} />
+        ) : (
+          <div className="dc-table-wrap" style={{ maxHeight: 520 }}>
+            <table className="dc-table" aria-label="SMS contacts">
+              <thead>
+                <tr>
+                  <th style={{ width: 40 }}>
+                    <input type="checkbox" checked={allShownPicked} onChange={toggleAllShown} aria-label="Select all contacts shown" />
+                  </th>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Note</th>
+                  <th style={{ textAlign: "right" }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredContacts.map((c) => {
+                  const picked = selectedIds.includes(c.id);
+                  return (
+                    <tr key={c.id} className={`is-clickable${picked ? " is-checked" : ""}`} onClick={() => toggleContact(c.id)}>
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" checked={picked} onChange={() => toggleContact(c.id)} aria-label={`Add ${c.name} as a recipient`} />
+                      </td>
+                      <td style={{ fontWeight: 500 }}>{c.name}</td>
+                      <td className="dc-num">{c.phone}</td>
+                      <td className="dc-muted" style={{ whiteSpace: "normal", minWidth: 160 }}>{c.note || ""}</td>
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <div className="sms-row-btns">
+                          <button type="button" className="dc-icon-btn" onClick={() => openEditContact(c)} aria-label={`Edit ${c.name}`} title="Edit"><Pencil size={15} /></button>
+                          <button type="button" className="dc-icon-btn is-danger" onClick={() => deleteContact(c)} aria-label={`Delete ${c.name}`} title="Delete"><Trash2 size={15} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
     </div>
+  );
+}
+
+/* Has its own confirm provider, so the delete question works on any page that hosts it. */
+export default function DirectSmsPanel(props) {
+  return (
+    <ConfirmProvider>
+      <DirectSmsPanelInner {...props} />
+    </ConfirmProvider>
   );
 }

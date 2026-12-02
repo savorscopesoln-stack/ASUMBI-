@@ -18,6 +18,9 @@ import { downloadCsv, downloadPdf, tableToData, defaultFilename } from "../utils
 
    Only active for admin-side users; students, teachers, public pages and the
    exam-taking page never get it.
+
+   The toolbar uses the same look as <ExportButtons /> (small outlined buttons
+   with a document / spreadsheet icon), styled once through a shared <style>.
 ========================================================================= */
 
 const SKIP_EXACT = new Set(["/", "/login", "/register", "/unauthorized", "/report-download", "/force-password-change", "/complete-profile"]);
@@ -67,35 +70,71 @@ function hasOwnPdfAndCsv(anchor) {
   return /\bpdf\b/i.test(text) && /\bcsv\b/i.test(text);
 }
 
-const BTN = "display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--border,#E2E5EA);background:var(--card,#fff);color:var(--text,#0B0F19);font:700 12.5px/1 inherit;font-family:inherit;cursor:pointer;";
+/* One shared stylesheet. (The old inline style had `font: 700 12.5px/1 inherit`, which is not
+   valid CSS, so browsers dropped the whole font rule.) */
+const STYLE_ID = "auto-export-bar-css";
+function ensureStyles() {
+  if (document.getElementById(STYLE_ID)) return;
+  const el = document.createElement("style");
+  el.id = STYLE_ID;
+  el.textContent = `
+.auto-export-bar { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: 0 0 8px; flex-wrap: wrap; }
+.auto-export-bar button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid var(--border, #E2E5EA); background: var(--card, #fff); color: var(--text, #0B0F19);
+  font-family: inherit; font-size: 12.5px; font-weight: 500; line-height: 1; cursor: pointer; white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(16,24,40,.04); transition: background-color .15s ease, border-color .15s ease; }
+.auto-export-bar button svg { color: var(--text-muted, #64748B); flex-shrink: 0; }
+.auto-export-bar button:hover:not(:disabled) { background: color-mix(in srgb, var(--card, #fff) 94%, var(--text, #0B0F19)); border-color: var(--border-strong, #CBD2DB); }
+.auto-export-bar button:focus-visible { outline: 2px solid var(--primary, #8B1E2D); outline-offset: 2px; }
+.auto-export-bar button:disabled { opacity: .55; cursor: progress; }
+.auto-export-bar [role=status] { font-size: 12px; color: var(--destructive, #B42318); }
+@media print { .auto-export-bar { display: none !important; } }
+`;
+  document.head.appendChild(el);
+}
 
-function makeToolbar(getSpec) {
+// Static icon markup (lucide "file-text" and "file-spreadsheet"), no user data inside.
+const ICON = {
+  pdf: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8M16 13H8M16 17H8"/></svg>',
+  csv: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2M14 13h2M8 17h2M14 17h2"/></svg>',
+};
+
+function makeToolbar(getSpec, labelFor) {
+  ensureStyles();
   const bar = document.createElement("div");
   bar.setAttribute("data-export-toolbar", "auto");
   bar.setAttribute("data-no-export", "");
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", `Export ${labelFor}`);
   bar.className = "auto-export-bar";
-  bar.style.cssText = "display:flex;justify-content:flex-end;align-items:center;gap:6px;margin:0 0 6px;";
   const msg = document.createElement("span");
   msg.setAttribute("role", "status");
-  msg.style.cssText = "font-size:12px;color:var(--danger,#B42318);";
+  let msgTimer = null;
+  const say = (text) => {
+    msg.textContent = text;
+    clearTimeout(msgTimer);
+    if (text) msgTimer = setTimeout(() => { msg.textContent = ""; }, 4000);
+  };
   const mk = (label, kind) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.style.cssText = BTN;
-    b.textContent = label;
+    const text = document.createElement("span");
+    text.textContent = label;
+    b.innerHTML = ICON[kind];
+    b.appendChild(text);
     b.title = `Download as ${label} with the school letterhead`;
+    b.setAttribute("aria-label", `Download ${labelFor} as ${label}`);
     b.addEventListener("click", async () => {
       if (b.disabled) return;
-      msg.textContent = "";
-      const prev = b.textContent;
+      say("");
       bar.querySelectorAll("button").forEach((x) => { x.disabled = true; });
-      b.textContent = "Preparing…";
+      text.textContent = "Preparing…";
       try {
         const spec = getSpec();
-        if (!spec.body.length) { msg.textContent = "Nothing to export"; return; }
+        if (!spec.body.length) { say("Nothing to export"); return; }
         if (kind === "pdf") await downloadPdf(spec); else await downloadCsv(spec);
-      } catch (e) { console.error("Export failed:", e); msg.textContent = "Export failed"; }
-      finally { b.textContent = prev; bar.querySelectorAll("button").forEach((x) => { x.disabled = false; }); }
+      } catch (e) { console.error("Export failed:", e); say("Export failed"); }
+      finally { text.textContent = label; bar.querySelectorAll("button").forEach((x) => { x.disabled = false; }); }
     });
     return b;
   };
@@ -137,7 +176,7 @@ export default function AutoTableExport() {
             orientation: head.length > 6 ? "landscape" : "portrait",
           };
         };
-        const bar = makeToolbar(getSpec);
+        const bar = makeToolbar(getSpec, deriveTitle(anchor) || "this table");
         anchor.parentNode.insertBefore(bar, anchor);
         bars.set(bar, table);
       });

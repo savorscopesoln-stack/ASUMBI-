@@ -10,6 +10,17 @@ import { SITE, waLink } from "../config/site";
    smarter later, replace `answer()` with a call to your backend.
    Reads the landing page's CSS variables, so it must render
    inside the .doravo-landing wrapper.
+
+   Redesign notes (look stays with Landing.jsx's dv-* styles):
+     - keywords now match at the START of a word, so "latest" no longer
+       answers about exams ("test"), "feedback" about fees ("fee"), or
+       "country" with the demo answer ("try");
+     - Escape closes the panel, focus goes to the question box on open and
+       back to the round button on close;
+     - text "×" glyphs replaced by a drawn close icon (crisper, same size
+       everywhere);
+     - the panel is a non-modal companion (aria-modal="false"), not a popup
+       over the page: there is no backdrop and the page stays usable.
 ========================================================= */
 
 const KB = [
@@ -73,12 +84,20 @@ const SUGGESTIONS = [
   "Request a demo",
 ];
 
+// A keyword counts when it starts a word: "fee" matches "fee", "fees", "fee-structure",
+// but not "coffee"; "try" no longer matches "country". A few common words that merely
+// START with a keyword are excluded explicitly.
+const escapeRe = (k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const NOT = ["feedback", "feed", "testimonial", "testimonials", "planet", "bookmark", "recall", "registry"];
+const NOT_RE = new RegExp(`\\b(${NOT.join("|")})\\b`, "gi");
+const hasKey = (text, key) => new RegExp(`(^|[^a-z0-9])${escapeRe(key)}`, "i").test(text);
+
 const answer = (q) => {
-  const t = q.toLowerCase();
+  const t = q.toLowerCase().replace(NOT_RE, " ");
   let best = null;
   let bestScore = 0;
   for (const item of KB) {
-    const score = item.keys.reduce((n, k) => (t.includes(k) ? n + 1 : n), 0);
+    const score = item.keys.reduce((n, k) => (hasKey(t, k) ? n + 1 : n), 0);
     if (score > bestScore) {
       bestScore = score;
       best = item;
@@ -86,6 +105,12 @@ const answer = (q) => {
   }
   return best ? best.answer : FALLBACK;
 };
+
+const CloseIcon = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <path d="M18 6 6 18M6 6l12 12" />
+  </svg>
+);
 
 const WaIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -95,6 +120,8 @@ const WaIcon = () => (
 
 export { WaIcon };
 
+const SR_ONLY = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 };
+
 export default function ChatAssistant() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -102,10 +129,25 @@ export default function ChatAssistant() {
     { from: "bot", text: `Hi! I'm the ${SITE.name} assistant. Ask me a question or pick a suggestion.` },
   ]);
   const endRef = useRef(null);
+  const inputRef = useRef(null);
+  const fabRef = useRef(null);
+  const wasOpen = useRef(false);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [msgs, open]);
+
+  useEffect(() => {
+    if (open) {
+      inputRef.current?.focus();
+      const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+      window.addEventListener("keydown", onKey);
+      wasOpen.current = true;
+      return () => window.removeEventListener("keydown", onKey);
+    }
+    if (wasOpen.current) fabRef.current?.focus();
+    return undefined;
+  }, [open]);
 
   const send = (text) => {
     const q = (text ?? input).trim();
@@ -117,14 +159,17 @@ export default function ChatAssistant() {
   return (
     <>
       {open && (
-        <div className="dv-chat" role="dialog" aria-label={`${SITE.name} assistant`}>
+        <div className="dv-chat" role="dialog" aria-modal="false" aria-label={`${SITE.name} assistant`}>
           <div className="dv-chat-head">
             <strong>{SITE.name} Assistant</strong>
-            <button type="button" onClick={() => setOpen(false)} aria-label="Close chat">×</button>
+            <button type="button" onClick={() => setOpen(false)} aria-label="Close chat"><CloseIcon /></button>
           </div>
           <div className="dv-chat-body" aria-live="polite">
             {msgs.map((m, i) => (
-              <div key={i} className={`dv-msg ${m.from}`}>{m.text}</div>
+              <div key={i} className={`dv-msg ${m.from}`}>
+                <span className="sr-only" style={SR_ONLY}>{m.from === "me" ? "You: " : "Assistant: "}</span>
+                {m.text}
+              </div>
             ))}
             {msgs.length === 1 && (
               <div className="dv-chips">
@@ -146,16 +191,20 @@ export default function ChatAssistant() {
             }}
           >
             <input
+              ref={inputRef}
               value={input}
+              maxLength={300}
+              autoComplete="off"
               onChange={(e) => setInput(e.target.value)}
               placeholder="Type your question…"
               aria-label="Your question"
             />
-            <button type="submit">Send</button>
+            <button type="submit" disabled={!input.trim()}>Send</button>
           </form>
         </div>
       )}
       <button
+        ref={fabRef}
         type="button"
         className="dv-chat-fab"
         onClick={() => setOpen((o) => !o)}
@@ -163,7 +212,7 @@ export default function ChatAssistant() {
         aria-expanded={open}
       >
         {open ? (
-          "×"
+          <CloseIcon size={22} />
         ) : (
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <path d="M4 5h16v11H9l-5 4z" />

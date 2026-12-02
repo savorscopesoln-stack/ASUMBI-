@@ -23,12 +23,16 @@ import React, { useEffect, useLayoutEffect, useRef } from "react";
    The beams are re-aimed at the reader on mount and on resize,
    so they hit the person on any screen shape.
    Landing.jsx defines --sceneH on .hero (scene size).
+
+   Redesign note: only the book cover changed (no one-sided border: the spine
+   is part of the cover's paint). The style tag id was bumped so a page that
+   still holds the old injected stylesheet picks up the new one.
 ========================================================= */
 
 const injectStyles = () => {
-  if (document.getElementById("lamp-background-styles")) return;
+  if (document.getElementById("lamp-background-styles-v2")) return;
   const el = document.createElement("style");
-  el.id = "lamp-background-styles";
+  el.id = "lamp-background-styles-v2";
   el.textContent = `
     §.lb{ position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none; contain:layout paint style;
       --W:clamp(560px,105vmax,1500px); --aimL:32deg; --aimR:32deg;
@@ -82,7 +86,13 @@ const injectStyles = () => {
       animation:lbForward 12s cubic-bezier(.45,0,.2,1) infinite; }
     §.bk{ position:absolute; inset:0; border-radius:3px 6px 6px 3px; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
     §.bk-back{ background:linear-gradient(90deg,#33091A,#5C1731); border:1px solid rgba(243,192,198,.55); }
-    §.bk-front{ transform:rotateY(180deg); background:linear-gradient(135deg,#FFF6F8,#F3C0C6); border-left:6px solid #7A1B36;
+    /* The spine is painted into the cover (a binding band with a soft crease) instead of a
+       coloured one-sided border (UI_RULES.md §1); a 1px full outline keeps the edge crisp. */
+    §.bk-front{ transform:rotateY(180deg);
+      background:
+        linear-gradient(90deg,#7A1B36 0,#5C1731 5%,rgba(51,9,26,.35) 6.5%,rgba(51,9,26,0) 11%),
+        linear-gradient(135deg,#FFF6F8,#F3C0C6);
+      border:1px solid rgba(122,27,54,.35);
       display:flex; align-items:center; justify-content:center; text-align:center;
       font:italic 600 calc(var(--sceneH,200px) * .048)/1 'Fraunces',serif; letter-spacing:.06em; color:#4A0E22; }
     @keyframes lbForward{

@@ -1,7 +1,24 @@
+import React from "react";
 import { useNavigate } from "react-router-dom";
-
+import { LogOut } from "lucide-react";
+import { useDashboardStyles, Button } from "./dashboard/DashboardKit";
 import { wipeOfflineDeviceData } from "../utils/lmsOfflineWipe";
-export default function LogoutButton() {
+
+/* =========================================================================
+   <LogoutButton /> — signs out on this device.
+
+   Behaviour is unchanged and the order matters:
+     1. wipeOfflineDeviceData()  (L10.2b step 4: offline packs + remembered licence leave this device)
+     2. remove the token
+     3. go to the start page
+   Only the look changed: the solid red pill became the dashboard's secondary
+   button with a log-out icon (signing out is not a destructive action).
+
+   Optional props: variant ("secondary" | "ghost" | "danger"), size ("sm"), label.
+========================================================================= */
+
+export default function LogoutButton({ variant = "secondary", size, label = "Log out" }) {
+  useDashboardStyles();
   const navigate = useNavigate();
 
   const logout = () => {
@@ -11,11 +28,8 @@ export default function LogoutButton() {
   };
 
   return (
-    <button
-      onClick={logout}
-      className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm transition"
-    >
-      Logout
-    </button>
+    <Button variant={variant} size={size} Icon={LogOut} onClick={logout}>
+      {label}
+    </Button>
   );
 }

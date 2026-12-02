@@ -16,6 +16,10 @@ const hasToken = () => !!localStorage.getItem("token");
    the exam-taking page (students must not wander off mid-exam), and exam-only
    sessions. While it is visible it sets --navbar-h, and full-screen overlays
    (modals) start below it so they never hide the bar (see the style tag below).
+
+   Look: matches the dashboard — quiet outlined buttons (medium weight, not bold),
+   hover tint, a visible keyboard focus ring, and Home shown as the current page
+   with a tinted chip instead of a coloured border.
 ========================================================================= */
 export const NAVBAR_HEIGHT = 46;
 
@@ -52,12 +56,22 @@ export default function NavBar() {
       <style>{`
         body.has-navbar [style*="position: fixed"][style*="inset: 0px"] { top: var(--navbar-h) !important; }
         @media print { .app-navbar { display: none !important; } }
+        .app-navbar-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px;
+          border: 1px solid var(--border, #E2E5EA); background: var(--card, #fff); color: var(--text, #0B0F19);
+          font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1; cursor: pointer;
+          transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
+        .app-navbar-btn svg { color: var(--text-muted, #64748B); flex-shrink: 0; }
+        .app-navbar-btn:hover:not(:disabled) { background: var(--hover, rgba(28,25,23,.045)); border-color: var(--border-strong, #CBD2DB); }
+        .app-navbar-btn:focus-visible { outline: 2px solid var(--primary, #8B1E2D); outline-offset: 2px; }
+        .app-navbar-btn:disabled { opacity: .45; cursor: default; }
+        .app-navbar-btn[aria-current="page"] { background: var(--primary-tint, #F8EDEE); border-color: transparent; color: var(--primary, #8B1E2D); }
+        .app-navbar-btn[aria-current="page"] svg { color: currentColor; }
       `}</style>
       <nav className="app-navbar" aria-label="Page navigation" style={st.bar}>
-        <button type="button" onClick={goBack} disabled={!canGoBack && atHome} style={{ ...st.btn, opacity: !canGoBack && atHome ? 0.45 : 1 }} aria-label="Go back" title="Back">
+        <button type="button" className="app-navbar-btn" onClick={goBack} disabled={!canGoBack && atHome} aria-label="Go back" title="Back">
           <ArrowLeft size={16} /> <span>Back</span>
         </button>
-        <button type="button" onClick={goHome} style={{ ...st.btn, ...(atHome ? st.active : null) }} aria-label="Go to home" aria-current={atHome ? "page" : undefined} title="Home">
+        <button type="button" className="app-navbar-btn" onClick={goHome} aria-label="Go to home" aria-current={atHome ? "page" : undefined} title="Home">
           <Home size={16} /> <span>Home</span>
         </button>
       </nav>
@@ -70,12 +84,5 @@ const st = {
     position: "sticky", top: 0, zIndex: 900, height: NAVBAR_HEIGHT, boxSizing: "border-box",
     display: "flex", alignItems: "center", gap: 8, padding: "0 14px",
     background: "var(--card, #fff)", borderBottom: "1px solid var(--border, #E2E5EA)",
-    boxShadow: "var(--shadow-sm, 0 1px 2px rgba(0,0,0,.06))",
   },
-  btn: {
-    display: "inline-flex", alignItems: "center", gap: 6, height: 32, padding: "0 12px", borderRadius: 8,
-    border: "1px solid var(--border, #E2E5EA)", background: "var(--bg, #fff)", color: "var(--text, #0B0F19)",
-    fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
-  },
-  active: { borderColor: "var(--primary, #8B1E2D)", color: "var(--primary, #8B1E2D)" },
 };

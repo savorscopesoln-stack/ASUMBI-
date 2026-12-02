@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Fingerprint, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { passkeysAvailable, registerThisDevice } from "../utils/passkey";
@@ -10,7 +10,14 @@ import { passkeysAvailable, registerThisDevice } from "../utils/passkey";
      - "Don't show again"-> never asked again for this account on this device
    Skipped for: exam-only sessions, finance accounts (password + authenticator code),
    accounts that must change their password, the login/exam pages, desktops, and
-   devices that already have fingerprint/face sign-in turned on from this prompt. */
+   devices that already have fingerprint/face sign-in turned on from this prompt.
+
+   This bottom sheet over a dimmed page is a reviewed exception to the "no popups"
+   rule (UI_RULES.md §2, ALLOW list). Look and behaviour polish:
+     - dashboard type scale (600 weight, not 800), 44px touch targets, kit colours;
+     - focus moves to "Turn on" when the sheet opens; Escape = "Not now";
+     - the auto-close timer is cleared if the sheet closes or unmounts first;
+     - a cancelled phone prompt shows a plain message instead of the raw browser error. */
 
 const isMobileDevice = () => {
   const ua = navigator.userAgent || "";
@@ -32,6 +39,10 @@ export default function BiometricPrompt() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null); // { tone, text }
+  const primaryRef = useRef(null);
+  const closeTimer = useRef(null);
+  const busyRef = useRef(false);
+  busyRef.current = busy;
 
   useEffect(() => {
     if (open) return undefined;
@@ -53,9 +64,17 @@ export default function BiometricPrompt() {
       try { sessionStorage.setItem("doravo_bio_seen", loginAt); } catch { /* ignore */ }
       setMsg(null);
       setOpen(true);
-    });
+    }).catch(() => { /* no passkey support: just don't offer it */ });
     return () => { cancelled = true; };
   }, [pathname, open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    primaryRef.current?.focus();
+    const onKey = (e) => { if (e.key === "Escape" && !busyRef.current) setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); clearTimeout(closeTimer.current); };
+  }, [open]);
 
   if (!open) return null;
   const user = readUser();
@@ -68,36 +87,41 @@ export default function BiometricPrompt() {
       await registerThisDevice(label);
       store.set(keyFor("done", user), "1");
       setMsg({ tone: "ok", text: "Done. Next time use “Sign in with fingerprint / face” on the login page." });
-      setTimeout(() => setOpen(false), 2200);
+      closeTimer.current = setTimeout(() => setOpen(false), 2200);
     } catch (e) {
-      setMsg({ tone: "err", text: e.message });
+      const cancelled = e?.name === "NotAllowedError" || e?.name === "AbortError";
+      setMsg({ tone: "err", text: cancelled ? "That was cancelled. You can try again, or turn it on later from your profile." : (e?.message || "Could not turn it on. Please try again.") });
     } finally { setBusy(false); }
   };
   const never = () => { store.set(keyFor("off", user), "1"); setOpen(false); };
 
-  const btn = { width: "100%", padding: "13px 16px", borderRadius: 12, fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: "inherit", boxSizing: "border-box" };
+  const btn = { width: "100%", minHeight: 44, padding: "11px 16px", borderRadius: 10, fontWeight: 600, fontSize: 15, cursor: "pointer", fontFamily: "inherit", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 };
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div role="dialog" aria-modal="true" aria-labelledby="bio-title"
-        style={{ width: "100%", maxWidth: 480, background: "var(--card, #fff)", color: "var(--text, #0B0F19)", borderRadius: "18px 18px 0 0", padding: "24px 20px calc(20px + env(safe-area-inset-bottom, 0px))", boxSizing: "border-box" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-          <Fingerprint size={26} color="var(--primary, #8B1E2D)" aria-hidden="true" />
-          <h2 id="bio-title" style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Sign in faster next time</h2>
+        aria-describedby="bio-desc"
+        style={{ width: "100%", maxWidth: 480, background: "var(--card, #fff)", color: "var(--text, #0B0F19)", borderRadius: "16px 16px 0 0", border: "1px solid var(--border, #E2E5EA)", borderBottom: "none", boxShadow: "0 -8px 32px rgba(0,0,0,.12)", padding: "10px 20px calc(20px + env(safe-area-inset-bottom, 0px))", boxSizing: "border-box" }}>
+        <div aria-hidden="true" style={{ width: 36, height: 4, borderRadius: 2, background: "var(--border-strong, #D9D6D0)", margin: "0 auto 18px" }} />
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}>
+          <span aria-hidden="true" style={{ display: "grid", placeItems: "center", width: 40, height: 40, borderRadius: 12, background: "var(--primary-tint, #F8EDEE)", color: "var(--primary, #8B1E2D)", flexShrink: 0 }}>
+            <Fingerprint size={22} />
+          </span>
+          <h2 id="bio-title" style={{ margin: 0, fontSize: 18, fontWeight: 600, letterSpacing: "-.01em" }}>Sign in faster next time</h2>
         </div>
-        <p style={{ margin: "0 0 16px", fontSize: 14, lineHeight: 1.6, color: "var(--text-muted, #64748B)" }}>
+        <p id="bio-desc" style={{ margin: "0 0 16px", fontSize: 14, lineHeight: 1.6, color: "var(--text-secondary, var(--text-muted, #64748B))" }}>
           Use this phone's fingerprint, face or screen lock instead of typing your password. Your fingerprint or face never leaves the phone. Only turn it on for a phone that is yours.
         </p>
 
         {msg && (
-          <div role="status" style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 12, fontSize: 14, color: msg.tone === "ok" ? "var(--success, #15803D)" : "var(--destructive, #DC2626)" }}>
+          <div role="status" style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 12, padding: "10px 12px", borderRadius: 10, fontSize: 14, lineHeight: 1.5, background: msg.tone === "ok" ? "var(--success-tint, #EAF6EE)" : "var(--destructive-tint, #FDEFEF)", color: msg.tone === "ok" ? "var(--success, #15803D)" : "var(--destructive, #DC2626)" }}>
             {msg.tone === "ok" ? <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 2 }} /> : <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />}
             <span>{msg.text}</span>
           </div>
         )}
 
-        <div style={{ display: "grid", gap: 10 }}>
-          <button type="button" onClick={turnOn} disabled={busy}
-            style={{ ...btn, border: "none", background: "var(--primary, #8B1E2D)", color: "#fff", opacity: busy ? 0.7 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+        <div style={{ display: "grid", gap: 8 }}>
+          <button type="button" ref={primaryRef} onClick={turnOn} disabled={busy}
+            style={{ ...btn, border: "none", background: "var(--primary-solid, var(--primary, #8B1E2D))", color: "#fff", opacity: busy ? 0.7 : 1 }}>
             {busy ? <Loader2 size={16} className="spin" /> : <Fingerprint size={16} />} Turn on fingerprint / face
           </button>
           <button type="button" onClick={() => setOpen(false)} disabled={busy}
@@ -105,7 +129,7 @@ export default function BiometricPrompt() {
             Not now
           </button>
           <button type="button" onClick={never} disabled={busy}
-            style={{ ...btn, border: "none", background: "transparent", color: "var(--text-muted, #64748B)", fontWeight: 600, fontSize: 14 }}>
+            style={{ ...btn, border: "none", background: "transparent", color: "var(--text-muted, #64748B)", fontWeight: 500, fontSize: 14 }}>
             Don't show again
           </button>
         </div>
