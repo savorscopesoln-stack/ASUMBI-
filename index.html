@@ -131,31 +131,40 @@
 
     <!-- =======================
          GOOGLE FONT (modern UI)
+         Weights = the ones the app actually uses (500 and 800 are used across
+         the dashboard/kit; 300 was loaded but never used).
     ======================== -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
 
     <!-- =======================
-         EXAM THEME — PRE-PAINT
-         On exam screens the page must be LIGHT from the very first paint
-         (the global body below is dark). This tiny script runs before
-         React, applies the exam theme (light unless the user switched to
-         dark this session) so there is no black flash/"hang" while the app
-         loads. ThemeContext takes over afterwards with the same values.
+         THEME — PRE-PAINT
+         Runs before React so the first paint already has the right theme
+         (no dark flash before a light dashboard, no light flash for dark users).
+         • Exam screens: light unless the user switched to dark this session
+           (sessionStorage "exam_theme") — unchanged behaviour.
+         • Everywhere else: the saved app theme. THEME_KEY must be the same
+           localStorage key ThemeContext uses; if it doesn't match, the page
+           simply starts light and ThemeContext switches it once React runs.
+         ThemeContext takes over afterwards with the same values.
     ======================== -->
     <script>
       (function () {
+        var THEME_KEY = "theme";
         try {
-          var examPath = /^\/(take-assessment|e-assessments|admin-e-assessments|main-exams|teacher\/e-assessments|student\/e-assessments|student\/main-exam)/;
-          if (!examPath.test(location.pathname)) return;
-          var t = sessionStorage.getItem("exam_theme");
-          t = t === "dark" ? "dark" : "light";
           var r = document.documentElement;
-          r.classList.add("exam-scope", t);
+          var examPath = /^\/(take-assessment|e-assessments|admin-e-assessments|main-exams|teacher\/e-assessments|student\/e-assessments|student\/main-exam)/;
+          var t;
+          if (examPath.test(location.pathname)) {
+            t = sessionStorage.getItem("exam_theme") === "dark" ? "dark" : "light";
+            r.classList.add("exam-scope", t);
+          } else {
+            t = localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+          }
           r.setAttribute("data-theme", t);
           r.style.colorScheme = t;
         } catch (e) {}
@@ -163,14 +172,21 @@
     </script>
 
     <!-- =======================
-         GLOBAL STYLE (fallback if Tailwind fails)
+         GLOBAL STYLE (fallback before React / if Tailwind fails)
+         Same surface + text colours as the dashboard (utils/themeTokens.js),
+         so a page never paints dark-then-light. No gradients.
     ======================== -->
     <style>
+      :root { --boot-bg: #F8FAFC; --boot-text: #0B0F19; --boot-muted: #64748B; --boot-ring: #E2E5EA; --boot-accent: #8B1E2D; }
+      html[data-theme="dark"] { --boot-bg: #0F1115; --boot-text: #FFFFFF; --boot-muted: #9198A6; --boot-ring: #323844; --boot-accent: #E8A0A8; }
+
       body {
         margin: 0;
-        font-family: "Inter", system-ui, sans-serif;
-        background: radial-gradient(circle at top, #111827, #0a0f1c, #050814);
-        color: white;
+        font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg, var(--boot-bg));
+        color: var(--text, var(--boot-text));
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
       }
 
       #root {
@@ -181,23 +197,39 @@
       html.exam-scope body { background: #F8FAFC; color: #0B0F19; }
       html.exam-scope[data-theme="dark"] body { background: #0F1115; color: #fff; }
 
-      /* loading screen feel */
+      /* loading state shown until React mounts (React replaces #root's content) */
       .boot {
-        position: fixed;
-        inset: 0;
+        min-height: 100vh;
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
-        background: #0a0f1c;
-        font-weight: 600;
-        letter-spacing: 1px;
+        gap: 14px;
+        color: var(--boot-muted);
+        font-size: 13px;
+        font-weight: 500;
       }
+      .boot-spinner {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid var(--boot-ring);
+        border-top-color: var(--boot-accent);
+        animation: boot-spin 0.8s linear infinite;
+      }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .boot-spinner { animation-duration: 2.4s; } }
     </style>
   </head>
 
   <body>
-    <!-- optional loading splash -->
     <div id="root">
+      <!-- Loading state until the app mounts; React replaces everything in #root. -->
+      <div class="boot" role="status" aria-live="polite">
+        <div class="boot-spinner" aria-hidden="true"></div>
+        <span>Loading Doravo Core…</span>
+      </div>
+
       <!-- Plain-text fallback for crawlers and AI engines that don't run JavaScript.
            React replaces this as soon as the app loads. -->
       <noscript>
