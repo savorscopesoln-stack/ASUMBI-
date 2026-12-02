@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { resolveFileUrl } from "../api";
 import OfficialAuthorisation from "./OfficialAuthorisation";
+import { Download, AlertTriangle } from "lucide-react";
+import { useDashboardStyles, Button } from "./dashboard/DashboardKit";
 
 /* =========================================================================
    TRANSCRIPT SHEET
@@ -20,10 +22,27 @@ import OfficialAuthorisation from "./OfficialAuthorisation";
 
    The sheet is hidden when printing on purpose — students download the PDF
    rather than print this page.
+
+   Redesign: ONLY the screen around the sheet changed. The A4 sheet itself
+   (header band, watermark, student information, result tables, cumulative
+   line, key, Official Authorisation) is untouched, because it is the
+   official document and mirrors both the Report Form and the PDF built by
+   backend/utils/transcriptPdf.js.
+     • the top bar was capped at 1100px (UI_RULES §2) — it now spans the
+       page like the dashboard's page header (title 20/600, muted subtitle)
+       with the kit primary "Download PDF" button (spinner while preparing);
+     • the download error is the kit's alert (no hard-coded reds, no cap);
+     • the sheet's heavy black drop shadow is now the dashboard's soft shadow;
+     • the sheet is sized from the space actually available (screen width
+       minus the page padding), so on phones it no longer pokes out past
+       the right edge;
+     • the sheet root carries data-no-export (UI_RULES §4) as well as the tables.
+   Props (unchanged): data, onDownload, downloading, error.
 ========================================================================= */
 
 const A4_WIDTH_PX = 794;
 const A4_MIN_HEIGHT_PX = 1123;
+const PAGE_PAD_PX = 24; // horizontal page padding — the sheet is scaled to fit inside it
 
 const pct = (n) => Math.floor(Number(n) + 1e-9);
 
@@ -52,15 +71,13 @@ const getStyles = (theme) => {
   return {
     primary, onPrimary, zebra, rule,
     /* screen chrome */
-    page: { background: "var(--bg, #f8fafc)", minHeight: "100vh", width: "100%", padding: "18px 16px 32px", color: "var(--text, #0f172a)", boxSizing: "border-box", fontFamily: "'Inter', 'Segoe UI', sans-serif" },
-    topBar: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, padding: "0 4px", flexWrap: "wrap", gap: 12, maxWidth: 1100, marginLeft: "auto", marginRight: "auto" },
-    portalTitle: { margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: "0.01em", color: "var(--text, #0f172a)" },
-    portalSub: { margin: "4px 0 0", fontSize: 13, color: "var(--text-secondary, #475569)" },
-    downloadBtn: { display: "inline-flex", alignItems: "center", gap: 7, background: "var(--primary, #1d4ed8)", color: "var(--primary-text, #fff)", padding: "10px 18px", border: "1px solid var(--primary, #1d4ed8)", borderRadius: 8, cursor: "pointer", fontWeight: 700, fontSize: 13.5 },
-    err: { maxWidth: 1100, margin: "0 auto 12px", padding: "10px 14px", borderRadius: 9, fontSize: 13.5, background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca" },
+    page: { background: "var(--bg, #f8fafc)", minHeight: "100vh", width: "100%", padding: `20px ${PAGE_PAD_PX}px 40px`, color: "var(--text, #0f172a)", boxSizing: "border-box", fontFamily: "'Inter', 'Segoe UI', sans-serif" },
+    topBar: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20, flexWrap: "wrap", gap: 12 },
+    portalTitle: { margin: 0, fontSize: 20, fontWeight: 600, letterSpacing: "-0.015em", color: "var(--text, #0f172a)" },
+    portalSub: { margin: "4px 0 0", fontSize: 13.5, color: "var(--text-secondary, #475569)" },
     stage: { display: "flex", flexDirection: "column", alignItems: "center", gap: 22, padding: "4px 0 16px" },
     /* the A4 sheet */
-    sheet: { width: A4_WIDTH_PX, minHeight: A4_MIN_HEIGHT_PX, flexShrink: 0, display: "flex", flexDirection: "column", background: "#ffffff", color: "#0f172a", borderRadius: 3, boxSizing: "border-box", boxShadow: "0 20px 50px rgba(0,0,0,0.45)", border: "1px solid #e5e0d8", position: "relative", overflow: "hidden", paddingBottom: 18 },
+    sheet: { width: A4_WIDTH_PX, minHeight: A4_MIN_HEIGHT_PX, flexShrink: 0, display: "flex", flexDirection: "column", background: "#ffffff", color: "#0f172a", borderRadius: 3, boxSizing: "border-box", boxShadow: "0 1px 2px rgba(16,24,40,0.06), 0 12px 32px rgba(16,24,40,0.12)", border: "1px solid #e5e0d8", position: "relative", overflow: "hidden", paddingBottom: 18 },
     pantograph: { position: "absolute", inset: 0, display: "flex", flexWrap: "wrap", alignContent: "space-around", justifyContent: "space-around", padding: "40px 20px", pointerEvents: "none", userSelect: "none", zIndex: 0, opacity: 0.045 },
     pantographItem: { fontSize: 20, fontWeight: 800, color: primary, transform: "rotate(-28deg)", whiteSpace: "nowrap", letterSpacing: "0.08em" },
     headerBand: { position: "relative", zIndex: 1 },
@@ -100,11 +117,6 @@ const InfoItem = ({ label, value, styles }) => (
     <span style={styles.infoValue}>{value === null || value === undefined || value === "" ? "—" : value}</span>
   </div>
 );
-
-const Icon = ({ children, size = 16 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
-);
-const IconDownload = (p) => <Icon {...p}><path d="M12 3v12" /><path d="m7 11 5 5 5-5" /><path d="M5 21h14" /></Icon>;
 
 /* One student's whole transcript on one (or, with many exams, a taller) A4 sheet. */
 function Sheet({ page, data, styles }) {
@@ -273,7 +285,7 @@ function ScaledSheet({ scale, styles, children }) {
   }, []);
   return (
     <div className="ts-scale-box" style={{ width: A4_WIDTH_PX * scale, height: height * scale, position: "relative" }}>
-      <div ref={ref} className="ts-sheet" style={{ ...styles.sheet, transform: `scale(${scale})`, transformOrigin: "top left", position: "absolute", top: 0, left: 0 }}>
+      <div ref={ref} className="ts-sheet" data-no-export style={{ ...styles.sheet, transform: `scale(${scale})`, transformOrigin: "top left", position: "absolute", top: 0, left: 0 }}>
         {children}
       </div>
     </div>
@@ -281,11 +293,15 @@ function ScaledSheet({ scale, styles, children }) {
 }
 
 export default function TranscriptSheet({ data, onDownload, downloading = false, error = "" }) {
+  useDashboardStyles();
   const styles = useMemo(() => getStyles(data?.branding?.theme), [data]);
   const [scale, setScale] = useState(1);
 
   useEffect(() => {
-    const compute = () => setScale(Math.max(Math.min((window.innerWidth * 0.95) / A4_WIDTH_PX, 1.15), 0.28));
+    const compute = () => {
+      const pad = window.innerWidth < 600 ? 16 : PAGE_PAD_PX;
+      setScale(Math.max(Math.min((window.innerWidth - pad * 2 - 2) / A4_WIDTH_PX, 1.15), 0.28));
+    };
     compute();
     window.addEventListener("resize", compute);
     return () => window.removeEventListener("resize", compute);
@@ -297,10 +313,8 @@ export default function TranscriptSheet({ data, onDownload, downloading = false,
     <div className="ts-root" style={styles.page}>
       <style>{`
         .ts-sheet, .ts-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        .ts-btn { transition: transform .15s ease, filter .2s ease; }
-        .ts-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.06); }
-        .ts-btn:disabled { opacity: .65; cursor: wait; }
         @media (max-width: 860px) { .ts-stage { align-items: flex-start !important; } }
+        @media (max-width: 599px) { .ts-root { padding-left: 16px !important; padding-right: 16px !important; } }
         @media print { .ts-root { display: none !important; } }
       `}</style>
 
@@ -310,11 +324,11 @@ export default function TranscriptSheet({ data, onDownload, downloading = false,
           <h2 style={styles.portalTitle}>Student Academic Transcript</h2>
           <p style={styles.portalSub}>Official examination results — review, then download the PDF</p>
         </div>
-        <button type="button" className="ts-btn" style={styles.downloadBtn} onClick={onDownload} disabled={downloading}>
-          <IconDownload size={15} /> {downloading ? "Preparing PDF…" : "Download PDF"}
-        </button>
+        <Button variant="primary" Icon={Download} loading={downloading} disabled={downloading} onClick={onDownload}>
+          {downloading ? "Preparing PDF…" : "Download PDF"}
+        </Button>
       </div>
-      {error && <div style={styles.err} role="alert">{error}</div>}
+      {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
 
       {/* ── THE TRANSCRIPT ── */}
       <div className="ts-stage" style={styles.stage}>

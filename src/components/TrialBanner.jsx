@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
+import { Clock, Lock, LogOut } from "lucide-react";
 import API from "../api";
 
 /* Trial-period countdown for the institution's own staff.
@@ -20,7 +21,20 @@ import API from "../api";
 
    The countdown ticks from the server's own clock: the offset between the
    server's time and this device's clock is measured when the license loads, so
-   a wrong device clock cannot make the trial look longer or shorter. */
+   a wrong device clock cannot make the trial look longer or shorter.
+
+   Redesign (logic, timings, roles and the lock are unchanged):
+     • Pill: the dashboard's chip look — clock icon, the theme's info / warning /
+       danger tints (with fallbacks, so it also works before the kit CSS
+       loads, in light and dark mode), a 1px outline, tabular figures, and
+       units in a lighter weight ("12d 04h 31m 09s"). Under 3 days it turns
+       amber; it stays below the NavBar (UI_RULES §3) and still does not take
+       layout space or block clicks around it.
+     • Trial-ended notice: still the reviewed exception in UI_RULES (ALLOW:
+       the trial-ended notice) — but restyled as the dashboard's centred status
+       card: lock icon, plain title and message, and a kit-style "Sign out"
+       button that gets focus, so a keyboard user can leave straight away.
+   Exports (unchanged): default TrialBanner, named splitRemaining(ms). */
 
 const REFRESH_MS = 5 * 60 * 1000;
 const NO_COUNTDOWN_ROLES = new Set(["student", "finance"]); // they don't see the pill
@@ -41,6 +55,34 @@ export function splitRemaining(ms) {
     seconds: total % 60,
   };
 }
+
+const CSS = `
+.trb-wrap { position: fixed; top: calc(var(--navbar-h, 0px) + 8px); left: 0; right: 0; z-index: 2000; display: flex; justify-content: center; padding: 0 8px; pointer-events: none; }
+.trb-pill { --trb-tint: var(--info-tint, #EFF6FF); pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+  padding: 5px 12px 5px 10px; border-radius: 999px; font: 500 12.5px/1.4 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--info, #1D4ED8); background: var(--card, #fff); box-shadow: inset 0 0 0 999px var(--trb-tint), 0 2px 8px rgba(16,24,40,.10);
+  border: 1px solid color-mix(in srgb, var(--info, #1D4ED8) 30%, transparent); }
+.trb-pill[data-tone="warning"] { --trb-tint: var(--warning-tint, #FFFBEB); color: var(--warning, #92400E); border-color: color-mix(in srgb, var(--warning, #B45309) 35%, transparent); }
+.trb-pill[data-tone="danger"] { --trb-tint: var(--destructive-tint, #FEF2F2); color: var(--destructive, #B91C1C); border-color: color-mix(in srgb, var(--destructive, #B91C1C) 35%, transparent); }
+.trb-pill svg { flex-shrink: 0; }
+.trb-label { color: var(--text-secondary, #475569); }
+.trb-time { font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: .01em; }
+.trb-time small { font-size: 11px; font-weight: 500; opacity: .75; margin: 0 3px 0 1px; }
+.trb-time small:last-child { margin-right: 0; }
+
+.trb-lock { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(90,90,90,.25);
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.trb-card { width: min(440px, 100%); box-sizing: border-box; text-align: center; padding: 32px 28px; border-radius: var(--radius, 14px);
+  background: var(--card, #fff); color: var(--text, #111827); border: 1px solid var(--border, #E5E7EB); box-shadow: 0 12px 40px rgba(16,24,40,.22); }
+.trb-icon { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px;
+  background: var(--destructive-tint, #FEF2F2); color: var(--destructive, #B91C1C); }
+.trb-title { margin: 0 0 6px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.trb-msg { margin: 0 0 20px; font-size: 14px; line-height: 1.55; color: var(--text-secondary, #4B5563); }
+.trb-btn { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 16px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--primary, #8B1E2D); background: var(--primary, #8B1E2D); color: #fff; font-family: inherit; font-size: 13.5px; font-weight: 600; line-height: 1; }
+.trb-btn:hover { filter: brightness(1.06); }
+.trb-btn:focus-visible { outline: 2px solid var(--primary, #8B1E2D); outline-offset: 2px; }
+`;
 
 export default function TrialBanner() {
   const [trial, setTrial] = useState(null);
@@ -105,12 +147,6 @@ export default function TrialBanner() {
   const { days, hours, minutes, seconds } = splitRemaining(msLeft);
   const urgent = !expired && msLeft < 3 * 86400 * 1000;
 
-  const tone = expired
-    ? { bg: "#FEF2F2", fg: "#B91C1C", border: "#FCA5A5" }
-    : urgent
-      ? { bg: "#FFFBEB", fg: "#92400E", border: "#FCD34D" }
-      : { bg: "#EFF6FF", fg: "#1D4ED8", border: "#BFDBFE" };
-
   const signOut = () => {
     try { localStorage.clear(); } catch { /* ignore */ }
     window.location.href = "/login";
@@ -118,15 +154,17 @@ export default function TrialBanner() {
 
   if (locked) {
     // portalled to <body>, outside #root, so the greying/inert on #root doesn't apply to the message itself
+    // (UI_RULES ALLOW list: the trial-ended notice)
     return createPortal(
-      <div role="alertdialog" aria-modal="true" aria-labelledby="trial-ended-title"
-        style={{ position: "fixed", inset: 0, zIndex: 3000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, background: "rgba(90,90,90,.25)" }}>
-        <div style={{ maxWidth: 440, width: "100%", textAlign: "center", background: "#fff", color: "#111827", borderRadius: 16, padding: 28, boxShadow: "0 10px 40px rgba(0,0,0,.25)", fontFamily: "Inter, system-ui, sans-serif" }}>
-          <h2 id="trial-ended-title" style={{ margin: "0 0 8px", fontSize: 20 }}>Your trial period has ended</h2>
-          <p style={{ margin: "0 0 18px", fontSize: 14, color: "#4B5563", lineHeight: 1.5 }}>
+      <div className="trb-lock" role="alertdialog" aria-modal="true" aria-labelledby="trial-ended-title" aria-describedby="trial-ended-msg">
+        <style>{CSS}</style>
+        <div className="trb-card">
+          <span className="trb-icon" aria-hidden="true"><Lock size={20} /></span>
+          <h2 id="trial-ended-title" className="trb-title">Your trial period has ended</h2>
+          <p id="trial-ended-msg" className="trb-msg">
             This system is paused until the subscription is renewed. Please contact Doravo to continue. Your data is safe and will be there when access is restored.
           </p>
-          <button onClick={signOut} style={{ padding: "9px 18px", borderRadius: 10, border: "1px solid #D1D5DB", background: "#F9FAFB", fontWeight: 700, cursor: "pointer", fontSize: 14 }}>Sign out</button>
+          <button type="button" className="trb-btn" onClick={signOut} autoFocus><LogOut size={15} />Sign out</button>
         </div>
       </div>,
       document.body
@@ -135,27 +173,20 @@ export default function TrialBanner() {
 
   if (!showPill) return null;
 
+  const tone = expired ? "danger" : urgent ? "warning" : "info";
+
   return (
-    <div
-      role="status"
-      aria-live="off"
-      style={{ position: "fixed", top: "calc(var(--navbar-h, 0px) + 8px)", left: 0, right: 0, display: "flex", justifyContent: "center", zIndex: 2000, pointerEvents: "none", padding: "0 8px" }}
-    >
-      <div
-        title={trial.note || undefined}
-        style={{
-          pointerEvents: "auto", display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "center",
-          padding: "6px 14px", borderRadius: 999, fontSize: 12.5, fontWeight: 600, fontFamily: "Inter, system-ui, sans-serif",
-          background: tone.bg, color: tone.fg, border: `1px solid ${tone.border}`, boxShadow: "0 2px 8px rgba(16,24,40,.12)",
-        }}
-      >
+    <div className="trb-wrap" role="status" aria-live="off">
+      <style>{CSS}</style>
+      <div className="trb-pill" data-tone={tone} title={trial.note || undefined}>
+        <Clock size={14} strokeWidth={2.2} aria-hidden="true" />
         {expired ? (
           <span>Your trial period has ended. Please contact Doravo to continue.</span>
         ) : (
           <>
-            <span>Trial period ends in</span>
-            <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 800 }}>
-              {days}d {pad(hours)}h {pad(minutes)}m {pad(seconds)}s
+            <span className="trb-label">Trial ends in</span>
+            <span className="trb-time" aria-label={`${days} days ${hours} hours ${minutes} minutes`}>
+              {days}<small>d</small>{pad(hours)}<small>h</small>{pad(minutes)}<small>m</small>{pad(seconds)}<small>s</small>
             </span>
           </>
         )}

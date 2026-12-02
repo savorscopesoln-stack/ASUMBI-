@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { BarChart3, ListOrdered, Trophy, FileText, FileSpreadsheet, AlertTriangle, CalendarRange, FileBarChart } from "lucide-react";
 import API from "../api";
+import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton } from "./dashboard/DashboardKit";
 
 /* =========================================================================
    TEACHER REPORTS HUB — what a TEACHER sees after typing their username on the
@@ -14,27 +16,35 @@ import API from "../api";
      Subject Analysis · Overall Performance · Class Ranking
    They are the same files the Main Examination dashboard exports, so the
    numbers (and the Result column) always match.
+
+   Was: a 760px-capped column (UI_RULES §2), hard-coded red error colours,
+   plain text for loading, three stacked white boxes.
+   Now: the dashboard page — kit header, the examination picker in a panel,
+   the three reports as a card grid (icon, title, what's inside, PDF primary +
+   Excel secondary buttons with spinners), kit error alert, skeleton loading
+   and an empty state. The download itself is unchanged (the server sends the
+   file; this only saves it).
+
+   Props (unchanged): onExpired.
 ========================================================================= */
 const REPORTS = [
-  { key: "subject-analysis", title: "Subject Analysis", desc: "Every subject ranked by mean, with the Result, highest and lowest candidate and pass rate." },
-  { key: "overall-performance", title: "Overall Performance", desc: "Every candidate ranked across the whole examination, with marks per subject, mean and Result." },
-  { key: "class-ranking", title: "Class Ranking", desc: "Every candidate ranked within their own class, with marks per subject, mean and Result." },
+  { key: "subject-analysis", title: "Subject Analysis", Icon: BarChart3, desc: "Every subject ranked by mean, with the Result, highest and lowest candidate and pass rate." },
+  { key: "overall-performance", title: "Overall Performance", Icon: ListOrdered, desc: "Every candidate ranked across the whole examination, with marks per subject, mean and Result." },
+  { key: "class-ranking", title: "Class Ranking", Icon: Trophy, desc: "Every candidate ranked within their own class, with marks per subject, mean and Result." },
 ];
 
-const S = {
-  wrap: { maxWidth: 760, margin: "0 auto", padding: "24px 16px 48px", color: "var(--text, #0f172a)" },
-  h1: { margin: "0 0 6px", fontSize: 22, fontWeight: 800 },
-  sub: { margin: "0 0 18px", fontSize: 14, lineHeight: 1.5, color: "var(--text-muted, #64748b)" },
-  select: { width: "100%", boxSizing: "border-box", padding: "11px 12px", fontSize: 15, borderRadius: 9, border: "1px solid var(--border, #cbd5e1)", background: "var(--input-bg, #fff)", color: "inherit", marginBottom: 18 },
-  card: { background: "var(--card, #fff)", border: "1px solid var(--border, #e2e8f0)", borderRadius: 12, padding: "16px 18px", marginBottom: 12 },
-  cardTitle: { margin: "0 0 4px", fontSize: 16, fontWeight: 800 },
-  cardDesc: { margin: "0 0 12px", fontSize: 13.5, lineHeight: 1.45, color: "var(--text-muted, #64748b)" },
-  row: { display: "flex", gap: 10, flexWrap: "wrap" },
-  btn: (primary, off) => ({ padding: "10px 18px", borderRadius: 9, fontSize: 14, fontWeight: 700, cursor: off ? "not-allowed" : "pointer", opacity: off ? 0.6 : 1,
-    border: `1px solid ${primary ? "var(--primary, #1d4ed8)" : "var(--border, #cbd5e1)"}`,
-    background: primary ? "var(--primary, #1d4ed8)" : "transparent", color: primary ? "var(--primary-text, #fff)" : "var(--text, #0f172a)" }),
-  err: { margin: "0 0 14px", padding: "10px 12px", borderRadius: 9, fontSize: 13.5, background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca" },
-};
+const CSS = `
+.trh-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; margin-top: 20px; }
+.trh-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow-sm); }
+.trh-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--primary-tint); color: var(--primary); }
+.trh-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+.trh-desc { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-secondary); flex: 1; }
+.trh-actions { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+.trh-actions .dc-btn { flex: 1 1 140px; justify-content: center; }
+.trh-picker { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.trh-picker .dc-field { flex: 1 1 320px; }
+.trh-hint { font-size: 12.5px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+`;
 
 export default function TeacherReportsHub({ onExpired }) {
   const [exams, setExams] = useState(null); // null = loading
@@ -74,6 +84,7 @@ export default function TeacherReportsHub({ onExpired }) {
       const disposition = res.headers?.["content-disposition"] || "";
       const ext = format === "pdf" ? "pdf" : "xlsx";
       const name = /filename="?([^";]+)"?/i.exec(disposition)?.[1] || `${report.key}.${ext}`;
+      // the file is built by the server — this only saves the response
       const url = window.URL.createObjectURL(new Blob([res.data], { type: res.headers?.["content-type"] || undefined }));
       const a = document.createElement("a");
       a.href = url; a.download = name;
@@ -86,41 +97,74 @@ export default function TeacherReportsHub({ onExpired }) {
     }
   };
 
+  const exam = (exams || []).find((e) => String(e.id) === String(examId));
+
   return (
-    <div style={S.wrap}>
-      <h1 style={S.h1}>Examination reports</h1>
-      <p style={S.sub}>These reports are for teachers only. Choose an examination, then download the report as a PDF or an Excel file.</p>
-      {error && <div style={S.err} role="alert">{error}</div>}
+    <Screen>
+      <style>{CSS}</style>
+      <PageHeader
+        title="Examination reports"
+        desc="For teachers only. Choose an examination, then download each report as a PDF or an Excel file."
+        Icon={FileBarChart}
+      />
+
+      {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
 
       {exams === null ? (
-        <p style={S.sub}>Loading examinations…</p>
+        <>
+          <Panel><Skeleton w={120} h={12} /><Skeleton h={40} style={{ marginTop: 10 }} /></Panel>
+          <div className="trh-grid" aria-hidden="true">
+            {REPORTS.map((r) => (
+              <div key={r.key} className="trh-card">
+                <Skeleton w={36} h={36} r={10} /><Skeleton w="50%" h={14} /><Skeleton h={12} /><Skeleton w="80%" h={12} /><Skeleton h={36} style={{ marginTop: 6 }} />
+              </div>
+            ))}
+          </div>
+        </>
       ) : exams.length === 0 ? (
-        <div style={S.card}><p style={{ ...S.cardDesc, margin: 0 }}>There are no examinations with results to report on yet.</p></div>
+        <Panel>
+          <EmptyState Icon={CalendarRange} title="No examinations to report on yet" hint="Reports appear here once an examination has results." />
+        </Panel>
       ) : (
         <>
-          <label htmlFor="tr-exam" style={{ display: "block", marginBottom: 6, fontSize: 13, fontWeight: 600 }}>Examination</label>
-          <select id="tr-exam" style={S.select} value={examId} onChange={(e) => setExamId(e.target.value)}>
-            {exams.map((ex) => <option key={ex.id} value={ex.id}>{ex.name}{ex.academic_year ? ` · ${ex.academic_year}` : ""}</option>)}
-          </select>
-
-          {REPORTS.map((r) => (
-            <div key={r.key} style={S.card}>
-              <p style={S.cardTitle}>{r.title}</p>
-              <p style={S.cardDesc}>{r.desc}</p>
-              <div style={S.row}>
-                {["pdf", "excel"].map((f) => {
-                  const k = `${r.key}:${f}`;
-                  return (
-                    <button key={f} type="button" style={S.btn(f === "pdf", !!busyKey || !examId)} disabled={!!busyKey || !examId} onClick={() => download(r, f)}>
-                      {busyKey === k ? "Preparing…" : f === "pdf" ? "Download PDF" : "Download Excel"}
-                    </button>
-                  );
-                })}
-              </div>
+          <Panel>
+            <div className="trh-picker">
+              <label className="dc-field" htmlFor="tr-exam">
+                <span className="dc-field-label">Examination</span>
+                <select id="tr-exam" className="dc-select" value={examId} onChange={(e) => setExamId(e.target.value)}>
+                  {exams.map((ex) => <option key={ex.id} value={ex.id}>{ex.name}{ex.academic_year ? ` · ${ex.academic_year}` : ""}</option>)}
+                </select>
+              </label>
+              <span className="trh-hint"><CalendarRange size={14} />{exams.length} examination{exams.length === 1 ? "" : "s"} with results</span>
             </div>
-          ))}
+          </Panel>
+
+          <div className="trh-grid">
+            {REPORTS.map((r) => {
+              const pdfBusy = busyKey === `${r.key}:pdf`;
+              const xlsBusy = busyKey === `${r.key}:excel`;
+              const off = !!busyKey || !examId;
+              return (
+                <section key={r.key} className="trh-card" aria-label={r.title}>
+                  <span className="trh-icon"><r.Icon size={18} /></span>
+                  <h3 className="trh-title">{r.title}</h3>
+                  <p className="trh-desc">{r.desc}</p>
+                  <div className="trh-actions">
+                    <Button variant="primary" Icon={FileText} loading={pdfBusy} disabled={off} onClick={() => download(r, "pdf")}
+                      aria-label={`Download ${r.title} as PDF${exam ? ` for ${exam.name}` : ""}`}>
+                      {pdfBusy ? "Preparing…" : "PDF"}
+                    </Button>
+                    <Button Icon={FileSpreadsheet} loading={xlsBusy} disabled={off} onClick={() => download(r, "excel")}
+                      aria-label={`Download ${r.title} as Excel${exam ? ` for ${exam.name}` : ""}`}>
+                      {xlsBusy ? "Preparing…" : "Excel"}
+                    </Button>
+                  </div>
+                </section>
+              );
+            })}
+          </div>
         </>
       )}
-    </div>
+    </Screen>
   );
 }

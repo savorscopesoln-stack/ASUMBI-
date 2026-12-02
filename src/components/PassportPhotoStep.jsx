@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Camera, ImageUp, Aperture, AlertTriangle, Check, UserSquare2, RefreshCw, X } from "lucide-react";
 import API from "../api";
+import { useDashboardStyles, Button } from "./dashboard/DashboardKit";
 
 /* =========================================================================
    PASSPORT PHOTO STEP
@@ -10,7 +12,17 @@ import API from "../api";
    live camera on a computer — and it is saved straight away (POST
    /report-access/photo), after which the download unlocks.
 
-   Props:
+   Was: emoji on the three buttons, a loud amber box, hard-coded red errors,
+   hand-styled buttons and a 2px dashed frame.
+   Now: the dashboard card — icon + title, the requirement as the kit's
+   tinted warning note, the photo rules as a short checklist, a passport-
+   shaped preview (1px dashed outline + person icon until a photo is
+   chosen, then the photo with a "Ready to save" chip), lucide buttons
+   (Upload photo · Use camera · Take photo), a face guide over the live
+   camera, kit error alert, and a full-width primary "Save photo & continue"
+   with a spinner. The camera, JPEG shrink, 5 MB check and upload are unchanged.
+
+   Props (unchanged):
      name      – student's name (for the greeting)
      token     – Bearer token for the upload (step-up token or report session)
      onDone    – called with the server's "ready" response once the photo is saved
@@ -18,19 +30,37 @@ import API from "../api";
      onCancel  – optional "Not you? Start over"
 ========================================================================= */
 
-const S = {
-  card: { width: "100%", maxWidth: 420, background: "var(--card, #fff)", border: "1px solid var(--border, #e2e8f0)", borderRadius: 14, padding: "28px 24px", boxShadow: "0 8px 30px rgba(15,23,42,0.06)", color: "var(--text, #0f172a)" },
-  h1: { margin: "0 0 6px", fontSize: 21, fontWeight: 800 },
-  sub: { margin: "0 0 14px", fontSize: 14, lineHeight: 1.5, color: "var(--text-muted, #64748b)" },
-  warn: { margin: "0 0 14px", padding: "10px 12px", borderRadius: 9, fontSize: 13.5, lineHeight: 1.45, background: "#fef3c7", color: "#78350f", border: "1px solid #f59e0b", fontWeight: 600 },
-  err: { margin: "0 0 14px", padding: "10px 12px", borderRadius: 9, fontSize: 13.5, background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca" },
-  tips: { margin: "0 0 14px", paddingLeft: 18, fontSize: 12.5, lineHeight: 1.6, color: "var(--text-muted, #64748b)" },
-  frame: { width: 150, height: 188, margin: "0 auto 14px", borderRadius: 8, border: "2px dashed var(--border, #cbd5e1)", background: "var(--input-bg, #f1f5f9)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", color: "var(--text-muted, #94a3b8)", fontSize: 12, textAlign: "center" },
-  row: { display: "flex", gap: 10, marginBottom: 10 },
-  btn: { flex: 1, padding: "12px 10px", fontSize: 14.5, fontWeight: 700, border: "none", borderRadius: 9, cursor: "pointer", background: "var(--primary, #1d4ed8)", color: "var(--primary-text, #fff)" },
-  btnOutline: { flex: 1, padding: "12px 10px", fontSize: 14.5, fontWeight: 700, borderRadius: 9, cursor: "pointer", background: "transparent", color: "var(--primary, #1d4ed8)", border: "1.5px solid var(--primary, #1d4ed8)" },
-  link: { background: "none", border: "none", padding: 0, color: "var(--primary, #1d4ed8)", fontWeight: 600, cursor: "pointer", fontSize: 13 },
-};
+const CSS = `
+.pps { width: min(460px, 100%); box-sizing: border-box; margin: 0 auto; background: var(--card); color: var(--text); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 28px 26px; font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; animation: dcRise .4s var(--ease, ease) both; }
+@media (max-width: 480px) { .pps { padding: 22px 18px; } }
+.pps-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.pps-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--primary-tint); color: var(--primary); flex-shrink: 0; }
+.pps-title { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+.pps-sub { margin: 2px 0 0; font-size: 13.5px; color: var(--text-secondary); }
+.pps-warn { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border-radius: var(--radius-sm); font-size: 13.5px; line-height: 1.5;
+  background: var(--warning-tint); border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); color: var(--text); }
+.pps-warn svg { color: var(--warning); flex-shrink: 0; margin-top: 2px; }
+.pps-tips { list-style: none; margin: 14px 0 18px; padding: 0; display: grid; gap: 6px; }
+.pps-tips li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+.pps-tips svg { color: var(--success); flex-shrink: 0; margin-top: 3px; }
+.pps-frame { position: relative; width: 150px; height: 188px; margin: 0 auto 16px; border-radius: 10px; border: 1px dashed var(--border-strong, var(--border));
+  background: var(--hover); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; overflow: hidden;
+  color: var(--text-muted); font-size: 12px; text-align: center; }
+.pps-frame.has-photo { border-style: solid; border-color: var(--border); background: #000; }
+.pps-frame img { width: 100%; height: 100%; object-fit: cover; }
+.pps-ready { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  background: var(--success-tint); color: var(--success); font-size: 11px; font-weight: 600; border: 1px solid color-mix(in srgb, var(--success) 35%, transparent); }
+.pps-row { display: flex; gap: 10px; margin-bottom: 10px; }
+.pps-row .dc-btn { flex: 1; justify-content: center; height: 42px; }
+.pps-save { width: 100%; justify-content: center; height: 44px; }
+.pps-cam { position: relative; margin-bottom: 12px; border-radius: 12px; overflow: hidden; background: #000; }
+.pps-cam video { display: block; width: 100%; transform: scaleX(-1); }
+.pps-guide { position: absolute; left: 50%; top: 46%; width: 46%; aspect-ratio: 3 / 4; transform: translate(-50%, -50%); border: 2px dashed rgba(255,255,255,.75);
+  border-radius: 50% / 42%; pointer-events: none; }
+.pps-cam-hint { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 12px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); pointer-events: none; }
+.pps-links { display: flex; justify-content: center; margin-top: 10px; }
+`;
 
 const MAX_SIDE = 1200;
 
@@ -58,6 +88,7 @@ const toJpeg = (fileOrBlob) =>
   });
 
 export default function PassportPhotoStep({ name, token, onDone, onExpired, onCancel }) {
+  useDashboardStyles();
   const [blob, setBlob] = useState(null);       // the photo waiting to be uploaded
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);
@@ -135,32 +166,56 @@ export default function PassportPhotoStep({ name, token, onDone, onExpired, onCa
   };
 
   const clear = () => { setBlob(null); setPreview(""); setError(""); };
+  const useCamera = () => (canLiveCamera && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ? openCamera() : phoneCamRef.current?.click());
 
   return (
-    <div style={S.card}>
-      <h1 style={S.h1}>Upload your passport photo</h1>
-      <p style={S.sub}>Hi {name || "student"}.</p>
-      <div style={S.warn} role="status">
-        Please upload a clear, official passport photo to continue. Your report form and transcript need your photo.
+    <div className="pps">
+      <style>{CSS}</style>
+      <div className="pps-head">
+        <span className="pps-icon"><UserSquare2 size={20} /></span>
+        <div>
+          <h1 className="pps-title">Upload your passport photo</h1>
+          <p className="pps-sub">Hi {name || "student"}.</p>
+        </div>
       </div>
-      <ul style={S.tips}>
-        <li>Face the camera straight on, with your whole face and shoulders in view.</li>
-        <li>Plain light background, good light, no hat, no sunglasses, no filters.</li>
+
+      <div className="pps-warn" role="status">
+        <AlertTriangle size={16} />
+        <span>Please upload a clear, official passport photo to continue. Your report form and transcript need your photo.</span>
+      </div>
+      <ul className="pps-tips">
+        <li><Check size={14} strokeWidth={2.4} />Face the camera straight on, with your whole face and shoulders in view.</li>
+        <li><Check size={14} strokeWidth={2.4} />Plain light background, good light, no hat, no sunglasses, no filters.</li>
       </ul>
-      {error && <div style={S.err} role="alert">{error}</div>}
+
+      {error && <div className="dc-alert" role="alert" style={{ marginBottom: 16 }}><AlertTriangle size={16} /><span>{error}</span></div>}
 
       {camOpen ? (
         <>
-          <video ref={videoRef} playsInline muted style={{ width: "100%", borderRadius: 10, background: "#000", marginBottom: 12, transform: "scaleX(-1)" }} />
-          <div style={S.row}>
-            <button type="button" style={S.btn} onClick={snap}>📸 Take photo</button>
-            <button type="button" style={S.btnOutline} onClick={stopCamera}>Cancel</button>
+          <div className="pps-cam">
+            <video ref={videoRef} playsInline muted />
+            <span className="pps-guide" aria-hidden="true" />
+            <span className="pps-cam-hint" aria-hidden="true">Fit your face inside the outline</span>
+          </div>
+          <div className="pps-row">
+            <Button variant="primary" Icon={Aperture} onClick={snap}>Take photo</Button>
+            <Button Icon={X} onClick={stopCamera}>Cancel</Button>
           </div>
         </>
       ) : (
         <>
-          <div style={S.frame}>
-            {preview ? <img src={preview} alt="Your photo preview" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : "Photo preview"}
+          <div className={`pps-frame${preview ? " has-photo" : ""}`}>
+            {preview ? (
+              <>
+                <img src={preview} alt="Your photo preview" />
+                {blob && !busy && <span className="pps-ready"><Check size={11} strokeWidth={2.6} />Ready to save</span>}
+              </>
+            ) : (
+              <>
+                <UserSquare2 size={34} strokeWidth={1.5} aria-hidden="true" />
+                <span>Photo preview</span>
+              </>
+            )}
           </div>
 
           {/* hidden pickers: the file picker, and the phone's own camera app (front camera) */}
@@ -169,28 +224,25 @@ export default function PassportPhotoStep({ name, token, onDone, onExpired, onCa
           <input ref={phoneCamRef} type="file" accept="image/*" capture="user" style={{ display: "none" }}
             onChange={(e) => { accept(e.target.files?.[0]); e.target.value = ""; }} />
 
-          <div style={S.row}>
-            <button type="button" style={S.btnOutline} onClick={() => fileRef.current?.click()} disabled={busy}>🖼️ Upload photo</button>
-            <button type="button" style={S.btnOutline} disabled={busy}
-              onClick={() => (canLiveCamera && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ? openCamera() : phoneCamRef.current?.click())}>
-              📷 Use camera
-            </button>
+          <div className="pps-row">
+            <Button Icon={ImageUp} onClick={() => fileRef.current?.click()} disabled={busy}>Upload photo</Button>
+            <Button Icon={Camera} onClick={useCamera} disabled={busy}>Use camera</Button>
           </div>
 
-          <button type="button" style={{ ...S.btn, width: "100%", opacity: busy || !blob ? 0.6 : 1 }} onClick={upload} disabled={busy || !blob}>
+          <Button variant="primary" className="pps-save" loading={busy} onClick={upload} disabled={busy || !blob}>
             {busy ? "Saving…" : "Save photo & continue"}
-          </button>
+          </Button>
           {blob && !busy && (
-            <div style={{ textAlign: "center", marginTop: 10 }}>
-              <button type="button" style={S.link} onClick={clear}>Choose a different photo</button>
+            <div className="pps-links">
+              <Button size="sm" variant="ghost" Icon={RefreshCw} onClick={clear}>Choose a different photo</Button>
             </div>
           )}
         </>
       )}
 
       {onCancel && !camOpen && (
-        <div style={{ textAlign: "center", marginTop: 12 }}>
-          <button type="button" style={S.link} onClick={onCancel}>Not you? Start over</button>
+        <div className="pps-links" style={{ marginTop: 12 }}>
+          <Button size="sm" variant="ghost" onClick={onCancel}>Not you? Start over</Button>
         </div>
       )}
     </div>
