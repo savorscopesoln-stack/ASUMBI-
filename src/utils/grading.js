@@ -42,9 +42,14 @@ export const DEFAULT_GRADING_SYSTEM = {
   ],
 };
 
+// A blank/null admin field must read as "not set", not as 0 (Number("") === 0).
+const num = (v) => (v === null || v === undefined || String(v).trim() === "" ? NaN : Number(v));
+
+// Bands with a blank or non-numeric minScore are skipped: NaN breaks the sort and
+// would otherwise scramble which band a score lands in.
 const sortedDesc = (bands) =>
   Array.isArray(bands) && bands.length
-    ? [...bands].sort((a, b) => Number(b.minScore) - Number(a.minScore))
+    ? bands.filter((b) => b && Number.isFinite(num(b.minScore))).sort((a, b) => num(b.minScore) - num(a.minScore))
     : [];
 
 // Returns the band whose minScore the score meets/exceeds (highest
@@ -54,7 +59,7 @@ const matchBand = (score, bands) => {
   const list = sortedDesc(bands);
   if (!list.length) return null;
   const n = Number(score) || 0;
-  return list.find((b) => n >= Number(b.minScore)) || list[list.length - 1];
+  return list.find((b) => n >= num(b.minScore)) || list[list.length - 1];
 };
 
 /** { grade, label, remark } for a raw subject/overall score, e.g. old getKnecGrade(). */
@@ -102,7 +107,7 @@ export function getOverallResult(avg, failedCount, gradingSystem) {
 
 /** The configured pass mark (falls back to 40), e.g. for pass-rate analytics. */
 export function getPassMark(gradingSystem) {
-  const n = Number(gradingSystem?.passMark);
+  const n = num(gradingSystem?.passMark);
   return Number.isFinite(n) ? n : DEFAULT_GRADING_SYSTEM.passMark;
 }
 

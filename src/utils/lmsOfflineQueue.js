@@ -14,6 +14,9 @@
 ========================================================================= */
 export const STATES = { WAITING: "saved_locally", SYNCING: "syncing", CONFLICT: "conflict", REJECTED: "rejected" };
 export const LIMITS = { progress: 50, drafts: 5, quiz: 3, quizAnswers: 100, draftChars: 20000 };
+/* An item still 'syncing' this long after it was sent belongs to a tab that closed or crashed mid-request: it goes back to
+   waiting and is replayed (safe: the server de-duplicates by clientActionId). Younger ones may be another live tab's request. */
+export const STALE_SYNC_MS = 2 * 60 * 1000;
 const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const PROGRESS_TYPES = ["lesson_view", "lesson_complete"];
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
@@ -39,6 +42,39 @@ export function createQueue({ storage, post, userKey, now = () => new Date(), ma
   const fresh = (courseId, type, extra) => ({ id: makeId(), courseId, type, queuedAt: stamp(), state: STATES.WAITING, ...extra });
   const checkCourse = (c) => Number.isInteger(c) && c > 0;
 
+  /* After items return to WAITING (failed sync, or a stuck 'syncing' item recovered) there can be two waiting copies of the same
+     draft / quiz attempt: the one that went out, and the one the learner kept typing into meanwhile. Replaying both makes the learner
+     conflict with themselves, and later edits went into the OLDER copy. Fold them into the NEWEST copy (its id was never sent):
+     drafts keep the newest text and the oldest baseVersion; quiz answers keep the newest value and the oldest base per question. */
+  const fold = (items) => {
+    const groups = new Map();
+    for (const e of items) {
+      if (e.state !== STATES.WAITING) continue;
+      const g = e.type === "submission_draft" ? `d|${e.courseId}|${e.assignmentId}` : e.type === "quiz_answers" ? `q|${e.courseId}|${e.quizId}|${e.attemptId}` : null;
+      if (g) { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
+    }
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      list.sort((a, b) => String(a.queuedAt).localeCompare(String(b.queuedAt)));
+      const keep = list[list.length - 1], older = list.slice(0, -1);
+      if (keep.type === "submission_draft") keep.baseVersion = older[0].baseVersion ?? keep.baseVersion ?? null;
+      else {
+        const merged = {};
+        for (const e of list) for (const [k, a] of Object.entries(e.answers || {})) merged[k] = { value: clone(a.value ?? null), base: k in merged ? merged[k].base : clone(a.base ?? null) };
+        if (Object.keys(merged).length > LIMITS.quizAnswers) continue; // too big to fold: both stay (sent oldest first)
+        keep.answers = merged;
+      }
+      for (const o of older) items.splice(items.indexOf(o), 1);
+    }
+  };
+  const requeue = (ids) => mutate((items) => { for (const e of items) if (ids.has(e.id)) { e.state = STATES.WAITING; delete e.syncingAt; } fold(items); return { ok: true }; });
+  /* Items a closed/crashed tab left 'syncing' go back to waiting (see STALE_SYNC_MS). Items with no syncingAt come from an older build. */
+  const recoverStale = (courseId) => {
+    const cut = now().getTime() - STALE_SYNC_MS;
+    const ids = new Set(load().filter((e) => e.state === STATES.SYNCING && (courseId === undefined || e.courseId === courseId) && !(Date.parse(e.syncingAt) > cut)).map((e) => e.id));
+    if (ids.size) requeue(ids);
+  };
+
   /* ----- enqueue ----- */
   function enqueueProgress(courseId, { type, lessonId, seconds }) {
     if (!checkCourse(courseId) || !PROGRESS_TYPES.includes(type) || !Number.isInteger(lessonId) || lessonId < 1) return { ok: false, code: "INVALID", message: "Not a valid lesson action." };
@@ -50,7 +86,7 @@ export function createQueue({ storage, post, userKey, now = () => new Date(), ma
     if (!checkCourse(courseId) || !Number.isInteger(assignmentId) || assignmentId < 1 || typeof text !== "string") return { ok: false, code: "INVALID", message: "Not a valid draft." };
     if (text.length > LIMITS.draftChars) return { ok: false, code: "TOO_LONG", message: `A draft can be at most ${LIMITS.draftChars} characters.` };
     return mutate((items) => {
-      const w = items.find((e) => e.type === "submission_draft" && e.courseId === courseId && e.assignmentId === assignmentId && e.state === STATES.WAITING);
+      const w = items.filter((e) => e.type === "submission_draft" && e.courseId === courseId && e.assignmentId === assignmentId && e.state === STATES.WAITING).pop(); // the newest waiting copy
       if (w) { w.text = text; w.queuedAt = stamp(); return { ok: true, id: w.id, replaced: true }; } // keeps the OLDEST baseVersion on purpose
       const e = fresh(courseId, "submission_draft", { assignmentId, text, baseVersion }); items.push(e); return { ok: true, id: e.id };
     });
@@ -61,7 +97,7 @@ export function createQueue({ storage, post, userKey, now = () => new Date(), ma
     if (!checkCourse(courseId) || !Number.isInteger(quizId) || quizId < 1 || !Number.isInteger(attemptId) || attemptId < 1 || !isObj(answers) || !Object.keys(answers).length) return { ok: false, code: "INVALID", message: "Not a valid set of answers." };
     for (const [k, a] of Object.entries(answers)) if (!/^\d{1,9}$/.test(k) || !isObj(a) || !("value" in a) || !("base" in a)) return { ok: false, code: "INVALID", message: "Each answer needs a value and a base." };
     return mutate((items) => {
-      const w = items.find((e) => e.type === "quiz_answers" && e.courseId === courseId && e.attemptId === attemptId && e.quizId === quizId && e.state === STATES.WAITING && Object.keys(e.answers).length + Object.keys(answers).filter((k) => !(k in e.answers)).length <= LIMITS.quizAnswers);
+      const w = items.filter((e) => e.type === "quiz_answers" && e.courseId === courseId && e.attemptId === attemptId && e.quizId === quizId && e.state === STATES.WAITING && Object.keys(e.answers).length + Object.keys(answers).filter((k) => !(k in e.answers)).length <= LIMITS.quizAnswers).pop(); // the newest waiting copy
       if (w) { for (const [k, a] of Object.entries(answers)) w.answers[k] = { value: clone(a.value ?? null), base: k in w.answers ? w.answers[k].base : clone(a.base ?? null) }; w.queuedAt = stamp(); return { ok: true, id: w.id, merged: true }; }
       const e = fresh(courseId, "quiz_answers", { quizId, attemptId, answers: clone(answers) }); items.push(e); return { ok: true, id: e.id };
     });
@@ -88,8 +124,8 @@ export function createQueue({ storage, post, userKey, now = () => new Date(), ma
         items.splice(i, 1);
         if (e.type === "submission_draft" && r.version) for (const o of items) if (o.type === e.type && o.courseId === e.courseId && o.assignmentId === e.assignmentId && o.state === STATES.WAITING) o.baseVersion = r.version;
         if (e.type === "quiz_answers" && r.state === "applied") for (const o of items) if (o.type === e.type && o.attemptId === e.attemptId && o.state === STATES.WAITING) for (const [k, a] of Object.entries(e.answers)) if (k in o.answers && same(o.answers[k].base, a.base)) o.answers[k].base = clone(a.value ?? null);
-      } else if (r.state === "conflict") Object.assign(e, { state: STATES.CONFLICT, code: r.code || "CONFLICT", conflict: r.conflict || null, items: (r.items || []).filter((x) => x.state === "conflict") });
-      else Object.assign(e, { state: STATES.REJECTED, code: r.code || "REJECTED", message: r.message || null });
+      } else if (r.state === "conflict") Object.assign(e, { state: STATES.CONFLICT, syncingAt: undefined, code: r.code || "CONFLICT", conflict: r.conflict || null, items: (r.items || []).filter((x) => x.state === "conflict") });
+      else Object.assign(e, { state: STATES.REJECTED, syncingAt: undefined, code: r.code || "REJECTED", message: r.message || null });
       return { ok: true };
     });
   };
@@ -99,23 +135,24 @@ export function createQueue({ storage, post, userKey, now = () => new Date(), ma
     flushing = true;
     const out = { ok: true, applied: 0, duplicate: 0, conflict: 0, rejected: 0, stoppedBy: null };
     try {
+      recoverStale(courseId);
       for (const [, types, size, tail] of GROUPS) {
         for (;;) {
           const batch = load().filter((e) => e.courseId === courseId && e.state === STATES.WAITING && types.includes(e.type)).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)).slice(0, size);
           if (!batch.length) break;
-          const ids = new Set(batch.map((e) => e.id)); setState(ids, STATES.SYNCING);
+          const ids = new Set(batch.map((e) => e.id)); setState(ids, STATES.SYNCING, { syncingAt: stamp() });
           let res;
           try { res = await post(route(courseId, tail), { actions: batch.map(wire) }); }
           catch (err) {
             const st = err && err.response ? err.response.status : 0, msg = err && err.response && err.response.data ? err.response.data.message : null;
-            if (!st || st === 401 || st === 429 || st >= 500) { setState(ids, STATES.WAITING); out.stoppedBy = !st ? "offline" : st === 401 ? "signed_out" : "server"; return out; }
-            setState(ids, STATES.REJECTED, { code: st === 400 ? "INVALID_REQUEST" : "NOT_ALLOWED", message: msg || "The server did not accept this." }); out.rejected += batch.length; continue;
+            if (!st || st === 401 || st === 429 || st >= 500) { requeue(ids); out.stoppedBy = !st ? "offline" : st === 401 ? "signed_out" : "server"; return out; }
+            setState(ids, STATES.REJECTED, { syncingAt: undefined, code: st === 400 ? "INVALID_REQUEST" : "NOT_ALLOWED", message: msg || "The server did not accept this." }); out.rejected += batch.length; continue;
           }
           const results = res && res.data && Array.isArray(res.data.results) ? res.data.results : null;
-          if (!results) { setState(ids, STATES.WAITING); out.stoppedBy = "server"; return out; }
+          if (!results) { requeue(ids); out.stoppedBy = "server"; return out; }
           const seen = new Set();
           for (const r of results) { if (!ids.has(r.clientActionId)) continue; seen.add(r.clientActionId); const w = settle(r); if (w && w.ok === false) { out.ok = false; out.stoppedBy = "storage"; return out; } if (r.state in out) out[r.state] += 1; }
-          const missing = new Set([...ids].filter((id) => !seen.has(id))); if (missing.size) setState(missing, STATES.WAITING); // an item the server did not answer stays waiting
+          const missing = new Set([...ids].filter((id) => !seen.has(id))); if (missing.size) requeue(missing); // an item the server did not answer stays waiting
           if (missing.size === batch.length) { out.stoppedBy = "server"; return out; }
         }
       }
@@ -143,7 +180,11 @@ export function createQueue({ storage, post, userKey, now = () => new Date(), ma
     if (!isObj(choices) || conflicts.some((c) => choices[c.questionId] !== "mine" && choices[c.questionId] !== "server")) return { ok: false, code: "INVALID", message: "Choose mine or server for every conflicting question." };
     return mutate((items) => {
       const x = items.find((i) => i.id === id);
-      for (const c of conflicts) { if (choices[c.questionId] === "server") delete x.answers[c.questionId]; else x.answers[c.questionId] = { value: clone(x.answers[c.questionId].value ?? null), base: clone(c.conflict.serverAnswer ?? null) }; }
+      for (const c of conflicts) {
+        if (!(c.questionId in x.answers)) continue; // the server named a question this item does not hold: nothing of ours to keep or drop
+        if (choices[c.questionId] === "server") delete x.answers[c.questionId];
+        else x.answers[c.questionId] = { value: clone(x.answers[c.questionId].value ?? null), base: clone(c.conflict && c.conflict.serverAnswer !== undefined ? c.conflict.serverAnswer : null) };
+      }
       if (!Object.keys(x.answers).length) { items.splice(items.indexOf(x), 1); return { ok: true, removed: true }; }
       Object.assign(x, { state: STATES.WAITING, id: makeId(), queuedAt: stamp() }); delete x.code; delete x.conflict; delete x.items; // a new id: the old action id is tied to the old answers
       return { ok: true, removed: false };

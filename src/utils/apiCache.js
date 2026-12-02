@@ -103,8 +103,32 @@ export function stableStringify(o) {
   return "{" + Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => k + ":" + stableStringify(o[k])).join(",") + "}";
 }
 
+/* Same clean-up as normalizeUrl, but for the cache KEY: the path keeps its case
+   (ids/codes can be case-sensitive) and an inline query string is kept, merged
+   with axios `params`, so "/students?page=2" never shares an entry with page 1. */
+function keyPath(url) {
+  const [beforeHash] = String(url || "").split("#");
+  const qAt = beforeHash.indexOf("?");
+  let u = (qAt >= 0 ? beforeHash.slice(0, qAt) : beforeHash).trim();
+  if (!u.startsWith("/")) u = "/" + u;
+  u = u.replace(/^\/api(?=\/|$)/i, "") || "/";
+  if (u.length > 1) u = u.replace(/\/+$/, "");
+  const query = {};
+  if (qAt >= 0) {
+    for (const [k, v] of new URLSearchParams(beforeHash.slice(qAt + 1))) {
+      query[k] = k in query ? [].concat(query[k], v) : v;
+    }
+  }
+  return { path: u, query };
+}
+
 export function makeKey(scope, url, params) {
-  return `${scope}|${normalizeUrl(url)}|${stableStringify(params)}`;
+  const { path, query } = keyPath(url);
+  const merged = Object.keys(query).length
+    ? { ...query, ...(params && typeof params === "object" ? params : {}) }
+    : params;
+  // String(2) and "2" serialise the same, so `?page=2` and `{ page: 2 }` agree.
+  return `${scope}|${path}|${stableStringify(merged)}`;
 }
 
 /* Only plain successful JSON bodies are cached. */
@@ -132,8 +156,10 @@ export function createApiCache({ now = () => Date.now(), maxEntries = 150 } = {}
     const entry = store.get(key);
     if (entry) {
       if (now() - entry.at < entry.ttl) {
+        // Already warm. A prefetch must NOT consume a single-use hold — that copy is
+        // waiting for the real page call (two hovers used to eat it).
+        if (prefetch) return fromSnapshot(entry.snap);
         if (entry.once) store.delete(key);
-        if (prefetch) return fromSnapshot(entry.snap); // already warm
         stats.hits += 1;
         return fromSnapshot(entry.snap);
       }
@@ -170,7 +196,9 @@ export function createApiCache({ now = () => Date.now(), maxEntries = 150 } = {}
         }
         return res;
       } finally {
-        inflight.delete(key);
+        // Only free the slot if it is still ours: after a write/clear a newer
+        // flight may own this key.
+        if (inflight.get(key) === flight) inflight.delete(key);
       }
     })();
     inflight.set(key, flight);
@@ -182,6 +210,9 @@ export function createApiCache({ now = () => Date.now(), maxEntries = 150 } = {}
      write touched the same resource (first path segment). */
   function invalidateAfterWrite(url) {
     epoch += 1;
+    // A read already in flight started BEFORE the write; a read made after it must
+    // not join that request (it would show data without the user's own save).
+    inflight.clear();
     const seg = firstSegment(url);
     for (const [k, e] of store) {
       if (e.tier !== "reference" || e.seg === seg) store.delete(k);
@@ -192,6 +223,7 @@ export function createApiCache({ now = () => Date.now(), maxEntries = 150 } = {}
   function clear() {
     epoch += 1;
     store.clear();
+    inflight.clear();
   }
 
   return { request, invalidateAfterWrite, clear, stats, _store: store, _inflight: inflight };

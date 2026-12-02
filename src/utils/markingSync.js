@@ -15,6 +15,7 @@
 ═══════════════════════════════════════════════════════════ */
 import API, { BASE_URL } from "../api";
 import { sanitizeHtml } from "./safeHtml";
+import { getUser } from "./auth";
 
 export const PENDING_FLUSH_MS = 30000;
 
@@ -23,15 +24,33 @@ const PENDING_PREFIX = "mkp_pending_";
 const KEEPALIVE_LIMIT = 60000;
 
 /* ── pending-commit cache ───────────────────────────────────
-   Shape: { [answerId]: { score, remark, highlights, essayHTML, musicAnn?, queuedAt } } */
-export function readPending(assessmentId) {
+   Shape: { [answerId]: { score, remark, highlights, essayHTML, musicAnn?, queuedAt, by } }
+   `by` = the teacher who made the mark. Staff PCs are shared: without it, teacher B
+   opening the same paper saw teacher A's unsent marks as if saved and uploaded them
+   under B's login. Each teacher only reads/sends their own entries; others' entries
+   stay on disk until their owner signs in again. Entries written before `by`
+   existed have no owner and behave as before. */
+const ownerKey = () => {
+  const u = getUser();
+  return u && u.id != null ? `${u.role || "user"}-${u.id}` : null;
+};
+const isMine = (p, me) => !!p && typeof p === "object" && (!p.by || p.by === me);
+
+function readAllPending(assessmentId) {
   try {
     const raw = localStorage.getItem(PENDING_PREFIX + assessmentId);
     const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === "object" ? parsed : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
+}
+
+export function readPending(assessmentId) {
+  const me = ownerKey();
+  const out = {};
+  for (const [id, p] of Object.entries(readAllPending(assessmentId))) if (isMine(p, me)) out[id] = p;
+  return out;
 }
 
 function writePending(assessmentId, obj) {
@@ -44,8 +63,8 @@ function writePending(assessmentId, obj) {
 }
 
 export function queuePending(assessmentId, answerId, payload) {
-  const all = readPending(assessmentId);
-  all[answerId] = { ...payload, queuedAt: Date.now() };
+  const all = readAllPending(assessmentId);
+  all[answerId] = { ...payload, by: ownerKey(), queuedAt: Date.now() };
   writePending(assessmentId, all);
 }
 
@@ -56,9 +75,9 @@ export function pendingCount(assessmentId) {
 /* Drops only marks queued at or before `ts` — a mark made while a bulk save
    was in flight must stay cached. */
 export function clearPendingBefore(assessmentId, ts) {
-  const now = readPending(assessmentId);
+  const now = readAllPending(assessmentId), me = ownerKey();
   for (const [id, p] of Object.entries(now)) {
-    if ((p.queuedAt || 0) <= ts) delete now[id];
+    if (isMine(p, me) && (p.queuedAt || 0) <= ts) delete now[id];
   }
   writePending(assessmentId, now);
 }
@@ -82,22 +101,23 @@ const inflight = new Map();
    dropped from the cache once the server confirmed them, and only if they
    haven't been re-marked in the meantime. Throws on failure (cache is kept). */
 export function flushPending(assessmentId) {
-  if (inflight.has(assessmentId)) return inflight.get(assessmentId);
+  const slot = `${ownerKey()}|${assessmentId}`; // a flush started by another login is not ours to join
+  if (inflight.has(slot)) return inflight.get(slot);
   const snapshot = readPending(assessmentId);
   const ids = Object.keys(snapshot);
   if (!ids.length) return Promise.resolve(0);
 
   const p = API.post("/e-assessments/save-marking", toBody(snapshot))
     .then(() => {
-      const now = readPending(assessmentId);
+      const now = readAllPending(assessmentId);
       for (const id of ids) {
         if (now[id] && now[id].queuedAt === snapshot[id].queuedAt) delete now[id];
       }
       writePending(assessmentId, now);
       return ids.length;
     })
-    .finally(() => inflight.delete(assessmentId));
-  inflight.set(assessmentId, p);
+    .finally(() => inflight.delete(slot));
+  inflight.set(slot, p);
   return p;
 }
 
@@ -131,7 +151,8 @@ export function applyPendingToRow(item, pending) {
   return {
     ...item,
     marks_awarded: Number(p.score) || 0,
-    remarks: p.remark || item.remarks,
+    // "" is a remark the teacher cleared (and what the save sends) — not "keep the old one"
+    remarks: typeof p.remark === "string" ? p.remark : item.remarks,
     highlights: p.highlights && p.highlights.length ? JSON.stringify(p.highlights) : null,
     highlighted_html: p.highlights && p.highlights.length ? p.essayHTML : null,
     ...(Array.isArray(p.musicAnn) ? { music_annotations: p.musicAnn } : {}),

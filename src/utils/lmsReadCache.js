@@ -12,9 +12,15 @@ export function createReadCache({ storage, userKey, now = () => Date.now(), maxE
     get(key) { const e = load()[key]; if (!e || typeof e.at !== "number" || now() - e.at > ttlMs) return null; return { data: e.data, at: new Date(e.at).toISOString() }; },
     set(key, data) {
       let text; try { text = JSON.stringify(data); } catch { return false; } if (text === undefined || text.length > maxEntryBytes) return false;
-      const all = load(); all[key] = { at: now(), data: JSON.parse(text) };
-      const keys = Object.keys(all).sort((a, b) => all[a].at - all[b].at); while (keys.length > maxEntries) delete all[keys.shift()];
-      try { storage.setItem(K, JSON.stringify(all)); return true; } catch { return false; }
+      const all = load(), t = now();
+      for (const k of Object.keys(all)) if (!all[k] || typeof all[k].at !== "number" || t - all[k].at > ttlMs) delete all[k]; // expired copies are never served: drop them
+      all[key] = { at: t, data: JSON.parse(text) };
+      const keys = Object.keys(all).filter((k) => k !== key).sort((a, b) => all[a].at - all[b].at); while (keys.length >= maxEntries) delete all[keys.shift()];
+      // The device quota (~5 MB) is smaller than maxEntries x maxEntryBytes. When it is hit, drop the oldest copies and try again
+      // (the old code just failed, and since nothing was ever evicted every later read failed to cache too).
+      for (;;) {
+        try { storage.setItem(K, JSON.stringify(all)); return true; } catch { if (!keys.length) return false; delete all[keys.shift()]; }
+      }
     },
     clear() { try { storage.removeItem(K); } catch { /* ignore */ } },
   };

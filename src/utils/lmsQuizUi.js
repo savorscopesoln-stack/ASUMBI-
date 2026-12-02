@@ -6,13 +6,13 @@ export function emptyAnswer(a) {
   if (a === null || a === undefined) return true;
   if (Array.isArray(a.selected)) return a.selected.length === 0;
   if (a.selected !== undefined) return a.selected === null || a.selected === "";
-  if (a.text !== undefined) return String(a.text).trim() === "";
+  if (a.text !== undefined) return a.text === null || String(a.text).trim() === ""; // String(null) is "null": a cleared box is empty
   if (a.value !== undefined) return a.value === null || String(a.value).trim() === "";
   if (Array.isArray(a.pairs)) return a.pairs.every((x) => x === null || x === undefined || x === "");
   if (Array.isArray(a.order)) return a.order.length === 0;
   return true;
 }
-export const answeredCount = (questions, answers) => questions.filter((q) => !emptyAnswer(answers[q.id])).length;
+export const answeredCount = (questions, answers) => (questions || []).filter((q) => !emptyAnswer((answers || {})[q.id])).length;
 
 /* Multiple choice (several): add or remove one option position. */
 export function toggleSelected(answer, position) {

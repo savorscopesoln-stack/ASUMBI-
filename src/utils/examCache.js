@@ -65,8 +65,9 @@ const idbRun = async (mode, fn) => {
   });
   // Never let a stalled IndexedDB transaction block the exam: callers already
   // fall back to localStorage / memory when this rejects.
-  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("idb-timeout")), 3000));
-  return Promise.race([run, timeout]);
+  let timer;
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("idb-timeout")), 3000); });
+  return Promise.race([run, timeout]).finally(() => clearTimeout(timer));
 };
 
 /* key = one student + one assessment, so two students sharing a lab PC can
@@ -80,16 +81,27 @@ export const examCacheKey = (assessmentId) => {
   return `${studentId}_${assessmentId}`;
 };
 
+/* Returns the NEWEST copy (by updatedAt) across memory, IndexedDB and
+   localStorage. A save falls back to localStorage when IndexedDB refuses or
+   stalls, so IndexedDB can hold an OLDER copy than localStorage; reading
+   IndexedDB first used to bring that older copy back after a refresh (and the
+   next save merged onto it), silently losing the newer answers. */
+const stamp = (v) => (v && Number.isFinite(Number(v.updatedAt)) ? Number(v.updatedAt) : 0);
+
 export const loadExamCache = async (key) => {
+  let best = memory.get(key) || null;
+  const consider = (v) => { if (v && typeof v === "object" && (!best || stamp(v) > stamp(best))) best = v; };
   try {
-    const v = await idbRun("readonly", (s) => s.get(key));
-    if (v) { memory.set(key, v); return v; }
+    consider(await idbRun("readonly", (s) => s.get(key)));
   } catch { /* fall through */ }
   try {
+    // On a tie localStorage wins: a successful IndexedDB save removes the localStorage copy, so one that
+    // still exists was written after the last good IndexedDB save.
     const raw = localStorage.getItem(LS_PREFIX + key);
-    if (raw) { const v = JSON.parse(raw); memory.set(key, v); return v; }
+    if (raw) { const v = JSON.parse(raw); if (v && typeof v === "object" && (!best || stamp(v) >= stamp(best))) best = v; }
   } catch { /* fall through */ }
-  return memory.get(key) || null;
+  if (best) memory.set(key, best);
+  return best;
 };
 
 /* Merges `patch` into what's cached (shallow) and persists it. Writes for one
@@ -99,10 +111,14 @@ export const saveExamCache = (key, patch) => {
   const prev = writeChains.get(key) || Promise.resolve();
   const next = prev.then(async () => {
     const current = (await loadExamCache(key)) || {};
-    const merged = { ...current, ...patch, updatedAt: Date.now() };
+    // strictly increasing, so two saves in the same millisecond still order correctly
+    const merged = { ...current, ...patch, updatedAt: Math.max(Date.now(), stamp(current) + 1) };
     memory.set(key, merged);
     try {
       await idbRun("readwrite", (s) => { s.put(merged, key); });
+      // IndexedDB now holds the newest copy; an older localStorage fallback copy is
+      // obsolete (and only eats the ~5 MB quota).
+      try { localStorage.removeItem(LS_PREFIX + key); } catch { /* ignore */ }
       return true;
     } catch { /* fall back to localStorage */ }
     try {
@@ -166,8 +182,9 @@ export const claimExamTab = (assessmentId) => {
       try { localStorage.removeItem(tabLockKey(assessmentId)); } catch { /* ignore */ }
     }
   };
-  window.addEventListener("pagehide", release);
-  return { ok: true, release: () => { window.removeEventListener("pagehide", release); release(); } };
+  const win = typeof window !== "undefined" ? window : null;
+  if (win) win.addEventListener("pagehide", release);
+  return { ok: true, release: () => { if (win) win.removeEventListener("pagehide", release); release(); } };
 };
 
 /* True when ANOTHER tab currently owns this exam (used to detect a takeover

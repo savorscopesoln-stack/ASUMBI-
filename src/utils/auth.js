@@ -1,6 +1,20 @@
+/* Reads the signed-in user from localStorage. A corrupt or non-object "user"
+   value (half-written by an old build, edited by hand, an extension…) or a
+   blocked storage (private mode, sandboxed iframe) returns null instead of
+   throwing, so it can never take down every screen that calls getUser(). */
+const read = (key) => {
+  try { return localStorage.getItem(key); } catch { return null; }
+};
+
 export const getUser = () => {
-  const user = localStorage.getItem("user");
-  return user ? JSON.parse(user) : null;
+  const raw = read("user");
+  if (!raw) return null;
+  try {
+    const user = JSON.parse(raw);
+    return user && typeof user === "object" && !Array.isArray(user) ? user : null;
+  } catch {
+    return null;
+  }
 };
 
 export const getRole = () => {
@@ -9,5 +23,5 @@ export const getRole = () => {
 };
 
 export const isLoggedIn = () => {
-  return !!localStorage.getItem("token");
+  return !!read("token");
 };

@@ -17,7 +17,11 @@ export async function registerOfflineShell(env = {}) {
 export async function unregisterOfflineShell(env = {}) {
   try {
     const nav = env.navigator ?? navigator; const regs = await nav.serviceWorker.getRegistrations(); let n = 0;
-    for (const r of regs) if (r.active && r.active.scriptURL.endsWith(SW_URL)) { await r.unregister(); n += 1; }
+    for (const r of regs) {
+      // A worker that is still installing or waiting (no `active` yet) would otherwise survive logout on a shared device.
+      const w = r.active || r.waiting || r.installing;
+      if (w && typeof w.scriptURL === "string" && new URL(w.scriptURL, "https://x.invalid").pathname === SW_URL) { await r.unregister(); n += 1; }
+    }
     if (typeof caches !== "undefined") for (const k of await caches.keys()) if (k.startsWith("doravo-lms-shell-")) await caches.delete(k);
     started = false; return { ok: true, removed: n };
   } catch { return { ok: false, removed: 0 }; }

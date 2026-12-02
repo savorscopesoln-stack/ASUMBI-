@@ -16,7 +16,12 @@ let running = null;
 export function runPendingWipes({ backend } = {}) {
   if (running) return running;
   running = (async () => {
-    for (const k of pending()) {
+    // Re-read the list after every wipe: a learner marked WHILE this run is going (e.g. logout during the
+    // page-load reconcile) joins this promise, so it must be wiped before it resolves. Each key is tried
+    // once per run, so a failing backend cannot loop.
+    const tried = new Set();
+    for (let k = pending().find((x) => !tried.has(x)); k; k = pending().find((x) => !tried.has(x))) {
+      tried.add(k);
       try { await createPackStore({ backend: backend || idbBackend(), userKey: k }).removeAll(); setPending(pending().filter((x) => x !== k)); } catch { /* stays pending, retried on the next load */ }
     }
   })().finally(() => { running = null; });
