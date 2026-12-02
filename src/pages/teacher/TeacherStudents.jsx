@@ -1,5 +1,6 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import API from "../../api";
+import useApiQuery from "../../hooks/useApiQuery";
 import { Users, Search, IdCard, GraduationCap, Wallet, Phone, UserX } from "lucide-react";
 import { Screen, PageHeader, Panel, Badge, Button, EmptyState, Skeleton, PageOverlay, initials } from "../../components/dashboard/DashboardKit";
 
@@ -41,27 +42,17 @@ const Row = ({ label, children }) => (
 );
 
 export default function TeacherStudents() {
-  const [students, setStudents] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
 
   const [selected, setSelected] = useState(null);
 
-  /* ================= LOAD STUDENTS ================= */
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await API.get("/students");
-        setStudents(res.data || []);
-      } catch (err) {
-        console.error("Error fetching students:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    load();
-  }, []);
+  /* ================= LOAD STUDENTS =================
+     Stale-while-revalidate: a revisit paints the last list instantly and re-checks in the
+     background (and the list is usually already warm from prefetch). */
+  const { data, loading } = useApiQuery("teacher:students", () => API.get("/students"), {
+    select: (res) => res.data || [],
+  });
+  const students = useMemo(() => data || [], [data]);
 
   /* ================= FILTER LOGIC ================= */
   const filteredStudents = useMemo(() => {

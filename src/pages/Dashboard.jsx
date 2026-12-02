@@ -2,6 +2,7 @@ import useTenantPageAccess from "../hooks/useTenantPageAccess";
 import { wipeOfflineDeviceData } from "../utils/lmsOfflineWipe";
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import API from "../api";
+import { prefetchRoute } from "../utils/routePrefetch";
 import * as XLSX from "xlsx";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
@@ -524,6 +525,7 @@ function Dashboard() {
       groups={shellGroups}
       isActive={(item) => item.key === activeMenu}
       onNavigate={(item) => { setActiveMenu(item.key); navigate(ROUTES[item.key] || "/dashboard"); }}
+      onIntent={(item) => prefetchRoute(ROUTES[item.key])}
       user={{ name: user.username || "User", meta: formatRole(user.role || "sub_admin"), onClick: () => navigate("/profile") }}
       onLogout={logout}
       title="Dashboard"

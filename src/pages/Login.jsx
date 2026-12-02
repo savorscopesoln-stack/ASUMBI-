@@ -5,6 +5,7 @@ import { AlertTriangle, Fingerprint, ArrowLeft, LogIn, GraduationCap } from "luc
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import { useTheme } from "../context/ThemeContext";
 import { getDefaultRoute } from "../permissions";
+import { prefetchAfterLogin } from "../utils/routePrefetch";
 import { passkeysAvailable, signInWithPasskey } from "../utils/passkey";
 import { PasswordField, Button, ThemeToggle, useDashboardStyles } from "../components/dashboard/DashboardKit";
 import LoginShowcase from "../components/auth/LoginShowcase";
@@ -103,6 +104,7 @@ export default function Login() {
         return;
       }
       const role = (user.role || "").toLowerCase();
+      prefetchAfterLogin(); // start the home screen's code + data now, in parallel with the redirect
       navigate(routes[role] || getDefaultRoute(user), { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -143,6 +145,7 @@ export default function Login() {
       const now = String(Date.now());
       localStorage.setItem("loginAt", now);
       localStorage.setItem("lastActivityAt", now);
+      prefetchAfterLogin(); // start the home screen's code + data now, in parallel with the redirect
       navigate(routes[role] || getDefaultRoute(user), { replace: true });
     } catch (e) {
       setError(e.message || "Fingerprint / face sign-in failed. Use your password.");
@@ -203,7 +206,8 @@ export default function Login() {
             return;
           }
 
-          navigate(routes[role] || getDefaultRoute(user), { replace: true });
+          prefetchAfterLogin(); // start the home screen's code + data now, in parallel with the redirect
+      navigate(routes[role] || getDefaultRoute(user), { replace: true });
           return;
 
         } catch (err) {
@@ -289,6 +293,7 @@ export default function Login() {
         navigate("/force-password-change", { replace: true });
         return;
       }
+      prefetchAfterLogin(); // start the home screen's code + data now, in parallel with the redirect
       navigate(routes[role] || getDefaultRoute(user), { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || "Incorrect or expired code.");

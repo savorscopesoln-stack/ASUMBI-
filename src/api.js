@@ -1,4 +1,5 @@
 import axios from "axios";
+import { apiCache, makeKey, isNever } from "./utils/apiCache";
 
 // ================================
 // BASE URL
@@ -115,9 +116,21 @@ API.interceptors.request.use(
 // ================================
 // RESPONSE INTERCEPTOR (AUTH FIXED)
 // ================================
+const isWrite = (cfg) => !["get", "head", "options"].includes(String(cfg?.method || "get").toLowerCase());
+
 API.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    // A successful write may have changed data other screens cached — drop what could be stale.
+    if (isWrite(res.config)) apiCache.invalidateAfterWrite(res.config?.url || "");
+    return res;
+  },
   (error) => {
+    // A failed write may still have partly applied (timeouts, dropped connections) — be safe.
+    if (isWrite(error.config)) apiCache.invalidateAfterWrite(error.config?.url || "");
+    // A background prefetch that is refused (403 for a page this user can't open, 401, …) must
+    // stay silent: no logout, no redirect. Only a real user action may trigger those.
+    if (error.config?.prefetch) return Promise.reject(error);
+
     const status = error.response?.status;
 
     // A report link has its own throw-away session: never wipe the normal login
@@ -229,5 +242,70 @@ API.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+// ================================
+// CACHED GET + PREFETCH  (see utils/apiCache.js for the rules)
+// Every existing API.get(...) call now goes through the cache, unchanged:
+//   • identical in-flight GETs are shared,
+//   • read-mostly endpoints are answered from memory for a short TTL,
+//   • anything prefetched before a click is served instantly when the page asks.
+// Opt out for one call with API.get(url, { noCache: true }).
+// ================================
+const currentToken = () => {
+  try {
+    const onReportLink = typeof window !== "undefined" && isReportLinkPath(window.location.pathname);
+    return (onReportLink ? sessionStorage.getItem("report_link_token") : localStorage.getItem("token")) || "";
+  } catch {
+    return "";
+  }
+};
+
+let lastScope = null;
+const cacheScope = () => {
+  const t = currentToken();
+  const scope = t ? t.slice(-24) : "anon";
+  // login / logout / another school's account: never let one session read another's data
+  if (lastScope !== null && lastScope !== scope) apiCache.clear();
+  lastScope = scope;
+  return scope;
+};
+
+const rawGet = API.get.bind(API);
+
+API.get = (url, config = {}) => {
+  if (
+    typeof url !== "string" ||
+    /^https?:\/\//i.test(url) ||
+    isNever(url) ||
+    config.noCache ||
+    config.signal ||
+    config.cancelToken ||
+    (config.responseType && config.responseType !== "json")
+  ) {
+    return rawGet(url, config);
+  }
+  const key = makeKey(cacheScope(), url, config.params);
+  return apiCache.request({ key, url, prefetch: !!config.prefetch, fetcher: () => rawGet(url, config) });
+};
+
+/* Fire a GET ahead of time. Never throws, never shows an error; the result is simply waiting
+   in the cache when the page asks for it. */
+export const prefetchGet = (url, config = {}) => API.get(url, { ...config, prefetch: true }).catch(() => null);
+
+/* Drop every cached read (called on logout and whenever the server pushes a live update). */
+export const clearApiCache = () => apiCache.clear();
+
+/* Wake a sleeping backend (Render free tier / paused Azure SQL) while the visitor is still on the
+   login or landing page, so the first real request isn't the one that pays the cold start. */
+let warmed = false;
+export function warmBackend() {
+  if (warmed || typeof fetch !== "function") return;
+  warmed = true;
+  try {
+    fetch(`${BASE_URL}/health?deep=1`, { method: "GET", mode: "cors", cache: "no-store", credentials: "omit" }).catch(() => {});
+  } catch {
+    /* ignore */
+  }
+}
 
 export default API;

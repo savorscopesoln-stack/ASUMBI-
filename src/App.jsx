@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 import {
   Routes,
   Route,
@@ -8,79 +8,120 @@ import {
 } from "react-router-dom";
 import { getDefaultRoute, hasPage } from "./permissions";
 import useSessionTimeout from "./hooks/useSessionTimeout";
+import {
+  Dashboard,
+  InstitutionWallet,
+  LmsAdmin,
+  TeacherCourses,
+  TeacherMarking,
+  CourseRubrics,
+  CourseGradebook,
+  CourseQuizzes,
+  CourseQuestions,
+  CourseQuizAttempts,
+  CourseQuizResults,
+  CourseCertificates,
+  CourseAnnouncements,
+  CourseHelp,
+  StudentHelp,
+  CourseReports,
+  CourseAttention,
+  LmsDepartment,
+  CourseEnrolments,
+  StudentCourses,
+  StudentLearning,
+  StudentPlanner,
+  StudentPaths,
+  CoursePaths,
+  StudentCompetency,
+  CourseCompetency,
+  StudentAnnouncements,
+  StudentDiscussions,
+  StudentPeerReview,
+  CourseDiscussions,
+  CourseGroups,
+  CourseAssignments,
+  CoursePeerReview,
+  CourseLessons,
+  CoursePlayer,
+  StudentAssignment,
+  StudentAssignmentList,
+  StudentQuiz,
+  StudentQuizList,
+  OfflinePacks,
+  FinanceDashboard,
+  Students,
+  Teachers,
+  Users,
+  AdminPasswordReset,
+  ProfileChangeRequests,
+  Reports,
+  Graduation,
+  RegistrationPage,
+  MarksEntry,
+  LeaveOut,
+  PortalPages,
+  Practicum,
+  Meals,
+  AttendanceReport,
+  AdminEAssessments,
+  MainExaminations,
+  MainExaminationDashboard,
+  AdminNotifications,
+  AdminNotificationSettings,
+  StudentCouncil,
+  GatePage,
+  KitchenPage,
+  Website,
+  SchoolSettings,
+  AccountSecurity,
+  CompleteProfile,
+  StudentLeaveOut,
+  StudentDashboard,
+  StudentMarks,
+  StudentProfile,
+  StudentReport,
+  ReportLink,
+  ReportDownload,
+  GuardianView,
+  GuardianLinks,
+  TranscriptLink,
+  StudentMainExamTimetable,
+  StudentNotifications,
+  StudentMealCard,
+  StudentCouncilPortal,
+  TakeAssessment,
+  TakeAssessmentPicker,
+  StudentEAssessments,
+  StudentMarkedPaper,
+  StudentResults,
+  TeacherDashboard,
+  TeacherReports,
+  TeacherStudents,
+  TeacherProfile,
+  TeacherNotifications,
+  TeacherAssessments,
+  TeacherAttendance,
+  TeacherEAssessments,
+  AddQuestions,
+  TeacherSubmissions,
+  Marking,
+  AllQuestionsMarking,
+  TeacherPracticum,
+  TeacherMarkingLeaderboard,
+} from "./lazyPages";
+import PageFallback from "./components/PageFallback";
+import PrefetchManager from "./components/PrefetchManager";
 
 /* =========================================================
    ADMIN PAGES
 ========================================================= */
-import Dashboard from "./pages/Dashboard";
-import InstitutionWallet from "./pages/InstitutionWallet";
 import useTenantPageAccess from "./hooks/useTenantPageAccess";
 import LmsErrorBoundary from "./components/LmsErrorBoundary";
 import NavBar from "./components/NavBar";
 import AutoTableExport from "./components/AutoTableExport";
-import LmsAdmin from "./pages/LmsAdmin";
-import TeacherCourses from "./pages/lms/TeacherCourses";
-import TeacherMarking from "./pages/lms/TeacherMarking";
-import CourseRubrics from "./pages/lms/CourseRubrics";
-import CourseGradebook from "./pages/lms/CourseGradebook";
-import CourseQuizzes from "./pages/lms/CourseQuizzes";
-import CourseQuestions from "./pages/lms/CourseQuestions";
-import CourseQuizAttempts from "./pages/lms/CourseQuizAttempts";
-import CourseQuizResults from "./pages/lms/CourseQuizResults";
-import CourseCertificates from "./pages/lms/CourseCertificates";
-import CourseAnnouncements from "./pages/lms/CourseAnnouncements";
-import CourseHelp from "./pages/lms/CourseHelp";
-import StudentHelp from "./pages/lms/StudentHelp";
-import CourseReports from "./pages/lms/CourseReports";
-import CourseAttention from "./pages/lms/CourseAttention";
-import LmsDepartment from "./pages/lms/LmsDepartment";
-import CourseEnrolments from "./pages/lms/CourseEnrolments";
-import StudentCourses from "./pages/lms/StudentCourses";
-import StudentLearning from "./pages/lms/StudentLearning";
-import StudentPlanner from "./pages/lms/StudentPlanner";
-import StudentPaths from "./pages/lms/StudentPaths";
-import CoursePaths from "./pages/lms/CoursePaths";
-import StudentCompetency from "./pages/lms/StudentCompetency";
-import CourseCompetency from "./pages/lms/CourseCompetency";
-import StudentAnnouncements from "./pages/lms/StudentAnnouncements";
-import StudentDiscussions from "./pages/lms/StudentDiscussions";
-import StudentPeerReview from "./pages/lms/StudentPeerReview";
-import CourseDiscussions from "./pages/lms/CourseDiscussions";
-import CourseGroups from "./pages/lms/CourseGroups";
-import CourseAssignments from "./pages/lms/CourseAssignments";
-import CoursePeerReview from "./pages/lms/CoursePeerReview";
-import CourseLessons from "./pages/lms/CourseLessons";
-import CoursePlayer from "./pages/lms/CoursePlayer";
-import StudentAssignment, { StudentAssignmentList } from "./pages/lms/StudentAssignments";
-import StudentQuiz, { StudentQuizList } from "./pages/lms/StudentQuizzes";
-import OfflinePacks from "./pages/lms/OfflinePacks";
-import FinanceDashboard from "./pages/finance/FinanceDashboard";
-import Students from "./pages/Students";
-import Teachers from "./pages/Teachers";
-import Users from "./pages/Users";
-import AdminPasswordReset from "./pages/AdminPasswordReset";
-import ProfileChangeRequests from "./pages/ProfileChangeRequests";
-import Reports from "./pages/reports";
-import Graduation from "./pages/Graduation";
-import RegistrationPage from "./pages/RegistrationPage";
 
-import MarksEntry from "./pages/teacher/MarksEntry";
-import LeaveOut from "./pages/LeaveOut";
-import PortalPages from "./pages/PortalPages";
-import Practicum from "./pages/Practicum";
-import Meals from "./pages/Meals";
-import AttendanceReport from "./pages/AttendanceReport";
 import { ExamThemeScope } from "./context/ThemeContext";
-import AdminEAssessments from "./pages/AdminEAssessments";
-import MainExaminations from "./pages/MainExaminations";
-import MainExaminationDashboard from "./pages/MainExaminationDashboard";
-import AdminNotifications from "./pages/AdminNotifications";
-import AdminNotificationSettings from "./pages/AdminNotificationSettings";
-import StudentCouncil from "./pages/StudentCouncil";
-import GatePage from "./pages/GatePage";
-import KitchenPage from "./pages/KitchenPage";
-import Website from "./pages/Website";
-import SchoolSettings from "./pages/SchoolSettings";
 
 /* =========================================================
    AUTH
@@ -88,55 +129,20 @@ import SchoolSettings from "./pages/SchoolSettings";
 import Login from "./pages/Login";
 import Landing from "./pages/Landing";
 import ForcePasswordChange from "./pages/ForcePasswordChange";
-import AccountSecurity from "./pages/AccountSecurity";
 import BiometricPrompt from "./components/BiometricPrompt";
-import CompleteProfile from "./pages/CompleteProfile";
 
 /* =========================================================
    STUDENT
 ========================================================= */
-import StudentLeaveOut from "./pages/Student/StudentLeaveOut";
 import StudentLayout from "./pages/Student/StudentLayout";
-import StudentDashboard from "./pages/Student/StudentDashboard";
-import StudentMarks from "./pages/Student/StudentMarks";
-import StudentProfile from "./pages/Student/StudentProfile";
-import StudentReport from "./pages/Student/StudentReport";
-import ReportLink from "./pages/ReportLink";
-import ReportDownload from "./pages/ReportDownload";
-import GuardianView from "./pages/lms/GuardianView";
-import GuardianLinks from "./pages/lms/GuardianLinks";
-import TranscriptLink from "./pages/TranscriptLink";
-import StudentMainExamTimetable from "./pages/Student/StudentMainExamTimetable";
-import StudentNotifications from "./pages/Student/StudentNotifications";
-import StudentMealCard from "./pages/Student/StudentMealCard";
-import StudentCouncilPortal from "./pages/Student/StudentCouncil";
-import TakeAssessment from "./pages/Student/TakeEAssessment";
-import TakeAssessmentPicker from "./pages/Student/TakeAssessmentPicker";
 
 
 /* ================= NEW ================= */
-import StudentEAssessments from "./pages/Student/StudentEAssessments";
-import StudentMarkedPaper from "./pages/Student/StudentMarkedPaper";
-import StudentResults from "./pages/Student/StudentResults";
 
 /* =========================================================
    TEACHER
 ========================================================= */
 import TeacherLayout from "./pages/teacher/TeacherLayout";
-import TeacherDashboard from "./pages/teacher/TeacherDashboard";
-import TeacherReports from "./pages/teacher/TeacherReports";
-import TeacherStudents from "./pages/teacher/TeacherStudents";
-import TeacherProfile from "./pages/teacher/TeacherProfile";
-import TeacherNotifications from "./pages/teacher/TeacherNotifications";
-import TeacherAssessments from "./pages/teacher/Teacherassessments";
-import TeacherAttendance from "./pages/teacher/Teacherattendance";
-import TeacherEAssessments from "./pages/teacher/TeacherEAssessments";
-import AddQuestions from "./pages/teacher/AddQuestions";
-import TeacherSubmissions from "./pages/teacher/TeacherSubmissions";
-import Marking from "./pages/teacher/Marking";
-import AllQuestionsMarking from "./pages/teacher/AllQuestionsMarking";
-import TeacherPracticum from "./pages/teacher/TeacherPracticum";
-import TeacherMarkingLeaderboard from "./pages/teacher/TeacherMarkingLeaderboard";
 import TrialBanner from "./components/TrialBanner";
 
 
@@ -382,6 +388,8 @@ export default function App() {
     <AutoTableExport />
     <TrialBanner />
     <BiometricPrompt />
+    <PrefetchManager />
+    <Suspense fallback={<PageFallback />}>
     <Routes>
 
       {/* ROOT — the marketing landing page for anyone not logged in yet.
@@ -1293,6 +1301,7 @@ export default function App() {
         }
       />
     </Routes>
+    </Suspense>
     </>
   );
 }

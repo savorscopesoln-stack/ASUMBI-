@@ -1,6 +1,8 @@
-import React, { useEffect } from "react";
+import React, { Suspense, useEffect } from "react";
 import { useTheme } from "../../context/ThemeContext";
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
+import PageFallback from "../../components/PageFallback";
+import { prefetchRoute } from "../../utils/routePrefetch";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
 import {
   LayoutDashboard, UserRound, Bell, BarChart3, FileText, MonitorCheck,
@@ -100,6 +102,7 @@ export default function TeacherLayout() {
       groups={groups}
       isActive={(item) => isActivePath(item.key)}
       onNavigate={(item) => navigate(item.key)}
+      onIntent={(item) => prefetchRoute(item.key)}
       user={{
         name: user.name || user.username || "Teacher",
         meta: user.subject || user.staffId || "Teacher",
@@ -109,7 +112,7 @@ export default function TeacherLayout() {
       title={currentName}
       routeKey={location.pathname}
     >
-      {pagesLoaded && !isPathDisabled(location.pathname) ? <Outlet /> : null}
+      {pagesLoaded && !isPathDisabled(location.pathname) ? <Suspense fallback={<PageFallback />}><Outlet /></Suspense> : null}
     </AppShell>
   );
 }

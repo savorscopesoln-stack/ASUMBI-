@@ -1,4 +1,5 @@
 import { io } from "socket.io-client";
+import { apiCache } from "./utils/apiCache";
 
 // Temporary local-backend test through Cloudflare Tunnel
 const SOCKET_URL =
@@ -24,6 +25,8 @@ const authenticate = () => {
   if (t && socket.connected) socket.emit("auth", t);
 };
 socket.on("connect", () => { sentToken = null; authenticate(); });
+// any live update pushed by the server means cached reads may be stale — drop them
+socket.onAny(() => apiCache.clear());
 // pick up a login / logout / school switch that happens after the socket opened
 if (typeof window !== "undefined") setInterval(authenticate, 3000);
 
