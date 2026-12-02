@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { GraduationCap } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed, useCourseLabel, useDebounced } from "./lmsUtil";
-import { Notice, Pager, Skeleton, StatusBadge, Tabs } from "./lmsUi";
+import { errText, isModuleNotLicensed, useCourseLabel, useDebounced } from "./lmsUtil";
+import { C, Notice, Pager, Skeleton, StatusBadge, Tabs, useAsk, withConfirm, LmsPage } from "./lmsKit";
 
 /* Student side of the LMS (L2.6): "My courses" and "Browse".
    Backend: GET /lms/my/courses, GET /lms/catalogue, POST /lms/courses/:id/enrol|withdraw.
@@ -13,9 +14,9 @@ const PAGE_SIZE = 12;
 
 function CourseCard({ c, children }) {
   return (
-    <li style={{ ...S.box, listStyle: "none", display: "flex", flexDirection: "column", gap: 6 }}>
+    <li className="lms-box" style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ fontSize: 12, color: C.muted }}>{c.code}{c.academicYear ? ` · ${c.academicYear}` : ""}{c.semester ? ` · ${c.semester}` : ""}</div>
-      <h3 style={{ margin: 0, fontSize: 16 }}>{c.title}</h3>
+      <h3 className="lms-course-title">{c.title}</h3>
       {c.teacherName && <div style={{ fontSize: 13, color: C.muted }}>{c.teacherName}{c.className ? ` · ${c.className}` : ""}</div>}
       {c.description && <p style={{ margin: "4px 0", fontSize: 13, color: C.muted, lineHeight: 1.45 }}>{c.description}</p>}
       <div style={{ marginTop: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>{children}</div>
@@ -23,7 +24,8 @@ function CourseCard({ c, children }) {
   );
 }
 
-export default function StudentCourses() {
+function StudentCourses() {
+  const ask = useAsk();
   const label = useCourseLabel();
   const [tab, setTab] = useState("mine");
   const [q, setQ] = useState("");
@@ -63,38 +65,36 @@ export default function StudentCourses() {
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
 
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>{label.many}</h1>
-      <p style={S.sub}>{tab === "mine" ? `The ${label.many.toLowerCase()} you are taking.` : `${label.many} you can join.`}</p>
+    <LmsPage back={null} title={label.many} desc={tab === "mine" ? `The ${label.many.toLowerCase()} you are taking.` : `${label.many} you can join.`} Icon={GraduationCap}>
       <Tabs tabs={[["mine", `My ${label.many.toLowerCase()}`], ["browse", "Browse"]]} value={tab} onChange={(t) => { setMsg(null); setTab(t); }} />
       <div style={{ marginBottom: 14 }}>
-        <label htmlFor="lms-s-q" style={{ ...S.label, margin: "0 0 4px" }}>Search</label>
-        <input id="lms-s-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Title or code" maxLength={100} style={{ ...S.input, width: "100%", maxWidth: 360 }} />
+        <label htmlFor="lms-s-q" className="lms-label" style={{ margin: "0 0 4px" }}>Search</label>
+        <input id="lms-s-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Title or code" maxLength={100} className="dc-input" style={{ width: "100%", maxWidth: 360 }} />
       </div>
       <Notice msg={msg} />
       {tab === "browse" && data.enrolmentMode === "closed" && state === "ready" && (
-        <p style={{ ...S.sub, color: C.text }}>Joining is closed right now. Please ask your teacher to enrol you.</p>
+        <Notice msg={{ ok: false, text: "Joining is closed right now. Please ask your teacher to enrol you." }} />
       )}
       {state === "loading" ? <Skeleton /> : state === "error" ? (
-        <button type="button" style={S.btn} onClick={load}>Try again</button>
+        <button type="button" className="dc-btn dc-btn-secondary" onClick={load}>Try again</button>
       ) : data.items.length === 0 ? (
         <p style={{ color: C.muted }}>{dq ? "Nothing matches your search." : tab === "mine" ? `You are not in any ${label.many.toLowerCase()} yet. Open Browse to find one.` : `No ${label.many.toLowerCase()} to join right now.`}</p>
       ) : (
-        <ul style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12, padding: 0, margin: 0 }}>
+        <ul style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))", gap: 12, padding: 0, margin: 0 }}>
           {data.items.map((c) => (
             <CourseCard key={c.id} c={c}>
               {tab === "mine" ? (
                 <>
                   <StatusBadge status={c.myStatus === "pending" ? "pending" : "active"} />
-                  {c.myStatus !== "pending" && <Link to={`/student/courses/${c.id}/learn`} style={{ ...S.btnPrimary, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Open</Link>}
-                  {c.myStatus !== "pending" && <Link to={`/student/courses/${c.id}/assignments`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Assignments</Link>}
-                  <button type="button" style={S.btn} disabled={busyId === c.id}
-                    onClick={() => { if (window.confirm(c.myStatus === "pending" ? "Cancel your request?" : `Leave ${c.title}?`)) act(c.id, "withdraw", "Done."); }}>
+                  {c.myStatus !== "pending" && <Link to={`/student/courses/${c.id}/learn`} className="dc-btn dc-btn-primary">Open</Link>}
+                  {c.myStatus !== "pending" && <Link to={`/student/courses/${c.id}/assignments`} className="dc-btn dc-btn-secondary">Assignments</Link>}
+                  <button type="button" className="dc-btn dc-btn-secondary" disabled={busyId === c.id}
+                    onClick={async () => { if ((await ask(c.myStatus === "pending" ? "Cancel your request?" : `Leave ${c.title}?`))) act(c.id, "withdraw", "Done."); }}>
                     {c.myStatus === "pending" ? "Cancel request" : "Leave"}
                   </button>
                 </>
               ) : c.canRequest ? (
-                <button type="button" style={S.btnPrimary} disabled={busyId === c.id} onClick={() => act(c.id, "enrol", "You have joined.")}>
+                <button type="button" className="dc-btn dc-btn-primary" disabled={busyId === c.id} onClick={() => act(c.id, "enrol", "You have joined.")}>
                   {busyId === c.id ? "Please wait…" : data.enrolmentMode === "approval" ? "Request to join" : "Join"}
                 </button>
               ) : (
@@ -105,6 +105,8 @@ export default function StudentCourses() {
         </ul>
       )}
       <Pager page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} busy={state === "loading"} />
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(StudentCourses);

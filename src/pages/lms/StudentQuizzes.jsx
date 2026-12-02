@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ArrowDown, ArrowUp, ListChecks, Lock } from "lucide-react";
+import { EmptyState } from "../../components/dashboard/DashboardKit";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Pager, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, Notice, Pager, Skeleton, useAsk, withConfirm, LmsPage } from "./lmsKit";
 import * as U from "../../utils/lmsQuizUi";
 import OfflineStrip from "./OfflineStrip";
 import useOfflineQueue from "../../hooks/useOfflineQueue";
@@ -29,7 +31,7 @@ function useGate(setState) {
     else setState("error");
   }, [setState]);
 }
-const Forbidden = ({ courseId }) => <div style={S.page}><p>You are not enrolled in this course, or this quiz is not available.</p><Link to={`/student/courses/${courseId}/learn`}>Back to the course</Link></div>;
+const Forbidden = ({ courseId }) => <LmsPage back={{ to: `/student/courses/${courseId}/learn`, label: "Lessons" }} title="Quizzes" Icon={ListChecks}><EmptyState Icon={Lock} title="Not available" desc="You are not enrolled in this course, or this quiz is not available." /></LmsPage>;
 
 /* ------------------------------ list ------------------------------ */
 export function StudentQuizList() {
@@ -48,18 +50,16 @@ export function StudentQuizList() {
 
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   if (state === "forbidden") return <Forbidden courseId={courseId} />;
-  if (state === "loading" && !data) return <div style={S.page}><Skeleton rows={3} /></div>;
-  if (state === "error") return <div style={S.page}><Notice msg={msg} /><button type="button" style={S.btn} onClick={retry}>Try again</button></div>;
+  if (state === "loading" && !data) return <LmsPage back={{ to: `/student/courses/${courseId}/learn`, label: "Lessons" }} title="Quizzes" Icon={ListChecks}><Skeleton rows={3} /></LmsPage>;
+  if (state === "error") return <LmsPage back={{ to: `/student/courses/${courseId}/learn`, label: "Lessons" }} title="Quizzes" Icon={ListChecks}><Notice msg={msg} /><button type="button" className="dc-btn dc-btn-secondary" onClick={retry}>Try again</button></LmsPage>;
   const items = data.items || [];
   return (
-    <div style={S.page}>
-      <p style={{ margin: "0 0 6px", fontSize: 14 }}><Link to={`/student/courses/${courseId}/learn`}>← Lessons</Link></p>
-      <h1 style={S.h1}>Quizzes</h1>
+    <LmsPage back={{ to: `/student/courses/${courseId}/learn`, label: "Lessons" }} title="Quizzes" desc="Practice quizzes and graded quizzes from your teacher." Icon={ListChecks}>
       {items.length === 0 && <p style={{ color: C.muted }}>Your teacher has not published any quizzes yet.</p>}
       <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "grid", gap: 8 }}>
         {items.map((z) => (
-          <li key={z.id} style={S.box}>
-            {z.mode === "flashcards" ? <span style={{ fontWeight: 700, fontSize: 16 }}>{z.title}</span> : <Link to={`/student/courses/${courseId}/quizzes/${z.id}`} style={{ fontWeight: 700, fontSize: 16 }}>{z.title}</Link>}
+          <li key={z.id} className="lms-box">
+            {z.mode === "flashcards" ? <span className="lms-item-link">{z.title}</span> : <Link to={`/student/courses/${courseId}/quizzes/${z.id}`} className="lms-item-link">{z.title}</Link>}
             <div style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>
               {z.dueAt ? `Due ${when(z.dueAt)}` : "No due date"}
               {z.timeLimitMinutes ? ` · ${z.timeLimitMinutes} min` : ""}
@@ -71,7 +71,7 @@ export function StudentQuizList() {
         ))}
       </ul>
       <Pager page={data.page || page} pageSize={data.pageSize || PAGE_SIZE} total={data.total || 0} onPage={(p) => { setState("loading"); setPage(p); }} busy={state === "loading"} />
-    </div>
+    </LmsPage>
   );
 }
 
@@ -90,17 +90,17 @@ function QuestionInput({ q, value, onChange, disabled }) {
       return <div role="radiogroup" aria-label={`Question ${q.number}`}>{[[true, "True"], [false, "False"]].map(([b, t]) => (
         <label key={t} style={row}><input type="radio" name={name} disabled={disabled} checked={value?.selected === b} onChange={() => onChange({ selected: b })} /><span>{t}</span></label>))}</div>;
     case "short_answer":
-      return <input style={{ ...S.input, width: "100%" }} aria-label={`Answer to question ${q.number}`} maxLength={500} disabled={disabled} value={value?.text || ""} onChange={(e) => onChange(U.textAnswer(e.target.value))} />;
+      return <input className="dc-input" style={{ width: "100%" }} aria-label={`Answer to question ${q.number}`} maxLength={500} disabled={disabled} value={value?.text || ""} onChange={(e) => onChange(U.textAnswer(e.target.value))} />;
     case "numeric":
-      return <div><input style={{ ...S.input, width: 180 }} inputMode="decimal" aria-label={`Answer to question ${q.number}`} disabled={disabled} value={value?.value ?? ""} onChange={(e) => onChange(U.valueAnswer(e.target.value))} />{q.unit ? <span style={{ marginLeft: 8, color: C.muted }}>{q.unit}</span> : null}</div>;
+      return <div><input className="dc-input" style={{ width: 180 }} inputMode="decimal" aria-label={`Answer to question ${q.number}`} disabled={disabled} value={value?.value ?? ""} onChange={(e) => onChange(U.valueAnswer(e.target.value))} />{q.unit ? <span style={{ marginLeft: 8, color: C.muted }}>{q.unit}</span> : null}</div>;
     case "essay":
-      return <div><textarea style={{ ...S.input, width: "100%", minHeight: 140 }} aria-label={`Answer to question ${q.number}`} maxLength={20000} disabled={disabled} value={value?.text || ""} onChange={(e) => onChange(U.textAnswer(e.target.value))} />{q.maxWords ? <div style={{ fontSize: 12, color: C.muted }}>Up to {q.maxWords} words.</div> : null}</div>;
+      return <div><textarea className="dc-input dc-textarea" style={{ width: "100%", minHeight: 140 }} aria-label={`Answer to question ${q.number}`} maxLength={20000} disabled={disabled} value={value?.text || ""} onChange={(e) => onChange(U.textAnswer(e.target.value))} />{q.maxWords ? <div style={{ fontSize: 12, color: C.muted }}>Up to {q.maxWords} words.</div> : null}</div>;
     case "matching": {
       const lefts = q.lefts || [], rights = q.rights || [];
       return <div>{lefts.map((l, i) => (
         <div key={l.position} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "6px 0" }}>
           <span style={{ flex: "1 1 160px" }}>{l.text}</span>
-          <select style={{ ...S.input, flex: "1 1 160px" }} aria-label={`Match for ${l.text}`} disabled={disabled} value={value?.pairs?.[i] ?? ""} onChange={(e) => onChange(U.setPair(value, i, e.target.value, lefts.length))}>
+          <select className="dc-select" style={{ flex: "1 1 160px" }} aria-label={`Match for ${l.text}`} disabled={disabled} value={value?.pairs?.[i] ?? ""} onChange={(e) => onChange(U.setPair(value, i, e.target.value, lefts.length))}>
             <option value="">Choose…</option>{rights.map((r) => <option key={r.ref} value={r.ref}>{r.text}</option>)}
           </select>
         </div>))}</div>;
@@ -110,8 +110,8 @@ function QuestionInput({ q, value, onChange, disabled }) {
       return <div><p style={{ margin: "0 0 4px", fontSize: 13, color: C.muted }}>Put the items in the right order using the arrows.{!value ? " (Shown in a mixed order; move one to save an order.)" : ""}</p>
         <ol style={{ margin: 0, paddingLeft: 22 }}>{order.map((ref, i) => (
           <li key={ref} style={{ padding: "4px 0" }}><span style={{ marginRight: 8 }}>{byRef.get(ref)}</span>
-            <button type="button" style={{ ...S.btn, minWidth: 40, padding: "4px 8px" }} disabled={disabled || i === 0} aria-label={`Move ${byRef.get(ref)} up`} onClick={() => onChange(U.moveItem(value, items, i, -1))}>↑</button>{" "}
-            <button type="button" style={{ ...S.btn, minWidth: 40, padding: "4px 8px" }} disabled={disabled || i === order.length - 1} aria-label={`Move ${byRef.get(ref)} down`} onClick={() => onChange(U.moveItem(value, items, i, 1))}>↓</button>
+            <button type="button" className="dc-btn dc-btn-secondary" style={{ minWidth: 34, padding: "0 8px" }} disabled={disabled || i === 0} aria-label={`Move ${byRef.get(ref)} up`} onClick={() => onChange(U.moveItem(value, items, i, -1))}><ArrowUp size={14} /></button>{" "}
+            <button type="button" className="dc-btn dc-btn-secondary" style={{ minWidth: 34, padding: "0 8px" }} disabled={disabled || i === order.length - 1} aria-label={`Move ${byRef.get(ref)} down`} onClick={() => onChange(U.moveItem(value, items, i, 1))}><ArrowDown size={14} /></button>
           </li>))}</ol></div>;
     }
     default: return <p style={{ color: C.muted }}>This question type is not supported on this screen yet.</p>;
@@ -143,7 +143,7 @@ function Result({ r }) {
   const fb = r.feedback || {};
   return (
     <div>
-      <h2 style={{ fontSize: 18, margin: "0 0 6px" }}>{r.title} · attempt {r.attemptNo}</h2>
+      <h2 style={{ margin: "0 0 6px" }}>{r.title} · attempt {r.attemptNo}</h2>
       <p style={{ margin: "0 0 10px" }}>
         {r.status === "submitted" ? "Handed in. Some answers still need your teacher to mark them." : "Marked."}
         {r.autoSubmitted ? " The time ran out, so your saved answers were handed in." : ""}
@@ -151,7 +151,7 @@ function Result({ r }) {
       </p>
       {!fb.visible && <p style={{ color: C.muted }}>{fb.message || "Your answers and the correct answers are not shown for this quiz."}</p>}
       {fb.visible && <ol style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }}>{(r.questions || []).map((q) => (
-        <li key={q.id} style={S.box}>
+        <li key={q.id} className="lms-box">
           <div style={{ fontWeight: 600 }}>{q.number}. {q.stem}</div>
           <div style={{ fontSize: 14, marginTop: 6 }}>Your answer: {showAnswer(q)}</div>
           <div style={{ fontSize: 14 }}>Result: <strong>{q.status}</strong>{q.points != null ? ` · ${q.points} / ${q.maxPoints}` : ""}</div>
@@ -164,7 +164,8 @@ function Result({ r }) {
 }
 
 /* ------------------------------ detail / take ------------------------------ */
-export default function StudentQuiz() {
+function StudentQuiz() {
+  const ask = useAsk();
   const { courseId, quizId } = useParams();
   const base = `/lms/courses/${courseId}/learn/quizzes/${quizId}`;
   const [state, setState] = useState("loading");
@@ -258,20 +259,18 @@ export default function StudentQuiz() {
 
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   if (state === "forbidden") return <Forbidden courseId={courseId} />;
-  if (state === "loading") return <div style={S.page}><Skeleton rows={2} /></div>;
-  if (state === "error") return <div style={S.page}><Notice msg={msg} /><button type="button" style={S.btn} onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button></div>;
+  if (state === "loading") return <LmsPage back={{ to: `/student/courses/${courseId}/quizzes`, label: "Quizzes" }} title="Quiz" Icon={ListChecks}><Skeleton rows={2} /></LmsPage>;
+  if (state === "error") return <LmsPage back={{ to: `/student/courses/${courseId}/quizzes`, label: "Quizzes" }} title="Quiz" Icon={ListChecks}><Notice msg={msg} /><button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button></LmsPage>;
 
-  const crumb = <p style={{ margin: "0 0 6px", fontSize: 14 }}><Link to={`/student/courses/${courseId}/quizzes`}>← Quizzes</Link></p>;
+  const quizBack = { to: `/student/courses/${courseId}/quizzes`, label: "Quizzes" };
 
   if (attempt?.status === "in_progress") {
     const qs = attempt.questions || []; const n = U.answeredCount(qs, answers);
     const SAVE = { saved: "All answers saved", unsaved: "Unsaved changes…", saving: "Saving…", failed: "Not saved. Check your connection.", device: "Saved on this device, will send when online" };
     return (
-      <div style={S.page}>
+      <LmsPage back={quizBack} title={attempt.title} Icon={ListChecks}>
         {queue && <OfflineStrip queue={queue} courseId={Number(courseId)} onSynced={synced} />}
-        {crumb}
-        <h1 style={S.h1}>{attempt.title}</h1>
-        <div style={{ position: "sticky", top: 0, zIndex: 2, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", padding: "8px 0", background: C.card, borderBottom: `1px solid ${C.border}`, fontSize: 14 }}>
+        <div className="lms-quiz-bar">
           <span>{n} of {qs.length} answered</span>
           {left !== null && <strong role="timer" aria-label="Time left" style={{ color: left <= 60 ? C.bad : C.text }}>Time left {U.clock(left)}</strong>}
           <span role="status" aria-live="polite" style={{ color: saveState === "failed" ? C.bad : C.muted }}>{SAVE[saveState]}</span>
@@ -279,39 +278,38 @@ export default function StudentQuiz() {
         {attempt.instructions && <p style={{ whiteSpace: "pre-wrap", color: C.muted }}>{attempt.instructions}</p>}
         <Notice msg={msg} />
         <ol style={{ listStyle: "none", padding: 0, display: "grid", gap: 10, margin: "10px 0" }}>{qs.map((q) => (
-          <li key={q.id} style={S.box}>
+          <li key={q.id} className="lms-box">
             <div style={{ fontWeight: 600, marginBottom: 6 }}>{q.number}. {q.stem} <span style={{ fontWeight: 400, color: C.muted, fontSize: 13 }}>({q.points} {q.points === 1 ? "mark" : "marks"})</span></div>
             <QuestionInput q={q} value={answers[q.id] ?? null} onChange={(v) => change(q.id, v)} disabled={busy} />
           </li>))}</ol>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" style={S.btn} disabled={busy || saveState === "saved"} onClick={flush}>Save now</button>
-          <button type="button" style={S.btnPrimary} disabled={busy} onClick={() => { if (n === qs.length || window.confirm(`You have answered ${n} of ${qs.length} questions. Hand in anyway?`)) submit(false); }}>Hand in</button>
+          <button type="button" className="dc-btn dc-btn-secondary" disabled={busy || saveState === "saved"} onClick={flush}>Save now</button>
+          <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={async () => { if (n === qs.length || (await ask(`You have answered ${n} of ${qs.length} questions. Hand in anyway?`))) submit(false); }}>Hand in</button>
         </div>
-      </div>
+      </LmsPage>
     );
   }
 
-  if (attempt) return <div style={S.page}>{crumb}<Notice msg={msg} /><Result r={attempt} /><button type="button" style={{ ...S.btn, marginTop: 12 }} onClick={back}>Back to this quiz</button></div>;
+  if (attempt) return <LmsPage back={quizBack} title={attempt.title || "Result"} Icon={ListChecks}><Notice msg={msg} /><Result r={attempt} /><button type="button" className="dc-btn dc-btn-secondary" style={{ marginTop: 12 }} onClick={back}>Back to this quiz</button></LmsPage>;
 
   const z = quiz;
   return (
-    <div style={S.page}>
-      {crumb}
-      <h1 style={S.h1}>{z.title}</h1>
-      <p style={S.sub}>{z.dueAt ? `Due ${when(z.dueAt)}` : "No due date"}{z.timeLimitMinutes ? ` · ${z.timeLimitMinutes} minutes` : ""} · {z.questionCount} questions · {z.totalPoints} marks · {z.attemptsLeft} of {z.maxAttempts} attempts left</p>
+    <LmsPage back={quizBack} title={z.title} desc={`${z.dueAt ? `Due ${when(z.dueAt)}` : "No due date"}${z.timeLimitMinutes ? ` · ${z.timeLimitMinutes} minutes` : ""} · ${z.questionCount} questions · ${z.totalPoints} marks · ${z.attemptsLeft} of ${z.maxAttempts} attempts left`} Icon={ListChecks}>
       {z.instructions && <p style={{ whiteSpace: "pre-wrap" }}>{z.instructions}</p>}
       <Notice msg={msg} />
       {z.canStart
-        ? <button type="button" style={S.btnPrimary} disabled={busy} onClick={start}>{z.hasOpenAttempt ? "Continue your attempt" : "Start quiz"}</button>
+        ? <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={start}>{z.hasOpenAttempt ? "Continue your attempt" : "Start quiz"}</button>
         : <p style={{ color: C.muted }}>{z.closedReason?.message || "This quiz cannot be started."}</p>}
       {z.timeLimitMinutes && z.canStart && !z.hasOpenAttempt ? <p style={{ fontSize: 13, color: C.muted }}>The clock starts when you press Start and cannot be paused.</p> : null}
-      <h2 style={{ fontSize: 16, margin: "18px 0 6px" }}>Your attempts</h2>
+      <h2 style={{ margin: "18px 0 6px" }}>Your attempts</h2>
       {(z.attempts || []).length === 0 && <p style={{ color: C.muted }}>No attempts yet.</p>}
       <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }}>{(z.attempts || []).map((a) => (
-        <li key={a.id} style={{ ...S.box, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <li key={a.id} className="lms-box" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span>Attempt {a.attemptNo} · {a.status === "in_progress" ? "In progress" : a.status === "graded" ? "Marked" : "Handed in"}{a.submittedAt ? ` · ${when(a.submittedAt)}` : ""}{a.score ? ` · ${a.score.points} / ${a.score.max}` : ""}</span>
-          {a.status !== "in_progress" && <button type="button" style={S.btn} disabled={busy} onClick={() => open(a.id)}>View result</button>}
+          {a.status !== "in_progress" && <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={() => open(a.id)}>View result</button>}
         </li>))}</ul>
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(StudentQuiz);

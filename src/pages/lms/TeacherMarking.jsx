@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
+import { PenLine } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Pager, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, Notice, Pager, Skeleton, useAsk, withConfirm, LmsPage } from "./lmsKit";
 
 /* Teacher marking screen /teacher/courses/:courseId/marking (L5.4d, S77). Frontend only.
    Backend (staff, `lms.submission.grade` + course membership; the server decides everything):
@@ -31,6 +32,7 @@ function groupResult(m, verb, done) {
 const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 function Marker({ courseId, assignmentId, item, onChanged }) {
+  const ask = useAsk();
   const base = `/lms/courses/${courseId}/assignments/${assignmentId}/submissions/${item.submissionId}`;
   const [state, setState] = useState("loading"); // loading | ready | error
   const [d, setD] = useState(null);
@@ -84,7 +86,7 @@ function Marker({ courseId, assignmentId, item, onChanged }) {
     setBusy(false);
   };
   const giveBack = async () => {
-    if (!window.confirm(item.groupId ? "Return this work to every member of the group? They will see the grade and feedback, and you will not be able to change it." : "Return this work to the learner? They will see the grade and feedback, and you will not be able to change it.")) return;
+    if (!(await ask(item.groupId ? "Return this work to every member of the group? They will see the grade and feedback, and you will not be able to change it." : "Return this work to the learner? They will see the grade and feedback, and you will not be able to change it."))) return;
     setBusy(true); setMsg(null);
     try {
       const r = await API.post(`${base}/${item.groupId ? "group-return" : "return"}`);
@@ -99,19 +101,19 @@ function Marker({ courseId, assignmentId, item, onChanged }) {
   const returned = grade && grade.status === "returned";
   return (
     <div>
-      <h2 style={{ fontSize: 17, margin: "0 0 2px" }}>{s.studentName || "Learner"}{s.admissionNo ? ` (${s.admissionNo})` : ""}</h2>
+      <h2 style={{ margin: "0 0 2px" }}>{s.studentName || "Learner"}{s.admissionNo ? ` (${s.admissionNo})` : ""}</h2>
       <div style={{ fontSize: 13, color: C.muted, marginBottom: 8 }}>
-        Attempt {s.attemptNo} · handed in {when(s.submittedAt)}{s.late ? ` · LATE${s.latePenaltyPercent ? ` (${s.latePenaltyPercent}% penalty)` : ""}` : ""}
+        Attempt {s.attemptNo} · handed in {when(s.submittedAt)}{s.late ? ` · Late${s.latePenaltyPercent ? ` (${s.latePenaltyPercent}% penalty)` : ""}` : ""}
       </div>
       <Notice msg={msg} />
-      <section aria-label="Submitted work" style={{ ...S.box, marginBottom: 10 }}>
+      <section aria-label="Submitted work" className="lms-box" style={{ marginBottom: 10 }}>
         {s.text ? <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: 14, lineHeight: 1.5 }}>{s.text}</p> : <p style={{ margin: 0, color: C.muted, fontSize: 14 }}>No text was handed in.</p>}
         {s.files.length > 0 && (
           <ul style={{ margin: "10px 0 0", padding: 0, listStyle: "none" }}>
             {s.files.map((f) => (
               <li key={f.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 14 }}>
                 <span>{f.name} <span style={{ color: C.muted }}>({kb(f.sizeBytes)})</span></span>
-                <button type="button" style={S.btn} onClick={() => download(f)} aria-label={`Download ${f.name}`}>Download</button>
+                <button type="button" className="dc-btn dc-btn-secondary" onClick={() => download(f)} aria-label={`Download ${f.name}`}>Download</button>
               </li>
             ))}
           </ul>
@@ -119,38 +121,38 @@ function Marker({ courseId, assignmentId, item, onChanged }) {
       </section>
 
       {returned ? (
-        <section aria-label="Returned grade" style={S.box}>
+        <section aria-label="Returned grade" className="lms-box">
           <strong>Returned {when(grade.returnedAt)}: {grade.finalPoints} / {grade.maxPoints}</strong>
           {grade.penaltyPercent ? <div style={{ fontSize: 13, color: C.muted }}>{grade.penaltyPercent}% late penalty applied to {grade.rawPoints}.</div> : null}
           {grade.comment && <p style={{ whiteSpace: "pre-wrap", fontSize: 14 }}>{grade.comment}</p>}
         </section>
       ) : (
-        <section aria-label="Grade" style={S.box}>
+        <section aria-label="Grade" className="lms-box">
           {item.groupId && <p role="note" style={{ margin: "0 0 10px", fontSize: 14 }}>This is group work. The grade and feedback you save go to every member of the group who handed in.</p>}
           {rubric ? rubric.criteria.map((c) => (
             <div key={c.id} style={{ marginBottom: 12 }}>
-              <label style={S.label} htmlFor={`lv-${c.id}`}>{c.title}</label>
+              <label className="lms-label" htmlFor={`lv-${c.id}`}>{c.title}</label>
               {c.description && <div style={{ fontSize: 13, color: C.muted, marginBottom: 4 }}>{c.description}</div>}
-              <select id={`lv-${c.id}`} style={S.input} value={levels[c.id] || ""} onChange={(e) => { setLevels((x) => ({ ...x, [c.id]: e.target.value })); setDirty(true); setMsg(null); }}>
+              <select id={`lv-${c.id}`} className="dc-select" value={levels[c.id] || ""} onChange={(e) => { setLevels((x) => ({ ...x, [c.id]: e.target.value })); setDirty(true); setMsg(null); }}>
                 <option value="">Choose a level</option>
                 {c.levels.map((l) => <option key={l.position} value={l.position}>{l.label} ({l.points})</option>)}
               </select>
-              <label style={S.label} htmlFor={`cn-${c.id}`}>Comment on {c.title} (optional)</label>
-              <input id={`cn-${c.id}`} style={{ ...S.input, width: "100%" }} maxLength={500} value={cnotes[c.id] || ""} onChange={(e) => { setCnotes((x) => ({ ...x, [c.id]: e.target.value })); setDirty(true); }} />
+              <label className="lms-label" htmlFor={`cn-${c.id}`}>Comment on {c.title} (optional)</label>
+              <input id={`cn-${c.id}`} className="dc-input" style={{ width: "100%" }} maxLength={500} value={cnotes[c.id] || ""} onChange={(e) => { setCnotes((x) => ({ ...x, [c.id]: e.target.value })); setDirty(true); }} />
             </div>
           )) : (
             <div>
-              <label style={S.label} htmlFor="mk-points">Points (0 to {d.assignment.maxPoints})</label>
-              <input id="mk-points" type="number" inputMode="decimal" step="0.01" min="0" max={d.assignment.maxPoints} style={{ ...S.input, width: 140 }} value={points} onChange={(e) => { setPoints(e.target.value); setDirty(true); setMsg(null); }} />
+              <label className="lms-label" htmlFor="mk-points">Points (0 to {d.assignment.maxPoints})</label>
+              <input id="mk-points" type="number" inputMode="decimal" step="0.01" min="0" max={d.assignment.maxPoints} className="dc-input" style={{ width: 140 }} value={points} onChange={(e) => { setPoints(e.target.value); setDirty(true); setMsg(null); }} />
             </div>
           )}
-          <label style={S.label} htmlFor="mk-comment">Feedback to the learner</label>
-          <textarea id="mk-comment" rows={4} maxLength={4000} style={{ ...S.input, width: "100%" }} value={comment} onChange={(e) => { setComment(e.target.value); setDirty(true); setMsg(null); }} />
+          <label className="lms-label" htmlFor="mk-comment">Feedback to the learner</label>
+          <textarea id="mk-comment" rows={4} maxLength={4000} className="dc-input dc-textarea" style={{ width: "100%" }} value={comment} onChange={(e) => { setComment(e.target.value); setDirty(true); setMsg(null); }} />
           {grade && <div style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>Saved grade: {grade.rawPoints}{grade.penaltyPercent ? `, after ${grade.penaltyPercent}% late penalty ${grade.finalPoints}` : ""} out of {grade.maxPoints}. Not returned yet.</div>}
           {dirty && <div style={{ fontSize: 13, color: C.muted, marginTop: 6 }} role="status">Not saved yet</div>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-            <button type="button" style={S.btnPrimary} disabled={busy} onClick={save}>Save grade</button>
-            <button type="button" style={S.btn} disabled={busy || !grade || dirty} onClick={giveBack} title={dirty ? "Save your changes first" : undefined}>Return to learner</button>
+            <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={save}>Save grade</button>
+            <button type="button" className="dc-btn dc-btn-secondary" disabled={busy || !grade || dirty} onClick={giveBack} title={dirty ? "Save your changes first" : undefined}>Return to learner</button>
           </div>
         </section>
       )}
@@ -158,7 +160,7 @@ function Marker({ courseId, assignmentId, item, onChanged }) {
   );
 }
 
-export default function TeacherMarking() {
+function TeacherMarking() {
   const { courseId } = useParams();
   const [state, setState] = useState("loading"); // loading | ready | unlicensed | error
   const [msg, setMsg] = useState(null);
@@ -195,22 +197,20 @@ export default function TeacherMarking() {
 
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>Marking</h1>
-      <p style={S.sub}>Mark handed-in work, save the grade, then return it to the learner.</p>
+    <LmsPage title="Marking" desc="Mark handed-in work, save the grade, then return it to the learner." Icon={PenLine}>
       {state === "loading" ? <Skeleton /> : state === "error" ? <Notice msg={msg} /> : (
         <>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "end" }}>
             <div>
-              <label style={S.label} htmlFor="mk-assignment">Assignment</label>
-              <select id="mk-assignment" style={S.input} value={aid} onChange={(e) => pickAssignment(e.target.value)}>
+              <label className="lms-label" htmlFor="mk-assignment">Assignment</label>
+              <select id="mk-assignment" className="dc-select" value={aid} onChange={(e) => pickAssignment(e.target.value)}>
                 <option value="">Choose an assignment</option>
                 {assignments.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
               </select>
             </div>
             <div>
-              <label style={S.label} htmlFor="mk-filter">Show</label>
-              <select id="mk-filter" style={S.input} value={filter} onChange={(e) => pickFilter(e.target.value)} disabled={!aid}>
+              <label className="lms-label" htmlFor="mk-filter">Show</label>
+              <select id="mk-filter" className="dc-select" value={filter} onChange={(e) => pickFilter(e.target.value)} disabled={!aid}>
                 {FILTERS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
               </select>
             </div>
@@ -225,9 +225,9 @@ export default function TeacherMarking() {
                     {q.items.map((it) => (
                       <li key={it.submissionId}>
                         <button type="button" onClick={() => setSel(it)} aria-current={sel && sel.submissionId === it.submissionId ? "true" : undefined}
-                          style={{ ...S.btn, width: "100%", textAlign: "left", borderColor: sel && sel.submissionId === it.submissionId ? C.accent : C.border }}>
-                          <strong>{it.studentName || "Learner"}</strong>{it.admissionNo ? ` (${it.admissionNo})` : ""}
-                          <div style={{ fontSize: 12, color: C.muted }}>
+                          className="lms-nav-item" data-active={String(!!(sel && sel.submissionId === it.submissionId))}>
+                          <span className="lms-nav-title">{it.studentName || "Learner"}{it.admissionNo ? ` (${it.admissionNo})` : ""}</span>
+                          <div className="lms-nav-meta">
                             {statusText(it.gradeStatus)}{it.finalPoints != null ? ` · ${it.finalPoints}/${it.maxPoints}` : ""}{it.late ? " · Late" : ""}{it.resubmitted ? ` · Attempt ${it.attemptNo}` : ""}{it.groupId ? " · Group" : ""}
                           </div>
                         </button>
@@ -244,6 +244,8 @@ export default function TeacherMarking() {
           )}
         </>
       )}
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(TeacherMarking);

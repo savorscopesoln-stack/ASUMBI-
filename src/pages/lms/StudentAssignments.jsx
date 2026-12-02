@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ClipboardList, LifeBuoy, Lock } from "lucide-react";
+import { EmptyState } from "../../components/dashboard/DashboardKit";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Pager, Skeleton, SavedCopy } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, Notice, Pager, Skeleton, SavedCopy, LmsPage } from "./lmsKit";
 import OfflineStrip from "./OfflineStrip";
 import useOfflineQueue from "../../hooks/useOfflineQueue";
 import useLmsLicence from "../../hooks/useLmsLicence";
@@ -33,7 +35,7 @@ function useGate(setState) {
   }, [setState]);
 }
 
-const Forbidden = ({ courseId }) => <div style={S.page}><p>You are not enrolled in this course, or this assignment is not available.</p><Link to={`/student/courses/${courseId}/learn`}>Back to the course</Link></div>;
+const Forbidden = ({ courseId }) => <LmsPage back={{ to: `/student/courses/${courseId}/learn`, label: "Lessons" }} title="Assignments" Icon={ClipboardList}><EmptyState Icon={Lock} title="Not available" desc="You are not enrolled in this course, or this assignment is not available." /></LmsPage>;
 
 /* ------------------------------ list ------------------------------ */
 export function StudentAssignmentList() {
@@ -56,21 +58,19 @@ export function StudentAssignmentList() {
 
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   if (state === "forbidden") return <Forbidden courseId={courseId} />;
-  if (state === "loading" && !data) return <div style={S.page}><Skeleton rows={3} /></div>;
-  if (state === "error") return <div style={S.page}><Notice msg={msg} /><button type="button" style={S.btn} onClick={retry}>Try again</button></div>;
+  if (state === "loading" && !data) return <LmsPage back={{ to: `/student/courses/${courseId}/learn`, label: "Lessons" }} title="Assignments" Icon={ClipboardList}><Skeleton rows={3} /></LmsPage>;
+  if (state === "error") return <LmsPage back={{ to: `/student/courses/${courseId}/learn`, label: "Lessons" }} title="Assignments" Icon={ClipboardList}><Notice msg={msg} /><button type="button" className="dc-btn dc-btn-secondary" onClick={retry}>Try again</button></LmsPage>;
   const items = data.items || [];
   return (
-    <div style={S.page}>
-      <p style={{ margin: "0 0 6px", fontSize: 14 }}><Link to={`/student/courses/${courseId}/learn`}>← Lessons</Link></p>
-      <h1 style={S.h1}>Assignments</h1>
+    <LmsPage back={{ to: `/student/courses/${courseId}/learn`, label: "Lessons" }} title="Assignments" desc="Work your teacher has set. Open one to write or upload your answer." Icon={ClipboardList}>
       <SavedCopy at={savedAt} />
       {items.length === 0 && <p style={{ color: C.muted }}>Your teacher has not published any assignments yet.</p>}
       <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "grid", gap: 8 }}>
         {items.map((a) => {
           const st = a.submissionStatus || { status: "not_started" };
           return (
-            <li key={a.id} style={S.box}>
-              <Link to={`/student/courses/${courseId}/assignments/${a.id}`} style={{ fontWeight: 700, fontSize: 16 }}>{a.title}</Link>
+            <li key={a.id} className="lms-box">
+              <Link to={`/student/courses/${courseId}/assignments/${a.id}`} className="lms-item-link">{a.title}</Link>
               <div style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>
                 {a.dueAt ? `Due ${when(a.dueAt)}` : "No due date"}
                 {" · "}<strong style={{ color: C.text }}>{STATUS[st.status] || st.status}</strong>
@@ -81,7 +81,7 @@ export function StudentAssignmentList() {
         })}
       </ul>
       <Pager page={data.page || page} pageSize={data.pageSize || PAGE_SIZE} total={data.total || 0} onPage={goPage} busy={state === "loading"} />
-    </div>
+    </LmsPage>
   );
 }
 
@@ -90,8 +90,8 @@ export function StudentAssignmentList() {
 function RubricView({ rubric }) {
   if (!rubric || !Array.isArray(rubric.criteria) || !rubric.criteria.length) return null;
   return (
-    <details style={{ ...S.box, marginBottom: 16 }}>
-      <summary style={{ cursor: "pointer", fontWeight: 700, minHeight: 28 }}>How this will be marked{rubric.title ? `: ${rubric.title}` : ""}{rubric.maxPoints != null ? ` (${rubric.maxPoints} marks)` : ""}</summary>
+    <details className="lms-box" style={{ marginBottom: 16 }}>
+      <summary style={{ cursor: "pointer", fontWeight: 600, minHeight: 28 }}>How this will be marked{rubric.title ? `: ${rubric.title}` : ""}{rubric.maxPoints != null ? ` (${rubric.maxPoints} marks)` : ""}</summary>
       {rubric.description && <p style={{ margin: "8px 0 0", whiteSpace: "pre-wrap", color: C.muted, fontSize: 14 }}>{rubric.description}</p>}
       <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
         {rubric.criteria.map((c, i) => (
@@ -254,29 +254,29 @@ export default function StudentAssignment() {
 
   const hasWork = useMemo(() => (sub?.submissionType !== "files" && text.trim().length > 0) || (sub?.submissionType !== "text" && (sub?.draft?.files?.length || 0) > 0), [text, sub]);
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
-  if (state === "loading") return <div style={S.page}><Skeleton rows={4} /></div>;
+  if (state === "loading") return <LmsPage back={{ to: `/student/courses/${courseId}/assignments`, label: "Assignments" }} title="Assignment" Icon={ClipboardList}><Skeleton rows={4} /></LmsPage>;
   if (state === "forbidden") return <Forbidden courseId={courseId} />;
-  if (state === "error") return <div style={S.page}><Notice msg={msg} /><button type="button" style={S.btn} onClick={loadAll}>Try again</button></div>;
+  if (state === "error") return <LmsPage back={{ to: `/student/courses/${courseId}/assignments`, label: "Assignments" }} title="Assignment" Icon={ClipboardList}><Notice msg={msg} /><button type="button" className="dc-btn dc-btn-secondary" onClick={loadAll}>Try again</button></LmsPage>;
 
   const handInControls = !confirming
-    ? <button type="button" style={S.btnPrimary} disabled={busy || fileBusy || !hasWork || !online} onClick={() => setConfirming(true)}>Hand in</button>
+    ? <button type="button" className="dc-btn dc-btn-primary" disabled={busy || fileBusy || !hasWork || !online} onClick={() => setConfirming(true)}>Hand in</button>
     : (
       <span role="group" aria-label="Confirm hand in" style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <span style={{ fontSize: 14 }}>Hand in now? You cannot change this attempt afterwards.</span>
-        <button type="button" style={S.btnPrimary} disabled={busy} onClick={submit}>{busy ? "Handing in…" : "Yes, hand in"}</button>
-        <button type="button" style={S.btn} disabled={busy} onClick={() => setConfirming(false)}>Not yet</button>
+        <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={submit}>{busy ? "Handing in…" : "Yes, hand in"}</button>
+        <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={() => setConfirming(false)}>Not yet</button>
       </span>
     );
   const allowedList = (sub.effective?.allowedExtensions || []).map((x) => String(x).replace(/^\./, "").toLowerCase());
   const filesSection = filesAllowed && (
     <section aria-label="Your files" style={{ marginBottom: 16 }}>
-      <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Your files</h2>
+      <h2 style={{ margin: "0 0 8px" }}>Your files</h2>
       {sub.canWrite && (
         <>
           <p style={{ fontSize: 13, color: C.muted, margin: "0 0 8px" }}>
             {sub.maxFiles ? `Up to ${sub.maxFiles} files` : "Files"}{sub.effective?.maxFileMb ? `, ${sub.effective.maxFileMb} MB each` : ""}{allowedList.length ? `. Allowed: ${allowedList.join(", ")}` : ""}. Files can only be added while you are online; they are never kept on this device.
           </p>
-          <label htmlFor="work-file" style={{ ...S.btn, display: "inline-block", cursor: !online || fileBusy ? "not-allowed" : "pointer", opacity: !online || fileBusy ? 0.6 : 1 }}>{fileBusy ? "Working…" : "Add a file"}</label>
+          <label htmlFor="work-file" className="dc-btn dc-btn-secondary" style={{ display: "inline-block", cursor: !online || fileBusy ? "not-allowed" : "pointer", opacity: !online || fileBusy ? 0.6 : 1 }}>{fileBusy ? "Working…" : "Add a file"}</label>
           <input ref={fileInput} id="work-file" type="file" style={{ position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" }} disabled={!online || fileBusy || (sub.maxFiles > 0 && draftFiles.length >= sub.maxFiles)}
             accept={allowedList.length ? allowedList.map((x) => `.${x}`).join(",") : undefined} onChange={(e) => addFile(e.target.files && e.target.files[0])} />
           {!online && <p role="note" style={{ fontSize: 13, color: C.warn, margin: "8px 0 0" }}>You are offline. Reconnect to add, remove or hand in files.</p>}
@@ -285,11 +285,11 @@ export default function StudentAssignment() {
       {draftFiles.length === 0 ? <p style={{ fontSize: 14, color: C.muted, margin: "10px 0 0" }}>No files added yet.</p> : (
         <ul aria-label="Files in this attempt" style={{ listStyle: "none", padding: 0, margin: "10px 0 0" }}>
           {draftFiles.map((f) => (
-            <li key={f.id} style={{ ...S.box, display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", marginBottom: 6 }}>
+            <li key={f.id} className="lms-box" style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", marginBottom: 6 }}>
               <span style={{ wordBreak: "break-word" }}>{f.name} <span style={{ color: C.muted, fontSize: 13 }}>({kb(f.sizeBytes)})</span></span>
               <span style={{ display: "inline-flex", gap: 8 }}>
-                <button type="button" style={S.btn} onClick={() => downloadFile(f)} aria-label={`Download ${f.name}`}>Download</button>
-                {sub.canWrite && <button type="button" style={S.btn} disabled={fileBusy || !online} onClick={() => removeFile(f)} aria-label={`Remove ${f.name}`}>Remove</button>}
+                <button type="button" className="dc-btn dc-btn-secondary" onClick={() => downloadFile(f)} aria-label={`Download ${f.name}`}>Download</button>
+                {sub.canWrite && <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={fileBusy || !online} onClick={() => removeFile(f)} aria-label={`Remove ${f.name}`}>Remove</button>}
               </span>
             </li>
           ))}
@@ -303,37 +303,30 @@ export default function StudentAssignment() {
   const win = sub.window || {};
   const saveText = { idle: "", dirty: "Not saved yet", saving: "Saving…", saved: savedAt ? `Saved at ${new Date(savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Saved", failed: "Could not save. Your text is still here; it is not saved on the server.", offline: "No connection. Your text is not on the server yet.", device: "Saved on this device. It will be sent when you are back online." }[saveState];
   return (
-    <div style={S.page}>
-      <p style={{ margin: "0 0 6px", fontSize: 14 }}><Link to={`/student/courses/${courseId}/assignments`}>← Assignments</Link></p>
-      <h1 style={S.h1}>{a.title}</h1>
-      {helpOn && navigator.onLine !== false && <p style={{ margin: "0 0 6px", fontSize: 14 }}><Link to={`/student/courses/${courseId}/help?assignmentId=${assignmentId}`}>Ask about this assignment</Link></p>}
-      <p style={S.sub}>
-        {a.dueAt ? `Due ${when(a.dueAt)}` : "No due date"}
-        {a.maxPoints != null ? ` · ${a.maxPoints} points` : ""}
-        {` · Attempt${sub.maxAttempts === 1 ? "" : "s"}: ${sub.attemptsUsed} of ${sub.maxAttempts} used`}
-        {a.submissionStatus ? ` · ${STATUS[a.submissionStatus.status] || ""}` : ""}
-      </p>
+    <LmsPage back={{ to: `/student/courses/${courseId}/assignments`, label: "Assignments" }} title={a.title} Icon={ClipboardList}
+      desc={`${a.dueAt ? `Due ${when(a.dueAt)}` : "No due date"}${a.maxPoints != null ? ` · ${a.maxPoints} points` : ""} · Attempt${sub.maxAttempts === 1 ? "" : "s"}: ${sub.attemptsUsed} of ${sub.maxAttempts} used${a.submissionStatus ? ` · ${STATUS[a.submissionStatus.status] || ""}` : ""}`}
+      actions={helpOn && navigator.onLine !== false ? <Link className="dc-btn dc-btn-secondary" to={`/student/courses/${courseId}/help?assignmentId=${assignmentId}`}><LifeBuoy size={15} />Ask about this assignment</Link> : null}>
       {queue && <OfflineStrip courseId={cid} queue={queue} onSynced={reconcile} />}
       <SavedCopy at={copyAt} />
       <Notice msg={msg} />
-      {a.instructions && <section aria-label="Instructions" style={{ ...S.box, marginBottom: 14, whiteSpace: "pre-wrap" }}>{a.instructions}</section>}
+      {a.instructions && <section aria-label="Instructions" className="lms-box" style={{ marginBottom: 14, whiteSpace: "pre-wrap", fontSize: 14, lineHeight: 1.55 }}><div className="lms-label" style={{ margin: "0 0 6px" }}>Instructions</div>{a.instructions}</section>}
       {sub.workMode === "group" && sub.group && <p style={{ fontSize: 14 }}>Group work: what you write is shared with your group, and anyone in the group can hand it in for everyone.</p>}
-      {win.open && win.late && sub.canWrite && <div role="note" style={{ ...S.box, borderColor: C.warn, color: C.warn, marginBottom: 12 }}>This is past the due date, so it will be marked late{win.latePenaltyPercent ? ` (${win.latePenaltyPercent}% penalty)` : ""}.</div>}
-      {!sub.canWrite && sub.closedReason && <div role="note" style={{ ...S.box, marginBottom: 12 }}>{sub.closedReason.message}</div>}
+      {win.open && win.late && sub.canWrite && <div role="note" className="lms-box" style={{ borderColor: C.warn, color: C.warn, marginBottom: 12 }}>This is past the due date, so it will be marked late{win.latePenaltyPercent ? ` (${win.latePenaltyPercent}% penalty)` : ""}.</div>}
+      {!sub.canWrite && sub.closedReason && <div role="note" className="lms-box" style={{ marginBottom: 12 }}>{sub.closedReason.message}</div>}
       {sub.submissionType !== "files" && (
         <section aria-label="Your work" style={{ marginBottom: 16 }}>
-          <label htmlFor="work-text" style={S.label}>Your answer{sub.draft || sub.prefillText != null ? ` (attempt ${sub.draft ? sub.draft.attemptNo : sub.attemptsUsed + 1})` : ""}</label>
+          <label htmlFor="work-text" className="lms-label">Your answer{sub.draft || sub.prefillText != null ? ` (attempt ${sub.draft ? sub.draft.attemptNo : sub.attemptsUsed + 1})` : ""}</label>
           {sub.prefillText != null && !sub.draft && sub.canWrite && <p style={{ fontSize: 13, color: C.muted, margin: "0 0 6px" }}>This new attempt starts with the text of your last one. Change it as you need.</p>}
           <textarea id="work-text" value={text} onChange={(e) => onType(e.target.value)} readOnly={!writable} rows={12} maxLength={MAX_TEXT}
-            style={{ ...S.input, width: "100%", minHeight: 220, resize: "vertical", fontFamily: "inherit", lineHeight: 1.5 }} />
+            className="dc-input dc-textarea" style={{ width: "100%", minHeight: 220, resize: "vertical", fontFamily: "inherit", lineHeight: 1.5 }} />
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", fontSize: 13, color: C.muted, marginTop: 4 }}>
             <span role="status" aria-live="polite" style={{ color: saveState === "failed" ? C.bad : C.muted }}>{writable ? saveText : ""}</span>
             <span>{text.length} / {MAX_TEXT}</span>
           </div>
           {writable && (
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 12 }}>
-              <button type="button" style={S.btn} disabled={busy || saveState === "saving" || saveState === "saved" || saveState === "idle"} onClick={save}>Save now</button>
-              {queue && saveState === "offline" && <button type="button" style={S.btnPrimary} onClick={() => keepOnDevice(textRef.current)}>Save on this device</button>}
+              <button type="button" className="dc-btn dc-btn-secondary" disabled={busy || saveState === "saving" || saveState === "saved" || saveState === "idle"} onClick={save}>Save now</button>
+              {queue && saveState === "offline" && <button type="button" className="dc-btn dc-btn-primary" onClick={() => keepOnDevice(textRef.current)}>Save on this device</button>}
               {sub.submissionType === "text" && handInControls}
             </div>
           )}
@@ -346,10 +339,10 @@ export default function StudentAssignment() {
 
       {feedback.length > 0 && (
         <section aria-label="Feedback" style={{ marginBottom: 16 }}>
-          <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Feedback from your teacher</h2>
+          <h2 style={{ margin: "0 0 8px" }}>Feedback from your teacher</h2>
           {feedback.map((f) => (
-            <div key={f.submissionId ?? f.attemptNo} style={{ ...S.box, marginBottom: 8 }}>
-              <div style={{ fontWeight: 700 }}>Attempt {f.attemptNo}{f.finalPoints != null ? `: ${f.finalPoints} / ${f.maxPoints}` : ""}</div>
+            <div key={f.submissionId ?? f.attemptNo} className="lms-box" style={{ marginBottom: 8 }}>
+              <div style={{ fontWeight: 600 }}>Attempt {f.attemptNo}{f.finalPoints != null ? `: ${f.finalPoints} / ${f.maxPoints}` : ""}</div>
               {f.comment && <p style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}>{f.comment}</p>}
               {Array.isArray(f.criteria) && f.criteria.length > 0 && (
                 <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 14 }}>
@@ -363,20 +356,20 @@ export default function StudentAssignment() {
 
       {sub.attempts.length > 0 && (
         <section aria-label="Handed-in attempts">
-          <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Your handed-in attempts</h2>
+          <h2 style={{ margin: "0 0 8px" }}>Your handed-in attempts</h2>
           {sub.attempts.map((x) => (
-            <details key={x.attemptNo} style={{ ...S.box, marginBottom: 8 }}>
+            <details key={x.attemptNo} className="lms-box" style={{ marginBottom: 8 }}>
               <summary style={{ cursor: "pointer" }}>Attempt {x.attemptNo} · handed in {when(x.submittedAt) || "—"}{x.late ? " · late" : ""}</summary>
               {x.text ? <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", margin: "8px 0 0", fontFamily: "inherit" }}>{x.text}</pre> : null}
               {(x.files || []).length > 0 && (
                 <ul aria-label={`Files in attempt ${x.attemptNo}`} style={{ listStyle: "none", padding: 0, margin: "8px 0 0" }}>
-                  {x.files.map((f) => <li key={f.id} style={{ marginBottom: 4 }}>{f.name} <span style={{ color: C.muted, fontSize: 13 }}>({kb(f.sizeBytes)})</span> <button type="button" style={S.btn} onClick={() => downloadFile(f)} aria-label={`Download ${f.name}`}>Download</button></li>)}
+                  {x.files.map((f) => <li key={f.id} style={{ marginBottom: 4 }}>{f.name} <span style={{ color: C.muted, fontSize: 13 }}>({kb(f.sizeBytes)})</span> <button type="button" className="dc-btn dc-btn-secondary" onClick={() => downloadFile(f)} aria-label={`Download ${f.name}`}>Download</button></li>)}
                 </ul>
               )}
             </details>
           ))}
         </section>
       )}
-    </div>
+    </LmsPage>
   );
 }

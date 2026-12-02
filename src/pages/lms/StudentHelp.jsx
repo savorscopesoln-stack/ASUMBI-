@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { LifeBuoy } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Pager, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, Notice, Pager, Skeleton, useAsk, withConfirm, LmsPage } from "./lmsKit";
 
 /* Learner Help /student/courses/:courseId/help (L8.5 learner UI, S109). Frontend only. Backend (flag lms_discussions), under /lms/courses/:id:
      GET    /learn/help?page&pageSize -> {items:[{id,body,status:open|answered,lessonId,assignmentId,createdAt,reply?,answeredAt?,answeredBy?}], total,page,pageSize}  (own requests only)
@@ -15,7 +16,8 @@ const PS = 10, BODY_MAX = 1000;
 const num = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
 const when = (v) => { const d = v ? new Date(v) : null; return d && !Number.isNaN(d.getTime()) ? d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : ""; };
 
-export default function StudentHelp() {
+function StudentHelp() {
+  const ask = useAsk();
   const { courseId } = useParams();
   const base = `/lms/courses/${courseId}/learn`;
   const [qsRaw] = useSearchParams(); const qsText = qsRaw.toString();
@@ -54,7 +56,7 @@ export default function StudentHelp() {
     finally { setBusy(false); }
   };
   const withdraw = async (r) => {
-    if (!window.confirm("Withdraw this question? The staff will no longer see it.")) return;
+    if (!(await ask("Withdraw this question? The staff will no longer see it."))) return;
     setBusy(true); setMsg(null);
     try { await API.delete(`${base}/help/${r.id}`); setMsg({ ok: true, text: "Question withdrawn." }); await load(); }
     catch (err) { setMsg({ ok: false, text: errText(err, "Could not withdraw the question.") }); await load(); }
@@ -63,41 +65,39 @@ export default function StudentHelp() {
 
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>Ask for help</h1>
-      <p style={{ margin: "0 0 10px" }}><Link to={`/student/courses/${courseId}`} style={{ fontSize: 14 }}>Back to the course</Link></p>
+    <LmsPage back={{ to: `/student/courses/${courseId}`, label: "Course" }} title="Ask for help" desc="Ask your teacher a question about this course. Only staff can see it." Icon={LifeBuoy}>
       <Notice msg={msg} />
       {state === "ready" && lines.length > 0 && (
-        <section aria-label="Office hours" style={{ ...S.box, marginBottom: 12 }}>
-          <h2 style={{ fontSize: 18, margin: "0 0 6px" }}>Office hours</h2>
+        <section aria-label="Office hours" className="lms-box" style={{ marginBottom: 12 }}>
+          <h2 style={{ margin: "0 0 6px" }}>Office hours</h2>
           <ul aria-label="Office hour lines" style={{ margin: 0, paddingLeft: 18 }}>{lines.map((l) => <li key={l.id} style={{ wordBreak: "break-word" }}>{l.line}</li>)}</ul>
         </section>
       )}
-      <section aria-label="Ask a question" style={{ ...S.box, marginBottom: 12 }}>
-        <h2 style={{ fontSize: 18, margin: "0 0 6px" }}>Ask the course staff</h2>
+      <section aria-label="Ask a question" className="lms-box" style={{ marginBottom: 12 }}>
+        <h2 style={{ margin: "0 0 6px" }}>Ask the course staff</h2>
         <form onSubmit={send} aria-label="Ask a question">
           {(topics.lessons.length > 0 || topics.assignments.length > 0) && (<>
-            <label htmlFor="sh-about" style={S.label}>About (optional)</label>
-            <select id="sh-about" value={about} onChange={(e) => setAbout(e.target.value)} style={{ ...S.input, width: "100%", marginBottom: 8 }}>
+            <label htmlFor="sh-about" className="lms-label">About (optional)</label>
+            <select id="sh-about" value={about} onChange={(e) => setAbout(e.target.value)} className="dc-select" style={{ width: "100%", marginBottom: 8 }}>
               <option value="">Nothing in particular</option>
               {topics.lessons.length > 0 && <optgroup label="Lessons">{topics.lessons.map((x) => <option key={`l${x.id}`} value={`l:${x.id}`}>{x.title}</option>)}</optgroup>}
               {topics.assignments.length > 0 && <optgroup label="Assignments">{topics.assignments.map((x) => <option key={`a${x.id}`} value={`a:${x.id}`}>{x.title}</option>)}</optgroup>}
             </select>
           </>)}
-          <label htmlFor="sh-body" style={S.label}>Your question</label>
-          <textarea id="sh-body" rows={4} maxLength={BODY_MAX} value={text} onChange={(e) => setText(e.target.value)} style={{ ...S.input, width: "100%" }} />
+          <label htmlFor="sh-body" className="lms-label">Your question</label>
+          <textarea id="sh-body" rows={4} maxLength={BODY_MAX} value={text} onChange={(e) => setText(e.target.value)} className="dc-input dc-textarea" style={{ width: "100%" }} />
           <div style={{ fontSize: 12, color: C.muted }}>{text.length} of {BODY_MAX} characters. Plain text only. You can have 3 open questions at a time.</div>
-          <button type="submit" style={{ ...S.btnPrimary, marginTop: 6 }} disabled={busy || !text.trim()}>Send question</button>
+          <button type="submit" className="dc-btn dc-btn-primary" style={{ marginTop: 6 }} disabled={busy || !text.trim()}>Send question</button>
         </form>
       </section>
       <section aria-label="My questions">
-        <h2 style={{ fontSize: 18, margin: "0 0 6px" }}>My questions</h2>
+        <h2 style={{ margin: "0 0 6px" }}>My questions</h2>
         {state === "loading" && <Skeleton rows={3} />}
-        {state === "error" && <p><button type="button" style={S.btn} onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button></p>}
+        {state === "error" && <p><button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button></p>}
         {state === "ready" && (data.items.length === 0 ? <p style={{ color: C.muted }}>You have not asked anything yet.</p> : (
           <ul aria-label="Questions" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 10 }}>
             {data.items.map((r) => (
-              <li key={r.id} style={S.box}>
+              <li key={r.id} className="lms-box">
                 <div style={{ fontSize: 13, color: C.muted }}>{r.status === "answered" ? "Answered" : "Waiting for an answer"} · asked {when(r.createdAt)}</div>
                 {nameOf(r) && <div style={{ fontSize: 13, color: C.muted }}>{nameOf(r)}</div>}
                 <p style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", margin: "6px 0" }}>{r.body}</p>
@@ -106,13 +106,15 @@ export default function StudentHelp() {
                     <div style={{ fontSize: 13, color: C.muted }}>{r.answeredBy ? `${r.answeredBy} · ` : ""}{when(r.answeredAt)}</div>
                     {r.reply ? <p style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", margin: "4px 0 0" }}>{r.reply}</p> : <p style={{ color: C.muted, margin: "4px 0 0" }}>The staff marked this answered without a written reply.</p>}
                   </div>
-                ) : <button type="button" style={S.btn} disabled={busy} onClick={() => withdraw(r)} aria-label={`Withdraw question: ${r.body.slice(0, 40)}`}>Withdraw</button>}
+                ) : <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={busy} onClick={() => withdraw(r)} aria-label={`Withdraw question: ${r.body.slice(0, 40)}`}>Withdraw</button>}
               </li>
             ))}
           </ul>
         ))}
         {state === "ready" && <Pager page={page} pageSize={PS} total={data.total} onPage={setPage} busy={busy} />}
       </section>
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(StudentHelp);

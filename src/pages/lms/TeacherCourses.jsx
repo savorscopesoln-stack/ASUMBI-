@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed, useCourseLabel, useDebounced } from "./lmsUtil";
-import { Notice, Pager, Skeleton, StatusBadge, Tabs } from "./lmsUi";
+import { errText, isModuleNotLicensed, useCourseLabel, useDebounced } from "./lmsUtil";
+import { Building2, GraduationCap, Lock } from "lucide-react";
+import { EmptyState } from "../../components/dashboard/DashboardKit";
+import { C, LmsPage, Notice, Pager, Skeleton, StatusBadge, Tabs, useAsk, withConfirm } from "./lmsKit";
 import useLmsLicence from "../../hooks/useLmsLicence";
 
 /* Staff side of the LMS (L2.6): "My courses", create (optionally from a template), publish / archive,
@@ -18,10 +20,51 @@ import useLmsLicence from "../../hooks/useLmsLicence";
 const PAGE_SIZE = 10;
 
 /* Declared at module level so the button keeps focus when the list re-renders. */
-function B({ onClick, children, primary, disabled }) {
-  return <button type="button" style={primary ? S.btnPrimary : S.btn} disabled={disabled} onClick={onClick}>{children}</button>;
+function B({ onClick, children, primary, danger, disabled }) {
+  return <button type="button" className={`dc-btn ${primary ? "dc-btn-primary" : "dc-btn-secondary"}${danger ? " lms-btn-danger" : ""}`} disabled={disabled} onClick={onClick}>{children}</button>;
 }
 const thisYear = new Date().getFullYear();
+
+/* Per-course links, grouped. Same conditions as before: licence flags and course status decide what shows. */
+const courseLinks = (c, on) => [
+  [c.status !== "archived", "Teach", "lessons", "Lessons"],
+  [c.status !== "archived", "Teach", "enrolments", "Students"],
+  [c.status !== "archived", "Teach", "assignments", "Assignments"],
+  [c.status !== "archived", "Teach", "marking", "Marking"],
+  [c.status !== "archived", "Teach", "quizzes", "Quizzes"],
+  [c.status !== "archived", "Teach", "questions", "Questions"],
+  [c.status !== "archived", "Teach", "rubrics", "Rubrics"],
+  [c.status !== "archived", "Teach", "gradebook", "Gradebook"],
+  [c.status !== "archived", "Engage", "announcements", "Announcements"],
+  [c.status === "published", "Engage", "help", "Help requests"],
+  [on.discussions && c.status !== "archived", "Engage", "discussions", "Discussions"],
+  [on.discussions && c.status !== "archived", "Engage", "groups", "Groups"],
+  [on.discussions && c.status !== "archived", "Engage", "peer-review", "Peer review"],
+  [on.paths && c.status !== "archived", "Engage", "paths", "Learning paths"],
+  [on.outcomes && c.status !== "archived", "Insight", "outcomes", "Outcome mastery"],
+  [on.analytics && c.status !== "archived", "Insight", "attention", "Attention"],
+  [c.status !== "archived", "Insight", "reports", "Reports"],
+].filter((x) => x[0]);
+const LINK_GROUPS = ["Teach", "Engage", "Insight"];
+
+function CourseLinks({ c, on }) {
+  const all = courseLinks(c, on);
+  if (!all.length) return null;
+  return (
+    <div className="lms-course-links">
+      {LINK_GROUPS.map((g) => {
+        const xs = all.filter((x) => x[1] === g);
+        return xs.length ? (
+          <div key={g} className="lms-course-linkrow">
+            <span className="lms-course-linkgroup">{g}</span>
+            <span className="lms-course-chips">{xs.map(([, , k, t]) => <Link key={k} className="lms-chip-link" to={`/teacher/courses/${c.id}/${k}`}>{t}</Link>)}</span>
+          </div>
+        ) : null;
+      })}
+    </div>
+  );
+}
+
 
 function CreateForm({ label, canTemplate, onCreated, onCancel }) {
   const [f, setF] = useState({ code: "", title: "", academicYear: String(thisYear), className: "", visibility: "enrolled_only", templateId: "" });
@@ -48,24 +91,24 @@ function CreateForm({ label, canTemplate, onCreated, onCancel }) {
   };
 
   return (
-    <form onSubmit={submit} style={{ ...S.box, marginBottom: 16 }} aria-label={`New ${label.one.toLowerCase()}`}>
-      <h2 style={{ margin: "0 0 4px", fontSize: 17 }}>New {label.one.toLowerCase()}</h2>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-        <div><label style={S.label} htmlFor="c-code">Code</label><input id="c-code" required maxLength={30} value={f.code} onChange={set("code")} placeholder="e.g. BIO101" style={{ ...S.input, width: "100%" }} /></div>
-        <div><label style={S.label} htmlFor="c-title">Title</label><input id="c-title" required minLength={3} maxLength={200} value={f.title} onChange={set("title")} style={{ ...S.input, width: "100%" }} /></div>
-        <div><label style={S.label} htmlFor="c-year">Academic year</label><input id="c-year" required type="number" min={2000} max={2100} value={f.academicYear} onChange={set("academicYear")} style={{ ...S.input, width: "100%" }} /></div>
-        <div><label style={S.label} htmlFor="c-class">Class (optional)</label><input id="c-class" maxLength={100} value={f.className} onChange={set("className")} placeholder="e.g. Form 3 North" style={{ ...S.input, width: "100%" }} /></div>
+    <form onSubmit={submit} className="lms-box" style={{ marginBottom: 16 }} aria-label={`New ${label.one.toLowerCase()}`}>
+      <h2 style={{ margin: "0 0 4px" }}>New {label.one.toLowerCase()}</h2>
+      <div className="dc-form-2" style={{ gap: 12 }}>
+        <div><label className="lms-label" htmlFor="c-code">Code</label><input id="c-code" required maxLength={30} value={f.code} onChange={set("code")} placeholder="e.g. BIO101" className="dc-input" style={{ width: "100%" }} /></div>
+        <div><label className="lms-label" htmlFor="c-title">Title</label><input id="c-title" required minLength={3} maxLength={200} value={f.title} onChange={set("title")} className="dc-input" style={{ width: "100%" }} /></div>
+        <div><label className="lms-label" htmlFor="c-year">Academic year</label><input id="c-year" required type="number" min={2000} max={2100} value={f.academicYear} onChange={set("academicYear")} className="dc-input" style={{ width: "100%" }} /></div>
+        <div><label className="lms-label" htmlFor="c-class">Class (optional)</label><input id="c-class" maxLength={100} value={f.className} onChange={set("className")} placeholder="e.g. Form 3 North" className="dc-input" style={{ width: "100%" }} /></div>
         <div>
-          <label style={S.label} htmlFor="c-vis">Who can find it</label>
-          <select id="c-vis" value={f.visibility} onChange={set("visibility")} style={{ ...S.input, width: "100%" }}>
+          <label className="lms-label" htmlFor="c-vis">Who can find it</label>
+          <select id="c-vis" value={f.visibility} onChange={set("visibility")} className="dc-select" style={{ width: "100%" }}>
             <option value="enrolled_only">Only people I enrol</option>
             <option value="listed">Listed: students can browse and join</option>
           </select>
         </div>
         {templates.length > 0 && (
           <div>
-            <label style={S.label} htmlFor="c-tpl">Start from a template</label>
-            <select id="c-tpl" value={f.templateId} onChange={set("templateId")} style={{ ...S.input, width: "100%" }}>
+            <label className="lms-label" htmlFor="c-tpl">Start from a template</label>
+            <select id="c-tpl" value={f.templateId} onChange={set("templateId")} className="dc-select" style={{ width: "100%" }}>
               <option value="">Blank</option>
               {templates.map((t) => <option key={t.id} value={t.id}>{t.name}{t.shared ? " (school)" : ""}</option>)}
             </select>
@@ -74,8 +117,8 @@ function CreateForm({ label, canTemplate, onCreated, onCancel }) {
       </div>
       {err && <p role="alert" style={{ color: C.bad, fontSize: 14, margin: "10px 0 0" }}>{err}</p>}
       <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-        <button type="submit" style={S.btnPrimary} disabled={saving}>{saving ? "Saving…" : "Create draft"}</button>
-        <button type="button" style={S.btn} onClick={onCancel} disabled={saving}>Cancel</button>
+        <button type="submit" className="dc-btn dc-btn-primary" disabled={saving}>{saving ? "Saving…" : "Create draft"}</button>
+        <button type="button" className="dc-btn dc-btn-secondary" onClick={onCancel} disabled={saving}>Cancel</button>
       </div>
     </form>
   );
@@ -86,6 +129,8 @@ function MyCourses({ label, perms, setMsg }) {
   const outcomesOn = useLmsLicence().flags.includes("lms_competency"); // Outcome mastery link (S115); the server enforces flag + permission anyway
   const pathsOn = useLmsLicence().flags.includes("lms_paths"); // Learning paths link (S114); the server enforces the flag anyway
   const discussionsOn = useLmsLicence().flags.includes("lms_discussions"); // Discussions + Groups belong to the Standard tier (A241); the server enforces it anyway
+  const on = { analytics: analyticsOn, outcomes: outcomesOn, paths: pathsOn, discussions: discussionsOn };
+  const ask = useAsk();
   const [q, setQ] = useState(""); const dq = useDebounced(q);
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
@@ -127,56 +172,40 @@ function MyCourses({ label, perms, setMsg }) {
     <>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 14 }}>
         <div style={{ flex: "1 1 220px" }}>
-          <label htmlFor="lms-t-q" style={{ ...S.label, margin: "0 0 4px" }}>Search</label>
-          <input id="lms-t-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} placeholder="Title or code" style={{ ...S.input, width: "100%" }} />
+          <label htmlFor="lms-t-q" className="lms-label" style={{ margin: "0 0 4px" }}>Search</label>
+          <input id="lms-t-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} placeholder="Title or code" className="dc-input" style={{ width: "100%" }} />
         </div>
         <div>
-          <label htmlFor="lms-t-st" style={{ ...S.label, margin: "0 0 4px" }}>Status</label>
-          <select id="lms-t-st" value={status} onChange={(e) => setStatus(e.target.value)} style={S.input}>
+          <label htmlFor="lms-t-st" className="lms-label" style={{ margin: "0 0 4px" }}>Status</label>
+          <select id="lms-t-st" value={status} onChange={(e) => setStatus(e.target.value)} className="dc-select">
             <option value="">All</option><option value="draft">Draft</option><option value="pending">Waiting for approval</option><option value="published">Published</option><option value="archived">Archived</option>
           </select>
         </div>
-        {analyticsOn && perms.has("lms.analytics.department") && <Link to="/teacher/department" style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Department view</Link>}
-        {perms.has("lms.course.create") && !creating && <button type="button" style={S.btnPrimary} onClick={() => setCreating(true)}>New {label.one.toLowerCase()}</button>}
+        {analyticsOn && perms.has("lms.analytics.department") && <Link to="/teacher/department" className="dc-btn dc-btn-secondary"><Building2 size={15} />Department view</Link>}
+        {perms.has("lms.course.create") && !creating && <button type="button" className="dc-btn dc-btn-primary" onClick={() => setCreating(true)}>New {label.one.toLowerCase()}</button>}
       </div>
       {creating && <CreateForm label={label} canTemplate={perms.has("lms.course.create")} onCancel={() => setCreating(false)} onCreated={() => { setCreating(false); setMsg({ ok: true, text: "Draft created." }); load(); }} />}
-      {state === "loading" ? <Skeleton /> : state === "error" ? <button type="button" style={S.btn} onClick={load}>Try again</button> : data.items.length === 0 ? (
+      {state === "loading" ? <Skeleton /> : state === "error" ? <button type="button" className="dc-btn dc-btn-secondary" onClick={load}>Try again</button> : data.items.length === 0 ? (
         <p style={{ color: C.muted }}>{dq || status ? "Nothing matches." : `You have no ${label.many.toLowerCase()} yet.`}</p>
       ) : (
         <ul style={{ padding: 0, margin: 0, display: "grid", gap: 10 }}>
           {data.items.map((c) => (
-            <li key={c.id} style={{ ...S.box, listStyle: "none" }}>
+            <li key={c.id} className="lms-box" style={{ listStyle: "none" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
-                <div>
-                  <div style={{ fontSize: 12, color: C.muted }}>{c.code} · {c.academicYear}{c.className ? ` · ${c.className}` : ""}{c.myRole === "co_teacher" ? " · co-teacher" : ""}</div>
-                  <h3 style={{ margin: "2px 0", fontSize: 16 }}>{c.title}</h3>
+                <div style={{ minWidth: 0 }}>
+                  <h3 className="lms-course-title">{c.title}</h3>
+                  <div className="lms-course-meta">{c.code} · {c.academicYear}{c.className ? ` · ${c.className}` : ""}{c.myRole === "co_teacher" ? " · co-teacher" : ""}</div>
                 </div>
                 <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   {c.visibility && <span style={{ fontSize: 12, color: C.muted }}>{c.visibility === "listed" ? "Students can browse and join" : "Only people you enrol"}</span>}
                   <StatusBadge status={c.status} />
                 </span>
               </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-                {c.status !== "archived" && c.visibility && <button type="button" style={S.btn} disabled={busyId === c.id}
+              <CourseLinks c={c} on={on} />
+              <div className="lms-course-actions">
+                {c.status !== "archived" && c.visibility && <button type="button" className="dc-btn dc-btn-secondary" disabled={busyId === c.id}
                   onClick={() => run(c, () => API.patch(`/lms/courses/${c.id}`, { visibility: c.visibility === "listed" ? "enrolled_only" : "listed" }), c.visibility === "listed" ? "Students can no longer browse this course." : "Students can now find this course under Browse.")}>
                   {c.visibility === "listed" ? "Hide from Browse" : "Show in Browse"}</button>}
-                {c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/lessons`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Lessons</Link>}
-                {c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/enrolments`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Students</Link>}
-                {c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/assignments`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Assignments</Link>}
-                {c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/marking`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Marking</Link>}
-                {c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/rubrics`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Rubrics</Link>}
-                {c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/gradebook`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Gradebook</Link>}
-                {c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/quizzes`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Quizzes</Link>}
-                {c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/announcements`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Announcements</Link>}
-                {c.status === "published" && <Link to={`/teacher/courses/${c.id}/help`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Help requests</Link>}
-                {discussionsOn && c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/discussions`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Discussions</Link>}
-                {discussionsOn && c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/groups`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Groups</Link>}
-                {pathsOn && c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/paths`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Learning paths</Link>}
-                {outcomesOn && c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/outcomes`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Outcome mastery</Link>}
-                {discussionsOn && c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/peer-review`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Peer review</Link>}
-                {analyticsOn && c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/attention`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Attention</Link>}
-                {c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/reports`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Reports</Link>}
-                {c.status !== "archived" && <Link to={`/teacher/courses/${c.id}/questions`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Questions</Link>}
                 {c.status === "draft" && (needsApproval.has(c.id)
                   ? <B disabled={busyId === c.id} primary onClick={() => post(c, "submit", "Submitted for approval.")}>Submit for approval</B>
                   : <B disabled={busyId === c.id} primary onClick={() => setStatusTo(c, "published", "Published.")}>Publish</B>)}
@@ -185,7 +214,7 @@ function MyCourses({ label, perms, setMsg }) {
                 {(c.status === "draft" || c.status === "published") && <B disabled={busyId === c.id} onClick={() => setStatusTo(c, "archived", "Archived.")}>Archive</B>}
                 {c.status === "archived" && <B disabled={busyId === c.id} onClick={() => setStatusTo(c, "draft", "Restored as a draft.")}>Restore</B>}
                 {(c.status === "draft" || c.status === "archived") && c.myRole !== "co_teacher" &&
-                  <B disabled={busyId === c.id} onClick={() => { if (window.confirm(`Delete “${c.title}”? This cannot be undone from here.`)) run(c, () => API.delete(`/lms/courses/${c.id}`), "Deleted."); }}>Delete</B>}
+                  <B danger disabled={busyId === c.id} onClick={async () => { if (await ask(`Delete “${c.title}”? This cannot be undone from here.`)) run(c, () => API.delete(`/lms/courses/${c.id}`), "Deleted."); }}>Delete</B>}
               </div>
             </li>
           ))}
@@ -216,28 +245,28 @@ function Approvals({ label, setMsg }) {
   };
 
   if (state === "loading") return <Skeleton rows={2} />;
-  if (state === "error") return <button type="button" style={S.btn} onClick={load}>Try again</button>;
+  if (state === "error") return <button type="button" className="dc-btn dc-btn-secondary" onClick={load}>Try again</button>;
   if (data.items.length === 0) return <p style={{ color: C.muted }}>No {label.many.toLowerCase()} are waiting for approval.</p>;
   return (
     <>
       <ul style={{ padding: 0, margin: 0, display: "grid", gap: 10 }}>
         {data.items.map((c) => (
-          <li key={c.id} style={{ ...S.box, listStyle: "none" }}>
-            <div style={{ fontSize: 12, color: C.muted }}>{c.code} · {c.academicYear}{c.className ? ` · ${c.className}` : ""}</div>
-            <h3 style={{ margin: "2px 0 8px", fontSize: 16 }}>{c.title}</h3>
+          <li key={c.id} className="lms-box" style={{ listStyle: "none" }}>
+            <h3 className="lms-course-title">{c.title}</h3>
+            <div className="lms-course-meta" style={{ marginBottom: 12 }}>{c.code} · {c.academicYear}{c.className ? ` · ${c.className}` : ""}</div>
             {returning?.id === c.id ? (
               <div>
-                <label htmlFor={`rr-${c.id}`} style={{ ...S.label, margin: "0 0 4px" }}>Why is it being returned? The teacher will see this.</label>
-                <textarea id={`rr-${c.id}`} rows={2} maxLength={500} value={returning.reason} onChange={(e) => setReturning({ id: c.id, reason: e.target.value })} style={{ ...S.input, width: "100%" }} />
+                <label htmlFor={`rr-${c.id}`} className="lms-label" style={{ margin: "0 0 4px" }}>Why is it being returned? The teacher will see this.</label>
+                <textarea id={`rr-${c.id}`} rows={2} maxLength={500} value={returning.reason} onChange={(e) => setReturning({ id: c.id, reason: e.target.value })} className="dc-input dc-textarea" style={{ width: "100%" }} />
                 <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                  <button type="button" style={S.btnPrimary} disabled={busyId === c.id || !returning.reason.trim()} onClick={() => decide(c.id, "return", { reason: returning.reason.trim() }, "Returned to the teacher.")}>Return</button>
-                  <button type="button" style={S.btn} onClick={() => setReturning(null)}>Cancel</button>
+                  <button type="button" className="dc-btn dc-btn-primary" disabled={busyId === c.id || !returning.reason.trim()} onClick={() => decide(c.id, "return", { reason: returning.reason.trim() }, "Returned to the teacher.")}>Return</button>
+                  <button type="button" className="dc-btn dc-btn-secondary" onClick={() => setReturning(null)}>Cancel</button>
                 </div>
               </div>
             ) : (
               <div style={{ display: "flex", gap: 8 }}>
-                <button type="button" style={S.btnPrimary} disabled={busyId === c.id} onClick={() => decide(c.id, "approve", {}, "Approved and published.")}>Approve</button>
-                <button type="button" style={S.btn} disabled={busyId === c.id} onClick={() => setReturning({ id: c.id, reason: "" })}>Return…</button>
+                <button type="button" className="dc-btn dc-btn-primary" disabled={busyId === c.id} onClick={() => decide(c.id, "approve", {}, "Approved and published.")}>Approve</button>
+                <button type="button" className="dc-btn dc-btn-secondary" disabled={busyId === c.id} onClick={() => setReturning({ id: c.id, reason: "" })}>Return…</button>
               </div>
             )}
           </li>
@@ -248,7 +277,7 @@ function Approvals({ label, setMsg }) {
   );
 }
 
-export default function TeacherCourses() {
+function TeacherCourses() {
   const label = useCourseLabel();
   const [tab, setTab] = useState("mine");
   const [perms, setPerms] = useState(new Set());
@@ -263,19 +292,19 @@ export default function TeacherCourses() {
   }, []);
 
   if (permState === "unlicensed") return <UpgradePrompt module="lms" />;
-  if (permState === "loading") return <div style={S.page}><Skeleton rows={2} /></div>;
-  if (permState === "error") return <div style={S.page}><p role="alert">Could not load. Please refresh the page.</p></div>;
+  if (permState === "loading") return <LmsPage back={null} title={label.many} Icon={GraduationCap}><Skeleton rows={2} /></LmsPage>;
+  if (permState === "error") return <LmsPage back={null} title={label.many} Icon={GraduationCap}><Notice msg={{ ok: false, text: "Could not load. Please refresh the page." }} /></LmsPage>;
   if (!perms.has("lms.course.create") && !perms.has("lms.course.manage")) {
-    return <div style={S.page}><h1 style={S.h1}>{label.many}</h1><p style={S.sub}>You do not have access to manage {label.many.toLowerCase()}. Please ask your LMS administrator.</p></div>;
+    return <LmsPage back={null} title={label.many} Icon={GraduationCap}><EmptyState Icon={Lock} title="No access" desc={`You do not have access to manage ${label.many.toLowerCase()}. Please ask your LMS administrator.`} /></LmsPage>;
   }
   const tabs = [["mine", `My ${label.many.toLowerCase()}`], ...(perms.has("lms.course.approve") ? [["approvals", "Approvals"]] : [])];
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>{label.many}</h1>
-      <p style={S.sub}>Create, publish and manage your {label.many.toLowerCase()}.</p>
+    <LmsPage back={null} title={label.many} desc={`Create, publish and manage your ${label.many.toLowerCase()}.`} Icon={GraduationCap}>
       {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={(t) => { setMsg(null); setTab(t); }} />}
       <Notice msg={msg} />
       {tab === "approvals" ? <Approvals label={label} setMsg={setMsg} /> : <MyCourses label={label} perms={perms} setMsg={setMsg} />}
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(TeacherCourses);

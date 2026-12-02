@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { Route } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, Notice, Skeleton, LmsPage } from "./lmsKit";
 
 /* Learner learning paths (L9.3c, S114) at /student/courses/:courseId/paths. Frontend only.
    Backend (student only, active enrolment, flag lms_paths): GET /lms/courses/:id/learn/paths
@@ -13,7 +14,6 @@ import { Notice, Skeleton } from "./lmsUi";
 
 const STATUS_TEXT = { completed: "Completed", in_progress: "In progress", not_started: "Not started" };
 const KIND_TEXT = { core: "Core", remedial: "Extra practice", enrichment: "Stretch" };
-const linkBtn = { ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" };
 
 export default function StudentPaths() {
   const { courseId } = useParams();
@@ -38,13 +38,10 @@ export default function StudentPaths() {
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
 
   return (
-    <div style={S.page}>
-      <p style={{ margin: "0 0 6px", fontSize: 14 }}><Link to={`/student/courses/${courseId}/learn`}>← Lessons</Link></p>
-      <h1 style={S.h1}>My learning paths</h1>
-      <p style={S.sub}>Lessons your teacher picked for you, in a suggested order. All other lessons stay open as usual.</p>
+    <LmsPage back={{ to: `/student/courses/${courseId}/learn`, label: "Lessons" }} title="My learning paths" desc="Lessons your teacher picked for you, in a suggested order. All other lessons stay open as usual." Icon={Route}>
       <Notice msg={msg} />
       {state === "loading" ? <Skeleton rows={3} /> : state === "error" ? (
-        <button type="button" style={S.btn} onClick={retry}>Try again</button>
+        <button type="button" className="dc-btn dc-btn-secondary" onClick={retry}>Try again</button>
       ) : paths.length === 0 ? (
         <p style={{ color: C.muted }}>Your teacher has not given you a learning path yet.</p>
       ) : paths.map((p) => {
@@ -53,8 +50,8 @@ export default function StudentPaths() {
         const next = (p.items || []).find((x) => x.status !== "completed" && !x.locked);
         const hid = `lms-path-${p.id}`;
         return (
-          <section key={p.id} aria-labelledby={hid} style={{ ...S.box, marginBottom: 14 }}>
-            <h2 id={hid} style={{ fontSize: 16, margin: "0 0 4px" }}>{p.title}</h2>
+          <section key={p.id} aria-labelledby={hid} className="lms-box" style={{ marginBottom: 14 }}>
+            <h2 id={hid} style={{ margin: "0 0 4px" }}>{p.title}</h2>
             <div style={{ fontSize: 12, color: C.muted }}>{KIND_TEXT[p.kind] || ""}</div>
             {p.description && <p style={{ margin: "6px 0 0", fontSize: 14, whiteSpace: "pre-wrap" }}>{p.description}</p>}
             {p.reason && <p style={{ margin: "6px 0 0", fontSize: 13, color: C.muted }}>Why this path: {p.reason}</p>}
@@ -69,14 +66,14 @@ export default function StudentPaths() {
                   <li key={x.lessonId} style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", flexWrap: "wrap", borderTop: `1px solid ${C.border}`, paddingTop: 8 }}>
                     <span><strong>{x.title}</strong><br /><span style={{ fontSize: 13, color: C.muted }}>{STATUS_TEXT[x.status] || x.status}{x.locked ? " · Locked until an earlier lesson is done" : ""}</span></span>
                     {x.locked ? <span aria-hidden="true" style={{ fontSize: 13, color: C.muted }}>Locked</span>
-                      : <Link to={`/student/courses/${courseId}/learn?lesson=${x.lessonId}`} style={linkBtn}>{x.status === "completed" ? "Review" : "Open"}</Link>}
+                      : <Link to={`/student/courses/${courseId}/learn?lesson=${x.lessonId}`} className="dc-btn dc-btn-secondary">{x.status === "completed" ? "Review" : "Open"}</Link>}
                   </li>))}
               </ol>
             )}
-            {next && <p style={{ margin: "10px 0 0" }}><Link to={`/student/courses/${courseId}/learn?lesson=${next.lessonId}`} style={{ ...S.btnPrimary, textDecoration: "none", display: "inline-block" }}>Continue this path</Link></p>}
+            {next && <p style={{ margin: "10px 0 0" }}><Link to={`/student/courses/${courseId}/learn?lesson=${next.lessonId}`} className="dc-btn dc-btn-primary">Continue this path</Link></p>}
           </section>
         );
       })}
-    </div>
+    </LmsPage>
   );
 }
