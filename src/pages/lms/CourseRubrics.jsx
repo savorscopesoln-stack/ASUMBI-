@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
+import { Grid3x3 } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Pager, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, LmsPage, Notice, Pager, Skeleton, useAsk, withConfirm } from "./lmsKit";
 
 /* Teacher rubrics screen /teacher/courses/:courseId/rubrics (L5.3b, S78). Frontend only. Backend (course staff; writes need `lms.course.manage`):
      GET  /lms/courses/:id/rubrics?page&pageSize          GET /lms/courses/:id/rubrics/:rid      -> { rubric }
@@ -27,45 +28,45 @@ function Editor({ draft, setDraft, onSave, onCancel, busy, msg }) {
   const setC = (i, patch) => setDraft((d) => ({ ...d, criteria: d.criteria.map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
   const setL = (i, k, patch) => setDraft((d) => ({ ...d, criteria: d.criteria.map((c, j) => (j === i ? { ...c, levels: c.levels.map((l, m) => (m === k ? { ...l, ...patch } : l)) } : c)) }));
   return (
-    <section aria-label="Rubric editor" style={S.box}>
-      <h2 style={{ fontSize: 18, margin: "0 0 6px" }}>{draft.id ? "Edit rubric" : "New rubric"}</h2>
+    <section aria-label="Rubric editor" className="lms-box">
+      <h2 style={{ margin: "0 0 6px" }}>{draft.id ? "Edit rubric" : "New rubric"}</h2>
       <Notice msg={msg} />
-      <label style={S.label} htmlFor="rb-title">Title</label>
-      <input id="rb-title" style={{ ...S.input, width: "100%" }} maxLength={200} value={draft.title} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} />
-      <label style={S.label} htmlFor="rb-desc">Description (optional)</label>
-      <textarea id="rb-desc" rows={2} maxLength={1000} style={{ ...S.input, width: "100%" }} value={draft.description} onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))} />
+      <label className="lms-label" htmlFor="rb-title">Title</label>
+      <input id="rb-title" className="dc-input" style={{ width: "100%" }} maxLength={200} value={draft.title} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} />
+      <label className="lms-label" htmlFor="rb-desc">Description (optional)</label>
+      <textarea id="rb-desc" rows={2} maxLength={1000} className="dc-input dc-textarea" style={{ width: "100%" }} value={draft.description} onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))} />
       {draft.criteria.map((c, i) => (
         <fieldset key={i} style={{ border: `1px solid ${C.border}`, borderRadius: 10, margin: "14px 0 0", padding: 12 }}>
           <legend style={{ fontWeight: 600, fontSize: 14 }}>Criterion {i + 1}</legend>
-          <label style={S.label} htmlFor={`c-t-${i}`}>Criterion title</label>
-          <input id={`c-t-${i}`} style={{ ...S.input, width: "100%" }} maxLength={200} value={c.title} onChange={(e) => setC(i, { title: e.target.value })} />
-          <label style={S.label} htmlFor={`c-d-${i}`}>What it looks at (optional)</label>
-          <input id={`c-d-${i}`} style={{ ...S.input, width: "100%" }} maxLength={500} value={c.description} onChange={(e) => setC(i, { description: e.target.value })} />
-          <label style={S.label} htmlFor={`c-w-${i}`}>Points for this criterion (the best level must be worth exactly this)</label>
-          <input id={`c-w-${i}`} type="number" inputMode="decimal" step="0.01" min="0.01" style={{ ...S.input, width: 120 }} value={c.weight} onChange={(e) => setC(i, { weight: e.target.value })} />
+          <label className="lms-label" htmlFor={`c-t-${i}`}>Criterion title</label>
+          <input id={`c-t-${i}`} className="dc-input" style={{ width: "100%" }} maxLength={200} value={c.title} onChange={(e) => setC(i, { title: e.target.value })} />
+          <label className="lms-label" htmlFor={`c-d-${i}`}>What it looks at (optional)</label>
+          <input id={`c-d-${i}`} className="dc-input" style={{ width: "100%" }} maxLength={500} value={c.description} onChange={(e) => setC(i, { description: e.target.value })} />
+          <label className="lms-label" htmlFor={`c-w-${i}`}>Points for this criterion (the best level must be worth exactly this)</label>
+          <input id={`c-w-${i}`} type="number" inputMode="decimal" step="0.01" min="0.01" className="dc-input" style={{ width: 120 }} value={c.weight} onChange={(e) => setC(i, { weight: e.target.value })} />
           {c.levels.map((l, k) => (
             <div key={k} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end", marginTop: 8 }}>
               <div style={{ flex: "2 1 140px" }}>
-                <label style={{ ...S.label, marginTop: 0 }} htmlFor={`l-n-${i}-${k}`}>Level {k + 1} name</label>
-                <input id={`l-n-${i}-${k}`} style={{ ...S.input, width: "100%" }} maxLength={100} value={l.label} onChange={(e) => setL(i, k, { label: e.target.value })} />
+                <label className="lms-label" style={{ marginTop: 0 }} htmlFor={`l-n-${i}-${k}`}>Level {k + 1} name</label>
+                <input id={`l-n-${i}-${k}`} className="dc-input" style={{ width: "100%" }} maxLength={100} value={l.label} onChange={(e) => setL(i, k, { label: e.target.value })} />
               </div>
               <div style={{ flex: "0 0 100px" }}>
-                <label style={{ ...S.label, marginTop: 0 }} htmlFor={`l-p-${i}-${k}`}>Points</label>
-                <input id={`l-p-${i}-${k}`} type="number" inputMode="decimal" step="0.01" min="0" style={{ ...S.input, width: "100%" }} value={l.points} onChange={(e) => setL(i, k, { points: e.target.value })} />
+                <label className="lms-label" style={{ marginTop: 0 }} htmlFor={`l-p-${i}-${k}`}>Points</label>
+                <input id={`l-p-${i}-${k}`} type="number" inputMode="decimal" step="0.01" min="0" className="dc-input" style={{ width: "100%" }} value={l.points} onChange={(e) => setL(i, k, { points: e.target.value })} />
               </div>
-              <button type="button" style={S.btn} disabled={c.levels.length <= 2} onClick={() => setC(i, { levels: c.levels.filter((_, m) => m !== k) })} aria-label={`Remove level ${k + 1} of criterion ${i + 1}`}>Remove</button>
+              <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={c.levels.length <= 2} onClick={() => setC(i, { levels: c.levels.filter((_, m) => m !== k) })} aria-label={`Remove level ${k + 1} of criterion ${i + 1}`}>Remove</button>
             </div>
           ))}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-            <button type="button" style={S.btn} disabled={c.levels.length >= 8} onClick={() => setC(i, { levels: [...c.levels, blankLevel("", 0)] })}>Add level</button>
-            <button type="button" style={S.btn} disabled={draft.criteria.length <= 1} onClick={() => setDraft((d) => ({ ...d, criteria: d.criteria.filter((_, j) => j !== i) }))}>Remove criterion {i + 1}</button>
+            <button type="button" className="dc-btn dc-btn-secondary" disabled={c.levels.length >= 8} onClick={() => setC(i, { levels: [...c.levels, blankLevel("", 0)] })}>Add level</button>
+            <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={draft.criteria.length <= 1} onClick={() => setDraft((d) => ({ ...d, criteria: d.criteria.filter((_, j) => j !== i) }))}>Remove criterion {i + 1}</button>
           </div>
         </fieldset>
       ))}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
-        <button type="button" style={S.btn} disabled={draft.criteria.length >= 20} onClick={() => setDraft((d) => ({ ...d, criteria: [...d.criteria, newCriterion()] }))}>Add criterion</button>
-        <button type="button" style={S.btnPrimary} disabled={busy} onClick={onSave}>Save rubric</button>
-        <button type="button" style={S.btn} disabled={busy} onClick={onCancel}>Cancel</button>
+        <button type="button" className="dc-btn dc-btn-secondary" disabled={draft.criteria.length >= 20} onClick={() => setDraft((d) => ({ ...d, criteria: [...d.criteria, newCriterion()] }))}>Add criterion</button>
+        <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={onSave}>Save rubric</button>
+        <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={onCancel}>Cancel</button>
       </div>
     </section>
   );
@@ -98,25 +99,25 @@ function UsePanel({ courseId, rubrics }) {
   };
   if (!assignments || assignments.length === 0) return null;
   return (
-    <section aria-label="Use a rubric in an assignment" style={{ ...S.box, marginTop: 16 }}>
-      <h2 style={{ fontSize: 16, margin: "0 0 6px" }}>Use a rubric in an assignment</h2>
+    <section aria-label="Use a rubric in an assignment" className="lms-box" style={{ marginTop: 16 }}>
+      <h2 style={{ margin: "0 0 6px" }}>Use a rubric in an assignment</h2>
       <Notice msg={msg} />
-      <label style={S.label} htmlFor="use-a">Assignment</label>
-      <select id="use-a" style={S.input} value={aid} onChange={(e) => choose(e.target.value)}>
+      <label className="lms-label" htmlFor="use-a">Assignment</label>
+      <select id="use-a" className="dc-select" value={aid} onChange={(e) => choose(e.target.value)}>
         <option value="">Choose an assignment</option>
         {assignments.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
       </select>
       {aid && current !== undefined && (
         <div style={{ marginTop: 10 }}>
           <div style={{ fontSize: 14 }}>{current ? <>Now using: <strong>{current.title}</strong></> : "No rubric: this assignment is marked with points."}</div>
-          <label style={S.label} htmlFor="use-r">Rubric</label>
-          <select id="use-r" style={S.input} value={pick} onChange={(e) => setPick(e.target.value)}>
+          <label className="lms-label" htmlFor="use-r">Rubric</label>
+          <select id="use-r" className="dc-select" value={pick} onChange={(e) => setPick(e.target.value)}>
             <option value="">Choose a rubric</option>
             {rubrics.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
           </select>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-            <button type="button" style={S.btnPrimary} disabled={busy || !pick} onClick={() => set(Number(pick))}>Attach</button>
-            <button type="button" style={S.btn} disabled={busy || !current} onClick={() => set(null)}>Remove rubric</button>
+            <button type="button" className="dc-btn dc-btn-primary" disabled={busy || !pick} onClick={() => set(Number(pick))}>Attach</button>
+            <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={busy || !current} onClick={() => set(null)}>Remove rubric</button>
           </div>
         </div>
       )}
@@ -124,7 +125,8 @@ function UsePanel({ courseId, rubrics }) {
   );
 }
 
-export default function CourseRubrics() {
+function CourseRubrics() {
+  const ask = useAsk();
   const { courseId } = useParams();
   const base = `/lms/courses/${courseId}/rubrics`;
   const [state, setState] = useState("loading"); // loading | ready | unlicensed | error
@@ -172,7 +174,7 @@ export default function CourseRubrics() {
     setBusy(false);
   };
   const del = async (r) => {
-    if (!window.confirm(`Delete the rubric "${r.title}"?`)) return;
+    if (!(await ask(`Delete the rubric "${r.title}"?`))) return;
     try { await API.delete(`${base}/${r.id}`); setMsg({ ok: true, text: "Rubric deleted." }); setTick((t) => t + 1); }
     catch (e) { setMsg({ ok: false, text: errText(e, "Could not delete the rubric.") }); }
   };
@@ -188,46 +190,44 @@ export default function CourseRubrics() {
 
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>Rubrics</h1>
-      <p style={S.sub}>Criteria and levels you can mark with. Attach a rubric to an assignment before learners hand in work.</p>
+    <LmsPage title="Rubrics" desc="Criteria and levels you can mark with. Attach a rubric to an assignment before learners hand in work." Icon={Grid3x3}>
       {state === "loading" ? <Skeleton /> : state === "error" ? (
-        <><Notice msg={msg} /><button type="button" style={S.btn} onClick={retry}>Try again</button></>
+        <><Notice msg={msg} /><button type="button" className="dc-btn dc-btn-secondary" onClick={retry}>Try again</button></>
       ) : draft ? (
         <Editor draft={draft} setDraft={setDraft} onSave={save} onCancel={() => setDraft(null)} busy={busy} msg={emsg} />
       ) : (
         <>
           <Notice msg={msg} />
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-            <button type="button" style={S.btnPrimary} onClick={() => { setEmsg(null); setDraft({ id: null, title: "", description: "", criteria: [newCriterion()] }); }}>New rubric</button>
-            <button type="button" style={S.btn} onClick={openLib}>Copy from school library</button>
+            <button type="button" className="dc-btn dc-btn-primary" onClick={() => { setEmsg(null); setDraft({ id: null, title: "", description: "", criteria: [newCriterion()] }); }}>New rubric</button>
+            <button type="button" className="dc-btn dc-btn-secondary" onClick={openLib}>Copy from school library</button>
           </div>
           {lib && (
-            <section aria-label="School library" style={{ ...S.box, marginBottom: 12 }}>
+            <section aria-label="School library" className="lms-box" style={{ marginBottom: 12 }}>
               {lib.length === 0 ? <p style={{ margin: 0, fontSize: 14, color: C.muted }}>The school library has no rubrics yet.</p> : (
                 <>
-                  <label style={{ ...S.label, marginTop: 0 }} htmlFor="lib-pick">School rubric</label>
-                  <select id="lib-pick" style={S.input} value={libPick} onChange={(e) => setLibPick(e.target.value)}>
+                  <label className="lms-label" style={{ marginTop: 0 }} htmlFor="lib-pick">School rubric</label>
+                  <select id="lib-pick" className="dc-select" value={libPick} onChange={(e) => setLibPick(e.target.value)}>
                     <option value="">Choose a rubric</option>
                     {lib.map((r) => <option key={r.id} value={r.id}>{r.title} ({r.criteriaCount} criteria, {r.maxPoints} points)</option>)}
                   </select>
-                  <button type="button" style={{ ...S.btnPrimary, marginLeft: 8 }} disabled={!libPick} onClick={copy}>Copy into this course</button>
+                  <button type="button" className="dc-btn dc-btn-primary" style={{ marginLeft: 8 }} disabled={!libPick} onClick={copy}>Copy into this course</button>
                 </>
               )}
-              <button type="button" style={{ ...S.btn, marginLeft: 8 }} onClick={() => setLib(null)}>Close</button>
+              <button type="button" className="dc-btn dc-btn-secondary" style={{ marginLeft: 8 }} onClick={() => setLib(null)}>Close</button>
             </section>
           )}
           {data.items.length === 0 ? <p style={{ color: C.muted, fontSize: 14 }}>No rubrics in this course yet.</p> : (
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }} aria-label="Course rubrics">
               {data.items.map((r) => (
-                <li key={r.id} style={{ ...S.box, display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                <li key={r.id} className="lms-box" style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
                   <div>
                     <strong>{r.title}</strong>
                     <div style={{ fontSize: 13, color: C.muted }}>{r.criteriaCount} criteria · {r.maxPoints} points{r.attachedCount ? ` · used in ${r.attachedCount} assignment${r.attachedCount === 1 ? "" : "s"}` : ""}</div>
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <button type="button" style={S.btn} onClick={() => edit(r.id)} aria-label={`Edit ${r.title}`}>Edit</button>
-                    <button type="button" style={S.btn} onClick={() => del(r)} aria-label={`Delete ${r.title}`}>Delete</button>
+                    <button type="button" className="dc-btn dc-btn-secondary" onClick={() => edit(r.id)} aria-label={`Edit ${r.title}`}>Edit</button>
+                    <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" onClick={() => del(r)} aria-label={`Delete ${r.title}`}>Delete</button>
                   </div>
                 </li>
               ))}
@@ -237,6 +237,8 @@ export default function CourseRubrics() {
           <UsePanel courseId={courseId} rubrics={data.items} />
         </>
       )}
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(CourseRubrics);

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
+import { Library } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Pager, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, LmsPage, Notice, Pager, Skeleton, useAsk, withConfirm } from "./lmsKit";
 import QuestionCsv from "./QuestionCsv";
 import QuestionVersions from "./QuestionVersions";
 
@@ -49,87 +50,88 @@ function Editor({ draft, setDraft, onSave, onCancel, busy, msg, onRestored }) {
   const setPair = (i, p) => set({ pairs: draft.pairs.map((o, j) => (j === i ? { ...o, ...p } : o)) });
   const single = draft.type === "mcq_single", t = draft.type;
   return (
-    <section aria-label="Question editor" style={S.box}>
-      <h2 style={{ fontSize: 18, margin: "0 0 6px" }}>{draft.id ? "Edit question" : "New question"}</h2>
+    <section aria-label="Question editor" className="lms-box">
+      <h2 style={{ margin: "0 0 6px" }}>{draft.id ? "Edit question" : "New question"}</h2>
       <Notice msg={msg} />
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <div><label style={S.label} htmlFor="qb-type">Type</label>
-          <select id="qb-type" style={S.input} value={t} onChange={(e) => set({ type: e.target.value })}>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-        {!draft.id && <div><label style={S.label} htmlFor="qb-scope">Who can use it</label>
-          <select id="qb-scope" style={S.input} value={draft.scope} onChange={(e) => set({ scope: e.target.value })}>{Object.entries(SCOPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>}
-        <div><label style={S.label} htmlFor="qb-pts">Points</label><input id="qb-pts" type="number" inputMode="decimal" min="0.25" step="0.25" style={{ ...S.input, width: 90 }} value={draft.points} onChange={(e) => set({ points: e.target.value })} /></div>
-        <div><label style={S.label} htmlFor="qb-diff">Difficulty</label>
-          <select id="qb-diff" style={S.input} value={draft.difficulty} onChange={(e) => set({ difficulty: e.target.value })}><option value="">Not set</option>{Object.entries(DIFF).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+        <div><label className="lms-label" htmlFor="qb-type">Type</label>
+          <select id="qb-type" className="dc-select" value={t} onChange={(e) => set({ type: e.target.value })}>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+        {!draft.id && <div><label className="lms-label" htmlFor="qb-scope">Who can use it</label>
+          <select id="qb-scope" className="dc-select" value={draft.scope} onChange={(e) => set({ scope: e.target.value })}>{Object.entries(SCOPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>}
+        <div><label className="lms-label" htmlFor="qb-pts">Points</label><input id="qb-pts" type="number" inputMode="decimal" min="0.25" step="0.25" className="dc-input" style={{ width: 90 }} value={draft.points} onChange={(e) => set({ points: e.target.value })} /></div>
+        <div><label className="lms-label" htmlFor="qb-diff">Difficulty</label>
+          <select id="qb-diff" className="dc-select" value={draft.difficulty} onChange={(e) => set({ difficulty: e.target.value })}><option value="">Not set</option>{Object.entries(DIFF).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
       </div>
-      <label style={S.label} htmlFor="qb-stem">Question</label>
-      <textarea id="qb-stem" rows={3} maxLength={4000} style={{ ...S.input, width: "100%" }} value={draft.stem} onChange={(e) => set({ stem: e.target.value })} />
+      <label className="lms-label" htmlFor="qb-stem">Question</label>
+      <textarea id="qb-stem" rows={3} maxLength={4000} className="dc-input dc-textarea" style={{ width: "100%" }} value={draft.stem} onChange={(e) => set({ stem: e.target.value })} />
       {(t === "mcq_single" || t === "mcq_multi") && (
-        <fieldset style={{ border: 0, padding: 0, margin: "8px 0" }}><legend style={S.label}>Answer options ({single ? "mark the one correct option" : "mark every correct option"})</legend>
+        <fieldset style={{ border: 0, padding: 0, margin: "8px 0" }}><legend className="lms-label">Answer options ({single ? "mark the one correct option" : "mark every correct option"})</legend>
           {draft.options.map((o, i) => (
             <div key={i} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
               <input type={single ? "radio" : "checkbox"} name="qb-correct" aria-label={`Option ${i + 1} is correct`} checked={o.correct}
                 onChange={(e) => (single ? set({ options: draft.options.map((x, j) => ({ ...x, correct: j === i })) }) : setOpt(i, { correct: e.target.checked }))} />
-              <input aria-label={`Option ${i + 1} text`} style={{ ...S.input, flex: 1, minWidth: 160 }} maxLength={500} value={o.text} onChange={(e) => setOpt(i, { text: e.target.value })} />
-              <button type="button" style={S.btn} disabled={draft.options.length <= 2} onClick={() => set({ options: draft.options.filter((_, j) => j !== i) })} aria-label={`Remove option ${i + 1}`}>Remove</button>
+              <input aria-label={`Option ${i + 1} text`} className="dc-input" style={{ flex: 1, minWidth: 160 }} maxLength={500} value={o.text} onChange={(e) => setOpt(i, { text: e.target.value })} />
+              <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={draft.options.length <= 2} onClick={() => set({ options: draft.options.filter((_, j) => j !== i) })} aria-label={`Remove option ${i + 1}`}>Remove</button>
             </div>
           ))}
-          <button type="button" style={S.btn} disabled={draft.options.length >= 10} onClick={() => set({ options: [...draft.options, { text: "", correct: false, feedback: "" }] })}>Add option</button>
+          <button type="button" className="dc-btn dc-btn-secondary" disabled={draft.options.length >= 10} onClick={() => set({ options: [...draft.options, { text: "", correct: false, feedback: "" }] })}>Add option</button>
           {t === "mcq_multi" && <label style={{ display: "block", marginTop: 8, fontSize: 14 }}><input type="checkbox" checked={draft.partialCredit} onChange={(e) => set({ partialCredit: e.target.checked })} /> Give partial credit</label>}
         </fieldset>
       )}
       {t === "true_false" && (
-        <fieldset style={{ border: 0, padding: 0, margin: "8px 0", fontSize: 14 }}><legend style={S.label}>Correct answer</legend>
+        <fieldset style={{ border: 0, padding: 0, margin: "8px 0", fontSize: 14 }}><legend className="lms-label">Correct answer</legend>
           <label><input type="radio" name="qb-tf" checked={draft.correct === true} onChange={() => set({ correct: true })} /> True</label>{" "}
           <label><input type="radio" name="qb-tf" checked={draft.correct === false} onChange={() => set({ correct: false })} /> False</label></fieldset>
       )}
       {t === "short_answer" && (<>
-        <label style={S.label} htmlFor="qb-acc">Accepted answers (one per line)</label>
-        <textarea id="qb-acc" rows={3} style={{ ...S.input, width: "100%" }} value={draft.accepted} onChange={(e) => set({ accepted: e.target.value })} />
+        <label className="lms-label" htmlFor="qb-acc">Accepted answers (one per line)</label>
+        <textarea id="qb-acc" rows={3} className="dc-input dc-textarea" style={{ width: "100%" }} value={draft.accepted} onChange={(e) => set({ accepted: e.target.value })} />
         <label style={{ fontSize: 14 }}><input type="checkbox" checked={draft.caseSensitive} onChange={(e) => set({ caseSensitive: e.target.checked })} /> Capital letters matter</label></>
       )}
       {t === "numeric" && (
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          <div><label style={S.label} htmlFor="qb-val">Correct number</label><input id="qb-val" inputMode="decimal" style={{ ...S.input, width: 130 }} value={draft.value} onChange={(e) => set({ value: e.target.value })} /></div>
-          <div><label style={S.label} htmlFor="qb-tol">Allowed difference (+/-)</label><input id="qb-tol" inputMode="decimal" style={{ ...S.input, width: 130 }} value={draft.tolerance} onChange={(e) => set({ tolerance: e.target.value })} /></div>
-          <div><label style={S.label} htmlFor="qb-unit">Unit (optional)</label><input id="qb-unit" maxLength={30} style={{ ...S.input, width: 110 }} value={draft.unit} onChange={(e) => set({ unit: e.target.value })} /></div>
+          <div><label className="lms-label" htmlFor="qb-val">Correct number</label><input id="qb-val" inputMode="decimal" className="dc-input" style={{ width: 130 }} value={draft.value} onChange={(e) => set({ value: e.target.value })} /></div>
+          <div><label className="lms-label" htmlFor="qb-tol">Allowed difference (+/-)</label><input id="qb-tol" inputMode="decimal" className="dc-input" style={{ width: 130 }} value={draft.tolerance} onChange={(e) => set({ tolerance: e.target.value })} /></div>
+          <div><label className="lms-label" htmlFor="qb-unit">Unit (optional)</label><input id="qb-unit" maxLength={30} className="dc-input" style={{ width: 110 }} value={draft.unit} onChange={(e) => set({ unit: e.target.value })} /></div>
         </div>
       )}
       {t === "matching" && (
-        <fieldset style={{ border: 0, padding: 0, margin: "8px 0" }}><legend style={S.label}>Pairs (each left item matches the right item beside it)</legend>
+        <fieldset style={{ border: 0, padding: 0, margin: "8px 0" }}><legend className="lms-label">Pairs (each left item matches the right item beside it)</legend>
           {draft.pairs.map((p, i) => (
             <div key={i} style={{ display: "flex", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
-              <input aria-label={`Pair ${i + 1} left`} style={{ ...S.input, flex: 1, minWidth: 120 }} value={p.left} onChange={(e) => setPair(i, { left: e.target.value })} />
-              <input aria-label={`Pair ${i + 1} right`} style={{ ...S.input, flex: 1, minWidth: 120 }} value={p.right} onChange={(e) => setPair(i, { right: e.target.value })} />
-              <button type="button" style={S.btn} disabled={draft.pairs.length <= 2} onClick={() => set({ pairs: draft.pairs.filter((_, j) => j !== i) })} aria-label={`Remove pair ${i + 1}`}>Remove</button>
+              <input aria-label={`Pair ${i + 1} left`} className="dc-input" style={{ flex: 1, minWidth: 120 }} value={p.left} onChange={(e) => setPair(i, { left: e.target.value })} />
+              <input aria-label={`Pair ${i + 1} right`} className="dc-input" style={{ flex: 1, minWidth: 120 }} value={p.right} onChange={(e) => setPair(i, { right: e.target.value })} />
+              <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={draft.pairs.length <= 2} onClick={() => set({ pairs: draft.pairs.filter((_, j) => j !== i) })} aria-label={`Remove pair ${i + 1}`}>Remove</button>
             </div>
           ))}
-          <button type="button" style={S.btn} disabled={draft.pairs.length >= 10} onClick={() => set({ pairs: [...draft.pairs, { left: "", right: "" }] })}>Add pair</button>
+          <button type="button" className="dc-btn dc-btn-secondary" disabled={draft.pairs.length >= 10} onClick={() => set({ pairs: [...draft.pairs, { left: "", right: "" }] })}>Add pair</button>
           <label style={{ display: "block", marginTop: 8, fontSize: 14 }}><input type="checkbox" checked={draft.partialCredit} onChange={(e) => set({ partialCredit: e.target.checked })} /> Give partial credit</label>
         </fieldset>
       )}
       {t === "ordering" && (<>
-        <label style={S.label} htmlFor="qb-items">Items in the correct order (one per line, 2 to 10)</label>
-        <textarea id="qb-items" rows={4} style={{ ...S.input, width: "100%" }} value={draft.items} onChange={(e) => set({ items: e.target.value })} />
+        <label className="lms-label" htmlFor="qb-items">Items in the correct order (one per line, 2 to 10)</label>
+        <textarea id="qb-items" rows={4} className="dc-input dc-textarea" style={{ width: "100%" }} value={draft.items} onChange={(e) => set({ items: e.target.value })} />
         <label style={{ fontSize: 14 }}><input type="checkbox" checked={draft.partialCredit} onChange={(e) => set({ partialCredit: e.target.checked })} /> Give partial credit</label></>
       )}
-      {t === "essay" && (<><label style={S.label} htmlFor="qb-mw">Word limit (optional)</label>
-        <input id="qb-mw" type="number" inputMode="numeric" min="1" max="10000" style={{ ...S.input, width: 130 }} value={draft.maxWords} onChange={(e) => set({ maxWords: e.target.value })} /></>)}
-      <label style={S.label} htmlFor="qb-exp">Explanation shown with the answer (optional)</label>
-      <textarea id="qb-exp" rows={2} maxLength={2000} style={{ ...S.input, width: "100%" }} value={draft.explanation} onChange={(e) => set({ explanation: e.target.value })} />
+      {t === "essay" && (<><label className="lms-label" htmlFor="qb-mw">Word limit (optional)</label>
+        <input id="qb-mw" type="number" inputMode="numeric" min="1" max="10000" className="dc-input" style={{ width: 130 }} value={draft.maxWords} onChange={(e) => set({ maxWords: e.target.value })} /></>)}
+      <label className="lms-label" htmlFor="qb-exp">Explanation shown with the answer (optional)</label>
+      <textarea id="qb-exp" rows={2} maxLength={2000} className="dc-input dc-textarea" style={{ width: "100%" }} value={draft.explanation} onChange={(e) => set({ explanation: e.target.value })} />
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <div><label style={S.label} htmlFor="qb-sub">Subject (optional)</label><input id="qb-sub" maxLength={100} style={S.input} value={draft.subject} onChange={(e) => set({ subject: e.target.value })} /></div>
-        <div><label style={S.label} htmlFor="qb-top">Topic (optional)</label><input id="qb-top" maxLength={100} style={S.input} value={draft.topic} onChange={(e) => set({ topic: e.target.value })} /></div>
+        <div><label className="lms-label" htmlFor="qb-sub">Subject (optional)</label><input id="qb-sub" maxLength={100} className="dc-input" value={draft.subject} onChange={(e) => set({ subject: e.target.value })} /></div>
+        <div><label className="lms-label" htmlFor="qb-top">Topic (optional)</label><input id="qb-top" maxLength={100} className="dc-input" value={draft.topic} onChange={(e) => set({ topic: e.target.value })} /></div>
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-        <button type="button" style={S.btnPrimary} disabled={busy} onClick={onSave}>Save question</button>
-        <button type="button" style={S.btn} disabled={busy} onClick={onCancel}>Cancel</button>
+        <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={onSave}>Save question</button>
+        <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={onCancel}>Cancel</button>
       </div>
       {draft.id && <QuestionVersions questionId={draft.id} version={draft.version} onRestored={onRestored} />}
     </section>
   );
 }
 
-export default function CourseQuestions() {
+function CourseQuestions() {
+  const ask = useAsk();
   const { courseId } = useParams();
   const qzBase = `/lms/courses/${courseId}/quizzes`;
   const [state, setState] = useState("loading"); // loading | ready | error | unlicensed
@@ -172,7 +174,7 @@ export default function CourseQuestions() {
     setBusy(false);
   };
   const del = async (q) => {
-    if (!window.confirm("Delete this question from the bank? Quizzes that already use it are not changed.")) return;
+    if (!(await ask("Delete this question from the bank? Quizzes that already use it are not changed."))) return;
     try { await API.delete(`/lms/questions/${q.id}`); setPicked((p) => p.filter((x) => x !== q.id)); setMsg({ ok: true, text: "Question deleted." }); setTick((t) => t + 1); }
     catch (e) { setMsg({ ok: false, text: errText(e, "Could not delete the question.") }); }
   };
@@ -190,36 +192,34 @@ export default function CourseQuestions() {
 
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>Question bank</h1>
-      <p style={S.sub}>Write questions once and reuse them in quizzes. Private questions are visible only to you.</p>
+    <LmsPage title="Question bank" desc="Write questions once and reuse them in quizzes. Private questions are visible only to you." Icon={Library}>
       {state === "loading" ? <Skeleton /> : state === "error" ? (
-        <><Notice msg={msg} /><button type="button" style={S.btn} onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button></>
+        <><Notice msg={msg} /><button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button></>
       ) : draft ? <Editor onRestored={(q) => { setDraft(fromServer(q)); setEmsg({ ok: true, text: "Version restored. It is saved as a new version." }); setTick((t) => t + 1); }} draft={draft} setDraft={setDraft} onSave={save} onCancel={() => setDraft(null)} busy={busy} msg={emsg} /> : (
         <>
           <Notice msg={msg} />
           <QuestionCsv courseId={courseId} filters={f} onImported={() => setTick((t) => t + 1)} />
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 10 }}>
-            <div><label style={S.label} htmlFor="f-scope">Show</label><select id="f-scope" style={S.input} value={f.scope} onChange={(e) => filter({ scope: e.target.value })}><option value="">All I can use</option><option value="mine">Mine</option>{Object.entries(SCOPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-            <div><label style={S.label} htmlFor="f-type">Type</label><select id="f-type" style={S.input} value={f.type} onChange={(e) => filter({ type: e.target.value })}><option value="">All types</option>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-            <div><label style={S.label} htmlFor="f-diff">Difficulty</label><select id="f-diff" style={S.input} value={f.difficulty} onChange={(e) => filter({ difficulty: e.target.value })}><option value="">Any</option>{Object.entries(DIFF).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-            <div><label style={S.label} htmlFor="f-sub">Subject</label><input id="f-sub" style={{ ...S.input, width: 140 }} maxLength={100} value={f.subject} onChange={(e) => filter({ subject: e.target.value })} /></div>
-            <button type="button" style={S.btnPrimary} onClick={() => { setEmsg(null); setDraft(blank()); }}>New question</button>
+            <div><label className="lms-label" htmlFor="f-scope">Show</label><select id="f-scope" className="dc-select" value={f.scope} onChange={(e) => filter({ scope: e.target.value })}><option value="">All I can use</option><option value="mine">Mine</option>{Object.entries(SCOPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+            <div><label className="lms-label" htmlFor="f-type">Type</label><select id="f-type" className="dc-select" value={f.type} onChange={(e) => filter({ type: e.target.value })}><option value="">All types</option>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+            <div><label className="lms-label" htmlFor="f-diff">Difficulty</label><select id="f-diff" className="dc-select" value={f.difficulty} onChange={(e) => filter({ difficulty: e.target.value })}><option value="">Any</option>{Object.entries(DIFF).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+            <div><label className="lms-label" htmlFor="f-sub">Subject</label><input id="f-sub" className="dc-input" style={{ width: 140 }} maxLength={100} value={f.subject} onChange={(e) => filter({ subject: e.target.value })} /></div>
+            <button type="button" className="dc-btn dc-btn-primary" onClick={() => { setEmsg(null); setDraft(blank()); }}>New question</button>
           </div>
           {picked.length > 0 && (
-            <div role="group" aria-label="Add to quiz" style={{ ...S.box, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <div role="group" aria-label="Add to quiz" className="lms-box" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <span style={{ fontSize: 14 }}>{picked.length} selected</span>
               {quizzes.length === 0 ? <span style={{ fontSize: 13, color: C.muted }}>This course has no draft quiz to add to. Create one under Quizzes.</span> : (<>
-                <label style={{ ...S.label, margin: 0 }} htmlFor="qb-quiz">Add to quiz</label>
-                <select id="qb-quiz" style={S.input} value={quizId} onChange={(e) => setQuizId(e.target.value)}><option value="">Choose a draft quiz</option>{quizzes.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}</select>
-                <button type="button" style={S.btnPrimary} disabled={busy || !quizId} onClick={addToQuiz}>Add selected</button></>)}
-              <button type="button" style={S.btn} onClick={() => setPicked([])}>Clear selection</button>
+                <label className="lms-label" style={{ margin: 0 }} htmlFor="qb-quiz">Add to quiz</label>
+                <select id="qb-quiz" className="dc-select" value={quizId} onChange={(e) => setQuizId(e.target.value)}><option value="">Choose a draft quiz</option>{quizzes.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}</select>
+                <button type="button" className="dc-btn dc-btn-primary" disabled={busy || !quizId} onClick={addToQuiz}>Add selected</button></>)}
+              <button type="button" className="dc-btn dc-btn-secondary" onClick={() => setPicked([])}>Clear selection</button>
             </div>
           )}
           {data.items.length === 0 ? <p style={{ fontSize: 14, color: C.muted }}>No questions match. Use "New question" to write the first one.</p> : (
             <ul aria-label="Questions" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
               {data.items.map((q) => (
-                <li key={q.id} style={S.box}>
+                <li key={q.id} className="lms-box">
                   <div style={{ display: "flex", gap: 8, justifyContent: "space-between", flexWrap: "wrap", alignItems: "center" }}>
                     <label style={{ display: "flex", gap: 8, alignItems: "flex-start", flex: 1, minWidth: 200, fontSize: 14 }}>
                       <input type="checkbox" aria-label={`Select question ${q.id}`} checked={picked.includes(q.id)} onChange={() => toggle(q.id)} />
@@ -227,9 +227,9 @@ export default function CourseQuestions() {
                     </label>
                     <span style={{ display: "flex", gap: 6 }}>
                       {q.canEdit ? (<>
-                        <button type="button" style={S.btn} onClick={() => edit(q.id)} aria-label={`Edit question ${q.id}`}>Edit</button>
-                        <button type="button" style={S.btn} onClick={() => del(q)} aria-label={`Delete question ${q.id}`}>Delete</button></>
-                      ) : <button type="button" style={S.btn} onClick={() => copy(q)} aria-label={`Copy question ${q.id} to this course`}>Copy to this course</button>}
+                        <button type="button" className="dc-btn dc-btn-secondary" onClick={() => edit(q.id)} aria-label={`Edit question ${q.id}`}>Edit</button>
+                        <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" onClick={() => del(q)} aria-label={`Delete question ${q.id}`}>Delete</button></>
+                      ) : <button type="button" className="dc-btn dc-btn-secondary" onClick={() => copy(q)} aria-label={`Copy question ${q.id} to this course`}>Copy to this course</button>}
                     </span>
                   </div>
                 </li>
@@ -239,6 +239,8 @@ export default function CourseQuestions() {
           <Pager page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} busy={busy} />
         </>
       )}
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(CourseQuestions);

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { EmptyState } from "../../components/dashboard/DashboardKit";
+import { Download } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Skeleton } from "./lmsUi";
+import { isModuleNotLicensed } from "./lmsUtil";
+import { C, LmsPage, Notice, Skeleton, useAsk, withConfirm } from "./lmsKit";
 import useOfflineQueue from "../../hooks/useOfflineQueue";
 import usePackStore from "../../hooks/usePackStore";
 import { downloadPack } from "../../utils/lmsOfflinePacks";
@@ -16,7 +18,8 @@ const mb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max
 const day = (iso) => { const d = iso ? new Date(iso) : null; return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString([], { dateStyle: "medium" }) : null; };
 const MSG = { NETWORK: "No connection. Try again when you are online." };
 
-export default function OfflinePacks() {
+function OfflinePacks() {
+  const ask = useAsk();
   const { courseId: raw } = useParams();
   const courseId = Number(raw);
   const queue = useOfflineQueue(); // null = not licensed / not signed in
@@ -57,22 +60,19 @@ export default function OfflinePacks() {
   }
   async function remove(p) {
     if (!store || busy) return;
-    if (!window.confirm(`Remove “${p.name}” from this device? You can download it again later.`)) return;
+    if (!(await ask(`Remove “${p.name}” from this device? You can download it again later.`))) return;
     await store.remove(courseId, p.packId); setMsg({ ok: true, text: `“${p.name}” was removed from this device.` }); await refreshDevice();
   }
 
-  const head = <p style={{ margin: "0 0 6px", fontSize: 14, display: "flex", gap: 16, flexWrap: "wrap" }}><Link to="/student/courses">← My courses</Link><Link to={`/student/courses/${courseId}/learn`}>Lessons</Link></p>;
-  if (!Number.isInteger(courseId) || courseId < 1) return <div style={S.page}>{head}<p>This course was not found.</p></div>;
-  if (state === "unlicensed") return <div style={S.page}>{head}<UpgradePrompt module="lms" /></div>;
-  if (!queue || !store) return <div style={S.page}>{head}<h1 style={S.h1}>Offline lessons</h1><p style={S.sub}>Offline lessons are not available for your school.</p></div>;
+  const back = { to: Number.isInteger(courseId) && courseId > 0 ? `/student/courses/${courseId}/learn` : "/student/courses", label: Number.isInteger(courseId) && courseId > 0 ? "Lessons" : "My courses" };
+  if (!Number.isInteger(courseId) || courseId < 1) return <LmsPage back={back} title="Offline lessons" Icon={Download}><EmptyState title="Not found" desc="This course was not found." /></LmsPage>;
+  if (state === "unlicensed") return <LmsPage back={back}><UpgradePrompt module="lms" /></LmsPage>;
+  if (!queue || !store) return <LmsPage back={back} title="Offline lessons" Icon={Download} desc="Offline lessons are not available for your school." />;
 
   const list = state === "ready" && online ? server : null;
   const deviceOnly = device.filter((d) => !(list || []).some((p) => p.id === d.packId));
   return (
-    <div style={S.page}>
-      {head}
-      <h1 style={S.h1}>Offline lessons</h1>
-      <p style={S.sub}>Download lessons while you have a connection, then study without one. Downloads use your data, so use Wi-Fi if you can.</p>
+    <LmsPage back={back} title="Offline lessons" Icon={Download} desc="Download lessons while you have a connection, then study without one. Downloads use your data, so use Wi-Fi if you can.">
       {!online && <Notice msg={{ ok: false, text: "You are offline. Packs already on this device are listed below." }} />}
       <Notice msg={msg} />
       {online && state === "loading" && <Skeleton rows={3} />}
@@ -83,29 +83,31 @@ export default function OfflinePacks() {
         {(list || []).map((p) => {
           const d = have.get(p.id), mine = busy && busy.packId === p.id, upToDate = d && p.manifestSha256 && d.manifestSha256 === p.manifestSha256;
           return (
-            <li key={p.id} style={S.box}>
+            <li key={p.id} className="lms-box">
               <strong>{p.name}</strong>
               <div style={{ fontSize: 13, color: C.muted, margin: "4px 0 8px" }}>{p.lessons} lesson{p.lessons === 1 ? "" : "s"} · {mb(p.totalBytes)}{day(p.expiresAt) ? ` · available until ${day(p.expiresAt)}` : ""}{d ? (upToDate ? " · On this device" : " · On this device (a newer version is available)") : ""}</div>
               {mine ? (
                 <div><progress max={busy.total || 1} value={busy.done} aria-label={`Downloading ${p.name}`} style={{ width: "100%" }} /><div aria-live="polite" style={{ fontSize: 13 }}>Downloading {busy.done} of {busy.total || "…"}</div>
-                  <button type="button" style={S.btn} onClick={() => abortRef.current && abortRef.current.abort()}>Cancel</button></div>
+                  <button type="button" className="dc-btn dc-btn-secondary" onClick={() => abortRef.current && abortRef.current.abort()}>Cancel</button></div>
               ) : (
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {(!d || !upToDate) && <button type="button" style={S.btnPrimary} disabled={!!busy} onClick={() => download(p)}>{d ? "Update" : "Download"}</button>}
-                  {d && <button type="button" style={S.btn} disabled={!!busy} onClick={() => remove(d)}>Remove from this device</button>}
+                  {(!d || !upToDate) && <button type="button" className="dc-btn dc-btn-primary" disabled={!!busy} onClick={() => download(p)}>{d ? "Update" : "Download"}</button>}
+                  {d && <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={!!busy} onClick={() => remove(d)}>Remove from this device</button>}
                 </div>
               )}
             </li>
           );
         })}
         {deviceOnly.map((d) => (
-          <li key={`d${d.packId}`} style={S.box}>
+          <li key={`d${d.packId}`} className="lms-box">
             <strong>{d.name}</strong>
             <div style={{ fontSize: 13, color: C.muted, margin: "4px 0 8px" }}>On this device{list ? " (no longer published)" : ""}</div>
-            <button type="button" style={S.btn} disabled={!!busy} onClick={() => remove(d)}>Remove from this device</button>
+            <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={!!busy} onClick={() => remove(d)}>Remove from this device</button>
           </li>
         ))}
       </ul>
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(OfflinePacks);

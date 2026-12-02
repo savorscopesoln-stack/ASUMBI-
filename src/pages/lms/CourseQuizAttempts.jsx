@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { BarChart3, PenLine } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Pager, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, LmsPage, Notice, Pager, Skeleton } from "./lmsKit";
 
 /* Teacher quiz attempts + marking /teacher/courses/:courseId/quizzes/:quizId/attempts (L6.2f, S83). Frontend only. Backend (flag lms_quizzes + lms.submission.grade + course membership):
      GET /lms/courses/:id/quizzes/:qid/attempts?filter=all|needs_marking|graded&page&pageSize -> { quiz:{id,title}, items:[{id,studentName,admissionNo,attemptNo,status,submittedAt,autoPoints,manualPoints,totalPoints,maxPoints,needsMarking}], total, page, pageSize }
@@ -26,7 +27,7 @@ function Answer({ a, canMark, onSave, busy }) {
     setErr(null); onSave(a, n, comment);
   };
   return (
-    <li style={{ ...S.box, margin: 0 }}>
+    <li className="lms-box" style={{ margin: 0 }}>
       <p style={{ margin: "0 0 4px", fontSize: 14, fontWeight: 600 }}>{a.number}. {a.stem}</p>
       <p style={{ margin: "0 0 6px", fontSize: 12, color: C.muted }}>{a.type} · {a.points === null || a.points === undefined ? "not marked" : `${a.points}`} / {a.maxPoints} pt · {a.status}</p>
       <p style={{ margin: "0 0 6px", fontSize: 14, whiteSpace: "pre-wrap" }}><span style={{ color: C.muted }}>Answer: </span>{show(a.yourAnswer) || "No answer"}</p>
@@ -36,11 +37,11 @@ function Answer({ a, canMark, onSave, busy }) {
         <div role="group" aria-label={`Mark answer ${a.number}`}>
           {err && <div role="alert" style={{ color: C.bad, fontSize: 13, marginBottom: 6 }}>{err}</div>}
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-            <div><label style={S.label} htmlFor={`pt-${a.quizQuestionId}`}>Points (out of {a.maxPoints})</label>
-              <input id={`pt-${a.quizQuestionId}`} type="number" inputMode="decimal" min="0" max={a.maxPoints} step="0.25" style={{ ...S.input, width: 110 }} value={points} onChange={(e) => setPoints(e.target.value)} /></div>
-            <div style={{ flex: 1, minWidth: 200 }}><label style={S.label} htmlFor={`cm-${a.quizQuestionId}`}>Comment (optional)</label>
-              <input id={`cm-${a.quizQuestionId}`} maxLength={2000} style={{ ...S.input, width: "100%" }} value={comment} onChange={(e) => setComment(e.target.value)} /></div>
-            <button type="button" style={S.btnPrimary} disabled={busy} onClick={submit} aria-label={`Save mark for answer ${a.number}`}>Save mark</button>
+            <div><label className="lms-label" htmlFor={`pt-${a.quizQuestionId}`}>Points (out of {a.maxPoints})</label>
+              <input id={`pt-${a.quizQuestionId}`} type="number" inputMode="decimal" min="0" max={a.maxPoints} step="0.25" className="dc-input" style={{ width: 110 }} value={points} onChange={(e) => setPoints(e.target.value)} /></div>
+            <div style={{ flex: 1, minWidth: 200 }}><label className="lms-label" htmlFor={`cm-${a.quizQuestionId}`}>Comment (optional)</label>
+              <input id={`cm-${a.quizQuestionId}`} maxLength={2000} className="dc-input" style={{ width: "100%" }} value={comment} onChange={(e) => setComment(e.target.value)} /></div>
+            <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={submit} aria-label={`Save mark for answer ${a.number}`}>Save mark</button>
           </div>
         </div>
       )}
@@ -66,18 +67,18 @@ function Detail({ base, attemptId, onBack, onChanged }) {
     } catch (e) { setMsg({ ok: false, text: errText(e, "Could not save the mark. Your entries are still here.") }); }
     setBusy(false);
   };
-  if (!att) return <div style={S.box}><Notice msg={msg} />{!msg && <Skeleton rows={2} />}<button type="button" style={S.btn} onClick={onBack}>Back to attempts</button></div>;
+  if (!att) return <div className="lms-box"><Notice msg={msg} />{!msg && <Skeleton rows={2} />}<button type="button" className="dc-btn dc-btn-secondary" onClick={onBack}>Back to attempts</button></div>;
   const graded = att.status === "graded";
   return (
-    <section aria-label="Attempt" style={S.box}>
-      <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>{att.studentName || "Learner"}{att.admissionNo ? ` (${att.admissionNo})` : ""} · attempt {att.attemptNo}</h2>
+    <section aria-label="Attempt" className="lms-box">
+      <h2 style={{ margin: "0 0 4px" }}>{att.studentName || "Learner"}{att.admissionNo ? ` (${att.admissionNo})` : ""} · attempt {att.attemptNo}</h2>
       <p style={{ margin: "0 0 10px", fontSize: 13, color: C.muted }}>{graded ? "Graded" : att.needsMarking ? "Needs marking" : "Submitted"} · {att.totalPoints === null || att.totalPoints === undefined ? "total not final" : `${att.totalPoints} / ${att.maxPoints}`} points{att.autoSubmitted ? " · submitted automatically when time ran out" : ""}{att.submittedAt ? ` · ${when(att.submittedAt)}` : ""}</p>
       <Notice msg={msg} />
       {graded && <p style={{ fontSize: 13, color: C.muted }}>This attempt is graded and cannot be changed.</p>}
       <ol aria-label="Answers" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10 }}>
         {(att.answers || []).map((a) => <Answer key={`${a.quizQuestionId}-${a.status}-${a.points}`} a={a} canMark={!graded} onSave={mark} busy={busy} />)}
       </ol>
-      <div style={{ marginTop: 14 }}><button type="button" style={S.btn} onClick={onBack}>Back to attempts</button></div>
+      <div style={{ marginTop: 14 }}><button type="button" className="dc-btn dc-btn-secondary" onClick={onBack}>Back to attempts</button></div>
     </section>
   );
 }
@@ -102,24 +103,23 @@ export default function CourseQuizAttempts() {
 
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>Quiz attempts{data.quiz ? `: ${data.quiz.title}` : ""}</h1>
-      <p style={S.sub}>Mark written answers. Questions that mark themselves are already scored.</p>
-      <p style={{ margin: "0 0 10px" }}><Link to={`/teacher/courses/${courseId}/quizzes`} style={{ fontSize: 14 }}>Back to quizzes</Link></p>
+    <LmsPage title={`Quiz attempts${data.quiz ? `: ${data.quiz.title}` : ""}`} desc="Mark written answers. Questions that mark themselves are already scored." Icon={PenLine}
+      back={{ to: `/teacher/courses/${courseId}/quizzes`, label: "Quizzes" }}
+      actions={<Link className="dc-btn dc-btn-secondary" to={`/teacher/courses/${courseId}/quizzes/${quizId}/results`}><BarChart3 size={15} />Results</Link>}>
       {state === "loading" ? <Skeleton /> : state === "error" ? (
-        <><Notice msg={msg} /><button type="button" style={S.btn} onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button></>
+        <><Notice msg={msg} /><button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button></>
       ) : openId ? <Detail base={base} attemptId={openId} onBack={() => setOpenId(null)} onChanged={() => setTick((t) => t + 1)} /> : (
         <>
           <div role="group" aria-label="Filter attempts" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
-            {Object.entries(FILTERS).map(([k, v]) => <button key={k} type="button" style={filter === k ? S.btnPrimary : S.btn} aria-pressed={filter === k} onClick={() => { setFilter(k); setPage(1); }}>{v}</button>)}
+            {Object.entries(FILTERS).map(([k, v]) => <button key={k} type="button" className={`dc-btn ${filter === k ? "dc-btn-primary" : "dc-btn-secondary"} dc-btn-sm`} aria-pressed={filter === k} onClick={() => { setFilter(k); setPage(1); }}>{v}</button>)}
           </div>
           {data.items.length === 0 ? <p style={{ fontSize: 14, color: C.muted }}>{filter === "needs_marking" ? "Nothing is waiting to be marked." : "No attempts here yet."}</p> : (
             <ul aria-label="Attempts" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
               {data.items.map((x) => (
-                <li key={x.id} style={{ ...S.box, margin: 0, display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <li key={x.id} className="lms-box" style={{ margin: 0, display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                   <span style={{ fontSize: 14 }}>{x.studentName || "Learner"}{x.admissionNo ? ` (${x.admissionNo})` : ""} · attempt {x.attemptNo}<br />
                     <span style={{ fontSize: 12, color: C.muted }}>{x.status === "graded" ? "Graded" : x.needsMarking ? "Needs marking" : "Submitted"} · {x.totalPoints === null || x.totalPoints === undefined ? "total not final" : `${x.totalPoints} / ${x.maxPoints}`} pt{x.submittedAt ? ` · ${when(x.submittedAt)}` : ""}</span></span>
-                  <button type="button" style={S.btn} onClick={() => { setMsg(null); setOpenId(x.id); }} aria-label={`Open attempt ${x.id}`}>{x.needsMarking ? "Mark" : "View"}</button>
+                  <button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setMsg(null); setOpenId(x.id); }} aria-label={`Open attempt ${x.id}`}>{x.needsMarking ? "Mark" : "View"}</button>
                 </li>
               ))}
             </ul>
@@ -127,6 +127,6 @@ export default function CourseQuizAttempts() {
           <Pager page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
         </>
       )}
-    </div>
+    </LmsPage>
   );
 }

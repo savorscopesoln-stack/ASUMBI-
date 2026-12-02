@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Building2 } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Pager, Skeleton, Tabs } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, LmsPage, Notice, Pager, Skeleton, Tabs } from "./lmsKit";
 
 /* Department dashboards /teacher/department and /lms/department (L9.2 UI, S113). Frontend only, READ ONLY, tenant-wide. Backend (flag lms_analytics, permission lms.analytics.department,
    no-store, paged), under /lms/analytics/:
@@ -20,8 +21,8 @@ const DAYS = [7, 14, 30, 90];
 const day = (v) => (v ? String(v).slice(0, 10) : "none");
 const fix = (v) => (v === null || v === undefined ? "n/a" : String(v));
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const Cell = ({ children }) => <td style={{ padding: 4 }}>{children}</td>;
-const Head = ({ children }) => <th scope="col" style={{ textAlign: "left", padding: 4 }}>{children}</th>;
+const Cell = ({ children }) => <td>{children}</td>;
+const Head = ({ children }) => <th scope="col">{children}</th>;
 const Empty = ({ children }) => <p style={{ margin: 0, fontSize: 14, color: C.muted }}>{children}</p>;
 const label = (c) => `${c.code ? `${c.code} ` : ""}${c.title || "Untitled course"}`;
 
@@ -33,7 +34,7 @@ function Courses({ d }) {
       {d.courses.length === 0 ? <Empty>No courses match.</Empty> : (
         <ul aria-label="Courses" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 10 }}>
           {d.courses.map((c) => (
-            <li key={c.id} style={S.box}>
+            <li key={c.id} className="lms-box">
               <strong>{label(c)}</strong> <span style={{ fontSize: 13, color: C.muted }}>{c.academicYear ? `${c.academicYear} · ` : ""}{c.programme ? `${c.programme} · ` : ""}{c.status}</span>
               <div style={{ fontSize: 13, color: C.muted }}>{c.counts.learners} learners, {c.counts.staff} staff, {c.counts.lessonsPublished} lessons ({c.counts.lessonsTagged} tagged), {c.counts.assignmentsPublished} assignments, {c.counts.quizzesPublished} quizzes</div>
               {c.flags.length > 0 && <ul aria-label="Flags" style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 14 }}>{c.flags.map((f) => <li key={f.type}>{f.reason}</li>)}</ul>}
@@ -50,8 +51,8 @@ function Staff({ d }) {
     <>
       <p style={{ margin: "0 0 8px", fontSize: 14 }}>Last {plural(d.days, "day")}, since {day(d.since)}.</p>
       {d.staff.length === 0 ? <Empty>No course staff yet.</Empty> : (
-        <div style={{ overflowX: "auto" }}>
-          <table aria-label="Staff activity" style={{ borderCollapse: "collapse", fontSize: 14, minWidth: 460 }}>
+        <div className="dc-table-wrap lms-table-wrap">
+          <table className="dc-table" aria-label="Staff activity">
             <thead><tr><Head>Name</Head><Head>Courses</Head><Head>Lessons published</Head><Head>Assignments graded</Head><Head>Announcements</Head></tr></thead>
             <tbody>{d.staff.map((x, i) => <tr key={i}><Cell>{x.name || "Unnamed"}</Cell><Cell>{x.courses}</Cell><Cell>{x.lessonsPublished}</Cell><Cell>{x.assignmentsGraded}</Cell><Cell>{x.announcementsPosted}</Cell></tr>)}</tbody>
           </table>
@@ -66,7 +67,7 @@ function Moderation({ d }) {
   return (
     <ul aria-label="Assignments" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 10 }}>
       {d.items.map((x) => (
-        <li key={x.assignmentId} style={S.box}>
+        <li key={x.assignmentId} className="lms-box">
           <strong>{x.title}</strong> <span style={{ fontSize: 13, color: C.muted }}>{label(x.course)} · due {day(x.dueAt)}</span>
           <div style={{ fontSize: 14 }}>{d.view === "no_rubric" ? `No rubric. ${plural(x.submittedLearners, "learner")} handed in.` : `${x.awaitingMarking} awaiting marking. Oldest handed in ${day(x.oldestSubmittedAt)} (${plural(x.daysWaiting, "day")}).`}</div>
         </li>
@@ -80,7 +81,7 @@ function Cohorts({ d }) {
   return (
     <ul aria-label="Grade summaries" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 10 }}>
       {d.courses.map((c) => (
-        <li key={c.id} style={S.box}>
+        <li key={c.id} className="lms-box">
           <strong>{label(c)}</strong> <span style={{ fontSize: 13, color: C.muted }}>{c.academicYear ? `${c.academicYear} · ` : ""}{c.programme ? `${c.programme} · ` : ""}{c.status}</span>
           <div style={{ fontSize: 14 }}>{c.unavailable ? `Could not be summarised (${c.unavailable}).` : `${c.learners} learners, ${c.graded} graded, ${c.notGraded} not graded. Mean ${fix(c.mean)}, median ${fix(c.median)}. Pass mark ${fix(c.passMark)}, pass rate ${c.passRate === null || c.passRate === undefined ? "n/a" : `${c.passRate}%`}.`}</div>
         </li>
@@ -114,20 +115,17 @@ export default function LmsDepartment({ back = "/teacher/courses" }) {
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   const ready = state === "ready" && data && data.tab === tab;
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>Department dashboards</h1>
-      <p style={{ margin: "0 0 10px" }}><Link to={back} style={{ fontSize: 14 }}>Back</Link></p>
-      <p style={S.sub}>Counts and flags to help you decide where to look. They are prompts for a conversation, not verdicts. Courses and staff are never ranked; learners are never named.</p>
+    <LmsPage back={{ to: back, label: "Back" }} title="Department dashboards" desc="Counts and flags to help you decide where to look. They are prompts for a conversation, not verdicts. Courses and staff are never ranked; learners are never named." Icon={Building2}>
       <Tabs tabs={TABS} value={tab} onChange={(t) => { setTab(t); setPage(1); }} />
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end", margin: "0 0 10px" }}>
-        {tab === "courses" && <div><label htmlFor="dp-status" style={S.label}>Status</label><select id="dp-status" value={status} onChange={change(setStatus)} style={S.input}><option value="">All</option><option value="draft">Draft</option><option value="pending">Waiting for approval</option><option value="published">Published</option><option value="archived">Archived</option></select></div>}
-        {(tab === "courses" || tab === "cohorts") && <div><label htmlFor="dp-year" style={S.label}>Academic year</label><input id="dp-year" inputMode="numeric" maxLength={4} placeholder="e.g. 2026" value={year} onChange={change(setYear)} style={{ ...S.input, width: 110 }} /></div>}
-        {tab === "staff" && <div><label htmlFor="dp-days" style={S.label}>Period</label><select id="dp-days" value={days} onChange={change((v) => setDays(Number(v)))} style={S.input}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></div>}
-        {tab === "moderation" && <div><label htmlFor="dp-view" style={S.label}>List</label><select id="dp-view" value={view} onChange={change(setView)} style={S.input}><option value="awaiting">Waiting to be marked</option><option value="no_rubric">Without a rubric</option></select></div>}
-        {tab === "moderation" && view === "awaiting" && <div><label htmlFor="dp-mdays" style={S.label}>Waiting longer than</label><select id="dp-mdays" value={modDays} onChange={change((v) => setModDays(Number(v)))} style={S.input}>{DAYS.map((n) => <option key={n} value={n}>{n} days</option>)}</select></div>}
+        {tab === "courses" && <div><label htmlFor="dp-status" className="lms-label">Status</label><select id="dp-status" value={status} onChange={change(setStatus)} className="dc-select"><option value="">All</option><option value="draft">Draft</option><option value="pending">Waiting for approval</option><option value="published">Published</option><option value="archived">Archived</option></select></div>}
+        {(tab === "courses" || tab === "cohorts") && <div><label htmlFor="dp-year" className="lms-label">Academic year</label><input id="dp-year" inputMode="numeric" maxLength={4} placeholder="e.g. 2026" value={year} onChange={change(setYear)} className="dc-input" style={{ width: 110 }} /></div>}
+        {tab === "staff" && <div><label htmlFor="dp-days" className="lms-label">Period</label><select id="dp-days" value={days} onChange={change((v) => setDays(Number(v)))} className="dc-select"><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></div>}
+        {tab === "moderation" && <div><label htmlFor="dp-view" className="lms-label">List</label><select id="dp-view" value={view} onChange={change(setView)} className="dc-select"><option value="awaiting">Waiting to be marked</option><option value="no_rubric">Without a rubric</option></select></div>}
+        {tab === "moderation" && view === "awaiting" && <div><label htmlFor="dp-mdays" className="lms-label">Waiting longer than</label><select id="dp-mdays" value={modDays} onChange={change((v) => setModDays(Number(v)))} className="dc-select">{DAYS.map((n) => <option key={n} value={n}>{n} days</option>)}</select></div>}
       </div>
       <Notice msg={msg} />
-      {state === "loading" || (state === "ready" && !ready) ? <Skeleton rows={4} /> : state === "error" ? <button type="button" style={S.btn} onClick={load}>Try again</button> : (
+      {state === "loading" || (state === "ready" && !ready) ? <Skeleton rows={4} /> : state === "error" ? <button type="button" className="dc-btn dc-btn-secondary" onClick={load}>Try again</button> : (
         <section aria-label="Dashboard">
           {tab === "courses" && <Courses d={data.d} />}
           {tab === "staff" && <Staff d={data.d} />}
@@ -137,6 +135,6 @@ export default function LmsDepartment({ back = "/teacher/courses" }) {
           {data.d.note && <p style={{ margin: "10px 0 0", fontSize: 12, color: C.muted }}>{data.d.note}</p>}
         </section>
       )}
-    </div>
+    </LmsPage>
   );
 }

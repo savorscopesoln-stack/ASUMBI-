@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { BarChart3, PenLine } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Pager, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, LmsPage, Notice, Pager, Skeleton, useAsk, withConfirm } from "./lmsKit";
 
 /* Teacher quiz results /teacher/courses/:courseId/quizzes/:quizId/results (L6.4b + L6.5b, S84). Frontend only. Backend (flag lms_quizzes):
      GET  /lms/courses/:id/quizzes/:qid/analytics?page&pageSize   (lms.course.manage OR lms.submission.grade) -> { quiz, summary, note, questions:[{key,type,stem,points,responses,unansweredRate,difficulty,difficultyLabel,discrimination:{value,rating,reason},options?:[{text,correct,chosen}]}], total, page, pageSize }
@@ -18,11 +19,12 @@ const pc = (v) => (v === null || v === undefined ? "n/a" : `${Math.round(Number(
 const num = (v) => (v === null || v === undefined ? "n/a" : String(v));
 
 function Publish({ base }) {
+  const ask = useAsk();
   const [res, setRes] = useState(null); // { kind: "check" | "done", data }
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const run = async (dryRun) => {
-    if (!dryRun && !window.confirm("Publish these marks to the school's formal results? You can publish again later if marks change.")) return;
+    if (!dryRun && !(await ask("Publish these marks to the school's formal results? You can publish again later if marks change."))) return;
     setBusy(true); setMsg(null);
     try { const r = await API.post(`${base}/publish-results`, { dryRun }); setRes({ kind: dryRun ? "check" : "done", data: r.data }); }
     catch (e) { setRes(null); setMsg({ ok: false, text: errText(e, dryRun ? "Could not check the results." : "Could not publish the results. Nothing was changed.") }); }
@@ -31,13 +33,13 @@ function Publish({ base }) {
   const d = res && res.data;
   const reasons = {}; (d && d.skipped ? d.skipped : []).forEach((s) => { reasons[s.reason] = (reasons[s.reason] || 0) + 1; });
   return (
-    <section aria-label="Publish results" style={S.box}>
-      <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>Publish to formal results</h2>
+    <section aria-label="Publish results" className="lms-box">
+      <h2 style={{ margin: "0 0 4px" }}>Publish to formal results</h2>
       <p style={{ margin: "0 0 10px", fontSize: 13, color: C.muted }}>For coursework quizzes. Each learner's best marked attempt becomes a mark out of 100 in the school's results. Learners with an attempt still waiting for marking are left out until it is marked.</p>
       <Notice msg={msg} />
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button type="button" style={S.btn} disabled={busy} onClick={() => run(true)}>Check who will be published</button>
-        <button type="button" style={S.btnPrimary} disabled={busy} onClick={() => run(false)}>Publish results</button>
+        <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={() => run(true)}>Check who will be published</button>
+        <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={() => run(false)}>Publish results</button>
       </div>
       {d && (
         <div role="status" aria-live="polite" style={{ marginTop: 10, fontSize: 14 }}>
@@ -55,7 +57,7 @@ function Publish({ base }) {
 
 function Question({ q }) {
   return (
-    <li style={{ ...S.box, margin: 0 }}>
+    <li className="lms-box" style={{ margin: 0 }}>
       <p style={{ margin: "0 0 4px", fontSize: 14, fontWeight: 600 }}>{q.position ? `${q.position}. ` : ""}{q.stem}</p>
       <p style={{ margin: "0 0 4px", fontSize: 13, color: C.muted }}>
         {q.type} · {q.points} pt · {q.responses} response{q.responses === 1 ? "" : "s"} · {pc(q.unansweredRate)} left blank
@@ -71,7 +73,7 @@ function Question({ q }) {
   );
 }
 
-export default function CourseQuizResults() {
+function CourseQuizResults() {
   const { courseId, quizId } = useParams();
   const base = `/lms/courses/${courseId}/quizzes/${quizId}`;
   const [state, setState] = useState("loading"); // loading | ready | error | unlicensed
@@ -89,19 +91,16 @@ export default function CourseQuizResults() {
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   const sm = data && data.summary;
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>Quiz results{data && data.quiz ? `: ${data.quiz.title}` : ""}</h1>
-      <p style={{ margin: "0 0 10px" }}>
-        <Link to={`/teacher/courses/${courseId}/quizzes`} style={{ fontSize: 14 }}>Back to quizzes</Link>{" · "}
-        <Link to={`/teacher/courses/${courseId}/quizzes/${quizId}/attempts`} style={{ fontSize: 14 }}>Attempts and marking</Link>
-      </p>
+    <LmsPage title={`Quiz results${data && data.quiz ? `: ${data.quiz.title}` : ""}`} desc="How learners did, question by question, and publishing marks to the school results." Icon={BarChart3}
+      back={{ to: `/teacher/courses/${courseId}/quizzes`, label: "Quizzes" }}
+      actions={<Link className="dc-btn dc-btn-secondary" to={`/teacher/courses/${courseId}/quizzes/${quizId}/attempts`}><PenLine size={15} />Attempts and marking</Link>}>
       <Publish base={base} />
-      <h2 style={{ fontSize: 18, margin: "18px 0 6px" }}>How the quiz went</h2>
+      <h2 style={{ margin: "18px 0 6px" }}>How the quiz went</h2>
       {state === "loading" ? <Skeleton /> : state === "error" ? (
-        <><Notice msg={msg} /><button type="button" style={S.btn} onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button></>
+        <><Notice msg={msg} /><button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button></>
       ) : (
         <>
-          <section aria-label="Summary" style={S.box}>
+          <section aria-label="Summary" className="lms-box">
             {sm.gradedAttempts === 0 ? <p style={{ margin: 0, fontSize: 14, color: C.muted }}>No graded attempts yet, so there are no figures to show.{sm.waitingForMarking ? ` ${sm.waitingForMarking} waiting for marking.` : ""}</p> : (
               <p style={{ margin: 0, fontSize: 14 }}>{sm.gradedAttempts} graded attempt{sm.gradedAttempts === 1 ? "" : "s"}{sm.waitingForMarking ? `, ${sm.waitingForMarking} waiting for marking` : ""}. Average {num(sm.meanPercent)}%, middle {num(sm.medianPercent)}%, lowest {num(sm.lowestPercent)}%, highest {num(sm.highestPercent)}%.</p>
             )}
@@ -116,6 +115,8 @@ export default function CourseQuizResults() {
           <Pager page={page} pageSize={data.pageSize || PAGE_SIZE} total={data.total || 0} onPage={setPage} />
         </>
       )}
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(CourseQuizResults);

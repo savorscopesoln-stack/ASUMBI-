@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ListChecks } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Pager, Skeleton, StatusBadge } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, LmsPage, Notice, Pager, Skeleton, StatusBadge, useAsk, withConfirm } from "./lmsKit";
 
 /* Teacher quizzes screen /teacher/courses/:courseId/quizzes (L6.2d, S81). Frontend only. Backend (flag lms_quizzes; read = course staff, write = lms.course.manage):
      GET   /lms/courses/:id/quizzes?page&pageSize       -> { items, total, page, pageSize }
@@ -26,47 +27,47 @@ const fromServer = (q) => ({ id: q.id, title: q.title, instructions: q.instructi
 function Editor({ draft, setDraft, onSave, onCancel, busy, msg }) {
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
   return (
-    <section aria-label="Quiz settings" style={S.box}>
-      <h2 style={{ fontSize: 18, margin: "0 0 6px" }}>{draft.id ? "Quiz settings" : "New quiz"}</h2>
+    <section aria-label="Quiz settings" className="lms-box">
+      <h2 style={{ margin: "0 0 6px" }}>{draft.id ? "Quiz settings" : "New quiz"}</h2>
       <Notice msg={msg} />
-      <label style={S.label} htmlFor="qz-title">Title</label>
-      <input id="qz-title" style={{ ...S.input, width: "100%" }} maxLength={200} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
-      <label style={S.label} htmlFor="qz-ins">Instructions for learners (optional, plain text)</label>
-      <textarea id="qz-ins" rows={3} maxLength={4000} style={{ ...S.input, width: "100%" }} value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} />
+      <label className="lms-label" htmlFor="qz-title">Title</label>
+      <input id="qz-title" className="dc-input" style={{ width: "100%" }} maxLength={200} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
+      <label className="lms-label" htmlFor="qz-ins">Instructions for learners (optional, plain text)</label>
+      <textarea id="qz-ins" rows={3} maxLength={4000} className="dc-input dc-textarea" style={{ width: "100%" }} value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} />
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
         <div>
-          <label style={S.label} htmlFor="qz-type">Counts as</label>
-          <select id="qz-type" style={S.input} value={draft.assessmentType} onChange={(e) => set({ assessmentType: e.target.value, ...(e.target.value === "practice" ? { countsToGrade: false } : {}) })}>
+          <label className="lms-label" htmlFor="qz-type">Counts as</label>
+          <select id="qz-type" className="dc-select" value={draft.assessmentType} onChange={(e) => set({ assessmentType: e.target.value, ...(e.target.value === "practice" ? { countsToGrade: false } : {}) })}>
             {Object.entries(TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </div>
         <div>
-          <label style={S.label} htmlFor="qz-mode">Kind</label>
-          <select id="qz-mode" style={S.input} value={draft.mode} onChange={(e) => set({ mode: e.target.value })}>
+          <label className="lms-label" htmlFor="qz-mode">Kind</label>
+          <select id="qz-mode" className="dc-select" value={draft.mode} onChange={(e) => set({ mode: e.target.value })}>
             {Object.entries(MODE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </div>
         <div>
-          <label style={S.label} htmlFor="qz-time">Time limit (minutes, empty = none)</label>
-          <input id="qz-time" type="number" inputMode="numeric" min="1" max="600" step="1" style={{ ...S.input, width: 130 }} value={draft.timeLimitMinutes} onChange={(e) => set({ timeLimitMinutes: e.target.value })} />
+          <label className="lms-label" htmlFor="qz-time">Time limit (minutes, empty = none)</label>
+          <input id="qz-time" type="number" inputMode="numeric" min="1" max="600" step="1" className="dc-input" style={{ width: 130 }} value={draft.timeLimitMinutes} onChange={(e) => set({ timeLimitMinutes: e.target.value })} />
         </div>
         <div>
-          <label style={S.label} htmlFor="qz-att">Attempts allowed</label>
-          <input id="qz-att" type="number" inputMode="numeric" min="1" max="20" step="1" style={{ ...S.input, width: 100 }} value={draft.maxAttempts} onChange={(e) => set({ maxAttempts: e.target.value })} />
+          <label className="lms-label" htmlFor="qz-att">Attempts allowed</label>
+          <input id="qz-att" type="number" inputMode="numeric" min="1" max="20" step="1" className="dc-input" style={{ width: 100 }} value={draft.maxAttempts} onChange={(e) => set({ maxAttempts: e.target.value })} />
         </div>
       </div>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
         <div>
-          <label style={S.label} htmlFor="qz-from">Opens (optional)</label>
-          <input id="qz-from" type="datetime-local" style={S.input} value={draft.availableFrom} onChange={(e) => set({ availableFrom: e.target.value })} />
+          <label className="lms-label" htmlFor="qz-from">Opens (optional)</label>
+          <input id="qz-from" type="datetime-local" className="dc-input" value={draft.availableFrom} onChange={(e) => set({ availableFrom: e.target.value })} />
         </div>
         <div>
-          <label style={S.label} htmlFor="qz-due">Due (optional)</label>
-          <input id="qz-due" type="datetime-local" style={S.input} value={draft.dueAt} onChange={(e) => set({ dueAt: e.target.value })} />
+          <label className="lms-label" htmlFor="qz-due">Due (optional)</label>
+          <input id="qz-due" type="datetime-local" className="dc-input" value={draft.dueAt} onChange={(e) => set({ dueAt: e.target.value })} />
         </div>
         <div>
-          <label style={S.label} htmlFor="qz-fb">Show answers</label>
-          <select id="qz-fb" style={S.input} value={draft.feedbackTiming} onChange={(e) => set({ feedbackTiming: e.target.value })}>
+          <label className="lms-label" htmlFor="qz-fb">Show answers</label>
+          <select id="qz-fb" className="dc-select" value={draft.feedbackTiming} onChange={(e) => set({ feedbackTiming: e.target.value })}>
             {Object.entries(FEEDBACK).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </div>
@@ -77,8 +78,8 @@ function Editor({ draft, setDraft, onSave, onCancel, busy, msg }) {
         <label><input type="checkbox" checked={draft.countsToGrade} disabled={draft.assessmentType === "practice"} onChange={(e) => set({ countsToGrade: e.target.checked })} /> Counts towards the grade{draft.assessmentType === "practice" ? " (coursework only)" : ""}</label>
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button type="button" style={S.btnPrimary} disabled={busy} onClick={onSave}>Save quiz</button>
-        <button type="button" style={S.btn} disabled={busy} onClick={onCancel}>Cancel</button>
+        <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={onSave}>Save quiz</button>
+        <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={onCancel}>Cancel</button>
       </div>
     </section>
   );
@@ -90,6 +91,7 @@ const RBLANK = { id: null, count: "5", pointsEach: "1", type: "", difficulty: ""
 /* Random-pick rules (L6.2e, S82). GET/POST /rules, PATCH/DELETE /rules/:id; every answer is { rules:[{id,count,pointsEach,type,subject,topic,difficulty,available,enough}] }.
    Write only while the quiz is a draft; the server's sentences are shown as they come. */
 function RandomRules({ base, quizId, draft, onChanged }) {
+  const ask = useAsk();
   const [rules, setRules] = useState(null);
   const [form, setForm] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -112,7 +114,7 @@ function RandomRules({ base, quizId, draft, onChanged }) {
     setBusy(false);
   };
   const remove = async (r) => {
-    if (!window.confirm("Remove this random rule?")) return;
+    if (!(await ask("Remove this random rule?"))) return;
     setBusy(true); setMsg(null);
     try { done(await API.delete(`${rb}/${r.id}`), "Rule removed."); } catch (e) { setMsg({ ok: false, text: errText(e, "Could not remove the rule.") }); }
     setBusy(false);
@@ -121,7 +123,7 @@ function RandomRules({ base, quizId, draft, onChanged }) {
   const label = (r) => [r.type ? RTYPES[r.type] : "Any type", r.difficulty || "any difficulty", r.subject || "any subject", r.topic || "any topic"].join(" · ");
   return (
     <section aria-label="Random questions" style={{ marginTop: 18 }}>
-      <h3 style={{ fontSize: 16, margin: "0 0 4px" }}>Random questions</h3>
+      <h3 style={{ margin: "0 0 4px" }}>Random questions</h3>
       <p style={{ margin: "0 0 8px", fontSize: 13, color: C.muted }}>Pick questions from the question bank at random for each learner.</p>
       <Notice msg={msg} />
       {rules === null ? <Skeleton rows={1} /> : rules.length === 0 ? <p style={{ fontSize: 14, color: C.muted }}>No random rules yet.</p> : (
@@ -130,26 +132,26 @@ function RandomRules({ base, quizId, draft, onChanged }) {
             <li key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 14 }}>
               <span>Pick {r.count} at {r.pointsEach} pt each · {label(r)}<br /><span style={{ fontSize: 12, color: r.enough ? C.muted : C.bad }}>{r.available} in the bank now{r.enough ? "" : ", not enough for this rule"}</span></span>
               {draft && <span style={{ display: "flex", gap: 6 }}>
-                <button type="button" style={S.btn} disabled={busy} aria-label={`Edit rule ${r.position}`} onClick={() => { setMsg(null); setForm({ id: r.id, count: String(r.count), pointsEach: String(r.pointsEach), type: r.type || "", difficulty: r.difficulty || "", subject: r.subject || "", topic: r.topic || "" }); }}>Edit</button>
-                <button type="button" style={S.btn} disabled={busy} aria-label={`Remove rule ${r.position}`} onClick={() => remove(r)}>Remove</button></span>}
+                <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} aria-label={`Edit rule ${r.position}`} onClick={() => { setMsg(null); setForm({ id: r.id, count: String(r.count), pointsEach: String(r.pointsEach), type: r.type || "", difficulty: r.difficulty || "", subject: r.subject || "", topic: r.topic || "" }); }}>Edit</button>
+                <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={busy} aria-label={`Remove rule ${r.position}`} onClick={() => remove(r)}>Remove</button></span>}
             </li>
           ))}
         </ul>
       )}
-      {draft && !form && <div style={{ marginTop: 8 }}><button type="button" style={S.btn} onClick={() => { setMsg(null); setForm({ ...RBLANK }); }}>Add random rule</button></div>}
+      {draft && !form && <div style={{ marginTop: 8 }}><button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setMsg(null); setForm({ ...RBLANK }); }}>Add random rule</button></div>}
       {draft && form && (
-        <div role="group" aria-label="Rule form" style={{ ...S.box, marginTop: 8 }}>
+        <div role="group" aria-label="Rule form" className="lms-box" style={{ marginTop: 8 }}>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <div><label style={S.label} htmlFor="rr-count">How many questions</label><input id="rr-count" type="number" inputMode="numeric" min="1" max="50" style={{ ...S.input, width: 100 }} value={form.count} onChange={(e) => set({ count: e.target.value })} /></div>
-            <div><label style={S.label} htmlFor="rr-pts">Points each</label><input id="rr-pts" type="number" inputMode="decimal" min="0.01" step="0.25" style={{ ...S.input, width: 100 }} value={form.pointsEach} onChange={(e) => set({ pointsEach: e.target.value })} /></div>
-            <div><label style={S.label} htmlFor="rr-type">Type</label><select id="rr-type" style={S.input} value={form.type} onChange={(e) => set({ type: e.target.value })}><option value="">Any</option>{Object.entries(RTYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-            <div><label style={S.label} htmlFor="rr-diff">Difficulty</label><select id="rr-diff" style={S.input} value={form.difficulty} onChange={(e) => set({ difficulty: e.target.value })}><option value="">Any</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></div>
-            <div><label style={S.label} htmlFor="rr-sub">Subject</label><input id="rr-sub" maxLength={100} style={{ ...S.input, width: 140 }} value={form.subject} onChange={(e) => set({ subject: e.target.value })} /></div>
-            <div><label style={S.label} htmlFor="rr-top">Topic</label><input id="rr-top" maxLength={100} style={{ ...S.input, width: 140 }} value={form.topic} onChange={(e) => set({ topic: e.target.value })} /></div>
+            <div><label className="lms-label" htmlFor="rr-count">How many questions</label><input id="rr-count" type="number" inputMode="numeric" min="1" max="50" className="dc-input" style={{ width: 100 }} value={form.count} onChange={(e) => set({ count: e.target.value })} /></div>
+            <div><label className="lms-label" htmlFor="rr-pts">Points each</label><input id="rr-pts" type="number" inputMode="decimal" min="0.01" step="0.25" className="dc-input" style={{ width: 100 }} value={form.pointsEach} onChange={(e) => set({ pointsEach: e.target.value })} /></div>
+            <div><label className="lms-label" htmlFor="rr-type">Type</label><select id="rr-type" className="dc-select" value={form.type} onChange={(e) => set({ type: e.target.value })}><option value="">Any</option>{Object.entries(RTYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+            <div><label className="lms-label" htmlFor="rr-diff">Difficulty</label><select id="rr-diff" className="dc-select" value={form.difficulty} onChange={(e) => set({ difficulty: e.target.value })}><option value="">Any</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></div>
+            <div><label className="lms-label" htmlFor="rr-sub">Subject</label><input id="rr-sub" maxLength={100} className="dc-input" style={{ width: 140 }} value={form.subject} onChange={(e) => set({ subject: e.target.value })} /></div>
+            <div><label className="lms-label" htmlFor="rr-top">Topic</label><input id="rr-top" maxLength={100} className="dc-input" style={{ width: 140 }} value={form.topic} onChange={(e) => set({ topic: e.target.value })} /></div>
           </div>
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-            <button type="button" style={S.btnPrimary} disabled={busy} onClick={save}>Save rule</button>
-            <button type="button" style={S.btn} disabled={busy} onClick={() => { setForm(null); setMsg(null); }}>Cancel</button>
+            <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={save}>Save rule</button>
+            <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={() => { setForm(null); setMsg(null); }}>Cancel</button>
           </div>
         </div>
       )}
@@ -158,6 +160,7 @@ function RandomRules({ base, quizId, draft, onChanged }) {
 }
 
 function Questions({ base, quizId, onBack, onChanged }) {
+  const ask = useAsk();
   const [quiz, setQuiz] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -167,7 +170,7 @@ function Questions({ base, quizId, onBack, onChanged }) {
   }, [base, quizId]);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load(); }, [load]);
-  if (!quiz) return <div style={S.box}><Notice msg={msg} />{!msg && <Skeleton rows={2} />}<button type="button" style={S.btn} onClick={onBack}>Back to quizzes</button></div>;
+  if (!quiz) return <div className="lms-box"><Notice msg={msg} />{!msg && <Skeleton rows={2} />}<button type="button" className="dc-btn dc-btn-secondary" onClick={onBack}>Back to quizzes</button></div>;
   const draft = quiz.status === "draft", qs = quiz.questions || [];
   const move = async (i, d) => {
     const ids = qs.map((q) => q.id); const j = i + d; if (j < 0 || j >= ids.length) return;
@@ -177,15 +180,15 @@ function Questions({ base, quizId, onBack, onChanged }) {
     setBusy(false);
   };
   const remove = async (q) => {
-    if (!window.confirm("Remove this question from the quiz? The question bank copy is not touched.")) return;
+    if (!(await ask("Remove this question from the quiz? The question bank copy is not touched."))) return;
     setBusy(true); setMsg(null);
     try { await API.delete(`${base}/${quizId}/questions/${q.id}`); setMsg({ ok: true, text: "Question removed." }); await load(); onChanged(); }
     catch (e) { setMsg({ ok: false, text: errText(e, "Could not remove the question.") }); }
     setBusy(false);
   };
   return (
-    <section aria-label="Quiz questions" style={S.box}>
-      <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>{quiz.title}</h2>
+    <section aria-label="Quiz questions" className="lms-box">
+      <h2 style={{ margin: "0 0 4px" }}>{quiz.title}</h2>
       <p style={{ margin: "0 0 10px", fontSize: 13, color: C.muted }}>{qs.length} question{qs.length === 1 ? "" : "s"} · {quiz.totalPoints} points{quiz.ruleCount ? ` · ${quiz.ruleCount} random-pick rule${quiz.ruleCount === 1 ? "" : "s"}` : ""}{draft ? "" : " · published, so questions are locked"}</p>
       <Notice msg={msg} />
       {qs.length === 0 ? <p style={{ fontSize: 14, color: C.muted }}>No fixed questions yet. Add some from the Questions screen of this course.</p> : (
@@ -196,9 +199,9 @@ function Questions({ base, quizId, onBack, onChanged }) {
                 <span style={{ fontSize: 14 }}>{q.stem.length > 140 ? `${q.stem.slice(0, 140)}…` : q.stem} <span style={{ color: C.muted, fontSize: 12 }}>· {q.type} · {q.points} pt</span></span>
                 {draft && (
                   <span style={{ display: "flex", gap: 6 }}>
-                    <button type="button" style={S.btn} disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`Move question ${i + 1} up`}>Up</button>
-                    <button type="button" style={S.btn} disabled={busy || i === qs.length - 1} onClick={() => move(i, 1)} aria-label={`Move question ${i + 1} down`}>Down</button>
-                    <button type="button" style={S.btn} disabled={busy} onClick={() => remove(q)} aria-label={`Remove question ${i + 1}`}>Remove</button>
+                    <button type="button" className="dc-btn dc-btn-secondary" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`Move question ${i + 1} up`}>Up</button>
+                    <button type="button" className="dc-btn dc-btn-secondary" disabled={busy || i === qs.length - 1} onClick={() => move(i, 1)} aria-label={`Move question ${i + 1} down`}>Down</button>
+                    <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={busy} onClick={() => remove(q)} aria-label={`Remove question ${i + 1}`}>Remove</button>
                   </span>
                 )}
               </div>
@@ -207,12 +210,13 @@ function Questions({ base, quizId, onBack, onChanged }) {
         </ol>
       )}
       <RandomRules base={base} quizId={quizId} draft={draft} onChanged={() => { load(); onChanged(); }} />
-      <div style={{ marginTop: 14 }}><button type="button" style={S.btn} onClick={onBack}>Back to quizzes</button></div>
+      <div style={{ marginTop: 14 }}><button type="button" className="dc-btn dc-btn-secondary" onClick={onBack}>Back to quizzes</button></div>
     </section>
   );
 }
 
-export default function CourseQuizzes() {
+function CourseQuizzes() {
+  const ask = useAsk();
   const { courseId } = useParams();
   const base = `/lms/courses/${courseId}/quizzes`;
   const [state, setState] = useState("loading"); // loading | ready | error | unlicensed
@@ -258,18 +262,16 @@ export default function CourseQuizzes() {
     catch (e) { setMsg({ ok: false, text: errText(e, status === "published" ? "Could not publish the quiz." : "Could not move the quiz back to draft.") }); }
   };
   const del = async (q) => {
-    if (!window.confirm(`Delete the quiz "${q.title}"?`)) return;
+    if (!(await ask(`Delete the quiz "${q.title}"?`))) return;
     try { await API.delete(`${base}/${q.id}`); setMsg({ ok: true, text: "Quiz deleted." }); setTick((t) => t + 1); }
     catch (e) { setMsg({ ok: false, text: errText(e, "Could not delete the quiz.") }); }
   };
 
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>Quizzes</h1>
-      <p style={S.sub}>Set up practice quizzes and coursework quizzes. Learners see a quiz only once it is published.</p>
+    <LmsPage title="Quizzes" desc="Set up practice quizzes and coursework quizzes. Learners see a quiz only once it is published." Icon={ListChecks}>
       {state === "loading" ? <Skeleton /> : state === "error" ? (
-        <><Notice msg={msg} /><button type="button" style={S.btn} onClick={retry}>Try again</button></>
+        <><Notice msg={msg} /><button type="button" className="dc-btn dc-btn-secondary" onClick={retry}>Try again</button></>
       ) : openId ? (
         <Questions base={base} quizId={openId} onBack={() => setOpenId(null)} onChanged={() => setTick((t) => t + 1)} />
       ) : draft ? (
@@ -277,24 +279,24 @@ export default function CourseQuizzes() {
       ) : (
         <>
           <Notice msg={msg} />
-          <div style={{ marginBottom: 12 }}><button type="button" style={S.btnPrimary} onClick={() => { setEmsg(null); setDraft(blank()); }}>New quiz</button></div>
+          <div style={{ marginBottom: 12 }}><button type="button" className="dc-btn dc-btn-primary" onClick={() => { setEmsg(null); setDraft(blank()); }}>New quiz</button></div>
           {data.items.length === 0 ? <p style={{ color: C.muted, fontSize: 14 }}>No quizzes in this course yet.</p> : (
             <ul aria-label="Course quizzes" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
               {data.items.map((q) => (
-                <li key={q.id} style={{ ...S.box, display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                <li key={q.id} className="lms-box" style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
                   <div>
                     <strong>{q.title}</strong> <StatusBadge status={q.status} />
                     <div style={{ fontSize: 13, color: C.muted }}>{TYPE[q.assessmentType] || q.assessmentType} · {MODE[q.mode] || q.mode} · {q.questionCount} question{q.questionCount === 1 ? "" : "s"} · {q.totalPoints} points{q.countsToGrade ? " · counts to grade" : ""}</div>
                   </div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <button type="button" style={S.btn} onClick={() => setOpenId(q.id)} aria-label={`Questions of ${q.title}`}>Questions</button>
-                    {q.status === "published" && <Link to={`/teacher/courses/${courseId}/quizzes/${q.id}/attempts`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }} aria-label={`Attempts of ${q.title}`}>Attempts</Link>}
-                    {q.status === "published" && <Link to={`/teacher/courses/${courseId}/quizzes/${q.id}/results`} style={{ ...S.btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }} aria-label={`Results of ${q.title}`}>Results</Link>}
-                    <button type="button" style={S.btn} onClick={() => edit(q.id)} aria-label={`Settings of ${q.title}`}>Settings</button>
+                    <button type="button" className="dc-btn dc-btn-secondary" onClick={() => setOpenId(q.id)} aria-label={`Questions of ${q.title}`}>Questions</button>
+                    {q.status === "published" && <Link to={`/teacher/courses/${courseId}/quizzes/${q.id}/attempts`} className="dc-btn dc-btn-secondary" aria-label={`Attempts of ${q.title}`}>Attempts</Link>}
+                    {q.status === "published" && <Link to={`/teacher/courses/${courseId}/quizzes/${q.id}/results`} className="dc-btn dc-btn-secondary" aria-label={`Results of ${q.title}`}>Results</Link>}
+                    <button type="button" className="dc-btn dc-btn-secondary" onClick={() => edit(q.id)} aria-label={`Settings of ${q.title}`}>Settings</button>
                     {q.status === "draft"
-                      ? <button type="button" style={S.btn} onClick={() => setStatus(q, "published")} aria-label={`Publish ${q.title}`}>Publish</button>
-                      : <button type="button" style={S.btn} onClick={() => setStatus(q, "draft")} aria-label={`Back to draft ${q.title}`}>Back to draft</button>}
-                    <button type="button" style={S.btn} onClick={() => del(q)} aria-label={`Delete ${q.title}`}>Delete</button>
+                      ? <button type="button" className="dc-btn dc-btn-secondary" onClick={() => setStatus(q, "published")} aria-label={`Publish ${q.title}`}>Publish</button>
+                      : <button type="button" className="dc-btn dc-btn-secondary" onClick={() => setStatus(q, "draft")} aria-label={`Back to draft ${q.title}`}>Back to draft</button>}
+                    <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" onClick={() => del(q)} aria-label={`Delete ${q.title}`}>Delete</button>
                   </div>
                 </li>
               ))}
@@ -303,6 +305,8 @@ export default function CourseQuizzes() {
           <Pager page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
         </>
       )}
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(CourseQuizzes);

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import API from "../../api";
-import { C, S, errText } from "./lmsUtil";
-import { Skeleton } from "./lmsUi";
+import { errText } from "./lmsUtil";
+import { C, Skeleton } from "./lmsKit";
 
 /* Enrolment history panel (L2.5c, S109). Frontend only. Backend: GET /lms/courses/:id/enrolments/history?studentId&beforeId&limit
    -> {entries:[{id,studentId,action,fromStatus,toStatus,detail,actorSource,actorId,createdAt}] newest first, nextBeforeId|null}. Load older = pass beforeId. Read only.
@@ -29,10 +29,10 @@ export default function EnrolmentHistory({ base, studentId, nameOf, onClose }) {
     catch (e) { setErr(errText(e, "Could not load more.")); } finally { setBusy(false); }
   };
   return (
-    <section aria-label="Enrolment history" style={{ ...S.box, marginBottom: 12 }}>
+    <section aria-label="Enrolment history" className="lms-box" style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h2 style={{ fontSize: 18, margin: 0 }}>{studentId ? `History for ${nameOf(studentId)}` : "Enrolment history"}</h2>
-        <button type="button" style={S.btn} onClick={onClose}>Close history</button>
+        <h2 style={{ margin: 0 }}>{studentId ? `History for ${nameOf(studentId)}` : "Enrolment history"}</h2>
+        <button type="button" className="dc-btn dc-btn-secondary" onClick={onClose}>Close history</button>
       </div>
       {state === "loading" && <Skeleton rows={3} />}
       {state === "error" && <p role="alert" style={{ color: C.bad }}>{err}</p>}
@@ -48,7 +48,7 @@ export default function EnrolmentHistory({ base, studentId, nameOf, onClose }) {
         </ul>
       ))}
       {state === "ready" && err && <p role="alert" style={{ color: C.bad }}>{err}</p>}
-      {state === "ready" && next && <p><button type="button" style={S.btn} disabled={busy} onClick={more}>Load older entries</button></p>}
+      {state === "ready" && next && <p><button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={more}>Load older entries</button></p>}
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, WifiOff } from "lucide-react";
 import {
   Screen, PageHeader, Skeleton as KitSkeleton, Tabs as KitTabs, ConfirmProvider, useConfirm, useDashboardStyles,
 } from "../../components/dashboard/DashboardKit";
@@ -21,6 +21,8 @@ import {
      Pager        page / pageSize / total / onPage
      useAsk       in-page confirm (kit ConfirmProvider) — returns a Promise<boolean>
      withConfirm  wraps a component in <ConfirmProvider> so useAsk works
+     StatusBadge  draft / pending / published / archived / active chip
+     SavedCopy    "offline, showing the copy saved on this device" line
 
    No popups, no coloured side stripes, no gradients (UI_RULES §1–2).
 ========================================================================= */
@@ -35,6 +37,9 @@ export const C = {
   danger: "var(--destructive)",
   warn: "var(--warning)",
   good: "var(--success)",
+  ok: "var(--success)",
+  tint: "var(--primary-tint)",
+  elevated: "var(--card)",
 };
 
 const CSS = `
@@ -74,6 +79,14 @@ const CSS = `
 .lms-notice[data-tone='danger'] { background: var(--destructive-tint); border-color: color-mix(in srgb, var(--destructive) 35%, transparent); }
 .lms-notice[data-tone='danger'] > svg { color: var(--destructive); }
 
+.lms-notice[data-tone='neutral'] { background: var(--card); border-color: var(--border); }
+.lms-notice[data-tone='neutral'] > svg { color: var(--text-muted); }
+.lms-notice[data-tone='warning'] { background: var(--warning-tint, color-mix(in srgb, var(--warning) 10%, transparent)); border-color: color-mix(in srgb, var(--warning) 35%, transparent); }
+.lms-notice[data-tone='warning'] > svg { color: var(--warning); }
+.lms-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; font-weight: 500; white-space: nowrap; border: 1px solid var(--border); color: var(--text-muted); background: var(--card); vertical-align: middle; }
+.lms-badge[data-tone='success'] { color: var(--success); background: var(--success-tint); border-color: color-mix(in srgb, var(--success) 30%, transparent); }
+.lms-badge[data-tone='warning'] { color: var(--warning); background: var(--warning-tint, color-mix(in srgb, var(--warning) 10%, transparent)); border-color: color-mix(in srgb, var(--warning) 30%, transparent); }
+.lms-badge[data-tone='danger'] { color: var(--destructive); background: var(--destructive-tint); border-color: color-mix(in srgb, var(--destructive) 30%, transparent); }
 .lms-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; font-size: 13px; color: var(--text-muted); flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .lms-pager-btns { display: flex; gap: 6px; }
 .lms-skel { display: grid; gap: 10px; }
@@ -106,6 +119,20 @@ const CSS = `
 .lms-nav-title { font-size: 13.5px; font-weight: 500; }
 .lms-nav-item[data-active='true'] .lms-nav-title { font-weight: 600; }
 .lms-nav-meta { font-size: 12px; color: var(--text-muted); }
+
+/* course sub-navigation (student lesson player) */
+.lms-subnav { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 16px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); width: fit-content; max-width: 100%; }
+.lms-subnav-link { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--text-secondary) !important; text-decoration: none; white-space: nowrap; }
+.lms-subnav-link:hover { background: var(--hover); color: var(--text) !important; }
+.lms-subnav-link.active { background: var(--primary-tint); color: var(--primary) !important; }
+.lms-mini-bar { display: inline-block; width: 64px; height: 6px; border-radius: 999px; background: var(--hover); margin-right: 8px; vertical-align: middle; overflow: hidden; }
+.lms-mini-bar > span { display: block; height: 100%; background: var(--primary-solid); border-radius: 999px; }
+.lms-nav-item { display: block; width: 100%; text-align: left; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.lms-nav-item:hover { background: var(--hover); }
+.lms-nav-item[data-active="true"] { border-color: var(--primary-solid); background: var(--primary-tint); }
+.lms-nav-item[data-active="true"] .lms-nav-title { font-weight: 600; color: var(--primary); }
+.lms-nav-title { display: block; font-weight: 500; line-height: 1.35; }
+.lms-nav-meta { display: block; margin-top: 2px; font-size: 12px; color: var(--text-secondary); }
 
 /* gradebook grid */
 .lms-gb { max-height: min(70vh, 720px); }
@@ -239,4 +266,28 @@ export function withConfirm(Component) {
   }
   Wrapped.displayName = `withConfirm(${Component.displayName || Component.name || "Component"})`;
   return Wrapped;
+}
+
+/* ── status chip (draft / pending / published / archived / active) ── */
+const BADGE = {
+  draft: ["Draft", "neutral"], pending: ["Waiting for approval", "warning"], published: ["Published", "success"],
+  archived: ["Archived", "neutral"], active: ["Enrolled", "success"],
+};
+export function StatusBadge({ status }) {
+  useLmsCss();
+  const [text, tone] = BADGE[status] || [status, "neutral"];
+  return <span className="lms-badge" data-tone={tone}>{text}</span>;
+}
+
+/* ── offline copy notice (D-134). `at` = ISO time of the saved copy ── */
+export function SavedCopy({ at }) {
+  useLmsCss();
+  if (!at) return null;
+  const d = new Date(at), when = Number.isNaN(d.getTime()) ? "" : ` from ${d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
+  return (
+    <div className="lms-notice" data-tone="neutral" role="status">
+      <WifiOff size={16} />
+      <span>You are offline. Showing the copy saved on this device{when}. Changes you make are kept here until you are back online.</span>
+    </div>
+  );
 }

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { C, S } from "./lmsUtil";
-import { Notice } from "./lmsUi";
+import { C, Notice } from "./lmsKit";
 
 /* "Offline work" strip (L10.3e, D-121) for the student course player. Shows what this learner did offline and has not reached the server yet, and lets them send it or settle it.
    It is a thin screen over frontend/src/utils/lmsOfflineQueue.js (D-120): it holds no data of its own, it reads the queue (summary/list) and calls flush / resolveDraft /
@@ -64,10 +63,9 @@ export default function OfflineStrip({ courseId, queue, onSynced }) {
   useEffect(() => { if (!(msg && msg.ok && items.length === 0)) return undefined; const t = setTimeout(() => setMsg(null), MSG_MS); return () => clearTimeout(t); }, [msg, items.length]);
 
   if (online && items.length === 0 && !msg) return null;
-  const btn = { ...S.btn, padding: "8px 12px" };
 
   return (
-    <section aria-label="Offline work" style={{ ...S.box, margin: "0 0 14px", display: "grid", gap: 10 }}>
+    <section aria-label="Offline work" className="lms-box" style={{ margin: "0 0 14px", display: "grid", gap: 10 }}>
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 240px", fontSize: 14 }}>
           <strong>{online ? "Work saved on this device" : "You are offline"}</strong>
@@ -78,7 +76,7 @@ export default function OfflineStrip({ courseId, queue, onSynced }) {
             {items.length === 0 ? "Nothing waiting." : [waiting && `${waiting} waiting to send`, sending && `${sending} sending`, conflicts.length && `${conflicts.length} need${conflicts.length === 1 ? "s" : ""} your choice`, rejected.length && `${rejected.length} not accepted`].filter(Boolean).join(" · ")}
           </div>
         </div>
-        <button type="button" style={S.btnPrimary} disabled={!online || busy || waiting === 0} onClick={sync}>{busy ? "Working…" : "Sync now"}</button>
+        <button type="button" className="dc-btn dc-btn-primary" disabled={!online || busy || waiting === 0} onClick={sync}>{busy ? "Working…" : "Sync now"}</button>
       </div>
       <Notice msg={msg} />
 
@@ -89,13 +87,13 @@ export default function OfflineStrip({ courseId, queue, onSynced }) {
           {e.type === "submission_draft" && e.conflict ? (
             <>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <div style={{ flex: "1 1 220px", minWidth: 0 }}><div style={{ fontSize: 12, color: C.muted }}>Saved on the server</div><div style={{ ...S.box, whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 180, overflow: "auto" }}>{e.conflict.serverText}</div></div>
-                <div style={{ flex: "1 1 220px", minWidth: 0 }}><div style={{ fontSize: 12, color: C.muted }}>Written on this device</div><div style={{ ...S.box, whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 180, overflow: "auto" }}>{e.text}</div></div>
+                <div style={{ flex: "1 1 220px", minWidth: 0 }}><div style={{ fontSize: 12, color: C.muted }}>Saved on the server</div><div className="lms-box" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 180, overflow: "auto" }}>{e.conflict.serverText}</div></div>
+                <div style={{ flex: "1 1 220px", minWidth: 0 }}><div style={{ fontSize: 12, color: C.muted }}>Written on this device</div><div className="lms-box" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 180, overflow: "auto" }}>{e.text}</div></div>
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-                <button type="button" style={btn} disabled={busy || !online} onClick={() => act(() => queue.resolveDraft(e.id, "keep_server"), "Kept the saved version.")}>Keep the saved version</button>
-                <button type="button" style={btn} disabled={busy || !online} onClick={() => act(() => queue.resolveDraft(e.id, "keep_mine"), "Kept your version.")}>Keep mine</button>
-                <button type="button" style={btn} disabled={busy || !online} onClick={() => act(() => queue.resolveDraft(e.id, "keep_both"), "Kept both versions.")}>Keep both</button>
+                <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" disabled={busy || !online} onClick={() => act(() => queue.resolveDraft(e.id, "keep_server"), "Kept the saved version.")}>Keep the saved version</button>
+                <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" disabled={busy || !online} onClick={() => act(() => queue.resolveDraft(e.id, "keep_mine"), "Kept your version.")}>Keep mine</button>
+                <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" disabled={busy || !online} onClick={() => act(() => queue.resolveDraft(e.id, "keep_both"), "Kept both versions.")}>Keep both</button>
               </div>
               {!online && <p style={{ margin: "6px 0 0", fontSize: 12, color: C.muted }}>Reconnect to choose.</p>}
             </>
@@ -116,13 +114,13 @@ export default function OfflineStrip({ courseId, queue, onSynced }) {
                 );
               })}
               {(() => { const need = (e.items || []).filter((x) => x.state === "conflict"), ready = need.length > 0 && need.every((c) => (picks[e.id] || {})[c.questionId]);
-                return <button type="button" style={btn} disabled={busy || !ready} onClick={() => act(() => queue.resolveQuiz(e.id, picks[e.id]), "Choices saved. They will be sent next.")}>Apply my choices</button>; })()}
+                return <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" disabled={busy || !ready} onClick={() => act(() => queue.resolveQuiz(e.id, picks[e.id]), "Choices saved. They will be sent next.")}>Apply my choices</button>; })()}
             </>
           ) : null}
           <div style={{ marginTop: 8 }}>
             {confirm === e.id
-              ? <span role="alert" style={{ fontSize: 13 }}>Remove it from this device? It will not be sent. <button type="button" style={btn} onClick={() => { setConfirm(null); act(() => queue.discard(e.id), "Removed from this device."); }}>Yes, remove</button> <button type="button" style={btn} onClick={() => setConfirm(null)}>No, keep it</button></span>
-              : <button type="button" style={{ ...btn, color: C.muted }} disabled={busy} onClick={() => setConfirm(e.id)}>Remove from this device</button>}
+              ? <span role="alert" style={{ fontSize: 13 }}>Remove it from this device? It will not be sent. <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => { setConfirm(null); act(() => queue.discard(e.id), "Removed from this device."); }}>Yes, remove</button> <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => setConfirm(null)}>No, keep it</button></span>
+              : <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" style={{ color: C.muted }} disabled={busy} onClick={() => setConfirm(e.id)}>Remove from this device</button>}
           </div>
         </div>
       ))}
@@ -131,12 +129,12 @@ export default function OfflineStrip({ courseId, queue, onSynced }) {
         <div key={e.id} role="group" aria-label={`${nameOf(e)} was not accepted`} style={{ border: `1px solid ${C.border}`, borderRadius: 10, padding: 12 }}>
           <strong style={{ fontSize: 14 }}>{nameOf(e)} was not accepted</strong>
           <p style={{ margin: "4px 0 8px", fontSize: 14 }}>{e.message || "The server did not accept this."} Your work is still saved on this device.</p>
-          {e.type === "submission_draft" && <div style={{ ...S.box, whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 140, overflow: "auto", marginBottom: 8 }}>{e.text}</div>}
+          {e.type === "submission_draft" && <div className="lms-box" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 140, overflow: "auto", marginBottom: 8 }}>{e.text}</div>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" style={btn} disabled={busy} onClick={() => act(async () => queue.retry(e.id), "Queued to try again.")}>Try again</button>
+            <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" disabled={busy} onClick={() => act(async () => queue.retry(e.id), "Queued to try again.")}>Try again</button>
             {confirm === e.id
-              ? <span role="alert" style={{ fontSize: 13 }}>Remove it from this device? <button type="button" style={btn} onClick={() => { setConfirm(null); act(() => queue.discard(e.id), "Removed from this device."); }}>Yes, remove</button> <button type="button" style={btn} onClick={() => setConfirm(null)}>No, keep it</button></span>
-              : <button type="button" style={{ ...btn, color: C.muted }} disabled={busy} onClick={() => setConfirm(e.id)}>Remove from this device</button>}
+              ? <span role="alert" style={{ fontSize: 13 }}>Remove it from this device? <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => { setConfirm(null); act(() => queue.discard(e.id), "Removed from this device."); }}>Yes, remove</button> <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" onClick={() => setConfirm(null)}>No, keep it</button></span>
+              : <button type="button" className="dc-btn dc-btn-secondary dc-btn-sm" style={{ color: C.muted }} disabled={busy} onClick={() => setConfirm(e.id)}>Remove from this device</button>}
           </div>
         </div>
       ))}

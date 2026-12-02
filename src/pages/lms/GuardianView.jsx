@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { BASE_URL } from "../../api";
-import { C, S } from "./lmsUtil";
+import { PageHeader } from "../../components/dashboard/DashboardKit";
+import { GraduationCap } from "lucide-react";
+import { C, Skeleton, Notice, LmsPage } from "./lmsKit";
 
 /* Guardian view (L9.5b, S116) at /g/:school/:secret. PUBLIC, no login: the secret in the link is the credential (D-112, Q97). Frontend only.
    Reads GET {API}/lms-guardian/:school/:secret.json with plain fetch: no auth header, no cookies, no referrer, never cached. Every failure of the link answers 404.
@@ -28,15 +30,14 @@ export default function GuardianView() {
   useEffect(() => { load(); }, [load]);
   const courses = Array.isArray(data?.courses) ? data.courses : [], missed = data?.missedWork || { items: [], total: 0 };
   return (
-    <main style={S.page}>
-      {state === "loading" && <p role="status">Loading…</p>}
-      {state === "error" && <div role="alert"><h1 style={S.h1}>Learning progress</h1><p>{msg}</p>{msg.startsWith("Could not") || msg.startsWith("Too many") ? <button type="button" style={S.btn} onClick={() => { setState("loading"); load(); }}>Try again</button> : null}</div>}
+    <LmsPage back={null} className="lms-guardian">
+      {state === "loading" && <Skeleton rows={3} />}
+      {state === "error" && <div role="alert"><PageHeader title="Learning progress" Icon={GraduationCap} /><Notice msg={{ ok: false, text: msg }} />{msg.startsWith("Could not") || msg.startsWith("Too many") ? <button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setState("loading"); load(); }}>Try again</button> : null}</div>}
       {state === "ready" && (
         <>
-          <h1 style={S.h1}>{data.learner?.name ? `${data.learner.name}’s learning` : "Learning progress"}</h1>
-          <p style={S.sub}>Progress and missed work only. Grades and feedback are not shown. Updated {day(data.generatedAt)}.</p>
-          <section aria-labelledby="gv-prog" style={{ ...S.box, marginBottom: 14 }}>
-            <h2 id="gv-prog" style={{ fontSize: 16, margin: "0 0 8px" }}>Progress</h2>
+          <PageHeader title={data.learner?.name ? `${data.learner.name}’s learning` : "Learning progress"} Icon={GraduationCap} desc={`Progress and missed work only. Grades and feedback are not shown. Updated ${day(data.generatedAt)}.`} />
+          <section aria-labelledby="gv-prog" className="lms-box" style={{ marginBottom: 14 }}>
+            <h2 id="gv-prog" style={{ margin: "0 0 8px" }}>Progress</h2>
             {courses.length === 0 ? <p style={{ margin: 0, color: C.muted }}>Not enrolled in any published course yet.</p> : (
               <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 12 }}>
                 {courses.map((c, i) => (
@@ -49,8 +50,8 @@ export default function GuardianView() {
                   </li>))}
               </ul>)}
           </section>
-          <section aria-labelledby="gv-miss" style={S.box}>
-            <h2 id="gv-miss" style={{ fontSize: 16, margin: "0 0 8px" }}>Missed work</h2>
+          <section aria-labelledby="gv-miss" className="lms-box">
+            <h2 id="gv-miss" style={{ margin: "0 0 8px" }}>Missed work</h2>
             {missed.items.length === 0 ? <p style={{ margin: 0, color: C.muted }}>Nothing is overdue.</p> : (
               <>
                 <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
@@ -60,6 +61,6 @@ export default function GuardianView() {
               </>)}
           </section>
         </>)}
-    </main>
+    </LmsPage>
   );
 }

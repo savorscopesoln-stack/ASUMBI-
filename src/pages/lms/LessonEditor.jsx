@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import API from "../../api";
-import { C, S, errText } from "./lmsUtil";
-import { Notice, Skeleton, Tabs } from "./lmsUi";
+import { errText } from "./lmsUtil";
+import { C, Notice, Skeleton, Tabs, useAsk, withConfirm } from "./lmsKit";
 import { BlockList } from "./BlockView";
 import { BlockEditorList } from "./BlockEditors";
 import { blockProblems, fromServer, toPayload, useBeforeUnload } from "./blockModel";
@@ -17,7 +17,8 @@ const toLocalInput = (iso) => { const d = new Date(iso); return Number.isNaN(d.g
 const fmt = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(); };
 const visibilityOf = (l) => (l.status === "draft" ? "draft" : l.publishAt && new Date(l.publishAt).getTime() > Date.now() ? "scheduled" : "published");
 
-export default function LessonEditor({ courseId, lessonId, lessons, onListChanged, onDirtyChange }) {
+function LessonEditor({ courseId, lessonId, lessons, onListChanged, onDirtyChange }) {
+  const ask = useAsk();
   const base = `/lms/courses/${courseId}/lessons/${lessonId}`;
   const [state, setState] = useState("loading"); // loading | ready | error
   const [lesson, setLesson] = useState(null);
@@ -69,18 +70,18 @@ export default function LessonEditor({ courseId, lessonId, lessons, onListChange
   };
 
   if (state === "loading") return <Skeleton rows={2} />;
-  if (state === "error") return <div><Notice msg={msg} /><button type="button" style={S.btn} onClick={load}>Try again</button></div>;
+  if (state === "error") return <div><Notice msg={msg} /><button type="button" className="dc-btn dc-btn-secondary" onClick={load}>Try again</button></div>;
 
   return (
     <div>
-      <h2 style={{ margin: "0 0 10px", fontSize: 18 }}>{lesson.title}</h2>
+      <h2 style={{ margin: "0 0 10px" }}>{lesson.title}</h2>
       <Tabs tabs={[["content", "Content"], ["settings", "Settings"], ["history", "History"], ["preview", "Preview as student"]]} value={tab}
-        onChange={(t) => { if (t !== "content" && dirty && !window.confirm("You have unsaved changes to the content. Leave this tab anyway? They stay here until you save or switch lessons.")) return; setMsg(null); setTab(t); }} />
+        onChange={async (t) => { if (t !== "content" && dirty && !(await ask("You have unsaved changes to the content. Leave this tab anyway? They stay here until you save or switch lessons."))) return; setMsg(null); setTab(t); }} />
       <Notice msg={msg} />
       {conflict && (
-        <div role="alert" style={{ ...S.box, borderColor: C.bad, marginBottom: 12 }}>
+        <div role="alert" className="lms-box" style={{ borderColor: C.bad, marginBottom: 12 }}>
           <p style={{ margin: "0 0 8px" }}>Someone else saved this lesson after you opened it. Your unsaved changes were NOT saved, and nothing was overwritten.</p>
-          <button type="button" style={S.btnPrimary} onClick={() => { if (window.confirm("Reload the latest version? Your unsaved changes in this lesson will be lost.")) load(); }}>Reload latest</button>
+          <button type="button" className="dc-btn dc-btn-primary" onClick={async () => { if ((await ask("Reload the latest version? Your unsaved changes in this lesson will be lost."))) load(); }}>Reload latest</button>
         </div>
       )}
 
@@ -89,7 +90,7 @@ export default function LessonEditor({ courseId, lessonId, lessons, onListChange
           <BlockEditorList courseId={courseId} blocks={blocks} setBlocks={editBlocks} setMsg={setMsg} />
           {problems.length > 0 && <ul style={{ color: C.warn, fontSize: 13, paddingLeft: 18 }}>{problems.slice(0, 3).map((p) => <li key={p}>{p}</li>)}</ul>}
           <div style={{ position: "sticky", bottom: 0, background: C.card, padding: "10px 0", marginTop: 14, borderTop: `1px solid ${C.border}`, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-            <button type="button" style={S.btnPrimary} disabled={saving || !dirty || conflict} onClick={saveContent}>{saving ? "Saving…" : "Save content"}</button>
+            <button type="button" className="dc-btn dc-btn-primary" disabled={saving || !dirty || conflict} onClick={saveContent}>{saving ? "Saving…" : "Save content"}</button>
             <span aria-live="polite" style={{ fontSize: 13, color: dirty ? C.warn : C.ok }}>{dirty ? "Unsaved changes" : "All changes saved"}</span>
           </div>
         </>
@@ -122,18 +123,18 @@ function Settings({ lesson, lessons, base, patch, saving, setMsg }) {
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
-      <form onSubmit={saveDetails} style={S.box} aria-label="Lesson details">
+      <form onSubmit={saveDetails} className="lms-box" aria-label="Lesson details">
         <h3 style={{ margin: 0, fontSize: 16 }}>Details</h3>
-        <label style={S.label} htmlFor="ls-title">Title</label>
-        <input id="ls-title" required maxLength={200} value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} style={{ ...S.input, width: "100%" }} />
-        <label style={S.label} htmlFor="ls-sum">Short summary (optional)</label>
-        <textarea id="ls-sum" rows={2} maxLength={1000} value={d.summary} onChange={(e) => setD({ ...d, summary: e.target.value })} style={{ ...S.input, width: "100%" }} />
-        <label style={S.label} htmlFor="ls-min">Estimated time in minutes (optional)</label>
-        <input id="ls-min" type="number" min={1} max={600} value={d.minutes} onChange={(e) => setD({ ...d, minutes: e.target.value })} style={{ ...S.input, width: 120 }} />
-        <div style={{ marginTop: 12 }}><button type="submit" style={S.btnPrimary} disabled={saving}>Save details</button></div>
+        <label className="lms-label" htmlFor="ls-title">Title</label>
+        <input id="ls-title" required maxLength={200} value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} className="dc-input" style={{ width: "100%" }} />
+        <label className="lms-label" htmlFor="ls-sum">Short summary (optional)</label>
+        <textarea id="ls-sum" rows={2} maxLength={1000} value={d.summary} onChange={(e) => setD({ ...d, summary: e.target.value })} className="dc-input dc-textarea" style={{ width: "100%" }} />
+        <label className="lms-label" htmlFor="ls-min">Estimated time in minutes (optional)</label>
+        <input id="ls-min" type="number" min={1} max={600} value={d.minutes} onChange={(e) => setD({ ...d, minutes: e.target.value })} className="dc-input" style={{ width: 120 }} />
+        <div style={{ marginTop: 12 }}><button type="submit" className="dc-btn dc-btn-primary" disabled={saving}>Save details</button></div>
       </form>
 
-      <form onSubmit={saveVis} style={S.box} aria-label="Who can see this lesson">
+      <form onSubmit={saveVis} className="lms-box" aria-label="Who can see this lesson">
         <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
           <legend style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Who can see this lesson</legend>
           {[["draft", "Draft: only staff can see it"], ["published", "Published: students can see it now"], ["scheduled", "Scheduled: students see it from a date"]].map(([v, t]) => (
@@ -143,14 +144,14 @@ function Settings({ lesson, lessons, base, patch, saving, setMsg }) {
           ))}
         </fieldset>
         {vis === "scheduled" && (
-          <div><label style={S.label} htmlFor="ls-when">Date and time (your local time)</label>
-            <input id="ls-when" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} style={S.input} /></div>
+          <div><label className="lms-label" htmlFor="ls-when">Date and time (your local time)</label>
+            <input id="ls-when" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="dc-input" /></div>
         )}
         <p style={{ fontSize: 13, color: C.muted }}>Students also need the course itself to be published.{lesson.status === "published" && lesson.publishAt && !lesson.visibleToStudents ? ` Currently scheduled for ${fmt(lesson.publishAt)}.` : ""}</p>
-        <button type="submit" style={S.btnPrimary} disabled={saving}>Save visibility</button>
+        <button type="submit" className="dc-btn dc-btn-primary" disabled={saving}>Save visibility</button>
       </form>
 
-      <form onSubmit={saveRule} style={S.box} aria-label="Completion rule">
+      <form onSubmit={saveRule} className="lms-box" aria-label="Completion rule">
         <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
           <legend style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>When is this lesson complete?</legend>
           {[["view", "As soon as the student opens it"], ["mark_complete", "When the student presses “Mark complete”"], ["min_time", "After a minimum time spent on the lesson"]].map(([v, t]) => (
@@ -160,10 +161,10 @@ function Settings({ lesson, lessons, base, patch, saving, setMsg }) {
           ))}
         </fieldset>
         {cr === "min_time" && (
-          <div><label style={S.label} htmlFor="ls-mm">Minimum minutes (1-240)</label>
-            <input id="ls-mm" type="number" required min={1} max={240} value={mins} onChange={(e) => setMins(e.target.value)} style={{ ...S.input, width: 120 }} /></div>
+          <div><label className="lms-label" htmlFor="ls-mm">Minimum minutes (1-240)</label>
+            <input id="ls-mm" type="number" required min={1} max={240} value={mins} onChange={(e) => setMins(e.target.value)} className="dc-input" style={{ width: 120 }} /></div>
         )}
-        <div style={{ marginTop: 12 }}><button type="submit" style={S.btnPrimary} disabled={saving}>Save rule</button></div>
+        <div style={{ marginTop: 12 }}><button type="submit" className="dc-btn dc-btn-primary" disabled={saving}>Save rule</button></div>
       </form>
 
       <Prerequisites base={base} lessonId={lesson.id} lessons={lessons} setMsg={setMsg} />
@@ -187,7 +188,7 @@ function Prerequisites({ base, lessonId, lessons, setMsg }) {
     catch (e) { setMsg({ ok: false, text: errText(e) }); } finally { setBusy(false); }
   };
   return (
-    <section style={S.box} aria-label="Prerequisites">
+    <section className="lms-box" aria-label="Prerequisites">
       <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>Prerequisites</h3>
       <p style={{ margin: "0 0 8px", fontSize: 13, color: C.muted }}>Students must complete the ticked lessons before this one opens (up to 10).</p>
       {ids === null ? <Skeleton rows={1} /> : others.length === 0 ? <p style={{ color: C.muted, fontSize: 14 }}>There are no other lessons in this course yet.</p> : (
@@ -199,13 +200,14 @@ function Prerequisites({ base, lessonId, lessons, setMsg }) {
           ))}
         </div>
       )}
-      {ids && others.length > 0 && <div style={{ marginTop: 10 }}><button type="button" style={S.btnPrimary} disabled={busy || ids.size > 10} onClick={save}>Save prerequisites</button>{ids.size > 10 && <span role="alert" style={{ marginLeft: 10, fontSize: 13, color: C.bad }}>Choose at most 10.</span>}</div>}
+      {ids && others.length > 0 && <div style={{ marginTop: 10 }}><button type="button" className="dc-btn dc-btn-primary" disabled={busy || ids.size > 10} onClick={save}>Save prerequisites</button>{ids.size > 10 && <span role="alert" style={{ marginLeft: 10, fontSize: 13, color: C.bad }}>Choose at most 10.</span>}</div>}
     </section>
   );
 }
 
 /* ---------------------------------- history -------------------------------- */
 function History({ base, version, dirty, setMsg, onRestored }) {
+  const ask = useAsk();
   const [list, setList] = useState(null);
   const [busy, setBusy] = useState(null);
   useEffect(() => {
@@ -216,7 +218,7 @@ function History({ base, version, dirty, setMsg, onRestored }) {
 
   const restore = async (n) => {
     if (dirty) { setMsg({ ok: false, text: "Save or discard your current changes first, then restore." }); return; }
-    if (!window.confirm(`Restore version ${n}? The current text is kept in history, so you can go back.`)) return;
+    if (!(await ask(`Restore version ${n}? The current text is kept in history, so you can go back.`))) return;
     setBusy(n); setMsg(null);
     try { const r = await API.post(`${base}/versions/${n}/restore`, { baseVersion: version }); onRestored(r.data); }
     catch (e) { setMsg({ ok: false, text: errText(e, "Could not restore.") }); } finally { setBusy(null); }
@@ -226,9 +228,9 @@ function History({ base, version, dirty, setMsg, onRestored }) {
   return (
     <ul style={{ padding: 0, margin: 0, display: "grid", gap: 8 }}>
       {list.map((v, i) => (
-        <li key={v.versionNo} style={{ ...S.box, listStyle: "none", display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <li key={v.versionNo} className="lms-box" style={{ listStyle: "none", display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <div><strong>Version {v.versionNo}</strong>{i === 0 ? " (latest)" : ""}<div style={{ fontSize: 13, color: C.muted }}>{fmt(v.createdAt)}{v.label ? ` · ${v.label}` : ""}</div></div>
-          {i > 0 && <button type="button" style={S.btn} disabled={busy !== null} onClick={() => restore(v.versionNo)}>{busy === v.versionNo ? "Restoring…" : "Restore this version"}</button>}
+          {i > 0 && <button type="button" className="dc-btn dc-btn-secondary" disabled={busy !== null} onClick={() => restore(v.versionNo)}>{busy === v.versionNo ? "Restoring…" : "Restore this version"}</button>}
         </li>
       ))}
     </ul>
@@ -249,7 +251,7 @@ function Preview({ base, dirty }) {
   const p = data.preview || {};
   return (
     <div>
-      <p style={{ ...S.box, fontSize: 14, margin: "0 0 12px" }}>
+      <p className="lms-box" style={{ fontSize: 14, margin: "0 0 12px" }}>
         {p.visibleToStudents ? "Students can see this lesson now." : p.status === "published" && p.publishAt ? `Students cannot see it yet: it goes live on ${fmt(p.publishAt)}.` : "Students cannot see this lesson: it is a draft."}
         {dirty ? " This preview shows the last SAVED content, not your unsaved changes." : ""}
       </p>
@@ -259,3 +261,5 @@ function Preview({ base, dirty }) {
     </div>
   );
 }
+
+export default withConfirm(LessonEditor);

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, NavLink, useParams, useSearchParams } from "react-router-dom";
+import { EmptyState } from "../../components/dashboard/DashboardKit";
+import { BookOpen, Lock } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, LmsPage, Notice, Skeleton } from "./lmsKit";
 import { BlockList } from "./BlockView";
 import OfflineStrip from "./OfflineStrip";
 import useOfflineQueue from "../../hooks/useOfflineQueue";
@@ -20,6 +22,8 @@ import { packLessonList, loadPackLesson } from "../../utils/lmsOfflineReader";
 
 const TICK_MS = 30000;
 const STATUS_TEXT = { completed: "Completed", in_progress: "In progress", not_started: "Not started" };
+
+const STU_BACK = { to: "/student/courses", label: "My courses" };
 
 export default function CoursePlayer() {
   const { courseId } = useParams();
@@ -64,10 +68,10 @@ export default function CoursePlayer() {
   const open = (id) => { setMsg(null); setParams({ lesson: String(id) }); };
 
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
-  if (state === "loading") return <div style={S.page}><Skeleton rows={3} /></div>;
-  if (state === "forbidden") return <div style={S.page}><p>You are not enrolled in this course, or it is not available.</p><Link to="/student/courses">Back to my courses</Link></div>;
-  if (state === "netdown") return <div style={S.page}><Notice msg={{ ok: false, text: queue ? "You are offline and no lessons are saved on this device for this course." : "You are offline. Connect to open your lessons." }} /><button type="button" style={S.btn} onClick={loadAll}>Try again</button></div>;
-  if (state === "error") return <div style={S.page}><Notice msg={msg} /><button type="button" style={S.btn} onClick={loadAll}>Try again</button></div>;
+  if (state === "loading") return <LmsPage back={STU_BACK} title="Lessons" Icon={BookOpen}><Skeleton rows={3} /></LmsPage>;
+  if (state === "forbidden") return <LmsPage back={STU_BACK} title="Lessons" Icon={BookOpen}><EmptyState Icon={Lock} title="Not available" desc="You are not enrolled in this course, or it is not available." /></LmsPage>;
+  if (state === "netdown") return <LmsPage back={STU_BACK} title="Lessons" Icon={BookOpen}><Notice msg={{ ok: false, text: queue ? "You are offline and no lessons are saved on this device for this course." : "You are offline. Connect to open your lessons." }} /><button type="button" className="dc-btn dc-btn-secondary" onClick={loadAll}>Try again</button></LmsPage>;
+  if (state === "error") return <LmsPage back={STU_BACK} title="Lessons" Icon={BookOpen}><Notice msg={msg} /><button type="button" className="dc-btn dc-btn-secondary" onClick={loadAll}>Try again</button></LmsPage>;
 
   const resume = prog?.resumeLessonId;
   const idx = flat.findIndex((l) => l.id === lessonId);
@@ -79,9 +83,9 @@ export default function CoursePlayer() {
     return (
       <li key={l.id}>
         <button type="button" onClick={() => open(l.id)} aria-current={l.id === lessonId ? "true" : undefined}
-          style={{ ...S.btn, width: "100%", textAlign: "left", borderColor: l.id === lessonId ? C.accent : C.border, fontWeight: l.id === lessonId ? 700 : 400 }}>
-          {l.title}
-          <span style={{ display: "block", fontSize: 12, color: C.muted, fontWeight: 400 }}>
+          className="lms-nav-item" data-active={String(l.id === lessonId)}>
+          <span className="lms-nav-title">{l.title}</span>
+          <span className="lms-nav-meta">
             {l.locked ? "Locked: finish earlier lessons first" : STATUS_TEXT[st]}{l.estimatedMinutes ? ` · ${l.estimatedMinutes} min` : ""}
           </span>
         </button>
@@ -90,18 +94,17 @@ export default function CoursePlayer() {
   };
 
   return (
-    <div style={S.page}>
-      <p style={{ margin: "0 0 6px", fontSize: 14, display: "flex", gap: 16, flexWrap: "wrap" }}><Link to="/student/courses">← My courses</Link><Link to={`/student/courses/${courseId}/assignments`}>Assignments</Link><Link to={`/student/courses/${courseId}/quizzes`}>Quizzes</Link>{pathsOn && <Link to={`/student/courses/${courseId}/paths`}>Learning paths</Link>}{outcomesOn && <Link to={`/student/courses/${courseId}/outcomes`}>My outcomes</Link>}{discussionsOn && <Link to={`/student/courses/${courseId}/discussions`}>Discussions</Link>}{discussionsOn && <Link to={`/student/courses/${courseId}/peer-review`}>Peer review</Link>}{discussionsOn && <Link to={`/student/courses/${courseId}/help`}>Help</Link>}{queue && <Link to={`/student/courses/${courseId}/offline`}>Offline lessons</Link>}</p>
-      <h1 style={S.h1}>Lessons</h1>
-      {offlineMode && <div role="status" style={{ ...S.box, margin: "8px 0 14px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}><span>Offline: showing lessons saved on this device.</span><button type="button" style={S.btn} onClick={loadAll}>Go online</button></div>}
-      {!offlineMode && <div style={{ ...S.box, margin: "8px 0 14px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+    <LmsPage back={STU_BACK} title="Lessons" Icon={BookOpen}>
+      <nav className="lms-subnav" aria-label="Course sections"><NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/learn`} end>Lessons</NavLink><NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/assignments`}>Assignments</NavLink><NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/quizzes`}>Quizzes</NavLink>{pathsOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/paths`}>Learning paths</NavLink>}{outcomesOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/outcomes`}>My outcomes</NavLink>}{discussionsOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/discussions`}>Discussions</NavLink>}{discussionsOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/peer-review`}>Peer review</NavLink>}{discussionsOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/help`}>Help</NavLink>}{queue && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/offline`}>Offline lessons</NavLink>}</nav>
+      {offlineMode && <div role="status" className="lms-box" style={{ margin: "8px 0 14px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}><span>Offline: showing lessons saved on this device.</span><button type="button" className="dc-btn dc-btn-secondary" onClick={loadAll}>Go online</button></div>}
+      {!offlineMode && <div className="lms-box" style={{ margin: "8px 0 14px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 220px" }}>
           <div style={{ fontSize: 14, marginBottom: 4 }}>{prog.percent}% complete ({prog.completed} of {prog.total} lessons)</div>
           <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={prog.percent} aria-label="Course progress" style={{ height: 8, borderRadius: 999, background: C.border }}>
             <div style={{ height: 8, borderRadius: 999, width: `${prog.percent}%`, background: C.accent }} />
           </div>
         </div>
-        {resume && resume !== lessonId && <button type="button" style={S.btnPrimary} onClick={() => open(resume)}>Continue learning</button>}
+        {resume && resume !== lessonId && <button type="button" className="dc-btn dc-btn-primary" onClick={() => open(resume)}>Continue learning</button>}
       </div>}
       {queue && <OfflineStrip courseId={Number(courseId)} queue={queue} onSynced={refreshProgress} />}
       <Notice msg={msg} />
@@ -122,7 +125,7 @@ export default function CoursePlayer() {
             : <p style={{ color: C.muted }}>{flat.length ? "Choose a lesson to begin." : ""}</p>}
         </main>
       </div>
-    </div>
+    </LmsPage>
   );
 }
 
@@ -205,8 +208,8 @@ function LessonPane({ store, base, courseId, queue, lessonId, prev, next, onOpen
   if (state === "loading") return <Skeleton rows={2} />;
   if (state === "error") return <Notice msg={msg} />;
   if (state === "locked") return (
-    <div style={S.box}>
-      <h2 style={{ margin: "0 0 8px", fontSize: 18 }}>This lesson is locked</h2>
+    <div className="lms-box">
+      <h2 style={{ margin: "0 0 8px" }}>This lesson is locked</h2>
       <p style={{ margin: "0 0 8px" }}>Finish {locked.length > 1 ? "these lessons" : "this lesson"} first:</p>
       <ul style={{ margin: 0, paddingLeft: 18 }}>{locked.map((x) => <li key={x.lessonId ?? x.id}>{x.title}</li>)}</ul>
     </div>
@@ -216,21 +219,21 @@ function LessonPane({ store, base, courseId, queue, lessonId, prev, next, onOpen
   const done = status === "completed";
   return (
     <article>
-      <h2 style={{ margin: "0 0 4px", fontSize: 20 }}>{data.lesson.title}</h2>
+      <h2 style={{ margin: "0 0 4px", fontSize: 18 }}>{data.lesson.title}</h2>
       {data.lesson.summary && <p style={{ color: C.muted, margin: "0 0 12px" }}>{data.lesson.summary}</p>}
       {helpOn && navigator.onLine !== false && <p style={{ margin: "0 0 10px", fontSize: 14 }}><Link to={`/student/courses/${courseId}/help?lessonId=${lessonId}`}>Ask about this lesson</Link></p>}
       <Notice msg={msg} />
       <BlockList blocks={data.blocks} urlMap={urlMap} />
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 20, paddingTop: 14, borderTop: `1px solid ${C.border}` }}>
-        {prev && <button type="button" style={S.btn} disabled={prev.locked} onClick={() => onOpen(prev.id)}>← Previous</button>}
+        {prev && <button type="button" className="dc-btn dc-btn-secondary" disabled={prev.locked} onClick={() => onOpen(prev.id)}>← Previous</button>}
         {done
           ? <span role="status" style={{ color: C.ok, fontWeight: 600 }}>Completed</span>
           : savedHere
             ? <span role="status" style={{ color: C.muted, fontWeight: 600 }}>Saved on this device, waiting to send</span>
           : rule === "view"
             ? <span style={{ color: C.muted, fontSize: 14 }}>This lesson completes when you open it.</span>
-            : <button type="button" style={S.btnPrimary} disabled={busy} onClick={complete}>{busy ? "Saving…" : rule === "min_time" ? "Mark complete (needs minimum time)" : "Mark complete"}</button>}
-        {next && <button type="button" style={S.btn} disabled={next.locked} onClick={() => onOpen(next.id)}>Next →</button>}
+            : <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={complete}>{busy ? "Saving…" : rule === "min_time" ? "Mark complete (needs minimum time)" : "Mark complete"}</button>}
+        {next && <button type="button" className="dc-btn dc-btn-secondary" disabled={next.locked} onClick={() => onOpen(next.id)}>Next →</button>}
       </div>
     </article>
   );

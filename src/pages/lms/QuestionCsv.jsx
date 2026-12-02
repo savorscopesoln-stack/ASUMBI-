@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import API from "../../api";
-import { C, S, errText } from "./lmsUtil";
-import { Notice } from "./lmsUi";
+import { errText } from "./lmsUtil";
+import { C, Notice, useAsk, withConfirm } from "./lmsKit";
 
 /* Question bank CSV import and export (L6.1b UI, S88). Frontend only; mounted inside CourseQuestions.jsx. Backend (flag lms_quizzes + lms.course.manage):
      GET  /lms/questions/export.csv?scope&type&difficulty&subject&topic -> CSV file (the same filters as the list)
@@ -12,7 +12,8 @@ import { Notice } from "./lmsUi";
 const MAX_BYTES = 256 * 1024;
 const SCOPES = { private: "Private (only me)", course: "Course staff / Department", school: "School" };
 
-export default function QuestionCsv({ courseId, filters, onImported }) {
+function QuestionCsv({ courseId, filters, onImported }) {
+  const ask = useAsk();
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -42,7 +43,7 @@ export default function QuestionCsv({ courseId, filters, onImported }) {
   };
   const run = async (dryRun) => {
     if (!csv) { setMsg({ ok: false, text: "Choose a CSV file first." }); return; }
-    if (!dryRun && !window.confirm(`Import these questions as ${SCOPES[scope].toLowerCase()}? If any row has a problem nothing is imported.`)) return;
+    if (!dryRun && !(await ask(`Import these questions as ${SCOPES[scope].toLowerCase()}? If any row has a problem nothing is imported.`))) return;
     setBusy(true); setMsg(null);
     const body = { csv: csv.text, dryRun, scope }; if (scope === "course") body.courseId = Number(courseId);
     try {
@@ -58,24 +59,24 @@ export default function QuestionCsv({ courseId, filters, onImported }) {
   };
   const sm = rep && rep.report && rep.report.summary, failed = (rep && rep.report && rep.report.failed) || [];
   return (
-    <section aria-label="CSV import and export" style={{ ...S.box, marginBottom: 12 }}>
-      <button type="button" style={S.btn} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide CSV import and export" : "CSV import and export"}</button>
+    <section aria-label="CSV import and export" className="lms-box" style={{ marginBottom: 12 }}>
+      <button type="button" className="dc-btn dc-btn-secondary" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide CSV import and export" : "CSV import and export"}</button>
       {open && (
         <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8, maxWidth: 560 }}>
           <Notice msg={msg} />
           <div>
-            <button type="button" style={S.btn} onClick={exportCsv}>Export questions to CSV</button>
+            <button type="button" className="dc-btn dc-btn-secondary" onClick={exportCsv}>Export questions to CSV</button>
             <p style={{ margin: "4px 0 0", fontSize: 12, color: C.muted }}>Uses the filters set below. Feedback on answer options is not exported.</p>
           </div>
           <div>
-            <label style={S.label} htmlFor="csv-file">CSV file to import</label>
+            <label className="lms-label" htmlFor="csv-file">CSV file to import</label>
             <input id="csv-file" ref={fileRef} type="file" accept=".csv,text/csv" onChange={pick} />
             <p style={{ margin: "4px 0 0", fontSize: 12, color: C.muted }}>Needs a header row with type and stem. Up to 150 rows and 256 KB. Export a few questions first to see the format.</p>
           </div>
-          <div><label style={S.label} htmlFor="csv-scope">Save the questions as</label><select id="csv-scope" style={S.input} value={scope} onChange={(e) => { setScope(e.target.value); setRep(null); }}>{Object.entries(SCOPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+          <div><label className="lms-label" htmlFor="csv-scope">Save the questions as</label><select id="csv-scope" className="dc-select" value={scope} onChange={(e) => { setScope(e.target.value); setRep(null); }}>{Object.entries(SCOPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" style={S.btn} disabled={busy} onClick={() => run(true)}>Check file</button>
-            <button type="button" style={S.btnPrimary} disabled={busy} onClick={() => run(false)}>Import questions</button>
+            <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={() => run(true)}>Check file</button>
+            <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={() => run(false)}>Import questions</button>
           </div>
           {sm && (
             <div role="status" aria-live="polite" style={{ fontSize: 14 }}>
@@ -89,3 +90,5 @@ export default function QuestionCsv({ courseId, filters, onImported }) {
     </section>
   );
 }
+
+export default withConfirm(QuestionCsv);
