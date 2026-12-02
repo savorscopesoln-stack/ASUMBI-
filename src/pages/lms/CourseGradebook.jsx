@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { Award, Download, Eye, EyeOff, Plus, Table2 } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Pager, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, LmsPage, Notice, Pager, Skeleton, useAsk, withConfirm } from "./lmsKit";
 
 /* Teacher gradebook screen /teacher/courses/:courseId/gradebook (L7.1c, S79). Frontend only. Backend (flag lms_gradebook; course staff):
      GET   /lms/courses/:id/gradebook?page&pageSize           -> { categories, items, learners:[{studentId,name,admissionNo,grades:{itemId:{points,excused,hidden,hasComment}},percent,...}], total, page, pageSize }
@@ -52,26 +53,26 @@ function GradeForm({ item, learner, onSaved, onCancel, base }) {
     setBusy(false);
   };
   return (
-    <section aria-label="Enter grade" style={{ ...S.box, margin: "12px 0" }}>
-      <h2 style={{ fontSize: 16, margin: "0 0 6px" }}>{learner.name || `Learner ${learner.studentId}`} · {item.title}</h2>
+    <section aria-label="Enter grade" className="lms-box" style={{ margin: "12px 0" }}>
+      <h2 style={{ margin: "0 0 6px" }}>{learner.name || `Learner ${learner.studentId}`} · {item.title}</h2>
       <Notice msg={msg} />
-      <label style={S.label} htmlFor="gr-points">Points (out of {item.maxPoints}; leave empty for not graded)</label>
-      <input id="gr-points" type="number" inputMode="decimal" step="0.01" min="0" max={item.maxPoints} style={{ ...S.input, width: 140 }} value={points} onChange={(e) => setPoints(e.target.value)} />
+      <label className="lms-label" htmlFor="gr-points">Points (out of {item.maxPoints}; leave empty for not graded)</label>
+      <input id="gr-points" type="number" inputMode="decimal" step="0.01" min="0" max={item.maxPoints} className="dc-input" style={{ width: 140 }} value={points} onChange={(e) => setPoints(e.target.value)} />
       <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "10px 0", fontSize: 14 }}>
         <input type="checkbox" checked={excused} onChange={(e) => setExcused(e.target.checked)} /> Excused (left out of the total)
       </label>
-      <label style={S.label} htmlFor="gr-comment">Comment (optional){g && g.hasComment ? ". There is already a comment; leave this empty to keep it." : ""}</label>
-      <textarea id="gr-comment" rows={2} maxLength={1000} style={{ ...S.input, width: "100%" }} value={comment} onChange={(e) => setComment(e.target.value)} />
+      <label className="lms-label" htmlFor="gr-comment">Comment (optional){g && g.hasComment ? ". There is already a comment; leave this empty to keep it." : ""}</label>
+      <textarea id="gr-comment" rows={2} maxLength={1000} className="dc-input dc-textarea" style={{ width: "100%" }} value={comment} onChange={(e) => setComment(e.target.value)} />
       {hadValue && (
         <>
-          <label style={S.label} htmlFor="gr-reason">Reason for changing an entered grade</label>
-          <input id="gr-reason" style={{ ...S.input, width: "100%" }} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <label className="lms-label" htmlFor="gr-reason">Reason for changing an entered grade</label>
+          <input id="gr-reason" className="dc-input" style={{ width: "100%" }} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
         </>
       )}
       <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-        <button type="button" style={S.btnPrimary} disabled={busy} onClick={save}>Save grade</button>
-        <button type="button" style={S.btn} disabled={busy} onClick={onCancel}>Cancel</button>
-        {g && <button type="button" style={S.btn} onClick={showHistory}>Show history</button>}
+        <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={save}>Save grade</button>
+        <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={onCancel}>Cancel</button>
+        {g && <button type="button" className="dc-btn dc-btn-secondary" onClick={showHistory}>Show history</button>}
       </div>
       {hist && (hist.length === 0 ? <p style={{ fontSize: 14, color: C.muted }}>No changes have been recorded for this grade.</p> : (
         <ul aria-label="Grade history" style={{ listStyle: "none", margin: "12px 0 0", padding: 0, fontSize: 13 }}>
@@ -104,35 +105,36 @@ function AddColumn({ base, categories, onSaved, onCancel }) {
     setBusy(false);
   };
   return (
-    <section aria-label="Add column" style={{ ...S.box, margin: "12px 0" }}>
-      <h2 style={{ fontSize: 16, margin: "0 0 6px" }}>New grade column</h2>
+    <section aria-label="Add column" className="lms-box" style={{ margin: "12px 0" }}>
+      <h2 style={{ margin: "0 0 6px" }}>New grade column</h2>
       <Notice msg={msg} />
-      <label style={S.label} htmlFor="col-title">Title</label>
-      <input id="col-title" style={{ ...S.input, width: "100%" }} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
-      <label style={S.label} htmlFor="col-max">Maximum points</label>
-      <input id="col-max" type="number" inputMode="decimal" step="0.01" min="0.01" style={{ ...S.input, width: 140 }} value={maxPoints} onChange={(e) => setMaxPoints(e.target.value)} />
+      <label className="lms-label" htmlFor="col-title">Title</label>
+      <input id="col-title" className="dc-input" style={{ width: "100%" }} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+      <label className="lms-label" htmlFor="col-max">Maximum points</label>
+      <input id="col-max" type="number" inputMode="decimal" step="0.01" min="0.01" className="dc-input" style={{ width: 140 }} value={maxPoints} onChange={(e) => setMaxPoints(e.target.value)} />
       {categories.length > 0 && (
         <>
-          <label style={S.label} htmlFor="col-cat">Category (optional)</label>
-          <select id="col-cat" style={S.input} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+          <label className="lms-label" htmlFor="col-cat">Category (optional)</label>
+          <select id="col-cat" className="dc-select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
             <option value="">No category</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </>
       )}
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        <button type="button" style={S.btnPrimary} disabled={busy} onClick={save}>Add column</button>
-        <button type="button" style={S.btn} disabled={busy} onClick={onCancel}>Cancel</button>
+        <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={save}>Add column</button>
+        <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={onCancel}>Cancel</button>
       </div>
     </section>
   );
 }
 
 function Results({ base, onMsg }) {
+  const ask = useAsk();
   const [out, setOut] = useState(null); // { kind: "preview"|"done", r }
   const [busy, setBusy] = useState(false);
   const run = async (dryRun) => {
-    if (!dryRun && !window.confirm("Send each learner's course total to the school's formal results? Only released columns and visible grades count. Sending again updates the same results.")) return;
+    if (!dryRun && !(await ask("Send each learner's course total to the school's formal results? Only released columns and visible grades count. Sending again updates the same results."))) return;
     setBusy(true); onMsg(null);
     try { const r = await API.post(`${base}/results`, { dryRun }); setOut({ kind: dryRun ? "preview" : "done", r: r.data }); }
     catch (e) { setOut(null); onMsg({ ok: false, text: errText(e, "Could not send the results.") }); }
@@ -140,12 +142,12 @@ function Results({ base, onMsg }) {
   };
   const r = out && out.r;
   return (
-    <section aria-label="Formal results" style={{ ...S.box, marginTop: 20 }}>
-      <h2 style={{ fontSize: 18, margin: "0 0 6px" }}>Send results to the school records</h2>
+    <section aria-label="Formal results" className="lms-box" style={{ marginTop: 20 }}>
+      <h2 style={{ margin: "0 0 6px" }}>Send results to the school records</h2>
       <p style={{ margin: "0 0 10px", fontSize: 14, color: C.muted }}>Sends each learner's course total as a mark out of 100. Preview first to see who is included.</p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button type="button" style={S.btn} disabled={busy} onClick={() => run(true)}>Preview</button>
-        <button type="button" style={S.btnPrimary} disabled={busy} onClick={() => run(false)}>Send results</button>
+        <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={() => run(true)}>Preview</button>
+        <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={() => run(false)}>Send results</button>
       </div>
       {r && (
         <div role="status" style={{ marginTop: 12, fontSize: 14 }}>
@@ -159,6 +161,7 @@ function Results({ base, onMsg }) {
 }
 
 function Manage({ base, categories, items, onChanged, onMsg }) {
+  const ask = useAsk();
   const [form, setForm] = useState(null); // { kind: "cat"|"item", id|null, ...fields }
   const [busy, setBusy] = useState(false);
   const [fmsg, setFmsg] = useState(null);
@@ -189,70 +192,70 @@ function Manage({ base, categories, items, onChanged, onMsg }) {
     setBusy(false);
   };
   const del = async (kind, row, label) => {
-    if (!window.confirm(`Delete ${kind === "cat" ? "the category" : "the column"} "${label}"?`)) return;
+    if (!(await ask(`Delete ${kind === "cat" ? "the category" : "the column"} "${label}"?`))) return;
     try { await API.delete(`${base}/${kind === "cat" ? "categories" : "items"}/${row.id}`); onMsg({ ok: true, text: kind === "cat" ? "Category deleted." : "Column deleted." }); onChanged(); }
     catch (e) { onMsg({ ok: false, text: errText(e, "Could not delete.") }); }
   };
-  const li = { ...S.box, display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "center", padding: 10 };
+  const li = { display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "center", padding: "10px 14px" };
   return (
     <section aria-label="Manage gradebook" style={{ marginTop: 20 }}>
-      <h2 style={{ fontSize: 18, margin: "0 0 8px" }}>Categories and columns</h2>
+      <h2 style={{ margin: "0 0 8px" }}>Categories and columns</h2>
       {form && (
-        <div style={{ ...S.box, marginBottom: 12 }} role="group" aria-label={form.kind === "cat" ? "Category form" : "Column form"}>
+        <div className="lms-box" style={{ marginBottom: 12 }} role="group" aria-label={form.kind === "cat" ? "Category form" : "Column form"}>
           <Notice msg={fmsg} />
           {form.kind === "cat" ? (
             <>
-              <label style={S.label} htmlFor="mc-name">Category name</label>
-              <input id="mc-name" style={{ ...S.input, width: "100%" }} maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              <label style={S.label} htmlFor="mc-weight">Weight (0 to 100)</label>
-              <input id="mc-weight" type="number" step="0.01" min="0" max="100" style={{ ...S.input, width: 120 }} value={form.weight} onChange={(e) => setForm({ ...form, weight: e.target.value })} />
-              <label style={S.label} htmlFor="mc-drop">Drop the lowest this many grades</label>
-              <input id="mc-drop" type="number" step="1" min="0" max="20" style={{ ...S.input, width: 120 }} value={form.dropLowest} onChange={(e) => setForm({ ...form, dropLowest: e.target.value })} />
+              <label className="lms-label" htmlFor="mc-name">Category name</label>
+              <input id="mc-name" className="dc-input" style={{ width: "100%" }} maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <label className="lms-label" htmlFor="mc-weight">Weight (0 to 100)</label>
+              <input id="mc-weight" type="number" step="0.01" min="0" max="100" className="dc-input" style={{ width: 120 }} value={form.weight} onChange={(e) => setForm({ ...form, weight: e.target.value })} />
+              <label className="lms-label" htmlFor="mc-drop">Drop the lowest this many grades</label>
+              <input id="mc-drop" type="number" step="1" min="0" max="20" className="dc-input" style={{ width: 120 }} value={form.dropLowest} onChange={(e) => setForm({ ...form, dropLowest: e.target.value })} />
             </>
           ) : (
             <>
-              <label style={S.label} htmlFor="mi-title">Column title</label>
-              <input id="mi-title" style={{ ...S.input, width: "100%" }} maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-              <label style={S.label} htmlFor="mi-max">Maximum points{form.linked ? " (follows the linked assignment or quiz)" : ""}</label>
-              <input id="mi-max" type="number" step="0.01" min="0.01" disabled={form.linked} style={{ ...S.input, width: 140 }} value={form.maxPoints} onChange={(e) => setForm({ ...form, maxPoints: e.target.value })} />
-              <label style={S.label} htmlFor="mi-weight">Weight</label>
-              <input id="mi-weight" type="number" step="0.01" min="0" style={{ ...S.input, width: 120 }} value={form.weight} onChange={(e) => setForm({ ...form, weight: e.target.value })} />
-              <label style={S.label} htmlFor="mi-cat">Category</label>
-              <select id="mi-cat" style={S.input} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
+              <label className="lms-label" htmlFor="mi-title">Column title</label>
+              <input id="mi-title" className="dc-input" style={{ width: "100%" }} maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+              <label className="lms-label" htmlFor="mi-max">Maximum points{form.linked ? " (follows the linked assignment or quiz)" : ""}</label>
+              <input id="mi-max" type="number" step="0.01" min="0.01" disabled={form.linked} className="dc-input" style={{ width: 140 }} value={form.maxPoints} onChange={(e) => setForm({ ...form, maxPoints: e.target.value })} />
+              <label className="lms-label" htmlFor="mi-weight">Weight</label>
+              <input id="mi-weight" type="number" step="0.01" min="0" className="dc-input" style={{ width: 120 }} value={form.weight} onChange={(e) => setForm({ ...form, weight: e.target.value })} />
+              <label className="lms-label" htmlFor="mi-cat">Category</label>
+              <select id="mi-cat" className="dc-select" value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
                 <option value="">No category</option>
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </>
           )}
           <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-            <button type="button" style={S.btnPrimary} disabled={busy} onClick={save}>Save</button>
-            <button type="button" style={S.btn} disabled={busy} onClick={() => setForm(null)}>Cancel</button>
+            <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={save}>Save</button>
+            <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={() => setForm(null)}>Cancel</button>
           </div>
         </div>
       )}
-      <h3 style={{ fontSize: 15, margin: "8px 0" }}>Categories</h3>
+      <h3 style={{ margin: "8px 0" }}>Categories</h3>
       {categories.length === 0 ? <p style={{ color: C.muted, fontSize: 14, margin: "0 0 8px" }}>No categories yet. Columns without a category count on their own.</p> : (
         <ul aria-label="Categories" style={{ listStyle: "none", margin: "0 0 8px", padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
           {categories.map((c) => (
-            <li key={c.id} style={li}>
+            <li key={c.id} className="lms-box" style={li}>
               <span><strong>{c.name}</strong> <span style={{ fontSize: 13, color: C.muted }}>· weight {c.weight}{c.dropLowest ? ` · drops lowest ${c.dropLowest}` : ""}</span></span>
               <span style={{ display: "flex", gap: 8 }}>
-                <button type="button" style={S.btn} onClick={() => openCat(c)} aria-label={`Edit category ${c.name}`}>Edit</button>
-                <button type="button" style={S.btn} onClick={() => del("cat", c, c.name)} aria-label={`Delete category ${c.name}`}>Delete</button>
+                <button type="button" className="dc-btn dc-btn-secondary" onClick={() => openCat(c)} aria-label={`Edit category ${c.name}`}>Edit</button>
+                <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" onClick={() => del("cat", c, c.name)} aria-label={`Delete category ${c.name}`}>Delete</button>
               </span>
             </li>
           ))}
         </ul>
       )}
-      <button type="button" style={S.btn} onClick={() => openCat(null)}>Add category</button>
-      <h3 style={{ fontSize: 15, margin: "16px 0 8px" }}>Columns</h3>
+      <button type="button" className="dc-btn dc-btn-secondary" onClick={() => openCat(null)}>Add category</button>
+      <h3 style={{ margin: "16px 0 8px" }}>Columns</h3>
       <ul aria-label="Columns" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
         {items.map((i) => (
-          <li key={i.id} style={li}>
+          <li key={i.id} className="lms-box" style={li}>
             <span><strong>{i.title}</strong> <span style={{ fontSize: 13, color: C.muted }}>· out of {i.maxPoints} · weight {i.weight}{i.sourceType !== "manual" ? ` · linked ${i.sourceType}` : ""}</span></span>
             <span style={{ display: "flex", gap: 8 }}>
-              <button type="button" style={S.btn} onClick={() => openItem(i)} aria-label={`Edit column ${i.title}`}>Edit</button>
-              <button type="button" style={S.btn} onClick={() => del("item", i, i.title)} aria-label={`Delete column ${i.title}`}>Delete</button>
+              <button type="button" className="dc-btn dc-btn-secondary" onClick={() => openItem(i)} aria-label={`Edit column ${i.title}`}>Edit</button>
+              <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" onClick={() => del("item", i, i.title)} aria-label={`Delete column ${i.title}`}>Delete</button>
             </span>
           </li>
         ))}
@@ -261,7 +264,7 @@ function Manage({ base, categories, items, onChanged, onMsg }) {
   );
 }
 
-export default function CourseGradebook() {
+function CourseGradebook() {
   const { courseId } = useParams();
   const base = `/lms/courses/${courseId}/gradebook`;
   const [state, setState] = useState("loading"); // loading | ready | error | unlicensed
@@ -305,47 +308,48 @@ export default function CourseGradebook() {
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   const catName = (id) => (data.categories.find((c) => c.id === id) || {}).name;
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>Gradebook</h1>
-      <p style={S.sub}>Grades for every enrolled learner. A column is hidden from learners until you release it.</p>
-      <p style={{ margin: "0 0 10px" }}><Link to={`/teacher/courses/${courseId}/certificates`} style={{ fontSize: 14 }}>Certificates and badges</Link></p>
+    <LmsPage title="Gradebook" desc="Grades for every enrolled learner. A column is hidden from learners until you release it." Icon={Table2}
+      actions={<Link className="dc-btn dc-btn-secondary" to={`/teacher/courses/${courseId}/certificates`}><Award size={15} />Certificates and badges</Link>}>
       {state === "loading" ? <Skeleton /> : state === "error" ? (
-        <><Notice msg={msg} /><button type="button" style={S.btn} onClick={retry}>Try again</button></>
+        <><Notice msg={msg} /><button type="button" className="dc-btn dc-btn-secondary" onClick={retry}>Try again</button></>
       ) : (
         <>
           <Notice msg={msg} />
           {adding && <AddColumn base={base} categories={data.categories} onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); setMsg({ ok: true, text: "Column added." }); setTick((t) => t + 1); }} />}
           {edit && <GradeForm base={base} item={edit.item} learner={edit.learner} onCancel={() => setEdit(null)} onSaved={() => { setEdit(null); setMsg({ ok: true, text: "Grade saved." }); setTick((t) => t + 1); }} />}
-          {!adding && <div style={{ marginBottom: 12, display: "flex", gap: 8, flexWrap: "wrap" }}><button type="button" style={S.btnPrimary} onClick={() => { setMsg(null); setAdding(true); }}>Add column</button><button type="button" style={S.btn} onClick={exportCsv}>Export CSV</button></div>}
+          {!adding && <div style={{ marginBottom: 12, display: "flex", gap: 8, flexWrap: "wrap" }}><button type="button" className="dc-btn dc-btn-primary" onClick={() => { setMsg(null); setAdding(true); }}><Plus size={15} />Add column</button><button type="button" className="dc-btn dc-btn-secondary" onClick={exportCsv}><Download size={15} />Export CSV</button></div>}
           {data.learners.length === 0 ? <p style={{ color: C.muted, fontSize: 14 }}>No learners are enrolled in this course yet.</p> : (
-            <div style={{ overflowX: "auto", border: `1px solid ${C.border}`, borderRadius: 12 }}>
-              <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 14 }} aria-label="Gradebook">
+            <div className="dc-table-wrap lms-table-wrap lms-gb">
+              <table className="dc-table" aria-label="Gradebook">
                 <thead>
                   <tr>
-                    <th scope="col" style={{ textAlign: "left", padding: 8, position: "sticky", left: 0, background: C.card }}>Learner</th>
+                    <th scope="col" className="lms-sticky">Learner</th>
                     {data.items.map((i) => (
-                      <th key={i.id} scope="col" style={{ padding: 8, textAlign: "center", minWidth: 110, verticalAlign: "top" }}>
-                        <div>{i.title}</div>
-                        <div style={{ fontSize: 12, fontWeight: 400, color: C.muted }}>out of {i.maxPoints}{i.categoryId && catName(i.categoryId) ? ` · ${catName(i.categoryId)}` : ""}</div>
-                        <button type="button" style={{ ...S.btn, minHeight: 32, padding: "2px 8px", fontSize: 12, marginTop: 4 }} onClick={() => toggleRelease(i)} aria-label={`${i.released ? "Hide" : "Release"} ${i.title}`}>{i.released ? "Released" : "Hidden"}</button>
+                      <th key={i.id} scope="col" className="lms-gb-col">
+                        <div className="lms-gb-title">{i.title}</div>
+                        <div className="lms-gb-meta">out of {i.maxPoints}{i.categoryId && catName(i.categoryId) ? ` · ${catName(i.categoryId)}` : ""}</div>
+                        <button type="button" className="lms-chip-btn" data-on={String(!!i.released)} onClick={() => toggleRelease(i)} aria-label={`${i.released ? "Hide" : "Release"} ${i.title}`}>
+                          {i.released ? <Eye size={12} /> : <EyeOff size={12} />}{i.released ? "Released" : "Hidden"}
+                        </button>
                       </th>
                     ))}
-                    <th scope="col" style={{ padding: 8, textAlign: "center" }}>Total</th>
+                    <th scope="col" className="lms-gb-col">Total</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.learners.map((l) => (
-                    <tr key={l.studentId} style={{ borderTop: `1px solid ${C.border}` }}>
-                      <th scope="row" style={{ textAlign: "left", padding: 8, position: "sticky", left: 0, background: C.card, fontWeight: 600 }}>
-                        {l.name || `Learner ${l.studentId}`}{l.admissionNo ? <span style={{ fontWeight: 400, color: C.muted }}> · {l.admissionNo}</span> : null}
+                    <tr key={l.studentId}>
+                      <th scope="row" className="lms-sticky">
+                        <span className="lms-gb-name">{l.name || `Learner ${l.studentId}`}</span>
+                        {l.admissionNo ? <span className="lms-gb-adm">{l.admissionNo}</span> : null}
                       </th>
                       {data.items.map((i) => (
-                        <td key={i.id} style={{ padding: 4, textAlign: "center" }}>
-                          <button type="button" style={{ ...S.btn, minWidth: 56, padding: "4px 8px" }} onClick={() => { setMsg(null); setEdit({ item: i, learner: l }); }}
+                        <td key={i.id} className="lms-gb-cell">
+                          <button type="button" className="lms-cell-btn" onClick={() => { setMsg(null); setEdit({ item: i, learner: l }); }}
                             aria-label={`Grade for ${l.name || l.studentId}, ${i.title}: ${cellText(l.grades[i.id])}`}>{cellText(l.grades[i.id])}</button>
                         </td>
                       ))}
-                      <td style={{ padding: 8, textAlign: "center", fontWeight: 600 }}>{pct(l.percent)}</td>
+                      <td className="lms-gb-cell lms-gb-total">{pct(l.percent)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -358,6 +362,8 @@ export default function CourseGradebook() {
           <Manage base={base} categories={data.categories} items={data.items} onChanged={() => setTick((t) => t + 1)} onMsg={setMsg} />
         </>
       )}
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(CourseGradebook);

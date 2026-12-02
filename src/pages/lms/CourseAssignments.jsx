@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ClipboardList } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Pager, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, LmsPage, Notice, Pager, Skeleton, useAsk, withConfirm } from "./lmsKit";
 import AssignmentExtensions from "./AssignmentExtensions";
 import AssignmentGradeRelease from "./AssignmentGradeRelease";
 import AssignmentAttachments from "./AssignmentAttachments";
@@ -20,7 +21,6 @@ import AssignmentAttachments from "./AssignmentAttachments";
    GRADE RELEASE (S106): AssignmentGradeRelease.jsx (return all now, schedule for everyone, release times for single learners). */
 
 const PS = 20;
-const ask = (t) => (typeof window !== "undefined" && typeof window.confirm === "function" ? window.confirm(t) : true);
 const pad = (n) => String(n).padStart(2, "0");
 const toLocal = (iso) => { const d = iso ? new Date(iso) : null; return d && !Number.isNaN(d.getTime()) ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}` : ""; };
 const toIso = (v) => (v ? new Date(v).toISOString() : null);
@@ -44,6 +44,7 @@ const wire = (k, v) => {
 };
 
 function Editor({ courseId, item, busy, onSave, onCancel }) {
+  const ask = useAsk();
   const [f, setF] = useState(item ? fromItem(item) : BLANK), [dirty, setDirty] = useState(false);
   const set = (k, v) => { setF((x) => ({ ...x, [k]: v })); setDirty(true); };
   const group = f.workMode === "group";
@@ -64,59 +65,60 @@ function Editor({ courseId, item, busy, onSave, onCancel }) {
   };
   const row = { display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" };
   return (
-    <form aria-label={item ? "Edit assignment" : "New assignment"} onSubmit={submit} style={{ ...S.box, margin: "0 0 12px" }}>
-      <h2 style={{ fontSize: 16, margin: "0 0 4px" }}>{item ? "Edit assignment" : "New assignment"}</h2>
-      <label style={S.label} htmlFor="as-t">Title</label>
-      <input id="as-t" style={{ ...S.input, width: "100%" }} maxLength={200} value={f.title} onChange={(e) => set("title", e.target.value)} />
-      <label style={S.label} htmlFor="as-i">Instructions (plain text)</label>
-      <textarea id="as-i" rows={5} maxLength={8000} style={{ ...S.input, width: "100%" }} value={f.instructions} onChange={(e) => set("instructions", e.target.value)} />
+    <form aria-label={item ? "Edit assignment" : "New assignment"} onSubmit={submit} className="lms-box" style={{ margin: "0 0 12px" }}>
+      <h2 style={{ margin: "0 0 4px" }}>{item ? "Edit assignment" : "New assignment"}</h2>
+      <label className="lms-label" htmlFor="as-t">Title</label>
+      <input id="as-t" className="dc-input" style={{ width: "100%" }} maxLength={200} value={f.title} onChange={(e) => set("title", e.target.value)} />
+      <label className="lms-label" htmlFor="as-i">Instructions (plain text)</label>
+      <textarea id="as-i" rows={5} maxLength={8000} className="dc-input dc-textarea" style={{ width: "100%" }} value={f.instructions} onChange={(e) => set("instructions", e.target.value)} />
       <div style={row}>
-        <div><label style={S.label} htmlFor="as-wm">Work</label>
-          <select id="as-wm" style={S.input} value={f.workMode} onChange={(e) => set("workMode", e.target.value)}><option value="individual">Each learner on their own</option><option value="group">By group</option></select></div>
-        <div><label style={S.label} htmlFor="as-st">Hand in as</label>
-          <select id="as-st" style={S.input} disabled={group} value={group ? "text" : f.submissionType} onChange={(e) => set("submissionType", e.target.value)}><option value="text">Text</option><option value="files">Files</option><option value="both">Text or files</option></select></div>
-        <div><label style={S.label} htmlFor="as-ma">Attempts (1-10)</label>
-          <input id="as-ma" type="number" min={1} max={10} style={{ ...S.input, width: 90 }} disabled={group} value={group ? "1" : f.maxAttempts} onChange={(e) => set("maxAttempts", e.target.value)} /></div>
-        <div><label style={S.label} htmlFor="as-mp">Points (1-1000)</label>
-          <input id="as-mp" type="number" min={1} max={1000} step="0.01" style={{ ...S.input, width: 110 }} value={f.maxPoints} onChange={(e) => set("maxPoints", e.target.value)} /></div>
+        <div><label className="lms-label" htmlFor="as-wm">Work</label>
+          <select id="as-wm" className="dc-select" value={f.workMode} onChange={(e) => set("workMode", e.target.value)}><option value="individual">Each learner on their own</option><option value="group">By group</option></select></div>
+        <div><label className="lms-label" htmlFor="as-st">Hand in as</label>
+          <select id="as-st" className="dc-select" disabled={group} value={group ? "text" : f.submissionType} onChange={(e) => set("submissionType", e.target.value)}><option value="text">Text</option><option value="files">Files</option><option value="both">Text or files</option></select></div>
+        <div><label className="lms-label" htmlFor="as-ma">Attempts (1-10)</label>
+          <input id="as-ma" type="number" min={1} max={10} className="dc-input" style={{ width: 90 }} disabled={group} value={group ? "1" : f.maxAttempts} onChange={(e) => set("maxAttempts", e.target.value)} /></div>
+        <div><label className="lms-label" htmlFor="as-mp">Points (1-1000)</label>
+          <input id="as-mp" type="number" min={1} max={1000} step="0.01" className="dc-input" style={{ width: 110 }} value={f.maxPoints} onChange={(e) => set("maxPoints", e.target.value)} /></div>
       </div>
       {group && <p style={{ fontSize: 13, color: C.muted, margin: "6px 0 0" }}>Group work is handed in once per group, as text, with one attempt.</p>}
       {files && (
         <div style={row} data-testid="file-rules">
-          <div style={{ flex: "1 1 240px" }}><label style={S.label} htmlFor="as-ex">Allowed file types (empty = school list)</label>
-            <input id="as-ex" style={{ ...S.input, width: "100%" }} placeholder="pdf, docx, jpg" aria-invalid={!!extErr} aria-describedby={extErr ? "as-ex-e" : undefined} value={f.allowedExtensions} onChange={(e) => set("allowedExtensions", e.target.value)} />
+          <div style={{ flex: "1 1 240px" }}><label className="lms-label" htmlFor="as-ex">Allowed file types (empty = school list)</label>
+            <input id="as-ex" className="dc-input" style={{ width: "100%" }} placeholder="pdf, docx, jpg" aria-invalid={!!extErr} aria-describedby={extErr ? "as-ex-e" : undefined} value={f.allowedExtensions} onChange={(e) => set("allowedExtensions", e.target.value)} />
             {extErr && <div id="as-ex-e" role="alert" style={{ fontSize: 13, color: C.bad }}>{extErr}</div>}</div>
-          <div><label style={S.label} htmlFor="as-mb">Max size per file, MB</label>
-            <input id="as-mb" inputMode="numeric" style={{ ...S.input, width: 110 }} placeholder="School limit" aria-invalid={!!mbErr} aria-describedby={mbErr ? "as-mb-e" : undefined} value={f.maxFileMb} onChange={(e) => set("maxFileMb", e.target.value)} />
+          <div><label className="lms-label" htmlFor="as-mb">Max size per file, MB</label>
+            <input id="as-mb" inputMode="numeric" className="dc-input" style={{ width: 110 }} placeholder="School limit" aria-invalid={!!mbErr} aria-describedby={mbErr ? "as-mb-e" : undefined} value={f.maxFileMb} onChange={(e) => set("maxFileMb", e.target.value)} />
             {mbErr && <div id="as-mb-e" role="alert" style={{ fontSize: 13, color: C.bad }}>{mbErr}</div>}</div>
-          <div><label style={S.label} htmlFor="as-nf">Max files (1-10)</label>
-            <input id="as-nf" type="number" min={1} max={10} style={{ ...S.input, width: 90 }} aria-invalid={!!nfErr} aria-describedby={nfErr ? "as-nf-e" : undefined} value={f.maxFiles} onChange={(e) => set("maxFiles", e.target.value)} />
+          <div><label className="lms-label" htmlFor="as-nf">Max files (1-10)</label>
+            <input id="as-nf" type="number" min={1} max={10} className="dc-input" style={{ width: 90 }} aria-invalid={!!nfErr} aria-describedby={nfErr ? "as-nf-e" : undefined} value={f.maxFiles} onChange={(e) => set("maxFiles", e.target.value)} />
             {nfErr && <div id="as-nf-e" role="alert" style={{ fontSize: 13, color: C.bad }}>{nfErr}</div>}</div>
         </div>
       )}
       <div style={row}>
-        <div><label style={S.label} htmlFor="as-af">Opens</label><input id="as-af" type="datetime-local" style={S.input} value={f.availableFrom} onChange={(e) => set("availableFrom", e.target.value)} /></div>
-        <div><label style={S.label} htmlFor="as-du">Due</label><input id="as-du" type="datetime-local" style={S.input} value={f.dueAt} onChange={(e) => set("dueAt", e.target.value)} /></div>
-        <div><label style={S.label} htmlFor="as-co">Final cut-off</label><input id="as-co" type="datetime-local" style={S.input} value={f.cutoffAt} onChange={(e) => set("cutoffAt", e.target.value)} /></div>
+        <div><label className="lms-label" htmlFor="as-af">Opens</label><input id="as-af" type="datetime-local" className="dc-input" value={f.availableFrom} onChange={(e) => set("availableFrom", e.target.value)} /></div>
+        <div><label className="lms-label" htmlFor="as-du">Due</label><input id="as-du" type="datetime-local" className="dc-input" value={f.dueAt} onChange={(e) => set("dueAt", e.target.value)} /></div>
+        <div><label className="lms-label" htmlFor="as-co">Final cut-off</label><input id="as-co" type="datetime-local" className="dc-input" value={f.cutoffAt} onChange={(e) => set("cutoffAt", e.target.value)} /></div>
       </div>
       <div style={row}>
-        <div><label style={S.label} htmlFor="as-lp">Late work</label>
-          <select id="as-lp" style={S.input} value={f.latePolicy} onChange={(e) => set("latePolicy", e.target.value)}><option value="">School default</option><option value="accept">Accept</option><option value="penalise">Accept with a penalty</option><option value="block">Do not accept</option></select></div>
-        {f.latePolicy === "penalise" && <div><label style={S.label} htmlFor="as-pp">Penalty % (0-100)</label><input id="as-pp" type="number" min={0} max={100} style={{ ...S.input, width: 100 }} value={f.latePenaltyPercent} onChange={(e) => set("latePenaltyPercent", e.target.value)} /></div>}
-        <div><label style={S.label} htmlFor="as-sv">Visible to learners</label>
-          <select id="as-sv" style={S.input} value={f.status} onChange={(e) => set("status", e.target.value)}><option value="draft">Draft (hidden)</option><option value="published">Published</option></select></div>
+        <div><label className="lms-label" htmlFor="as-lp">Late work</label>
+          <select id="as-lp" className="dc-select" value={f.latePolicy} onChange={(e) => set("latePolicy", e.target.value)}><option value="">School default</option><option value="accept">Accept</option><option value="penalise">Accept with a penalty</option><option value="block">Do not accept</option></select></div>
+        {f.latePolicy === "penalise" && <div><label className="lms-label" htmlFor="as-pp">Penalty % (0-100)</label><input id="as-pp" type="number" min={0} max={100} className="dc-input" style={{ width: 100 }} value={f.latePenaltyPercent} onChange={(e) => set("latePenaltyPercent", e.target.value)} /></div>}
+        <div><label className="lms-label" htmlFor="as-sv">Visible to learners</label>
+          <select id="as-sv" className="dc-select" value={f.status} onChange={(e) => set("status", e.target.value)}><option value="draft">Draft (hidden)</option><option value="published">Published</option></select></div>
       </div>
       <AssignmentAttachments courseId={courseId} value={f.attachments} onChange={(v) => set("attachments", v)} />
       {dirty && <div role="status" style={{ fontSize: 13, color: C.muted, marginTop: 8 }}>Not saved yet</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-        <button type="submit" style={S.btnPrimary} disabled={busy || !valid}>{item ? "Save changes" : "Create assignment"}</button>
-        <button type="button" style={S.btn} onClick={() => { if (!dirty || ask("Discard your changes?")) onCancel(); }}>Cancel</button>
+        <button type="submit" className="dc-btn dc-btn-primary" disabled={busy || !valid}>{item ? "Save changes" : "Create assignment"}</button>
+        <button type="button" className="dc-btn dc-btn-secondary" onClick={async () => { if (!dirty || (await ask("Discard your changes?"))) onCancel(); }}>Cancel</button>
       </div>
     </form>
   );
 }
 
 function RubricPanel({ courseId, base, a, onClose }) {
+  const ask = useAsk();
   const [st, setSt] = useState("loading"), [cur, setCur] = useState(null), [opts, setOpts] = useState({ items: [], total: 0 }), [pick, setPick] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState(null);
   useEffect(() => {
     let live = true;
@@ -137,7 +139,7 @@ function RubricPanel({ courseId, base, a, onClose }) {
   const changed = pick !== "" && (!cur || String(cur.id) !== pick);
   return (
     <section aria-label={`Rubric for ${a.title}`} style={{ borderTop: `1px solid ${C.border || "#ddd"}`, marginTop: 10, paddingTop: 10 }}>
-      <h3 style={{ fontSize: 15, margin: "0 0 6px" }}>Rubric</h3>
+      <h3 style={{ margin: "0 0 6px" }}>Rubric</h3>
       <Notice msg={msg} />
       {st === "loading" ? <Skeleton rows={1} /> : st === "error" ? null : (
         <>
@@ -146,23 +148,24 @@ function RubricPanel({ courseId, base, a, onClose }) {
             <p style={{ fontSize: 14, color: C.muted, margin: 0 }}>This course has no rubrics yet. <Link to={`/teacher/courses/${courseId}/rubrics`}>Create or copy one on the Rubrics screen</Link>, then come back.</p>
           ) : (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-              <div><label style={S.label} htmlFor={`rb-${a.id}`}>{cur ? "Change to" : "Attach a rubric"}</label>
-                <select id={`rb-${a.id}`} style={S.input} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setMsg(null); }}>
+              <div><label className="lms-label" htmlFor={`rb-${a.id}`}>{cur ? "Change to" : "Attach a rubric"}</label>
+                <select id={`rb-${a.id}`} className="dc-select" value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setMsg(null); }}>
                   <option value="">Choose a rubric…</option>
                   {opts.items.map((r) => <option key={r.id} value={r.id}>{r.title} ({r.criteriaCount} criteria, {r.maxPoints} points)</option>)}
                 </select></div>
-              <button type="button" style={S.btnPrimary} disabled={busy || !changed} onClick={() => put(Number(pick), cur ? "Rubric changed." : "Rubric attached.")}>{cur ? "Change rubric" : "Attach rubric"}</button>
-              {cur && <button type="button" style={S.btn} disabled={busy} onClick={() => { if (ask(`Remove the rubric from "${a.title}"? Marking goes back to a single grade.`)) put(null, "Rubric removed."); }}>Remove rubric</button>}
+              <button type="button" className="dc-btn dc-btn-primary" disabled={busy || !changed} onClick={() => put(Number(pick), cur ? "Rubric changed." : "Rubric attached.")}>{cur ? "Change rubric" : "Attach rubric"}</button>
+              {cur && <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={busy} onClick={async () => { if ((await ask(`Remove the rubric from "${a.title}"? Marking goes back to a single grade.`))) put(null, "Rubric removed."); }}>Remove rubric</button>}
             </div>)}
           {opts.total > opts.items.length && <p style={{ fontSize: 13, color: C.muted, margin: "6px 0 0" }}>Showing the first {opts.items.length} of {opts.total} rubrics.</p>}
           <p style={{ fontSize: 13, color: C.muted, margin: "8px 0 0" }}>The rubric cannot be changed once a learner has handed in work.</p>
         </>)}
-      <div style={{ marginTop: 8 }}><button type="button" style={S.btn} onClick={onClose}>Close rubric</button></div>
+      <div style={{ marginTop: 8 }}><button type="button" className="dc-btn dc-btn-secondary" onClick={onClose}>Close rubric</button></div>
     </section>
   );
 }
 
-export default function CourseAssignments() {
+function CourseAssignments() {
+  const ask = useAsk();
   const { courseId } = useParams();
   const base = `/lms/courses/${courseId}/assignments`;
   const [data, setData] = useState({ items: [], total: 0 }), [page, setPage] = useState(1), [state, setState] = useState("loading"), [msg, setMsg] = useState(null), [busy, setBusy] = useState(false), [edit, setEdit] = useState(null), [rubricFor, setRubricFor] = useState(null), [extFor, setExtFor] = useState(null), [relFor, setRelFor] = useState(null);
@@ -175,26 +178,23 @@ export default function CourseAssignments() {
   const act = async (fn, okText) => { setBusy(true); try { await fn(); setMsg({ ok: true, text: okText }); await load(); return true; } catch (e) { setMsg({ ok: false, text: errText(e, "That did not work. Please try again.") }); return false; } finally { setBusy(false); } };
   const save = async (body) => { const ok = await act(() => (edit === "new" ? API.post(base, body) : API.patch(`${base}/${edit.id}`, body)), edit === "new" ? "Assignment created." : "Assignment saved."); if (ok) setEdit(null); };
   return (
-    <div style={S.page}>
-      <p style={{ margin: "0 0 6px", fontSize: 14 }}><Link to="/teacher/courses">← My courses</Link></p>
-      <h1 style={S.h1}>Assignments</h1>
-      <p style={S.sub}>Learners only see an assignment when it is published and its opening time has passed.</p>
+    <LmsPage title="Assignments" desc="Learners only see an assignment when it is published and its opening time has passed." Icon={ClipboardList}>
       <Notice msg={msg} />
-      {state === "loading" ? <Skeleton /> : state === "error" ? <button type="button" style={S.btn} onClick={() => { setState("loading"); load(); }}>Try again</button> : (
+      {state === "loading" ? <Skeleton /> : state === "error" ? <button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setState("loading"); load(); }}>Try again</button> : (
         <>
-          {edit ? <Editor key={edit === "new" ? "new" : edit.id} courseId={courseId} item={edit === "new" ? null : edit} busy={busy} onSave={save} onCancel={() => setEdit(null)} /> : <p><button type="button" style={S.btnPrimary} onClick={() => { setEdit("new"); setMsg(null); }}>New assignment</button></p>}
+          {edit ? <Editor key={edit === "new" ? "new" : edit.id} courseId={courseId} item={edit === "new" ? null : edit} busy={busy} onSave={save} onCancel={() => setEdit(null)} /> : <p><button type="button" className="dc-btn dc-btn-primary" onClick={() => { setEdit("new"); setMsg(null); }}>New assignment</button></p>}
           {data.items.length === 0 ? <p style={{ color: C.muted }}>No assignments yet.</p> : (
             <ul aria-label="Assignments" style={{ display: "flex", flexDirection: "column", gap: 10, padding: 0, margin: 0 }}>
               {data.items.map((a) => (
-                <li key={a.id} style={{ ...S.box, listStyle: "none" }}>
+                <li key={a.id} className="lms-box" style={{ listStyle: "none" }}>
                   <strong>{a.title}</strong> <span style={{ fontSize: 13, color: C.muted }}>· {a.status === "published" ? "Published" : "Draft"} · {a.workMode === "group" ? "Group" : "Individual"} · {a.maxPoints} points{a.dueAt ? ` · due ${show(a.dueAt)}` : ""}</span>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-                    <button type="button" style={S.btn} disabled={busy} aria-label={`Edit ${a.title}`} onClick={() => { setEdit(a); setMsg(null); }}>Edit</button>
-                    <button type="button" style={S.btn} disabled={busy} aria-label={`${a.status === "published" ? "Unpublish" : "Publish"} ${a.title}`} onClick={() => act(() => API.patch(`${base}/${a.id}`, { status: a.status === "published" ? "draft" : "published" }), a.status === "published" ? "Assignment hidden from learners." : "Assignment published.")}>{a.status === "published" ? "Unpublish" : "Publish"}</button>
-                    <button type="button" style={S.btn} disabled={busy} aria-label={`Rubric for ${a.title}`} aria-expanded={rubricFor === a.id} onClick={() => { setExtFor(null); setRelFor(null); setRubricFor(rubricFor === a.id ? null : a.id); }}>Rubric</button>
-                    <button type="button" style={S.btn} disabled={busy} aria-label={`Extensions for ${a.title}`} aria-expanded={extFor === a.id} onClick={() => { setRubricFor(null); setRelFor(null); setExtFor(extFor === a.id ? null : a.id); }}>Extensions</button>
-                    <button type="button" style={S.btn} disabled={busy} aria-label={`Grade release for ${a.title}`} aria-expanded={relFor === a.id} onClick={() => { setRubricFor(null); setExtFor(null); setRelFor(relFor === a.id ? null : a.id); }}>Grade release</button>
-                    <button type="button" style={S.btn} disabled={busy} aria-label={`Delete ${a.title}`} onClick={() => { if (ask(`Delete the assignment "${a.title}"? This is not possible once learners have handed in work.`)) act(() => API.delete(`${base}/${a.id}`), "Assignment deleted."); }}>Delete</button>
+                    <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} aria-label={`Edit ${a.title}`} onClick={() => { setEdit(a); setMsg(null); }}>Edit</button>
+                    <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} aria-label={`${a.status === "published" ? "Unpublish" : "Publish"} ${a.title}`} onClick={() => act(() => API.patch(`${base}/${a.id}`, { status: a.status === "published" ? "draft" : "published" }), a.status === "published" ? "Assignment hidden from learners." : "Assignment published.")}>{a.status === "published" ? "Unpublish" : "Publish"}</button>
+                    <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} aria-label={`Rubric for ${a.title}`} aria-expanded={rubricFor === a.id} onClick={() => { setExtFor(null); setRelFor(null); setRubricFor(rubricFor === a.id ? null : a.id); }}>Rubric</button>
+                    <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} aria-label={`Extensions for ${a.title}`} aria-expanded={extFor === a.id} onClick={() => { setRubricFor(null); setRelFor(null); setExtFor(extFor === a.id ? null : a.id); }}>Extensions</button>
+                    <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} aria-label={`Grade release for ${a.title}`} aria-expanded={relFor === a.id} onClick={() => { setRubricFor(null); setExtFor(null); setRelFor(relFor === a.id ? null : a.id); }}>Grade release</button>
+                    <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={busy} aria-label={`Delete ${a.title}`} onClick={async () => { if ((await ask(`Delete the assignment "${a.title}"? This is not possible once learners have handed in work.`))) act(() => API.delete(`${base}/${a.id}`), "Assignment deleted."); }}>Delete</button>
                   </div>
                   {rubricFor === a.id && <RubricPanel key={a.id} courseId={courseId} base={base} a={a} onClose={() => setRubricFor(null)} />}
                   {extFor === a.id && <AssignmentExtensions key={a.id} courseId={courseId} base={base} a={a} onClose={() => setExtFor(null)} />}
@@ -203,6 +203,8 @@ export default function CourseAssignments() {
             </ul>)}
           <Pager page={page} pageSize={PS} total={data.total} onPage={setPage} busy={false} />
         </>)}
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(CourseAssignments);

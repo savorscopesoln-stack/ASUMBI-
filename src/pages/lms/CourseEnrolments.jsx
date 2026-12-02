@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { History, Users } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed, useDebounced } from "./lmsUtil";
-import { Notice, Pager, Skeleton, Tabs } from "./lmsUi";
+import { errText, isModuleNotLicensed, useDebounced } from "./lmsUtil";
+import { C, LmsPage, Notice, Pager, Skeleton, Tabs, useAsk, withConfirm } from "./lmsKit";
 import EnrolmentHistory from "./EnrolmentHistory";
 import EnrolmentTransfer from "./EnrolmentTransfer";
 
@@ -35,6 +36,7 @@ function Report({ rep }) {
 }
 
 function AddPanel({ base, onAdded }) {
+  const ask = useAsk();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState("numbers");
   const [numbers, setNumbers] = useState("");
@@ -62,7 +64,7 @@ function AddPanel({ base, onAdded }) {
       if (!csv) { setMsg({ ok: false, text: "Choose a CSV file first." }); return; }
       path = "bulk"; body = { csv: csv.text, dryRun };
     } else { path = "class-list"; body = { dryRun }; if (className.trim()) body.className = className.trim(); }
-    if (!dryRun && !window.confirm(mode !== "class" ? "Enrol these students in this course?" : "Enrol everyone in this class into this course?")) return;
+    if (!dryRun && !(await ask(mode !== "class" ? "Enrol these students in this course?" : "Enrol everyone in this class into this course?"))) return;
     setBusy(true);
     try {
       const r = await API.post(`${base}/${path}`, body); setRep({ dryRun, report: r.data.report || r.data });
@@ -71,29 +73,29 @@ function AddPanel({ base, onAdded }) {
     setBusy(false);
   };
   return (
-    <section aria-label="Add students" style={{ ...S.box, marginBottom: 12 }}>
-      <button type="button" style={S.btn} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide add students" : "Add students"}</button>
+    <section aria-label="Add students" className="lms-box" style={{ marginBottom: 12 }}>
+      <button type="button" className="dc-btn dc-btn-secondary" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide add students" : "Add students"}</button>
       {open && (
         <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8, maxWidth: 520 }}>
           <Notice msg={msg} />
           <Tabs tabs={[["numbers", "By admission number"], ["file", "From a CSV file"], ["class", "A whole class"]]} value={mode} onChange={(m) => { setMode(m); setRep(null); setMsg(null); }} />
           {mode === "numbers" ? (
-            <div><label style={S.label} htmlFor="en-nums">Admission numbers (one per line)</label>
-              <textarea id="en-nums" rows={5} maxLength={20000} style={{ ...S.input, width: "100%" }} value={numbers} onChange={(e) => { setNumbers(e.target.value); setRep(null); }} />
+            <div><label className="lms-label" htmlFor="en-nums">Admission numbers (one per line)</label>
+              <textarea id="en-nums" rows={5} maxLength={20000} className="dc-input dc-textarea" style={{ width: "100%" }} value={numbers} onChange={(e) => { setNumbers(e.target.value); setRep(null); }} />
               <p style={{ margin: "4px 0 0", fontSize: 12, color: C.muted }}>Up to 500 at a time. You can paste a column from a spreadsheet.</p></div>
           ) : mode === "file" ? (
-            <div><label style={S.label} htmlFor="en-file">CSV file</label>
-              <input id="en-file" type="file" accept=".csv,.txt,text/csv,text/plain" style={S.input} onChange={(e) => pickFile(e.target.files?.[0])} />
+            <div><label className="lms-label" htmlFor="en-file">CSV file</label>
+              <input id="en-file" type="file" accept=".csv,.txt,text/csv,text/plain" className="dc-input" onChange={(e) => pickFile(e.target.files?.[0])} />
               {csv && <p style={{ margin: "4px 0 0", fontSize: 13 }}>{csv.name}: {csv.lines} row{csv.lines === 1 ? "" : "s"} ready.</p>}
               <p style={{ margin: "4px 0 0", fontSize: 12, color: C.muted }}>The first row must say admissionNo. Up to 500 rows and 100 KB. Use Check first to see problems line by line.</p></div>
           ) : (
-            <div><label style={S.label} htmlFor="en-class">Class name (optional)</label>
-              <input id="en-class" maxLength={50} style={S.input} value={className} onChange={(e) => { setClassName(e.target.value); setRep(null); }} />
+            <div><label className="lms-label" htmlFor="en-class">Class name (optional)</label>
+              <input id="en-class" maxLength={50} className="dc-input" value={className} onChange={(e) => { setClassName(e.target.value); setRep(null); }} />
               <p style={{ margin: "4px 0 0", fontSize: 12, color: C.muted }}>Leave empty to use this course's own class. Students whose year of study does not match are not added.</p></div>
           )}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" style={S.btn} disabled={busy} onClick={() => run(true)}>Check first</button>
-            <button type="button" style={S.btnPrimary} disabled={busy} onClick={() => run(false)}>Enrol</button>
+            <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={() => run(true)}>Check first</button>
+            <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={() => run(false)}>Enrol</button>
           </div>
           <Report rep={rep} />
         </div>
@@ -102,7 +104,8 @@ function AddPanel({ base, onAdded }) {
   );
 }
 
-export default function CourseEnrolments() {
+function CourseEnrolments() {
+  const ask = useAsk();
   const { courseId } = useParams();
   const base = `/lms/courses/${courseId}/enrolments`;
   const [state, setState] = useState("loading"); // loading | ready | error | unlicensed
@@ -126,8 +129,8 @@ export default function CourseEnrolments() {
   useEffect(() => { load(); }, [load, tick]);
 
   const act = async (s, action) => {
-    const ask = { withdraw: "Withdraw this student from the course? They lose access, and their work is kept.", decline: "Decline this request?", approve: null }[action];
-    if (ask && !window.confirm(ask)) return;
+    const q = { withdraw: "Withdraw this student from the course? They lose access, and their work is kept.", decline: "Decline this request?", approve: null }[action];
+    if (q && !(await ask(q))) return;
     setBusy(true); setMsg(null);
     try { await API.post(`${base}/${s.studentId}/${action}`); setMsg({ ok: true, text: { approve: "Student approved.", decline: "Request declined.", withdraw: "Student withdrawn." }[action] }); setTick((t) => t + 1); }
     catch (e) { setMsg({ ok: false, text: errText(e, "Could not change this student.") }); }
@@ -136,37 +139,36 @@ export default function CourseEnrolments() {
 
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>Enrolments</h1>
-      <p style={{ margin: "0 0 10px" }}><Link to="/teacher/courses" style={{ fontSize: 14 }}>Back to courses</Link></p>
-      <p style={S.sub}>Who is in this course. Students only see the course once they are enrolled, or after they join it themselves from Browse.</p>
+    <LmsPage title="Enrolments" desc="Who is in this course. Students only see the course once they are enrolled, or after they join it themselves from Browse." Icon={Users}
+      actions={<button type="button" className="dc-btn dc-btn-secondary" onClick={() => setHist({ studentId: null })}><History size={15} />Enrolment history</button>}>
       <Notice msg={msg} />
       {tr && <EnrolmentTransfer key={tr.studentId} base={base} fromCourseId={courseId} student={tr} onClose={() => setTr(null)} onDone={(t) => { setTr(null); setMsg({ ok: true, text: t }); setTick((n) => n + 1); }} />}
       {hist && <EnrolmentHistory key={hist.studentId || "all"} base={base} studentId={hist.studentId} nameOf={nameOf} onClose={() => setHist(null)} />}
-      <p style={{ margin: "0 0 8px" }}><button type="button" style={S.btn} onClick={() => setHist({ studentId: null })}>Enrolment history</button></p>
       <AddPanel base={base} onAdded={() => { setPage(1); setTick((t) => t + 1); }} />
       <Tabs tabs={TABS} value={status} onChange={(v) => { setStatus(v); setPage(1); }} />
-      <div style={{ marginBottom: 10 }}><label style={S.label} htmlFor="en-q">Search name or admission number</label><input id="en-q" type="search" maxLength={60} style={{ ...S.input, width: 260 }} value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
-      {state === "loading" ? <Skeleton /> : state === "error" ? <button type="button" style={S.btn} onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button> : data.students.length === 0 ? (
+      <div style={{ marginBottom: 10 }}><label className="lms-label" htmlFor="en-q">Search name or admission number</label><input id="en-q" type="search" maxLength={60} className="dc-input" style={{ width: 260 }} value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+      {state === "loading" ? <Skeleton /> : state === "error" ? <button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button> : data.students.length === 0 ? (
         <p style={{ fontSize: 14, color: C.muted }}>No students match. Use "Add students" to enrol some.</p>
       ) : (
         <ul aria-label="Students" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
           {data.students.map((s) => (
-            <li key={s.studentId} style={{ ...S.box, display: "flex", gap: 8, justifyContent: "space-between", flexWrap: "wrap", alignItems: "center" }}>
+            <li key={s.studentId} className="lms-box" style={{ display: "flex", gap: 8, justifyContent: "space-between", flexWrap: "wrap", alignItems: "center" }}>
               <span style={{ fontSize: 14, flex: 1, minWidth: 200 }}>{s.name || `Student ${s.studentId}`}{s.admissionNo ? ` (${s.admissionNo})` : ""}<br />
                 <span style={{ color: C.muted, fontSize: 12 }}>{STATUS[s.status] || s.status}{s.className ? ` · ${s.className}` : ""}{SOURCE[s.source] ? ` · ${SOURCE[s.source]}` : ""}</span></span>
               <span style={{ display: "flex", gap: 6 }}>
-                {s.status === "pending" && <button type="button" style={S.btnPrimary} disabled={busy} onClick={() => act(s, "approve")} aria-label={`Approve ${s.name || s.studentId}`}>Approve</button>}
-                {s.status === "pending" && <button type="button" style={S.btn} disabled={busy} onClick={() => act(s, "decline")} aria-label={`Decline ${s.name || s.studentId}`}>Decline</button>}
-                {s.status === "active" && <button type="button" style={S.btn} disabled={busy} onClick={() => setTr(s)} aria-label={`Move ${s.name || s.studentId} to another course`}>Move</button>}
-                <button type="button" style={S.btn} onClick={() => setHist({ studentId: s.studentId })} aria-label={`History for ${s.name || s.studentId}`}>History</button>
-                {s.status === "active" && <button type="button" style={S.btn} disabled={busy} onClick={() => act(s, "withdraw")} aria-label={`Withdraw ${s.name || s.studentId}`}>Withdraw</button>}
+                {s.status === "pending" && <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={() => act(s, "approve")} aria-label={`Approve ${s.name || s.studentId}`}>Approve</button>}
+                {s.status === "pending" && <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={() => act(s, "decline")} aria-label={`Decline ${s.name || s.studentId}`}>Decline</button>}
+                {s.status === "active" && <button type="button" className="dc-btn dc-btn-secondary" disabled={busy} onClick={() => setTr(s)} aria-label={`Move ${s.name || s.studentId} to another course`}>Move</button>}
+                <button type="button" className="dc-btn dc-btn-secondary" onClick={() => setHist({ studentId: s.studentId })} aria-label={`History for ${s.name || s.studentId}`}>History</button>
+                {s.status === "active" && <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={busy} onClick={() => act(s, "withdraw")} aria-label={`Withdraw ${s.name || s.studentId}`}>Withdraw</button>}
               </span>
             </li>
           ))}
         </ul>
       )}
       <Pager page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} busy={busy} />
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(CourseEnrolments);

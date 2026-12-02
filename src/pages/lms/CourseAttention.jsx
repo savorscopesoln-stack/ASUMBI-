@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { HeartHandshake } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed } from "./lmsUtil";
-import { Notice, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed } from "./lmsUtil";
+import { C, LmsPage, Notice, Skeleton } from "./lmsKit";
 
 /* Teacher Attention /teacher/courses/:courseId/attention (L9.1 UI, S112). Frontend only, READ ONLY. Backend (flag lms_analytics, lms.gradebook.view, course staff, no-store):
      GET /lms/courses/:id/analytics/attention -> { generatedAt, note, summary:{learners, learnersWithAlerts, alertCounts:{inactive,missing_work,late_pattern,low_quiz},
@@ -50,24 +51,21 @@ export default function CourseAttention() {
   const s = data && data.summary, all = (data && data.learners) || [];
   const list = type ? all.filter((l) => l.alerts.some((a) => a.type === type)) : all;
   return (
-    <div style={S.page}>
-      <h1 style={S.h1}>Learners who may need attention</h1>
-      <p style={{ margin: "0 0 10px" }}><Link to="/teacher/courses" style={{ fontSize: 14 }}>Back to courses</Link></p>
-      <p style={S.sub}>These are prompts for a conversation, not verdicts. Each one shows the numbers behind it. Learners are listed by name, never ranked.</p>
+    <LmsPage title="Learners who may need attention" desc="These are prompts for a conversation, not verdicts. Each one shows the numbers behind it. Learners are listed by name, never ranked." Icon={HeartHandshake}>
       <Notice msg={msg} />
       {state === "loading" && <Skeleton rows={4} />}
-      {state === "error" && <button type="button" style={S.btn} onClick={load}>Try again</button>}
+      {state === "error" && <button type="button" className="dc-btn dc-btn-secondary" onClick={load}>Try again</button>}
       {state === "ready" && s && (
         <>
-          <section aria-label="Course summary" style={{ ...S.box, marginBottom: 12, fontSize: 14 }}>
+          <section aria-label="Course summary" className="lms-box" style={{ marginBottom: 12, fontSize: 14 }}>
             <p style={{ margin: "0 0 4px" }}>{plural(s.learners, "active learner")}; {s.learnersWithAlerts} with at least one alert.</p>
             <p style={{ margin: "0 0 4px" }}>Lessons: {s.completion.notStarted} not started, {s.completion.inProgress} in progress, {s.completion.complete} complete (average {fix(s.completion.averagePercent)}%).</p>
             <p style={{ margin: "0 0 4px" }}>Assignments past due: {s.timeliness.assignmentsPastDue}. Handed in {s.timeliness.submitted}, of which late {s.timeliness.late}; missing {s.timeliness.missing}.</p>
             <p style={{ margin: 0 }}>Marked quizzes: {s.quizzes.marked}{s.quizzes.averagePercent !== null && s.quizzes.averagePercent !== undefined ? `, average ${s.quizzes.averagePercent}%` : ""}.{s.outcomeCoverage ? ` Outcomes: ${s.outcomeCoverage.lessonsTagged} of ${s.outcomeCoverage.lessonsVisible} lessons tagged, ${s.outcomeCoverage.outcomesTagged} outcomes.` : ""}</p>
             <p style={{ margin: "6px 0 0", fontSize: 12, color: C.muted }}>School settings: inactive after {s.thresholds.inactiveDays} days; low quiz average below {s.thresholds.lowQuizPercent}%; often late from {s.thresholds.lateSharePercent}% late.</p>
           </section>
-          <label htmlFor="att-type" style={S.label}>Show</label>
-          <select id="att-type" value={type} onChange={(e) => { setType(e.target.value); setShown(PAGE); }} style={{ ...S.input, marginBottom: 10 }}>
+          <label htmlFor="att-type" className="lms-label">Show</label>
+          <select id="att-type" value={type} onChange={(e) => { setType(e.target.value); setShown(PAGE); }} className="dc-select" style={{ marginBottom: 10 }}>
             <option value="">All alerts ({s.learnersWithAlerts} learners)</option>
             {TYPES.map(([k, label]) => <option key={k} value={k}>{label} ({s.alertCounts[k] || 0})</option>)}
           </select>
@@ -75,7 +73,7 @@ export default function CourseAttention() {
             <>
               <ul aria-label="Learners" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 10 }}>
                 {list.slice(0, shown).map((l) => (
-                  <li key={l.studentId} style={S.box}>
+                  <li key={l.studentId} className="lms-box">
                     <strong>{l.name || "Unnamed learner"}</strong>
                     <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 14 }}>
                       {l.alerts.filter((a) => !type || a.type === type).map((a) => <li key={a.type}>{a.reason}<Detail a={a} /></li>)}
@@ -83,12 +81,12 @@ export default function CourseAttention() {
                   </li>
                 ))}
               </ul>
-              {list.length > shown && <p><button type="button" style={S.btn} onClick={() => setShown((n) => n + PAGE)}>Show more ({list.length - shown} left)</button></p>}
+              {list.length > shown && <p><button type="button" className="dc-btn dc-btn-secondary" onClick={() => setShown((n) => n + PAGE)}>Show more ({list.length - shown} left)</button></p>}
             </>
           )}
           {data.note && <p style={{ margin: "10px 0 0", fontSize: 12, color: C.muted }}>{data.note}</p>}
         </>
       )}
-    </div>
+    </LmsPage>
   );
 }

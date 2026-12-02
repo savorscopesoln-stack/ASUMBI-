@@ -1,5 +1,5 @@
 import React from "react";
-import { C, S } from "./lmsUtil";
+import { C } from "./lmsKit";
 
 /* Shared outcome-mastery view (L9.4, S115). Props: { rule:{text}, outcomes:[{outcomeId,code,title,evidenceCount,masteryPercent|null,band,evidence:[{source,sourceId,title,at,points,maxPoints,percent}]}] }.
    Server shape of GET .../learn/competency and GET .../competency/learners/:id. A band is a summary of the evidence listed beside it, never a verdict: the rule and the evidence are always shown.
@@ -14,13 +14,13 @@ export default function CompetencyView({ rule, outcomes, minEvidence }) {
   const list = Array.isArray(outcomes) ? outcomes : [];
   return (
     <div>
-      {rule?.text && <p style={{ ...S.box, margin: "0 0 12px", fontSize: 14 }}>{rule.text}</p>}
+      {rule?.text && <p className="lms-box" style={{ margin: "0 0 12px", fontSize: 14 }}>{rule.text}</p>}
       {list.length === 0 ? <p style={{ color: C.muted }}>No outcome evidence yet. Marked work and graded quizzes that are tied to an outcome will show here.</p> : (
         <ul aria-label="Outcomes" style={{ display: "flex", flexDirection: "column", gap: 10, padding: 0, margin: 0 }}>
           {list.map((o) => {
             const id = `cv-o-${o.outcomeId}`, none = o.masteryPercent === null || o.masteryPercent === undefined;
             return (
-              <li key={o.outcomeId} style={{ ...S.box, listStyle: "none" }}>
+              <li key={o.outcomeId} className="lms-box" style={{ listStyle: "none" }}>
                 <h3 id={id} style={{ fontSize: 15, margin: 0 }}>{o.code ? `${o.code} ` : ""}{o.title}</h3>
                 <div style={{ fontSize: 14, margin: "4px 0" }}>
                   <strong>{BAND_TEXT[o.band] || o.band}</strong>

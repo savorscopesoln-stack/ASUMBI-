@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { UsersRound } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed, useDebounced } from "./lmsUtil";
-import { Notice, Pager, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed, useDebounced } from "./lmsUtil";
+import { C, LmsPage, Notice, Pager, Skeleton, useAsk, withConfirm } from "./lmsKit";
 
 /* Teacher course groups (L8.2c, S95). Frontend only. Backend (L8.2a): under /lms/courses/:id/groups:
    GET -> {items:[{id,name,position,memberCount}], unassigned}; POST {name}; PATCH /:g {name}; DELETE /:g (members are released, rows kept);
@@ -12,7 +13,6 @@ import { Notice, Pager, Skeleton } from "./lmsUi";
    DELETE /:g/members/:studentId. Learners to add come from GET /lms/courses/:id/enrolments?status=active&q (staff roster). Write actions need `lms.course.manage` (403 message shown). Plain text only. Online only. */
 
 const PS = 20;
-const ask = (t) => (typeof window !== "undefined" && typeof window.confirm === "function" ? window.confirm(t) : true);
 
 function Members({ base, courseId, group, onChanged, setMsg }) {
   const [page, setPage] = useState(1), [data, setData] = useState({ items: [], total: 0 }), [state, setState] = useState("loading"), [tick, setTick] = useState(0), [busy, setBusy] = useState(false);
@@ -40,19 +40,19 @@ function Members({ base, courseId, group, onChanged, setMsg }) {
     catch (e) { setMsg({ ok: false, text: errText(e, "Could not remove the learner.") }); } finally { setBusy(false); }
   };
   return (
-    <section aria-label={`Members of ${group.name}`} style={{ ...S.box, marginTop: 12 }}>
-      <h2 style={{ fontSize: 16, margin: "0 0 8px" }}>{group.name}: members</h2>
+    <section aria-label={`Members of ${group.name}`} className="lms-box" style={{ marginTop: 12 }}>
+      <h2 style={{ margin: "0 0 8px" }}>{group.name}: members</h2>
       {state === "loading" ? <Skeleton rows={2} /> : data.items.length === 0 ? <p style={{ color: C.muted }}>No learners in this group yet.</p> : (
         <ul aria-label="Members" style={{ padding: 0, margin: 0 }}>
           {data.items.map((m) => (
             <li key={m.studentId} style={{ listStyle: "none", display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 14 }}>
               <span>{m.name}{m.admissionNo ? ` (${m.admissionNo})` : ""}</span>
-              <button type="button" style={{ ...S.btn, minHeight: 32 }} disabled={busy} aria-label={`Remove ${m.name} from ${group.name}`} onClick={() => remove(m)}>Remove</button>
+              <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" style={{ minHeight: 32 }} disabled={busy} aria-label={`Remove ${m.name} from ${group.name}`} onClick={() => remove(m)}>Remove</button>
             </li>))}
         </ul>)}
       <Pager page={page} pageSize={PS} total={data.total} onPage={setPage} busy={false} />
-      <label style={S.label} htmlFor="g-find">Add learners (search by name or admission number)</label>
-      <input id="g-find" style={{ ...S.input, width: "100%" }} value={q} onChange={(e) => setQ(e.target.value)} />
+      <label className="lms-label" htmlFor="g-find">Add learners (search by name or admission number)</label>
+      <input id="g-find" className="dc-input" style={{ width: "100%" }} value={q} onChange={(e) => setQ(e.target.value)} />
       {cand.length > 0 && (
         <ul aria-label="Search results" style={{ padding: 0, margin: "8px 0 0" }}>
           {cand.map((s) => (
@@ -62,12 +62,13 @@ function Members({ base, courseId, group, onChanged, setMsg }) {
         </ul>)}
       {dq.trim() && cand.length === 0 && <p style={{ color: C.muted, fontSize: 13 }}>No matching enrolled learners.</p>}
       <p style={{ fontSize: 12, color: C.muted }}>A learner who is already in another group is moved here.</p>
-      <button type="button" style={S.btnPrimary} disabled={busy || ids.length === 0} onClick={add}>{ids.length ? `Add ${ids.length} selected` : "Add selected"}</button>
+      <button type="button" className="dc-btn dc-btn-primary" disabled={busy || ids.length === 0} onClick={add}>{ids.length ? `Add ${ids.length} selected` : "Add selected"}</button>
     </section>
   );
 }
 
-export default function CourseGroups() {
+function CourseGroups() {
+  const ask = useAsk();
   const { courseId } = useParams();
   const base = `/lms/courses/${courseId}/groups`;
   const [data, setData] = useState({ items: [], unassigned: 0 }), [state, setState] = useState("loading"), [msg, setMsg] = useState(null), [busy, setBusy] = useState(false);
@@ -88,61 +89,60 @@ export default function CourseGroups() {
   const preview = async () => { setBusy(true); try { const r = await API.post(`${base}/allocate`, bodyFor({ dryRun: true })); setPlan(r.data); setMsg(null); } catch (e) { setPlan(null); setMsg({ ok: false, text: errText(e, "Could not preview.") }); } finally { setBusy(false); } };
   const makeGroups = async () => {
     const exists = data.items.length > 0;
-    if (exists && !ask("This replaces the current groups. Learners are released and placed again. Continue?")) return;
+    if (exists && !(await ask("This replaces the current groups. Learners are released and placed again. Continue?"))) return;
     const r = await act(() => API.post(`${base}/allocate`, bodyFor(exists ? { replace: true, ...(plan ? { seed: plan.seed } : {}) } : (plan ? { seed: plan.seed } : {}))), "Groups created.");
     if (r) { setPlan(null); setOpen(null); }
   };
 
   return (
-    <div style={S.page}>
-      <p style={{ margin: "0 0 6px", fontSize: 14 }}><Link to="/teacher/courses">← My courses</Link></p>
-      <h1 style={S.h1}>Groups</h1>
-      <p style={S.sub}>Put learners in groups for group forums and group work. A learner is in one group at a time.</p>
+    <LmsPage title="Groups" desc="Put learners in groups for group forums and group work. A learner is in one group at a time." Icon={UsersRound}>
       <Notice msg={msg} />
-      {state === "loading" ? <Skeleton /> : state === "error" ? <button type="button" style={S.btn} onClick={() => { setState("loading"); load(); }}>Try again</button> : (
+      {state === "loading" ? <Skeleton /> : state === "error" ? <button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setState("loading"); load(); }}>Try again</button> : (
         <>
           <p style={{ fontSize: 14 }}>{data.items.length} group{data.items.length === 1 ? "" : "s"} · {data.unassigned} learner{data.unassigned === 1 ? "" : "s"} not in a group</p>
-          <form style={{ ...S.box, margin: "0 0 12px", display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }} onSubmit={async (e) => { e.preventDefault(); const t = name.trim(); if (!t) return; if (await act(() => API.post(base, { name: t }), "Group created.")) setName(""); }}>
-            <div style={{ flex: 1, minWidth: 180 }}><label style={S.label} htmlFor="g-name">New group name</label><input id="g-name" style={{ ...S.input, width: "100%" }} maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></div>
-            <button type="submit" style={S.btnPrimary} disabled={busy || !name.trim()}>Add group</button>
+          <form className="lms-box" style={{ margin: "0 0 12px", display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }} onSubmit={async (e) => { e.preventDefault(); const t = name.trim(); if (!t) return; if (await act(() => API.post(base, { name: t }), "Group created.")) setName(""); }}>
+            <div style={{ flex: 1, minWidth: 180 }}><label className="lms-label" htmlFor="g-name">New group name</label><input id="g-name" className="dc-input" style={{ width: "100%" }} maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></div>
+            <button type="submit" className="dc-btn dc-btn-primary" disabled={busy || !name.trim()}>Add group</button>
           </form>
           {data.items.length === 0 ? <p style={{ color: C.muted }}>No groups yet. Add one above, or make groups automatically below.</p> : (
             <ul aria-label="Groups" style={{ display: "flex", flexDirection: "column", gap: 10, padding: 0, margin: 0 }}>
               {data.items.map((g) => (
-                <li key={g.id} style={{ ...S.box, listStyle: "none" }}>
+                <li key={g.id} className="lms-box" style={{ listStyle: "none" }}>
                   {edit && edit.id === g.id ? (
                     <form style={{ display: "flex", gap: 8, flexWrap: "wrap" }} onSubmit={async (e) => { e.preventDefault(); const t = edit.name.trim(); if (!t) return; if (await act(() => API.patch(`${base}/${g.id}`, { name: t }), "Group renamed.")) setEdit(null); }}>
-                      <input aria-label="Group name" style={{ ...S.input, flex: 1 }} maxLength={100} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
-                      <button type="submit" style={S.btnPrimary} disabled={busy || !edit.name.trim()}>Save</button><button type="button" style={S.btn} onClick={() => setEdit(null)}>Cancel</button>
+                      <input aria-label="Group name" className="dc-input" style={{ flex: 1 }} maxLength={100} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+                      <button type="submit" className="dc-btn dc-btn-primary" disabled={busy || !edit.name.trim()}>Save</button><button type="button" className="dc-btn dc-btn-secondary" onClick={() => setEdit(null)}>Cancel</button>
                     </form>
                   ) : (
                     <>
                       <strong>{g.name}</strong> <span style={{ fontSize: 13, color: C.muted }}>· {g.memberCount} member{g.memberCount === 1 ? "" : "s"}</span>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-                        <button type="button" style={S.btn} aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? null : g.id)}>{open === g.id ? `Close ${g.name}` : `Members of ${g.name}`}</button>
-                        <button type="button" style={S.btn} onClick={() => setEdit({ id: g.id, name: g.name })} aria-label={`Rename ${g.name}`}>Rename</button>
-                        <button type="button" style={S.btn} disabled={busy} aria-label={`Delete ${g.name}`} onClick={() => { if (ask(`Delete the group "${g.name}"? Its learners will not be in any group.`)) act(() => API.delete(`${base}/${g.id}`), "Group deleted."); }}>Delete</button>
+                        <button type="button" className="dc-btn dc-btn-secondary" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? null : g.id)}>{open === g.id ? `Close ${g.name}` : `Members of ${g.name}`}</button>
+                        <button type="button" className="dc-btn dc-btn-secondary" onClick={() => setEdit({ id: g.id, name: g.name })} aria-label={`Rename ${g.name}`}>Rename</button>
+                        <button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" disabled={busy} aria-label={`Delete ${g.name}`} onClick={async () => { if ((await ask(`Delete the group "${g.name}"? Its learners will not be in any group.`))) act(() => API.delete(`${base}/${g.id}`), "Group deleted."); }}>Delete</button>
                       </div>
                     </>)}
                   {open === g.id && <Members base={base} courseId={courseId} group={g} onChanged={load} setMsg={setMsg} />}
                 </li>))}
             </ul>)}
-          <section aria-label="Make groups automatically" style={{ ...S.box, marginTop: 16 }}>
-            <h2 style={{ fontSize: 16, margin: "0 0 4px" }}>Make groups automatically</h2>
-            <p style={{ ...S.sub, margin: "0 0 8px" }}>Enrolled learners are dealt out evenly. The same seed always gives the same groups.</p>
+          <section aria-label="Make groups automatically" className="lms-box" style={{ marginTop: 16 }}>
+            <h2 style={{ margin: "0 0 4px" }}>Make groups automatically</h2>
+            <p style={{ margin: "0 0 8px", fontSize: 13, color: C.muted }}>Enrolled learners are dealt out evenly. The same seed always gives the same groups.</p>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-              <div><label style={S.label} htmlFor="a-n">Number of groups (2-50)</label><input id="a-n" type="number" min={2} max={50} style={{ ...S.input, width: 110 }} value={n} onChange={(e) => { setN(e.target.value); setPlan(null); }} /></div>
-              <div><label style={S.label} htmlFor="a-seed">Seed (optional)</label><input id="a-seed" style={{ ...S.input, width: 160 }} maxLength={50} value={seed} onChange={(e) => { setSeed(e.target.value); setPlan(null); }} /></div>
-              <button type="button" style={S.btn} disabled={busy || !(count >= 2 && count <= 50)} onClick={preview}>Preview</button>
+              <div><label className="lms-label" htmlFor="a-n">Number of groups (2-50)</label><input id="a-n" type="number" min={2} max={50} className="dc-input" style={{ width: 110 }} value={n} onChange={(e) => { setN(e.target.value); setPlan(null); }} /></div>
+              <div><label className="lms-label" htmlFor="a-seed">Seed (optional)</label><input id="a-seed" className="dc-input" style={{ width: 160 }} maxLength={50} value={seed} onChange={(e) => { setSeed(e.target.value); setPlan(null); }} /></div>
+              <button type="button" className="dc-btn dc-btn-secondary" disabled={busy || !(count >= 2 && count <= 50)} onClick={preview}>Preview</button>
             </div>
             {plan && (
               <div role="status" style={{ marginTop: 10, fontSize: 14 }}>
                 <p style={{ margin: "0 0 4px" }}>Preview (nothing saved): {plan.learners} learners in {plan.groups.length} groups. Seed: <code>{plan.seed}</code></p>
                 <ul aria-label="Preview" style={{ margin: 0, paddingLeft: 18 }}>{plan.groups.map((g, i) => <li key={i}>{g.name}: {g.size}</li>)}</ul>
-                <button type="button" style={{ ...S.btnPrimary, marginTop: 8 }} disabled={busy} onClick={makeGroups}>Create these groups</button>
+                <button type="button" className="dc-btn dc-btn-primary" style={{ marginTop: 8 }} disabled={busy} onClick={makeGroups}>Create these groups</button>
               </div>)}
           </section>
         </>)}
-    </div>
+    </LmsPage>
   );
 }
+
+export default withConfirm(CourseGroups);

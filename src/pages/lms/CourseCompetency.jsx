@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { Target } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
-import { C, S, errText, isModuleNotLicensed, useDebounced } from "./lmsUtil";
-import { Notice, Pager, Skeleton } from "./lmsUi";
+import { errText, isModuleNotLicensed, useDebounced } from "./lmsUtil";
+import { C, LmsPage, Notice, Pager, Skeleton } from "./lmsKit";
 import CompetencyView from "./CompetencyView";
 import { BAND_TEXT } from "./competencyUtil";
 
@@ -37,25 +38,22 @@ export default function CourseCompetency() {
   };
   if (state === "unlicensed") return <UpgradePrompt module="lms" />;
   return (
-    <div style={S.page}>
-      <p style={{ margin: "0 0 6px", fontSize: 14 }}><Link to="/teacher/courses">← My courses</Link></p>
-      <h1 style={S.h1}>Outcome mastery</h1>
-      <p style={S.sub}>Built from released rubric marks and graded coursework quizzes. A band summarises the evidence; check the evidence before acting on it.</p>
+    <LmsPage title="Outcome mastery" Icon={Target} desc="Built from released rubric marks and graded coursework quizzes. A band summarises the evidence; check the evidence before acting on it.">
       <Notice msg={msg} />
-      {state === "loading" ? <Skeleton rows={3} /> : state === "error" ? <button type="button" style={S.btn} onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button> : (
+      {state === "loading" ? <Skeleton rows={3} /> : state === "error" ? <button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setState("loading"); setMsg(null); load(); }}>Try again</button> : (
         <>
-          {data?.rule?.text && <p style={{ ...S.box, margin: "0 0 12px", fontSize: 14 }}>{data.rule.text}</p>}
+          {data?.rule?.text && <p className="lms-box" style={{ margin: "0 0 12px", fontSize: 14 }}>{data.rule.text}</p>}
           <section aria-labelledby="cc-sum" style={{ marginBottom: 18 }}>
             <h2 id="cc-sum" style={{ fontSize: 16, margin: "0 0 6px" }}>Whole class ({data?.learners || 0} learner{data?.learners === 1 ? "" : "s"})</h2>
             {(data?.outcomes || []).length === 0 ? <p style={{ color: C.muted }}>No outcome evidence yet.</p> : (
-              <div style={{ overflowX: "auto" }}>
-                <table aria-label="Outcome summary" style={{ borderCollapse: "collapse", width: "100%", fontSize: 14 }}>
-                  <thead><tr><th scope="col" style={{ textAlign: "left", padding: 6 }}>Outcome</th><th scope="col" style={{ padding: 6 }}>Learners with evidence</th>{ORDER.map((b) => <th key={b} scope="col" style={{ padding: 6 }}>{BAND_TEXT[b]}</th>)}</tr></thead>
+              <div className="dc-table-wrap lms-table-wrap">
+                <table className="dc-table" aria-label="Outcome summary">
+                  <thead><tr><th scope="col">Outcome</th><th scope="col" style={{ textAlign: "right" }}>Learners with evidence</th>{ORDER.map((b) => <th key={b} scope="col" style={{ textAlign: "right" }}>{BAND_TEXT[b]}</th>)}</tr></thead>
                   <tbody>{data.outcomes.map((o) => (
-                    <tr key={o.outcomeId} style={{ borderTop: `1px solid ${C.border}` }}>
-                      <th scope="row" style={{ textAlign: "left", padding: 6, fontWeight: 600 }}>{o.code ? `${o.code} ` : ""}{o.title}</th>
-                      <td style={{ textAlign: "center", padding: 6 }}>{o.learnersWithEvidence}</td>
-                      {ORDER.map((b) => <td key={b} style={{ textAlign: "center", padding: 6 }}>{o.bands?.[b] ?? 0}</td>)}
+                    <tr key={o.outcomeId}>
+                      <th scope="row" style={{ position: "static", borderBottom: `1px solid ${C.border}` }}>{o.code ? `${o.code} ` : ""}{o.title}</th>
+                      <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{o.learnersWithEvidence}</td>
+                      {ORDER.map((b) => <td key={b} style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{o.bands?.[b] ?? 0}</td>)}
                     </tr>))}</tbody>
                 </table>
               </div>)}
@@ -63,18 +61,18 @@ export default function CourseCompetency() {
           </section>
           <section aria-labelledby="cc-one">
             <h2 id="cc-one" style={{ fontSize: 16, margin: "0 0 6px" }}>One learner</h2>
-            <label style={S.label} htmlFor="cc-find">Find a learner</label>
-            <input id="cc-find" style={{ ...S.input, width: "100%", maxWidth: 360 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a name" />
+            <label className="lms-label" htmlFor="cc-find">Find a learner</label>
+            <input id="cc-find" className="dc-input" style={{ width: "100%", maxWidth: 360 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a name" />
             {dq.trim() && cand.length > 0 && <ul aria-label="Matching learners" style={{ margin: "6px 0", padding: 0 }}>{cand.map((s) => (
-              <li key={s.studentId} style={{ listStyle: "none", padding: "2px 0" }}><button type="button" style={S.btn} onClick={() => pick(s)}>{s.name}{s.admissionNo ? ` (${s.admissionNo})` : ""}</button></li>))}</ul>}
+              <li key={s.studentId} style={{ listStyle: "none", padding: "2px 0" }}><button type="button" className="dc-btn dc-btn-secondary" onClick={() => pick(s)}>{s.name}{s.admissionNo ? ` (${s.admissionNo})` : ""}</button></li>))}</ul>}
             {oneState === "loading" && <Skeleton rows={2} />}
             {oneState === "ready" && one && (
               <div style={{ marginTop: 10 }}>
-                <h3 style={{ fontSize: 15, margin: "0 0 6px" }}>{one.student?.name}</h3>
+                <h3 style={{ margin: "0 0 6px" }}>{one.student?.name}</h3>
                 <CompetencyView rule={null} outcomes={one.outcomes} minEvidence={one.rule?.minEvidence} />
               </div>)}
           </section>
         </>)}
-    </div>
+    </LmsPage>
   );
 }

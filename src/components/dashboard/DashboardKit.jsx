@@ -850,7 +850,7 @@ export function PasswordField({ id, label, value, onChange, autoComplete = "curr
 export function AppShell({
   theme, onToggleTheme,
   brand = { title: "Doravocore", subtitle: "" },
-  groups = [], isActive, onNavigate, onIntent,
+  groups = [], isActive, onNavigate,
   user = {}, onLogout,
   title, headerRight, routeKey, children,
 }) {
@@ -953,9 +953,6 @@ export function AppShell({
                       type="button"
                       className={`dc-nav-item${active ? " is-active" : ""}`}
                       onClick={() => { onNavigate?.(item); setMobileOpen(false); }}
-                      onPointerEnter={() => onIntent?.(item)}
-                      onFocus={() => onIntent?.(item)}
-                      onTouchStart={() => onIntent?.(item)}
                       aria-current={active ? "page" : undefined}
                       title={collapsed ? item.label : undefined}
                     >

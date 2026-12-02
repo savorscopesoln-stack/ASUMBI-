@@ -1,6 +1,6 @@
 import React from "react";
 import { resolvePhotoUrl } from "../../api";
-import { C } from "./lmsUtil";
+import { C } from "./lmsKit";
 
 /* Read-only rendering of lesson blocks (L3.1b). Used by the teacher "Preview as student" and, later, the student lesson player.
    Text html is ALREADY sanitised by the server on every save and every read (allow-list), so it is safe to inject here.
