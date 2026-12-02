@@ -102,23 +102,46 @@ export function tableToData(table) {
   if (!headRow) headRow = allRows[0];
   const bodyRows = allRows.filter((r) => r !== headRow && !(table.tHead && table.tHead.contains(r)) && !(table.tFoot && table.tFoot.contains(r)));
 
-  const head = Array.from(headRow?.cells || []).map(cellText);
-  const grid = bodyRows.map((r) => {
+  // A heading that spans N columns fills N columns (label in the first), so it lines up with the
+  // body below, which already expands colspans (it used to shift every later heading left).
+  const head = [];
+  Array.from(headRow?.cells || []).forEach((c) => { head.push(cellText(c)); for (let k = 1; k < (c.colSpan || 1); k++) head.push(""); });
+
+  // Body as a real grid: colspans fill with "", and a cell that spans rows (e.g. a stream or class
+  // label) is repeated on every row it covers, so the cells after it stay in their own columns.
+  const carry = []; // column -> { left, text, el } for cells still spanning down
+  const rows = [];
+  bodyRows.forEach((r) => {
     const cells = Array.from(r.cells);
-    if (cells.length === 1 && cells[0].colSpan > 1) {            // group heading / "No data" row
+    const carrying = carry.some((c) => c && c.left > 0);
+    if (cells.length === 1 && cells[0].colSpan > 1 && !carrying) {            // group heading / "No data" row
       const t = cellText(cells[0]);
-      return { group: true, cells: [t, ...Array(Math.max(0, head.length - 1)).fill("")] };
+      rows.push({ group: true, cells: [t, ...Array(Math.max(0, head.length - 1)).fill("")], els: [] });
+      return;
     }
-    const out = [];
-    cells.forEach((c) => { out.push(cellText(c)); for (let k = 1; k < (c.colSpan || 1); k++) out.push(""); });
-    return { group: false, cells: out };
-  }).filter((r) => r.cells.some((c) => c !== ""));
+    const out = [], els = [];
+    let col = 0;
+    const takeCarried = (i) => { const c = carry[i]; out[i] = c.text; els[i] = c.el; c.left -= 1; };
+    for (const c of cells) {
+      while (carry[col] && carry[col].left > 0) { takeCarried(col); col += 1; }
+      const t = cellText(c);
+      const span = Math.max(1, c.colSpan || 1);
+      const down = Math.max(1, Math.min(c.rowSpan || 1, 1000));
+      for (let k = 0; k < span; k++, col++) {
+        out[col] = k === 0 ? t : ""; els[col] = c;
+        if (down > 1) carry[col] = { left: down - 1, text: k === 0 ? t : "", el: c };
+      }
+    }
+    carry.forEach((c, i) => { if (c && c.left > 0 && i >= col) takeCarried(i); });   // spanning cells after the last one
+    rows.push({ group: false, cells: Array.from(out, (v) => v ?? ""), els });
+  });
+  const grid = rows.filter((r) => r.cells.some((c) => c !== ""));
 
   // drop columns that are only controls: blank/"Action(s)" heading and no text in any row, or a checkbox-only column
   const keep = head.map((h, i) => {
-    const colCells = bodyRows.map((r) => r.cells[i]).filter(Boolean);
+    const colCells = [...new Set(rows.filter((r) => !r.group).map((r) => r.els[i]).filter(Boolean))];
     const anyText = grid.some((r) => !r.group && (r.cells[i] || "") !== "");
-    const checkboxOnly = colCells.length > 0 && colCells.every((c) => c.querySelector("input[type=checkbox],input[type=radio]") && !(c.innerText || "").trim());
+    const checkboxOnly = colCells.length > 0 && colCells.every((c) => c.querySelector("input[type=checkbox],input[type=radio]") && !(c.innerText || c.textContent || "").trim());
     if (checkboxOnly) return false;
     if (/^\s*(actions?|options?|manage|operations?)\s*$/i.test(h)) return false;                 // button columns
     if (/^\s*#?\s*$/.test(h) && !anyText) return false;

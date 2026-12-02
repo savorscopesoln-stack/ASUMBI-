@@ -69,7 +69,9 @@ export function stem(word) {
 }
 
 function tokens(text) {
-  return (String(text).toLowerCase().match(/[a-z0-9]+(?:['’.,][a-z0-9]+)*/g) || [])
+  // "." and "," only join when a DIGIT follows (9.8, 1,000): "photosynthesis.It" (no space after the stop) is two words.
+  // (No lookbehind on purpose: older iOS Safari can't parse it and would fail the whole chunk.)
+  return (String(text).toLowerCase().match(/[a-z0-9]+(?:['’][a-z0-9]+|[.,]\d+)*/g) || [])
     .map((t) => t.replace(/['’]s$/, "").replace(/['’]/g, ""));
 }
 

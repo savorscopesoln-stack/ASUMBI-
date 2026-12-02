@@ -22,6 +22,8 @@ import { isNever } from "./apiCache";
 
 const readUser = () => { try { return JSON.parse(localStorage.getItem("user") || "{}") || {}; } catch { return {}; } };
 const hasToken = () => { try { return !!localStorage.getItem("token"); } catch { return false; } };
+// short fingerprint of the token (memory only), so per-login state never keeps the token itself
+const tokenTag = () => { try { const t = localStorage.getItem("token") || ""; let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return `${t.length}.${h}`; } catch { return "-"; } };
 
 /* Respect data-saver and very slow connections. */
 const constrained = () => {
@@ -143,11 +145,13 @@ export function prefetchRoute(path, { data = true } = {}) {
     if (!p) return;
     const hit = compiled.find((r) => r.re.test(p));
     if (!hit) return;
-    hit.chunks.forEach((c) => c.preload && c.preload());
+    // a page missing from lazyPages (renamed/removed) must not stop the data prefetch below
+    hit.chunks.forEach((c) => c && typeof c.preload === "function" && c.preload());
     if (!data || !hit.data || !hasToken()) return;
     const t = Date.now();
-    if (t - (lastData.get(p) || 0) < DATA_COOLDOWN_MS) return;
-    lastData.set(p, t);
+    const k = `${tokenTag()}|${p}`; // per login: the next person on this device still gets warmed pages
+    if (t - (lastData.get(k) || 0) < DATA_COOLDOWN_MS) return;
+    lastData.set(k, t);
     for (const [url, cfg] of hit.data(readUser())) {
       if (!isNever(url)) prefetchGet(url, cfg || {});
     }

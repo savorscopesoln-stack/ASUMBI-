@@ -1,4 +1,5 @@
 import API, { resolveFileUrl } from "../api";
+import { pdfText } from "./pdfText";
 
 /* =========================================================
    schoolInfo
@@ -19,14 +20,19 @@ import API, { resolveFileUrl } from "../api";
 
 let cache = null;
 let inFlight = null;
+let inFlightSession = null;
 let cacheSession = null;
+// A logo that never answers must not hold up every PDF/CSV export (CSV doesn't even use it).
+export const LOGO_TIMEOUT_MS = 6000;
 const sessionNow = () => { try { return localStorage.getItem("token") || "anon"; } catch { return "anon"; } };
 // Same rule as useSchoolSettings: a cached header belongs to one session only.
-export const resetSchoolInfoCache = () => { cache = null; inFlight = null; cacheSession = null; };
+export const resetSchoolInfoCache = () => { cache = null; inFlight = null; inFlightSession = null; cacheSession = null; };
 
 const toDataUrl = async (url) => {
+  const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = setTimeout(() => ctl && ctl.abort(), LOGO_TIMEOUT_MS);
   try {
-    const res = await fetch(url, { mode: "cors" });
+    const res = await fetch(url, { mode: "cors", ...(ctl ? { signal: ctl.signal } : {}) });
     if (!res.ok) return null;
     const blob = await res.blob();
     return await new Promise((resolve) => {
@@ -36,7 +42,9 @@ const toDataUrl = async (url) => {
       r.readAsDataURL(blob);
     });
   } catch {
-    return null; // a missing/blocked logo must never stop a report from downloading
+    return null; // a missing/blocked/slow logo must never stop a report from downloading
+  } finally {
+    clearTimeout(timer);
   }
 };
 
@@ -69,18 +77,22 @@ export function schoolInfoFromSettings(s) {
 export async function getSchoolInfo() {
   if (cache && cacheSession !== sessionNow()) { cache = null; inFlight = null; }
   if (cache) return cache;
-  if (inFlight) return inFlight;
   const sessionAtStart = sessionNow();
-  inFlight = (async () => {
+  // A request started under ANOTHER login (logout + login to another school while it loads)
+  // must not be handed to this session: it would print the other school's letterhead.
+  if (inFlight && inFlightSession === sessionAtStart) return inFlight;
+  const p = (async () => {
     let s = null;
     try {
       const res = await API.get("/school-settings");
       s = res.data?.settings || null;
     } catch { /* fall through to an empty header */ }
     const logoUrl = s?.logoUrl ? resolveFileUrl(s.logoUrl) : null;
-    const logoDataUrl = logoUrl ? await toDataUrl(logoUrl) : null;
     const governmentLogoUrl = s?.governmentLogoUrl ? resolveFileUrl(s.governmentLogoUrl) : null;
-    const governmentLogoDataUrl = governmentLogoUrl ? await toDataUrl(governmentLogoUrl) : null;
+    const [logoDataUrl, governmentLogoDataUrl] = await Promise.all([
+      logoUrl ? toDataUrl(logoUrl) : null,
+      governmentLogoUrl ? toDataUrl(governmentLogoUrl) : null,
+    ]);
     const info = {
       name: s?.schoolName || "",
       shortName: s?.shortName || "",
@@ -103,8 +115,10 @@ export async function getSchoolInfo() {
     // only cache a real answer, so a failed first load is retried next time
     if (s && sessionAtStart === sessionNow()) { cache = info; cacheSession = sessionAtStart; }
     return info;
-  })().finally(() => { inFlight = null; });
-  return inFlight;
+  })().finally(() => { if (inFlight === p) { inFlight = null; inFlightSession = null; } });
+  inFlight = p;
+  inFlightSession = sessionAtStart;
+  return p;
 }
 
 /* Draws the school block (logo left, name/motto/contact centred, rule under it).
@@ -145,7 +159,7 @@ export function drawSchoolHeader(doc, info, { margin, top, color = [139, 30, 45]
     doc.setFont("helvetica", "bold");
     doc.setFontSize(15);
     doc.setTextColor(20, 20, 20);
-    const lines = doc.splitTextToSize(info.name.toUpperCase(), textW);
+    const lines = doc.splitTextToSize(pdfText(info.name).toUpperCase(), textW);
     doc.text(lines, cx, y, { align: "center" });
     y += lines.length * u(16);
   }
@@ -154,13 +168,14 @@ export function drawSchoolHeader(doc, info, { margin, top, color = [139, 30, 45]
   if (info.motto) {
     doc.setFont("helvetica", "italic");
     doc.setTextColor(90, 90, 90);
-    doc.text(doc.splitTextToSize(`"${info.motto}"`, textW), cx, y, { align: "center" });
-    y += u(11);
+    const lines = doc.splitTextToSize(`"${pdfText(info.motto)}"`, textW);
+    doc.text(lines, cx, y, { align: "center" });
+    y += lines.length * u(11); // a wrapped motto used to print over the contact line
     doc.setFont("helvetica", "normal");
   }
   if (info.contactLine) {
     doc.setTextColor(90, 90, 90);
-    const lines = doc.splitTextToSize(info.contactLine, textW);
+    const lines = doc.splitTextToSize(pdfText(info.contactLine), textW);
     doc.text(lines, cx, y, { align: "center" });
     y += lines.length * u(10);
   }

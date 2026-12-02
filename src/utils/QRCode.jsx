@@ -16,6 +16,9 @@ const candidates = [
   mod,
 ];
 
-const QRCode = candidates.find(isComponent);
+// If no shape matches (a future package layout), render nothing rather than handing React
+// undefined/an object, which crashes the whole page (receipts, ID cards) with error #130.
+const Missing = () => null;
+const QRCode = candidates.find(isComponent) || Missing;
 
 export default QRCode;
