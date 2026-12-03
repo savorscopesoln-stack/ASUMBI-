@@ -33,6 +33,7 @@ export const NEVER_PREFIXES = [
   "/auth", "/e-assessments", "/finance", "/wallet", "/notifications", "/sync",
   "/lms", "/main-exams", "/ai-marking", "/tenant/license", "/gate", "/kitchen",
   "/marks", "/attendance", "/student-council", "/report", "/upload",
+  "/student-fees", // balances, payments, M-Pesa status polling: always live
 ];
 
 /* …except these read-only reference endpoints under a NEVER prefix. */

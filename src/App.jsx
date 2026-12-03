@@ -62,6 +62,8 @@ import {
   LeaveOut,
   PortalPages,
   Practicum,
+  Fees,
+  StudentFees,
   Meals,
   AttendanceReport,
   AdminEAssessments,
@@ -725,6 +727,17 @@ export default function App() {
        
       
        <Route
+        path="/fees"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Fees"
+          >
+            <Fees />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/practicum"
         element={
           <ProtectedRoute
@@ -1221,6 +1234,11 @@ export default function App() {
         <Route
           path="notifications"
           element={<StudentNotifications />}
+        />
+
+        <Route
+          path="fees"
+          element={<StudentFees />}
         />
 
         <Route

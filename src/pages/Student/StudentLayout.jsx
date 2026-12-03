@@ -2,6 +2,7 @@ import React, { Suspense, useEffect } from "react";
 import { useTheme } from "../../context/ThemeContext";
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import PageFallback from "../../components/PageFallback";
+import FeeLockGate from "../../components/fees/FeeLockGate";
 import { prefetchRoute } from "../../utils/routePrefetch";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
 import useUnreadNotifications from "../../hooks/useUnreadNotifications";
@@ -121,7 +122,8 @@ export default function StudentLayout() {
       title={currentName}
       routeKey={location.pathname}
     >
-      {pagesLoaded && !isPathDisabled(location.pathname) ? <Suspense fallback={<PageFallback />}><Outlet /></Suspense> : null}
+      {/* Pages the fees office paused for overdue fees show a "Pay fees" notice instead (the API enforces it too). */}
+      {pagesLoaded && !isPathDisabled(location.pathname) ? <FeeLockGate path={location.pathname}><Suspense fallback={<PageFallback />}><Outlet /></Suspense></FeeLockGate> : null}
     </AppShell>
   );
 }

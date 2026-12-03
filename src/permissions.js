@@ -32,6 +32,7 @@ export const PAGES = [
   { key: "School Settings",  label: "School Settings",     route: "/school-settings" },
   { key: "Wallet",           label: "Examination Wallet",  route: "/wallet" },
   { key: "LMS",              label: "LMS",                 route: "/lms" },
+  { key: "Fees",             label: "Fees",                route: "/fees" },
 ];
 
 export const PAGE_KEYS = PAGES.map((p) => p.key);

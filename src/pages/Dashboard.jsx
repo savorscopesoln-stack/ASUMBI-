@@ -10,7 +10,7 @@ import {
   MonitorCheck, FolderOpen, DoorOpen, FlaskConical, Utensils,
   CalendarCheck, GraduationCap, Search, Download, RefreshCw, Upload,
   Pencil, Trash2, Save, AlertTriangle, X, Award, Activity, KeyRound, Bell,
-  Settings, Vote, SlidersHorizontal, UserRoundCog, Building2, Plus, Wallet,
+  Settings, Vote, SlidersHorizontal, UserRoundCog, Building2, Plus, Wallet, Receipt,
   BookOpen, Lock, Database, FileSpreadsheet,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
@@ -53,6 +53,7 @@ const NAV_GROUPS = [
       { name: "Profile Change Requests", Icon: UserRoundCog },
       { name: "School Settings", Icon: Building2 },
       { name: "Wallet", Icon: Wallet },
+      { name: "Fees", Icon: Receipt },
       // Licensed module — hidden unless /tenant/modules reports lms enabled.
       { name: "LMS", Icon: BookOpen },
       // Admin / module_admin only (not grantable to sub-admins).
@@ -79,6 +80,7 @@ const ROUTES = {
   Website:"/website",
   "School Settings":"/school-settings",
   Wallet:"/wallet",
+  Fees:"/fees",
   LMS:"/lms",
 };
 

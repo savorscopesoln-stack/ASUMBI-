@@ -21,6 +21,7 @@ await test("policy tiers + never list", () => {
   assert.equal(policyFor("/student/marks").tier, "none");
   assert.ok(isNever("/auth/login") && isNever("/e-assessments/12/questions") && isNever("/marks/5") && isNever("/finance/x"));
   assert.ok(!isNever("/e-assessments/grading-system"), "grading-system is an allowed exception");
+  assert.ok(isNever("/student-fees/me") && isNever("/student-fees/me/intents/9") && isNever("/student-fees/admin/payments"), "money data is never cached");
   assert.equal(normalizeUrl("/api/Students/?a=1"), "/students");
 });
 
