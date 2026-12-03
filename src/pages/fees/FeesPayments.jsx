@@ -7,6 +7,7 @@ import API from "../../api";
 import { Panel, Button, Badge, EmptyState, Skeleton } from "../../components/dashboard/DashboardKit";
 import StudentPicker from "../../components/fees/StudentPicker";
 import ManualPaymentForm from "./ManualPaymentForm";
+import BrandLogo from "../../components/fees/BrandLogo";
 import { FEES_BASE, kes, fmtDateTime, errMsg, downloadReceipt, PAYMENT_STATUS, displayPhone } from "../../utils/studentFees";
 
 const STATUS = [
@@ -136,7 +137,7 @@ export default function FeesPayments({ notify, params, go, onUnmatched }) {
                           <td>{fmtDateTime(p.paid_at)}</td>
                           <td className="fp-mono">{p.receiptNo}</td>
                           <td>{p.student_name ? <><div style={{ fontWeight: 500 }}>{p.student_name}</div><div className="fp-sub">{p.admission_no}{p.student_class ? ` · ${p.student_class}` : ""}</div></> : <span className="dc-muted">Not matched</span>}</td>
-                          <td>{p.bankName && p.bankName !== "M-Pesa" ? <><div>{p.bankName}</div><div className="fp-sub">{p.channelLabel}</div></> : p.channelLabel}</td>
+                          <td><span style={{ display: "inline-flex", alignItems: "flex-start", gap: 8 }}><BrandLogo of={p} height={22} />{p.bankName && p.bankName !== "M-Pesa" ? <span><div>{p.bankName}</div><div className="fp-sub">{p.channelLabel}</div></span> : <span>{p.channelLabel}</span>}</span></td>
                           <td className="fp-mono">{p.reference}</td>
                           <td>
                             <div>{p.payer_name || (p.payer_phone ? displayPhone(p.payer_phone) : p.recorded_by || "—")}</div>

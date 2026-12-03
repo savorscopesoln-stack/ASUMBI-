@@ -4,6 +4,8 @@ import {
 } from "lucide-react";
 import API from "../../api";
 import { Panel, MetricStrip, Button, Badge, ProgressBar, EmptyState, Skeleton } from "../../components/dashboard/DashboardKit";
+import BrandLogo from "../../components/fees/BrandLogo";
+import { banner } from "../../utils/paymentBrands";
 import { FEES_BASE, kes, kesShort, fmtDateTime, errMsg, PAYMENT_STATUS } from "../../utils/studentFees";
 
 const CSS = `
@@ -98,7 +100,7 @@ export default function FeesOverview({ go, notify, onUnmatched }) {
               <div className="fo-ch">
                 {o.byChannel.slice().sort((a, b) => b.amount - a.amount).map((c) => (
                   <div className="fo-ch-row" key={c.channel}>
-                    <div className="fo-ch-top"><span className="fo-ch-name">{c.label}</span><span className="fo-ch-val">{kes(c.amount)} · {c.count}</span></div>
+                    <div className="fo-ch-top"><span className="fo-ch-name" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><BrandLogo of={c.channel} height={18} />{c.label}</span><span className="fo-ch-val">{kes(c.amount)} · {c.count}</span></div>
                     <ProgressBar value={c.amount} max={channelMax} />
                   </div>
                 ))}
@@ -118,7 +120,7 @@ export default function FeesOverview({ go, notify, onUnmatched }) {
                       <tr key={p.id}>
                         <td>{fmtDateTime(p.paid_at)}</td>
                         <td>{p.student_name ? <>{p.student_name} <span className="dc-muted">{p.admission_no}</span></> : <span className="dc-muted">{p.account_ref || p.payer_name || "Unknown payer"}</span>}</td>
-                        <td>{p.bankName && p.bankName !== "M-Pesa" ? `${p.bankName}` : p.channelLabel}</td>
+                        <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><BrandLogo of={p} height={18} />{p.bankName && p.bankName !== "M-Pesa" ? `${p.bankName}` : p.channelLabel}</span></td>
                         <td className="fo-amt">{kes(p.amount)}</td>
                         <td><Badge tone={(PAYMENT_STATUS[p.status] || {}).tone}>{(PAYMENT_STATUS[p.status] || {}).label || p.status}</Badge></td>
                       </tr>
@@ -155,6 +157,10 @@ export default function FeesOverview({ go, notify, onUnmatched }) {
           </div>
         </Panel>
       </div>
+
+      <Panel title="Ways students can pay" Icon={Wallet} desc="Shown on the student Fees page. Set up banks and M-Pesa under Banks & M-Pesa.">
+        <img src={banner("we-accept-channels")} alt="We accept M-Pesa, PesaLink, Pesapal, Visa and Mastercard" style={{ width: "100%", height: "auto", display: "block" }} />
+      </Panel>
     </div>
   );
 }

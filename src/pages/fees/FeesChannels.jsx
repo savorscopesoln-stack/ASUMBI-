@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Smartphone, Landmark, CreditCard, Copy, Check, Save, Search, Pencil, X, RefreshCw, AlertTriangle, Link2 } from "lucide-react";
 import API from "../../api";
 import { Panel, Button, Badge, Switch, Skeleton, EmptyState } from "../../components/dashboard/DashboardKit";
+import BrandLogo from "../../components/fees/BrandLogo";
 import { FEES_BASE, fmtDate, errMsg, fillAccount } from "../../utils/studentFees";
 
 const API_LABEL = {
@@ -85,7 +86,7 @@ function BankEditor({ bank, onSaved, onClose, notify }) {
   const example = fillAccount(f.account_format, { account: (f.account_number || "0123456789").replace(/\s+/g, ""), admNo: "ATT/2024/015" });
 
   return (
-    <Panel title={bank.name} Icon={Landmark} desc={`Paybill ${bank.paybill || "not listed"}${bank.verified ? "" : " · number from public lists, confirm it with the bank"}`} actions={<Button size="sm" variant="ghost" Icon={X} onClick={onClose}>Close</Button>}>
+    <Panel title={<span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}><BrandLogo of={bank} height={26} />{bank.name}</span>} Icon={Landmark} desc={`Paybill ${bank.paybill || "not listed"}${bank.verified ? "" : " · number from public lists, confirm it with the bank"}`} actions={<Button size="sm" variant="ghost" Icon={X} onClick={onClose}>Close</Button>}>
       <div className="fc-row">
         <div><div className="fc-row-title">Show to students</div><div className="fc-row-sub">Students see this account and its M-Pesa paybill on their Fees page.</div></div>
         <Switch checked={!!f.enabled} onChange={(v) => set({ enabled: v })} label="Show to students" />
@@ -186,7 +187,7 @@ export default function FeesChannels({ notify }) {
     <div style={{ display: "grid", gap: 20 }}>
       <style>{CSS}</style>
       <div className="fc-grid">
-        <Panel title="M-Pesa (school paybill or till)" Icon={Smartphone} desc="Safaricom Daraja: payment prompts on the student's phone and paybill payments, confirmed instantly." actions={m.configured ? <Badge tone="success">Connected · {m.env}</Badge> : <Badge tone="warning">Not connected</Badge>}>
+        <Panel title={<span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}><BrandLogo of="mpesa" height={24} />M-Pesa (school paybill or till)</span>} Icon={Smartphone} desc="Safaricom Daraja: payment prompts on the student's phone and paybill payments, confirmed instantly." actions={m.configured ? <Badge tone="success">Connected · {m.env}</Badge> : <Badge tone="warning">Not connected</Badge>}>
           <div className="fc-facts">
             <div className="fc-fact"><div className="fc-fact-k">Type</div><div className="fc-fact-v">{m.type === "till" ? "Till (Buy Goods)" : "Paybill"}</div></div>
             <div className="fc-fact"><div className="fc-fact-k">Shortcode</div><div className="fc-fact-v fc-mono">{m.shortcode || "—"}</div></div>
@@ -218,7 +219,7 @@ export default function FeesChannels({ notify }) {
           </div>
         </Panel>
 
-        <Panel title="Card and bank checkout" Icon={CreditCard} desc="Pesapal: Visa, Mastercard, bank and mobile wallets on one checkout page." actions={d.card.configured ? <Badge tone="success">Connected · {d.card.env}</Badge> : <Badge tone="warning">Not connected</Badge>}>
+        <Panel title={<span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}><BrandLogo of="pesapal" height={24} />Card and bank checkout</span>} Icon={CreditCard} desc="Pesapal: Visa, Mastercard, bank and mobile wallets on one checkout page." actions={d.card.configured ? <Badge tone="success">Connected · {d.card.env}</Badge> : <Badge tone="warning">Not connected</Badge>}>
           {d.card.configured ? (
             <p className="fc-row-sub" style={{ marginTop: 0 }}>Students see a “Card” option on their Fees page. Payments are confirmed by Pesapal's notification below and double-checked against Pesapal before they count.</p>
           ) : (
@@ -249,7 +250,7 @@ export default function FeesChannels({ notify }) {
               <tbody>
                 {banks.map((b) => (
                   <tr key={b.key} className="is-clickable" onClick={() => { setEditing(b.key); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-                    <td style={{ fontWeight: 500 }}>{b.name}</td>
+                    <td style={{ fontWeight: 500 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}><BrandLogo of={b} height={24} />{b.name}</span></td>
                     <td className="fc-mono">{b.paybill || "—"}{b.paybill && !b.verified && <span className="dc-muted" title="From public lists; confirm with the bank"> *</span>}</td>
                     <td className="fc-mono">{b.account_number || <span className="dc-muted">Not set</span>}</td>
                     <td>{b.ipn_enabled ? <Badge tone="success">Live notification</Badge> : <Badge>Statement import</Badge>}</td>

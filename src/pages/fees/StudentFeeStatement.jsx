@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import API from "../../api";
 import { Panel, MetricStrip, Button, Badge, EmptyState, Skeleton, Tabs } from "../../components/dashboard/DashboardKit";
+import BrandLogo from "../../components/fees/BrandLogo";
 import ManualPaymentForm from "./ManualPaymentForm";
 import {
   FEES_BASE, kes, fmtDate, fmtDateTime, todayISO, errMsg, downloadReceipt, PAYMENT_STATUS, FEATURE_LABELS, displayPhone,
@@ -218,7 +219,7 @@ export default function StudentFeeStatement({ studentId, onClose, notify }) {
                       <tr>
                         <td>{fmtDateTime(p.paid_at)}</td>
                         <td className="st-mono">{p.receiptNo}</td>
-                        <td>{p.bankName && p.bankName !== "M-Pesa" ? (p.channel === "bank_ipn" ? p.bankName : `${p.bankName} · ${p.channelLabel}`) : p.channelLabel}</td>
+                        <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><BrandLogo of={p} height={20} />{p.bankName && p.bankName !== "M-Pesa" ? (p.channel === "bank_ipn" ? p.bankName : `${p.bankName} · ${p.channelLabel}`) : p.channelLabel}</span></td>
                         <td className="st-mono">{p.reference}</td>
                         <td>{p.payer_name || (p.payer_phone ? displayPhone(p.payer_phone) : p.recorded_by || "—")}</td>
                         <td className="st-amt">{kes(p.amount)}</td>
