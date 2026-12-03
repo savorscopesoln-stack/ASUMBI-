@@ -24,8 +24,12 @@ export const STATE = {
 };
 export const PERIODS = ["Morning", "Afternoon", "Evening prep", "Assembly"];
 
-export const errMsg = (e, fallback = "Something went wrong. Try again.") =>
-  e?.response?.data?.message || (e?.message && !/status code/i.test(e.message) ? e.message : fallback);
+export const errMsg = (e, fallback = "Something went wrong. Try again.") => {
+  if (e?.response?.data?.message) return e.response.data.message;
+  // axios: no response at all (offline, server asleep, request blocked by the browser)
+  if (e?.isAxiosError && !e.response) return "Could not reach the school server. Check your connection and try again.";
+  return e?.message && !/status code/i.test(e.message) ? e.message : fallback;
+};
 export const errCode = (e) => e?.response?.data?.code || null;
 
 export const todayISO = () => {

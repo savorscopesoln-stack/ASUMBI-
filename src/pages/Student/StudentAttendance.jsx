@@ -126,7 +126,7 @@ export default function StudentAttendance() {
     setStep("locating");
     try {
       const pos = await getPosition();
-      const r = await API.post(`${ATT_BASE}/me/verify`, { pending: pend.pending, ...pos, deviceId: deviceId() }, { headers: { "X-Device-Id": deviceId() } });
+      const r = await API.post(`${ATT_BASE}/me/verify`, { pending: pend.pending, ...pos, deviceId: deviceId() });
       await next(r.data);
     } catch (e) {
       fail(e, pend);
@@ -141,7 +141,7 @@ export default function StudentAttendance() {
     setPending(null);
     setTicket(null);
     try {
-      const r = await API.post(`${ATT_BASE}/me/verify`, { code, deviceId: deviceId() }, { headers: { "X-Device-Id": deviceId() } });
+      const r = await API.post(`${ATT_BASE}/me/verify`, { code, deviceId: deviceId() });
       await handle(r.data);
     } catch (e) {
       fail(e, null);
@@ -159,7 +159,7 @@ export default function StudentAttendance() {
     setBusy(true);
     setPinError("");
     try {
-      const r = await API.post(`${ATT_BASE}/me/verify`, { pending: pending.pending, passcode: p, deviceId: deviceId() }, { headers: { "X-Device-Id": deviceId() } });
+      const r = await API.post(`${ATT_BASE}/me/verify`, { pending: pending.pending, passcode: p, deviceId: deviceId() });
       await handle(r.data);
     } catch (e) {
       if (errCode(e) === "PASSCODE_WRONG") {
@@ -205,7 +205,7 @@ export default function StudentAttendance() {
       fd.append("ticket", ticket.ticket);
       fd.append("deviceId", deviceId());
       fd.append("photo", blob, "face.jpg");
-      const r = await API.post(`${ATT_BASE}/me/checkin`, fd, { headers: { "X-Device-Id": deviceId() } });
+      const r = await API.post(`${ATT_BASE}/me/checkin`, fd);
       setResult(r.data);
       setStep("done");
       load();
