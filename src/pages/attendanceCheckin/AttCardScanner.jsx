@@ -149,7 +149,7 @@ export default function AttCardScanner({ notify, go, params }) {
         const blob = await frameToJpeg(videoRef.current, { mirror: true });
         if (blob) fd.append("photo", blob, "card.jpg");
       }
-      const r = await API.post(`${ATT_BASE}/rfid/scan`, fd);
+      const r = await API.post(`${ATT_BASE}/rfid/scan`, fd, { headers: { "Content-Type": "multipart/form-data" } }); // see StudentAttendance: api.js defaults to JSON
       const res = { ok: true, data: r.data, uid, at: Date.now() };
       setLast(res);
       setLog((l) => [res, ...l].slice(0, 60));

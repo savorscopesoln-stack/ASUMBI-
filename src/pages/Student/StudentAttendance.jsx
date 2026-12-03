@@ -205,7 +205,9 @@ export default function StudentAttendance() {
       fd.append("ticket", ticket.ticket);
       fd.append("deviceId", deviceId());
       fd.append("photo", blob, "face.jpg");
-      const r = await API.post(`${ATT_BASE}/me/checkin`, fd);
+      // api.js defaults to Content-Type: application/json, and axios then turns FormData into JSON
+      // (the photo becomes {}). Say multipart so the photo is sent; the browser adds the boundary.
+      const r = await API.post(`${ATT_BASE}/me/checkin`, fd, { headers: { "Content-Type": "multipart/form-data" } });
       setResult(r.data);
       setStep("done");
       load();
