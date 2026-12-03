@@ -149,6 +149,7 @@ import TrialBanner from "./components/TrialBanner";
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
 const AttendanceCheckin = React.lazy(() => import("./pages/AttendanceCheckin"));
+const Invigilation = React.lazy(() => import("./pages/Invigilation"));
 const TeacherAttendanceCheckin = React.lazy(() => import("./pages/teacher/TeacherAttendanceCheckin"));
 const StudentAttendance = React.lazy(() => import("./pages/Student/StudentAttendance"));
 
@@ -790,6 +791,17 @@ export default function App() {
             page="AttendanceReport"
           >
             <AttendanceReport />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/invigilation"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Invigilator"
+          >
+            <Invigilation />
           </ProtectedRoute>
         }
       />
