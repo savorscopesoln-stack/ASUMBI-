@@ -8,6 +8,8 @@ import {
   CheckCircle2, XCircle, Receipt, FileText, Clock,
 } from "lucide-react";
 import API from "../../api";
+import BrandLogo, { brandKeyFor } from "../../components/fees/BrandLogo";
+import { banner } from "../../utils/paymentBrands";
 import {
   Screen, PageHeader, Panel, MetricStrip, Button, Badge, Tabs, EmptyState, Skeleton, Toast,
 } from "../../components/dashboard/DashboardKit";
@@ -40,6 +42,7 @@ const CSS = `
 .sf-way + .sf-way { margin-top: 12px; }
 .sf-way-head { display: flex; align-items: center; gap: 10px; }
 .sf-way-icon { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: var(--hover); color: var(--text-secondary); flex: none; }
+.sf-way-logo { min-width: 32px; height: 32px; display: grid; place-items: center; flex: none; }
 .sf-way-name { font-size: 14px; font-weight: 600; color: var(--text); }
 .sf-way-sub { font-size: 12.5px; color: var(--text-muted); }
 .sf-kv { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; font-size: 13.5px; }
@@ -69,6 +72,11 @@ function CopyBtn({ text, label }) {
       {done ? <Check size={14} /> : <Copy size={14} />}
     </button>
   );
+}
+
+function WayIcon({ of, Icon }) {
+  if (brandKeyFor(of)) return <span className="sf-way-logo"><BrandLogo of={of} height={30} style={{ maxWidth: 80 }} /></span>;
+  return <span className="sf-way-icon"><Icon size={16} /></span>;
 }
 
 function KV({ k, v, copy = true, mono = true }) {
@@ -352,6 +360,7 @@ export default function StudentFees() {
                       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
                         <Button type="submit" variant="primary" Icon={CreditCard} loading={busy} disabled={busy}>Continue to secure checkout</Button>
                         <span className="dc-field-hint">Visa, Mastercard, bank or mobile wallet through Pesapal.</span>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}><BrandLogo of="visa" height={18} /><BrandLogo of="mastercard" height={22} /><BrandLogo of="pesapal" height={18} /></span>
                       </div>
                     </form>
                   ) : null}
@@ -368,7 +377,7 @@ export default function StudentFees() {
                 {mpesa && (mpesa.paybill || mpesa.till) && (
                   <div className="sf-way">
                     <div className="sf-way-head">
-                      <span className="sf-way-icon"><Smartphone size={16} /></span>
+                      <WayIcon of="mpesa" Icon={Smartphone} />
                       <div><div className="sf-way-name">M-Pesa</div><div className="sf-way-sub">{mpesa.till ? "Lipa na M-Pesa · Buy Goods" : "Lipa na M-Pesa · Paybill"}</div></div>
                     </div>
                     <div className="sf-kv">
@@ -380,7 +389,7 @@ export default function StudentFees() {
                 {banks.map((b) => (
                   <div className="sf-way" key={b.key}>
                     <div className="sf-way-head">
-                      <span className="sf-way-icon"><Landmark size={16} /></span>
+                      <WayIcon of={b} Icon={Landmark} />
                       <div><div className="sf-way-name">{b.name}</div><div className="sf-way-sub">{b.accountName || "School fees account"}</div></div>
                     </div>
                     <div className="sf-kv">
@@ -399,6 +408,7 @@ export default function StudentFees() {
                 <p className="dc-field-hint" style={{ marginTop: 12 }}>
                   Paybill and bank payments show here once the bank tells the school, usually within minutes. Branch deposits can take until the next working day.
                 </p>
+                <img src={banner("we-accept-channels")} alt="We accept M-Pesa, PesaLink, Pesapal, Visa and Mastercard" loading="lazy" style={{ width: "100%", height: "auto", display: "block", marginTop: 12 }} />
               </div>
             )}
           </Panel>
@@ -434,7 +444,7 @@ export default function StudentFees() {
                         <tr key={p.id}>
                           <td>{fmtDateTime(p.paid_at)}</td>
                           <td className="sf-mono">{p.receiptNo}</td>
-                          <td>{p.bankName && p.bankName !== "M-Pesa" ? (p.channel === "bank_ipn" ? p.bankName : `${p.bankName} · ${p.channelLabel}`) : p.channelLabel}</td>
+                          <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><BrandLogo of={p} height={20} />{p.bankName && p.bankName !== "M-Pesa" ? (p.channel === "bank_ipn" ? p.bankName : `${p.bankName} · ${p.channelLabel}`) : p.channelLabel}</span></td>
                           <td className="sf-mono">{p.reference}</td>
                           <td className="sf-amount">{kes(p.amount)}</td>
                           <td><Badge tone={st.tone}>{st.label}</Badge></td>
