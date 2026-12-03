@@ -1,7 +1,8 @@
-/* Check-in ▸ Settings — school location for the on-grounds check, how fast the code changes,
-   how long face photos are kept, and the default late time. Office only. */
+/* Check-in ▸ Settings — the optional location check (off by default: students type the 4-digit
+   passcode shown under the QR instead), how fast the code changes, how long face photos are kept,
+   and the default late time. Office only. */
 import React, { useEffect, useState } from "react";
-import { Settings2, MapPin, Crosshair, QrCode, Camera, Save, AlertTriangle, ExternalLink, Trash2 } from "lucide-react";
+import { Settings2, MapPin, Crosshair, QrCode, Camera, Save, AlertTriangle, ExternalLink, Trash2, KeyRound } from "lucide-react";
 import API from "../../api";
 import { Panel, Button, Skeleton, Switch } from "../../components/dashboard/DashboardKit";
 import { ATT_BASE, errMsg, getPosition, metres, fmtDateTime, attGet } from "../../utils/attendanceCheckin";
@@ -25,7 +26,7 @@ const toForm = (s) => ({
   school_lng: s.school_lng == null ? "" : String(s.school_lng),
   radius_m: String(s.radius_m),
   max_accuracy_m: String(s.max_accuracy_m),
-  require_location: !!s.require_location,
+  location_check: !!s.location_check,
   qr_rotate_seconds: String(s.qr_rotate_seconds),
   photo_retention_days: String(s.photo_retention_days),
   default_late_minutes: String(s.default_late_minutes),
@@ -103,29 +104,42 @@ export default function AttSettings({ notify }) {
     <div>
       <style>{CSS}</style>
       <div className="at-grid">
-        <Panel title="School location" Icon={MapPin} desc="Students' phones must be inside this area to check in with the code.">
-          <div className="dc-form-2">
-            <label className="dc-field"><span className="dc-field-label">Latitude</span><input className="dc-input" inputMode="decimal" value={f.school_lat} placeholder="-0.091702" onChange={(e) => set({ school_lat: e.target.value })} /></label>
-            <label className="dc-field"><span className="dc-field-label">Longitude</span><input className="dc-input" inputMode="decimal" value={f.school_lng} placeholder="34.767956" onChange={(e) => set({ school_lng: e.target.value })} /></label>
-          </div>
-          <div className="at-loc">
-            <Button Icon={Crosshair} loading={locating} onClick={here}>Use this device's location</Button>
-            {mapUrl && <a className="dc-btn dc-btn-ghost dc-btn-sm" href={mapUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Check on map</a>}
-            {hasLoc && <Button size="sm" variant="ghost" Icon={Trash2} onClick={() => set({ school_lat: "", school_lng: "" })}>Clear</Button>}
-          </div>
-          {locNote && <div className="dc-field-hint" style={{ marginTop: 8 }}>{locNote}</div>}
-          <div style={{ marginTop: 12 }}>
-            <NumRow title="Distance allowed" hint="From the point above. Cover the whole compound, fields included." unit="metres" value={f.radius_m} onChange={(v) => set({ radius_m: v })} />
-            <NumRow title="GPS accuracy needed" hint="Phones with a weaker fix than this are asked to try again." unit="metres" value={f.max_accuracy_m} onChange={(v) => set({ max_accuracy_m: v })} />
-            <div className="at-row">
-              <div className="at-row-text"><div className="at-row-title">Location check on new registers</div><div className="at-row-hint">Teachers can still switch it off for one register, e.g. a trip.</div></div>
-              <Switch checked={f.require_location} onChange={(v) => set({ require_location: v })} label="Location check on new registers" />
+        <Panel title="Location check" Icon={MapPin} desc="Optional. When it is off, students confirm they are in the room with a passcode instead.">
+          <div className="at-row" style={{ paddingTop: 0 }}>
+            <div className="at-row-text">
+              <div className="at-row-title">Check students' location</div>
+              <div className="at-row-hint">{f.location_check ? "Phones must be inside the area below to check in." : "Off. The screen shows a 4-digit passcode under the code."}</div>
             </div>
+            <Switch checked={f.location_check} onChange={(v) => set({ location_check: v })} label="Check students' location" />
           </div>
-          {!hasLoc && (
-            <div className="dc-inline" data-tone="warning" style={{ marginTop: 12, marginBottom: 0 }}>
-              <AlertTriangle size={16} /><span className="dc-inline-text">No location set, so students can check in from anywhere. The rotating code still stops forwarded photos.</span>
+          {!f.location_check ? (
+            <div className="dc-inline" data-tone="info" style={{ marginTop: 4, marginBottom: 0 }}>
+              <KeyRound size={16} />
+              <span className="dc-inline-text">After scanning, students type the 4-digit passcode shown under the code. It changes together with the code every {f.qr_rotate_seconds || 20} seconds, so only students in the room can see it. Location is not used.</span>
             </div>
+          ) : (
+            <>
+              <div className="dc-form-2" style={{ marginTop: 8 }}>
+                <label className="dc-field"><span className="dc-field-label">Latitude</span><input className="dc-input" inputMode="decimal" value={f.school_lat} placeholder="-0.091702" onChange={(e) => set({ school_lat: e.target.value })} /></label>
+                <label className="dc-field"><span className="dc-field-label">Longitude</span><input className="dc-input" inputMode="decimal" value={f.school_lng} placeholder="34.767956" onChange={(e) => set({ school_lng: e.target.value })} /></label>
+              </div>
+              <div className="at-loc">
+                <Button Icon={Crosshair} loading={locating} onClick={here}>Use this device's location</Button>
+                {mapUrl && <a className="dc-btn dc-btn-ghost dc-btn-sm" href={mapUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Check on map</a>}
+                {hasLoc && <Button size="sm" variant="ghost" Icon={Trash2} onClick={() => set({ school_lat: "", school_lng: "" })}>Clear</Button>}
+              </div>
+              {locNote && <div className="dc-field-hint" style={{ marginTop: 8 }}>{locNote}</div>}
+              <div style={{ marginTop: 12 }}>
+                <NumRow title="Distance allowed" hint="From the point above. Cover the whole compound, fields included." unit="metres" value={f.radius_m} onChange={(v) => set({ radius_m: v })} />
+                <NumRow title="GPS accuracy needed" hint="Phones with a weaker fix than this are asked to try again." unit="metres" value={f.max_accuracy_m} onChange={(v) => set({ max_accuracy_m: v })} />
+              </div>
+              <div className="dc-field-hint" style={{ marginTop: 4 }}>Teachers can switch the location check off for one register, e.g. a trip. That register then uses the passcode.</div>
+              {!hasLoc && (
+                <div className="dc-inline" data-tone="warning" style={{ marginTop: 12, marginBottom: 0 }}>
+                  <AlertTriangle size={16} /><span className="dc-inline-text">Set the school location before saving, or turn the location check off.</span>
+                </div>
+              )}
+            </>
           )}
         </Panel>
 

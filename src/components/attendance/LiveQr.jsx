@@ -1,6 +1,8 @@
 /* The classroom QR. Asks the server for the current code and refreshes it every rotation
    (default 20 s), so a photo of the code sent to a friend stops working almost at once.
-   The QR holds a link — a phone's camera app opens the check-in page directly. */
+   The QR holds a link — a phone's camera app opens the check-in page directly.
+   When the location check is off (the default) the server also sends a 4-digit passcode that
+   changes with the code; it is shown large under the QR and students type it after scanning. */
 import React, { useEffect, useRef, useState } from "react";
 import * as qrMod from "react-qr-code";
 import { ATT_BASE, checkinLink, errMsg, timeOf, attGet } from "../../utils/attendanceCheckin";
@@ -56,16 +58,29 @@ export default function LiveQr({ sessionId, size = 260, onState }) {
       </div>
     );
   }
+  const pinSize = Math.round(Math.min(96, Math.max(34, size * 0.19)));
   return (
     <div style={{ display: "grid", justifyItems: "center", gap: 10 }}>
       <div style={frame}>
         {QRCode ? <QRCode value={checkinLink(qr.code)} size={size} level="M" bgColor="#FFFFFF" fgColor="#0B0F19" /> : <code>{qr.code}</code>}
       </div>
+      {qr.passcode && (
+        <div
+          role="group"
+          aria-label={`Passcode ${qr.passcode.split("").join(" ")}`}
+          style={{ width: size + 32, boxSizing: "border-box", border: "1px solid var(--border)", borderRadius: 14, background: "var(--card, #FFFFFF)", padding: "10px 16px 12px", textAlign: "center" }}
+        >
+          <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--text-muted)" }}>Passcode</div>
+          <div style={{ fontSize: pinSize, lineHeight: 1.1, fontWeight: 700, letterSpacing: "0.22em", paddingLeft: "0.22em", fontVariantNumeric: "tabular-nums", color: "var(--text)" }}>
+            {qr.passcode}
+          </div>
+        </div>
+      )}
       <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-muted)" }} aria-live="off">
         <span style={{ width: 120, height: 4, borderRadius: 4, background: "var(--border)", overflow: "hidden", display: "inline-block" }}>
           <span style={{ display: "block", height: "100%", width: `${Math.round((left / (qr.rotate || 20)) * 100)}%`, background: "var(--primary)", transition: "width 1s linear" }} />
         </span>
-        New code in {left}s
+        New code{qr.passcode ? " and passcode" : ""} in {left}s
       </div>
     </div>
   );

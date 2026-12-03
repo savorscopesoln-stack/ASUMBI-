@@ -154,7 +154,7 @@ export default function AttSessionDetail({ sessionId, notify, go }) {
   const recent = d.roster.filter((r) => r.checkin && r.checkin.method !== "manual").sort((a, b) => Date.parse(b.checkin.checked_at) - Date.parse(a.checkin.checked_at)).slice(0, 6);
 
   if (full) {
-    const size = Math.max(240, Math.min(480, (typeof window !== "undefined" ? window.innerHeight : 800) - 300));
+    const size = Math.max(220, Math.min(480, (typeof window !== "undefined" ? window.innerHeight : 800) - 300 - (s.check === "passcode" ? 120 : 0)));
     return (
       <PageOverlay title={`${s.period} register`} desc={`${classesLabel(s.classes)} · open until ${timeOf(s.closes_at)}`} Icon={QrCode} onClose={() => setFull(false)} backLabel="Exit full screen">
         <style>{CSS}</style>
@@ -165,7 +165,8 @@ export default function AttSessionDetail({ sessionId, notify, go }) {
             <ol className="ad-big-steps">
               <li><b>1</b> Open the student portal and tap Check in</li>
               <li><b>2</b> Scan this code (or use your phone camera)</li>
-              <li><b>3</b> Take a photo of your face</li>
+              <li><b>3</b> {s.check === "passcode" ? "Type the 4-digit passcode under the code" : "Allow location when your phone asks"}</li>
+              <li><b>4</b> Take a photo of your face</li>
             </ol>
             {recent.length > 0 && (
               <div className="ad-recent" aria-live="polite">
@@ -211,7 +212,7 @@ export default function AttSessionDetail({ sessionId, notify, go }) {
               <LiveQr sessionId={s.id} size={240} onState={onQrState} />
               <ol className="ad-how">
                 <li><b>1</b><span>Students open the portal and tap <strong>Check in</strong>, or point their phone camera at the code.</span></li>
-                <li><b>2</b><span>{s.require_location && d.settings.locationReady ? "Their phone confirms they are on school grounds." : "No location check for this register."}</span></li>
+                <li><b>2</b><span>{s.check === "location" ? "Their phone confirms they are on school grounds." : "They type the 4-digit passcode shown under the code. It changes with the code."}</span></li>
                 <li><b>3</b><span>They take a face photo and appear in the list on the right.</span></li>
               </ol>
             </div>

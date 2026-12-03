@@ -1,12 +1,15 @@
 /* Student ▸ Check in — /student/attendance
    1. Scan the code on the classroom screen (or open the link from the phone's camera app: ?c=…)
-   2. The school confirms the code, the class and (if switched on) that the phone is on school grounds
+   2. Type the 4-digit passcode shown under the code — or, only if the school switched the location
+      check on, the phone confirms it is on school grounds
    3. Take a live face photo → marked Present (or Late after the grace time)
+   The scan is accepted first (2-minute pending token), so typing the passcode or waiting for GPS
+   never makes the 20-second code expire.
    Backend: /api/attendance-checkin/me/* */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  ScanLine, MapPin, Camera, CheckCircle2, AlertTriangle, RefreshCw, CalendarCheck, Clock, History, QrCode, ArrowLeft, ShieldCheck,
+  ScanLine, MapPin, Camera, CheckCircle2, AlertTriangle, RefreshCw, CalendarCheck, Clock, History, QrCode, ArrowLeft, ShieldCheck, KeyRound,
 } from "lucide-react";
 import API from "../../api";
 import { Screen, PageHeader, Panel, Button, Badge, EmptyState, Skeleton } from "../../components/dashboard/DashboardKit";
@@ -44,9 +47,18 @@ const CSS = `
 .sa-facts svg { flex: none; margin-top: 2px; color: var(--text-muted); }
 .sa-meta { font-size: 12.5px; color: var(--text-muted); }
 .sa-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.sa-pin-form { display: grid; justify-items: center; gap: 12px; padding: 8px 0 4px; }
+.sa-pin { width: min(100%, 220px); height: 64px; text-align: center; font-size: 34px; font-weight: 600; letter-spacing: 0.45em; padding-left: 0.45em; font-variant-numeric: tabular-nums; }
+.sa-pin-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; width: 100%; }
 `;
 
-const STEPS = [["scan", "Scan code", QrCode], ["verify", "Location", MapPin], ["face", "Face photo", Camera], ["done", "Done", CheckCircle2]];
+const stepsFor = (second) => [
+  ["scan", "Scan code", QrCode],
+  second === "location" ? ["check", "Location", MapPin] : ["check", "Passcode", KeyRound],
+  ["face", "Face photo", Camera],
+  ["done", "Done", CheckCircle2],
+];
+const LOCATION_ERRORS = ["LOCATION_IMPRECISE", "LOCATION_REQUIRED", "OUTSIDE_SCHOOL"];
 
 export default function StudentAttendance() {
   const location = useLocation();
@@ -54,13 +66,17 @@ export default function StudentAttendance() {
   const [data, setData] = useState(null);
   const [history, setHistory] = useState(null);
   const [loadError, setLoadError] = useState("");
-  const [step, setStep] = useState("idle"); // idle | scan | verify | face | done | error
+  const [step, setStep] = useState("idle"); // idle | scan | verify | locating | passcode | face | done | error
   const [problem, setProblem] = useState(null); // { message, code, retry }
+  const [pending, setPending] = useState(null); // { pending, need, session, expiresAt } — scan accepted, second check to go
+  const [pin, setPin] = useState("");
+  const [pinError, setPinError] = useState("");
   const [ticket, setTicket] = useState(null); // { ticket, session, willBe, expiresAt }
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(0);
   const lastCode = useRef("");
+  const pinRef = useRef(null);
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -74,31 +90,89 @@ export default function StudentAttendance() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  const fail = useCallback((e, pend) => {
+    const c = errCode(e);
+    if (c === "ALREADY") {
+      setResult({ checkin: e.response.data.checkin, already: true });
+      setStep("done");
+      load();
+      return;
+    }
+    const pendOk = pend && Date.now() < pend.expiresAt - 2000;
+    let retry = null;
+    if (["QR_EXPIRED", "QR_INVALID", "TICKET_EXPIRED"].includes(c)) retry = "scan";
+    else if (LOCATION_ERRORS.includes(c) || (pend && pend.need === "location" && !e.response)) retry = pendOk ? "location" : "scan";
+    else if (!c) retry = pendOk && pend.need === "passcode" ? "passcode" : "scan"; // network trouble
+    setProblem({ message: errMsg(e), code: c, retry });
+    setStep("error");
+  }, [load]);
+
+  // Server answered: either a ticket (go to the face photo) or "still need the passcode / location".
+  const handle = useCallback(async function next(d) {
+    if (d.ticket) {
+      setTicket({ ...d, expiresAt: Date.now() + d.expiresIn * 1000 });
+      setStep("face");
+      return;
+    }
+    const pend = { pending: d.pending, need: d.need, session: d.session, expiresAt: Date.now() + d.expiresIn * 1000 };
+    setPending(pend);
+    if (d.need === "passcode") {
+      setPin("");
+      setPinError("");
+      setStep("passcode");
+      return;
+    }
+    // need === "location": only when the school switched the location check on
+    setStep("locating");
+    try {
+      const pos = await getPosition();
+      const r = await API.post(`${ATT_BASE}/me/verify`, { pending: pend.pending, ...pos, deviceId: deviceId() }, { headers: { "X-Device-Id": deviceId() } });
+      await next(r.data);
+    } catch (e) {
+      fail(e, pend);
+    }
+  }, [fail]);
+
   const verify = useCallback(async (raw) => {
     const code = codeFromScan(raw);
     lastCode.current = code;
     setStep("verify");
     setProblem(null);
+    setPending(null);
+    setTicket(null);
     try {
-      let pos = {};
-      const needLocation = data ? data.locationRequired : true;
-      if (needLocation) pos = await getPosition();
-      const r = await API.post(`${ATT_BASE}/me/verify`, { code, ...pos, deviceId: deviceId() }, { headers: { "X-Device-Id": deviceId() } });
-      setTicket({ ...r.data, expiresAt: Date.now() + r.data.expiresIn * 1000 });
-      setStep("face");
+      const r = await API.post(`${ATT_BASE}/me/verify`, { code, deviceId: deviceId() }, { headers: { "X-Device-Id": deviceId() } });
+      await handle(r.data);
     } catch (e) {
-      const c = errCode(e);
-      if (c === "ALREADY") {
-        setResult({ checkin: e.response.data.checkin, already: true });
-        setStep("done");
-        load();
-        return;
-      }
-      const retryScan = ["QR_EXPIRED", "QR_INVALID", "TICKET_EXPIRED"].includes(c);
-      setProblem({ message: errMsg(e), code: c, retry: retryScan || !c ? "scan" : ["LOCATION_IMPRECISE", "LOCATION_REQUIRED", "OUTSIDE_SCHOOL"].includes(c) || !e.response ? "location" : null });
-      setStep("error");
+      fail(e, null);
     }
-  }, [data, load]);
+  }, [handle, fail]);
+
+  const retryLocation = () => {
+    if (!pending || Date.now() >= pending.expiresAt - 2000) { setStep("scan"); return; }
+    handle({ need: "location", pending: pending.pending, session: pending.session, expiresIn: Math.round((pending.expiresAt - Date.now()) / 1000) });
+  };
+
+  const submitPin = async (value) => {
+    const p = String(value || "").replace(/\D/g, "");
+    if (p.length !== 4 || busy || !pending) return;
+    setBusy(true);
+    setPinError("");
+    try {
+      const r = await API.post(`${ATT_BASE}/me/verify`, { pending: pending.pending, passcode: p, deviceId: deviceId() }, { headers: { "X-Device-Id": deviceId() } });
+      await handle(r.data);
+    } catch (e) {
+      if (errCode(e) === "PASSCODE_WRONG") {
+        setPinError(errMsg(e));
+        setPin("");
+        setTimeout(() => pinRef.current && pinRef.current.focus(), 0);
+      } else {
+        fail(e, pending);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // Opened from the phone camera: /student/attendance?c=...
   useEffect(() => {
@@ -109,9 +183,10 @@ export default function StudentAttendance() {
   }, [location.search, location.pathname, data, navigate, verify]);
 
   useEffect(() => {
-    if (step !== "face" || !ticket) return undefined;
+    const deadline = step === "face" && ticket ? ticket.expiresAt : step === "passcode" && pending ? pending.expiresAt : null;
+    if (!deadline) return undefined;
     const tick = () => {
-      const s = Math.max(0, Math.round((ticket.expiresAt - Date.now()) / 1000));
+      const s = Math.max(0, Math.round((deadline - Date.now()) / 1000));
       setLeft(s);
       if (s === 0) {
         setProblem({ message: "That took too long. Scan the class code again.", code: "TICKET_EXPIRED", retry: "scan" });
@@ -121,7 +196,7 @@ export default function StudentAttendance() {
     tick();
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
-  }, [step, ticket]);
+  }, [step, ticket, pending]);
 
   const submitPhoto = async (blob) => {
     setBusy(true);
@@ -144,8 +219,11 @@ export default function StudentAttendance() {
     }
   };
 
-  const reset = () => { setStep("idle"); setProblem(null); setTicket(null); setResult(null); };
-  const stepIndex = { scan: 0, verify: 1, face: 2, done: 3, error: -1 }[step] ?? -1;
+  const reset = () => { setStep("idle"); setProblem(null); setTicket(null); setPending(null); setPin(""); setPinError(""); setResult(null); };
+  const second = pending ? pending.need : data && data.locationRequired ? "location" : "passcode";
+  const STEPS = stepsFor(second);
+  const stepIndex = { scan: 0, verify: 0, locating: 1, passcode: 1, face: 2, done: 3, error: -1 }[step] ?? -1;
+  const clock = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
   const openNow = (data?.sessions || []).filter((s) => s.state === "open" && !s.checkin);
 
   const flow = () => {
@@ -159,13 +237,52 @@ export default function StudentAttendance() {
         </>
       );
     }
-    if (step === "verify") {
+    if (step === "verify" || step === "locating") {
       return (
         <div className="sa-center" aria-live="polite">
-          <span className="sa-ring" data-tone="info"><RefreshCw size={26} className="sa-spin" /></span>
-          <h3>Checking the code{data?.locationRequired ? " and your location" : ""}</h3>
-          <p>{data?.locationRequired ? "If your phone asks, allow location. It is only used to confirm you are on school grounds." : "This takes a moment."}</p>
+          <span className="sa-ring" data-tone="info">{step === "locating" ? <MapPin size={26} /> : <RefreshCw size={26} className="sa-spin" />}</span>
+          <h3>{step === "locating" ? "Confirming you are on school grounds" : "Checking the code"}</h3>
+          <p>{step === "locating" ? "If your phone asks, allow location. It is only used for this check." : "This takes a moment."}</p>
         </div>
+      );
+    }
+    if (step === "passcode" && pending) {
+      return (
+        <form className="sa-pin-form" onSubmit={(e) => { e.preventDefault(); submitPin(pin); }}>
+          <div className="sa-pin-head">
+            <div>
+              <div className="sa-session-title">{pending.session.period}{pending.session.title ? ` · ${pending.session.title}` : ""}</div>
+              <div className="sa-meta">Code accepted. Type the 4-digit passcode shown under the code on the screen.</div>
+            </div>
+            <Badge tone={left < 30 ? "warning" : undefined}><Clock size={12} /> {clock(left)} left</Badge>
+          </div>
+          <input
+            className="dc-input sa-pin"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete="one-time-code"
+            maxLength={4}
+            autoFocus
+            aria-label="Passcode"
+            aria-invalid={pinError ? "true" : undefined}
+            ref={pinRef}
+            value={pin}
+            readOnly={busy}
+            onChange={(e) => {
+              const v = e.target.value.replace(/\D/g, "").slice(0, 4);
+              setPin(v);
+              if (pinError) setPinError("");
+              if (v.length === 4) submitPin(v);
+            }}
+          />
+          {pinError
+            ? <span className="dc-field-hint" data-tone="danger" role="alert">{pinError}</span>
+            : <span className="dc-field-hint">The passcode changes with the code. Type the one showing now.</span>}
+          <div className="sa-actions">
+            <Button variant="primary" type="submit" Icon={KeyRound} loading={busy} disabled={pin.length !== 4}>Continue</Button>
+            <Button Icon={ArrowLeft} onClick={reset}>Cancel</Button>
+          </div>
+        </form>
       );
     }
     if (step === "face" && ticket) {
@@ -176,7 +293,7 @@ export default function StudentAttendance() {
               <div className="sa-session-title">{ticket.session.period}{ticket.session.title ? ` · ${ticket.session.title}` : ""}</div>
               <div className="sa-meta">Code accepted. Take a clear photo of your face to finish.</div>
             </div>
-            <Badge tone={left < 30 ? "warning" : undefined}><Clock size={12} /> {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} left</Badge>
+            <Badge tone={left < 30 ? "warning" : undefined}><Clock size={12} /> {clock(left)} left</Badge>
           </div>
           <FaceCapture onCapture={submitPhoto} busy={busy} submitLabel="Check me in" />
           <p className="sa-meta" style={{ marginTop: 10 }}>Your class teacher sees this photo with the register. It is deleted after 7 days; your attendance record stays.</p>
@@ -201,11 +318,12 @@ export default function StudentAttendance() {
       return (
         <div className="sa-center" role="alert">
           <span className="sa-ring" data-tone={outside || problem.code === "WRONG_CLASS" ? "danger" : "warning"}>{outside ? <MapPin size={28} /> : <AlertTriangle size={28} />}</span>
-          <h3>{outside ? "You are not on school grounds" : problem.code === "SESSION_CLOSED" ? "This register is closed" : problem.code === "WRONG_CLASS" ? "This code is for another class" : "Check-in did not go through"}</h3>
+          <h3>{outside ? "You are not on school grounds" : problem.code === "SESSION_CLOSED" ? "This register is closed" : problem.code === "WRONG_CLASS" ? "This code is for another class" : problem.code === "PASSCODE_LOCKED" ? "Too many wrong passcodes" : "Check-in did not go through"}</h3>
           <p>{problem.message}</p>
           <div className="sa-actions">
             {problem.retry === "scan" && <Button variant="primary" Icon={ScanLine} onClick={() => setStep("scan")}>Scan again</Button>}
-            {problem.retry === "location" && <Button variant="primary" Icon={RefreshCw} onClick={() => verify(lastCode.current)}>Try again</Button>}
+            {problem.retry === "location" && <Button variant="primary" Icon={RefreshCw} onClick={retryLocation}>Try again</Button>}
+            {problem.retry === "passcode" && <Button variant="primary" Icon={KeyRound} onClick={() => { setPinError(""); setStep("passcode"); }}>Try again</Button>}
             {problem.retry === "photo" && ticket && Date.now() < ticket.expiresAt && <Button variant="primary" Icon={Camera} onClick={() => setStep("face")}>Retake photo</Button>}
             <Button onClick={reset}>Close</Button>
           </div>
@@ -219,7 +337,8 @@ export default function StudentAttendance() {
         <p>Scan the code on the classroom screen, then take a quick photo of your face. You can also point your phone's camera app at the code and tap the link.</p>
         <ul className="sa-facts">
           <li><QrCode size={15} /> The code changes every few seconds, so scan it in class.</li>
-          {data?.locationRequired && <li><MapPin size={15} /> Allow location when asked. It confirms you are on school grounds.</li>}
+          <li><KeyRound size={15} /> If asked, type the 4-digit passcode shown under the code.</li>
+          {data?.locationRequired && <li><MapPin size={15} /> If asked, allow location. It confirms you are on school grounds.</li>}
           <li><ShieldCheck size={15} /> Only your teachers see your photo. It is deleted after 7 days.</li>
         </ul>
         <div className="sa-actions"><Button variant="primary" Icon={ScanLine} onClick={() => setStep("scan")}>Scan class code</Button></div>

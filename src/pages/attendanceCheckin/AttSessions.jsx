@@ -2,7 +2,7 @@
    A register is one sitting (Morning, Afternoon, a lesson…) for one or more classes, or the whole
    school. While it is open, students scan its rotating code and take a face photo. */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, CalendarCheck, RefreshCw, ChevronLeft, ChevronRight, MapPin, X, AlertTriangle } from "lucide-react";
+import { Plus, CalendarCheck, RefreshCw, ChevronLeft, ChevronRight, X, AlertTriangle, KeyRound } from "lucide-react";
 import API from "../../api";
 import { Panel, Button, Badge, EmptyState, Skeleton, Switch } from "../../components/dashboard/DashboardKit";
 import { ATT_BASE, STATE, PERIODS, errMsg, todayISO, addDaysISO, localToIso, timeOf, fmtDate, classesLabel, attGet } from "../../utils/attendanceCheckin";
@@ -72,7 +72,7 @@ function NewRegister({ classes, settings, me, onCreated, onCancel, notify }) {
     }
   };
 
-  const locationReady = settings && settings.locationReady;
+  const locationActive = settings && settings.locationActive;
   return (
     <Panel title="Open a register" Icon={Plus} desc="Students in these classes can check in while it is open." actions={<Button size="sm" variant="ghost" Icon={X} onClick={onCancel}>Cancel</Button>} style={{ marginBottom: 20 }}>
       <div className="dc-field" style={{ marginBottom: 14 }}>
@@ -126,11 +126,19 @@ function NewRegister({ classes, settings, me, onCreated, onCancel, notify }) {
           </div>
         </div>
         <div className="dc-field">
-          <span className="dc-field-label">Location check</span>
-          <Switch checked={f.require_location && !!locationReady} disabled={!locationReady} onChange={(v) => set({ require_location: v })} label="Phone must be on school grounds" />
-          <span className="dc-field-hint" data-tone={locationReady ? undefined : "warning"}>
-            {locationReady ? `Within ${settings.radius_m} m of the school.` : me && me.isAdmin ? "Set the school's location under Settings to use this." : "The office has not set the school's location yet."}
-          </span>
+          <span className="dc-field-label">Second check</span>
+          {locationActive ? (
+            <>
+              <Switch checked={f.require_location} onChange={(v) => set({ require_location: v })} label="Phone must be on school grounds" />
+              <span className="dc-field-hint">
+                {f.require_location ? `Within ${settings.radius_m} m of the school.` : "Off for this register: students type the 4-digit passcode shown under the code."}
+              </span>
+            </>
+          ) : (
+            <span className="dc-field-hint">
+              Students type the 4-digit passcode shown under the code.{me && me.isAdmin ? " To use the phone's location instead, turn on the location check in Settings." : ""}
+            </span>
+          )}
         </div>
       </div>
       {error && <div className="dc-alert" role="alert" style={{ marginTop: 14, marginBottom: 0 }}><AlertTriangle size={16} /><span>{error}</span></div>}
@@ -232,7 +240,7 @@ export default function AttSessions({ notify, go, params, me }) {
                       <td>{timeOf(s.opens_at)} – {timeOf(s.closes_at)}</td>
                       <td>
                         <Badge tone={STATE[s.state]?.tone}>{STATE[s.state]?.label}</Badge>
-                        {!s.require_location && settings?.locationReady && <div className="as-sub"><MapPin size={11} /> No location check</div>}
+                        {settings?.locationActive && s.check === "passcode" && <div className="as-sub"><KeyRound size={11} /> Passcode instead of location</div>}
                       </td>
                       <td>
                         <span className="as-count">{done}</span><span className="dc-muted"> of {s.expected}</span>
