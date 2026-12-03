@@ -147,6 +147,11 @@ import StudentLayout from "./pages/Student/StudentLayout";
 import TeacherLayout from "./pages/teacher/TeacherLayout";
 import TrialBanner from "./components/TrialBanner";
 
+/* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
+const AttendanceCheckin = React.lazy(() => import("./pages/AttendanceCheckin"));
+const TeacherAttendanceCheckin = React.lazy(() => import("./pages/teacher/TeacherAttendanceCheckin"));
+const StudentAttendance = React.lazy(() => import("./pages/Student/StudentAttendance"));
+
 
 /* =========================================================
    HELPERS
@@ -789,6 +794,17 @@ export default function App() {
         }
       />
       <Route
+        path="/attendance-checkin"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="AttendanceReport"
+          >
+            <AttendanceCheckin />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/admin-e-assessments"
         element={
           <ProtectedRoute
@@ -1084,6 +1100,11 @@ export default function App() {
         />
 
         <Route
+          path="attendance-checkin"
+          element={<TeacherAttendanceCheckin />}
+        />
+
+        <Route
           path="e-assessments"
           element={<ExamThemeScope><TeacherEAssessments /></ExamThemeScope>}
         />
@@ -1239,6 +1260,18 @@ export default function App() {
         <Route
           path="fees"
           element={<StudentFees />}
+        />
+
+        {/* Check in (QR + face) and own history. The classroom QR links here: keep this path. */}
+        <Route
+          path="attendance"
+          element={<StudentAttendance />}
+        />
+
+        {/* The student menu used to point here, but no page existed. */}
+        <Route
+          path="attendance-report"
+          element={<Navigate to="/student/attendance" replace />}
         />
 
         <Route

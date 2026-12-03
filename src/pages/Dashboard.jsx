@@ -11,7 +11,7 @@ import {
   CalendarCheck, GraduationCap, Search, Download, RefreshCw, Upload,
   Pencil, Trash2, Save, AlertTriangle, X, Award, Activity, KeyRound, Bell,
   Settings, Vote, SlidersHorizontal, UserRoundCog, Building2, Plus, Wallet, Receipt,
-  BookOpen, Lock, Database, FileSpreadsheet,
+  BookOpen, Lock, Database, FileSpreadsheet, ScanLine,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { hasPage } from "../permissions";
@@ -44,6 +44,8 @@ const NAV_GROUPS = [
       { name: "Leave-out", Icon: DoorOpen },
       { name: "Meals", Icon: Utensils },
       { name: "AttendanceReport", Icon: CalendarCheck },
+      // QR + face / RFID check-in. Same permission as the attendance report (page key "AttendanceReport").
+      { name: "Check-in", Icon: ScanLine, page: "AttendanceReport" },
       { name: "Reports", Icon: FolderOpen },
       { name: "Graduation", Icon: GraduationCap },
       { name: "Notifications", Icon: Bell },
@@ -70,7 +72,7 @@ const ROUTES = {
   Dashboard:"/dashboard", Registration:"/registration", Students:"/students",
   Teachers:"/teachers", Marks:"/marks", Users:"/users", Assessments:"/assessments",
   "E-Assessments":"/e-assessments", Reports:"/reports", "Leave-out":"/leave-out",
-  Practicum:"/practicum", Meals:"/meals", AttendanceReport:"/attendance-report",
+  Practicum:"/practicum", Meals:"/meals", AttendanceReport:"/attendance-report", "Check-in":"/attendance-checkin",
   Graduation:"/graduation", "Password Reset":"/password-reset",
   Notifications:"/notifications", "Notification Settings":"/notification-settings",
   "Student Council":"/student-council",
@@ -130,10 +132,10 @@ function Dashboard() {
       ...group,
       items: group.items.filter((item) =>
         item.name === "LMS" && !licensedModules?.lms?.enabled ? false :
-        isAdminPageOff(item.name) ? false :
+        isAdminPageOff(item.page || item.name) ? false :
         FULL_ADMIN_ONLY_NAV_ITEMS.includes(item.name)
           ? ["admin", "module_admin"].includes(role)
-          : hasPage(user, item.name)
+          : hasPage(user, item.page || item.name)
       ),
     }))
     .filter((group) => group.items.length > 0);

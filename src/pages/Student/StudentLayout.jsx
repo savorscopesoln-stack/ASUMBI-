@@ -44,7 +44,7 @@ export const NAV_GROUPS = [
   {
     label: "Management",
     items: [
-      { name: "Attendance",      path: "/student/attendance-report", Icon: CalendarCheck },
+      { name: "Attendance",      path: "/student/attendance",        Icon: CalendarCheck },
       { name: "Fees & Finance",  path: "/student/fees",              Icon: Wallet },
       { name: "Meals & Dining",  path: "/student/meals",             Icon: Utensils },
       { name: "Leave Requests",  path: "/student/leave",             Icon: DoorOpen },

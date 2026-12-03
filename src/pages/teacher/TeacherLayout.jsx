@@ -6,7 +6,7 @@ import { prefetchRoute } from "../../utils/routePrefetch";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
 import {
   LayoutDashboard, UserRound, Bell, BarChart3, FileText, MonitorCheck,
-  PenSquare, CalendarCheck, GraduationCap, ClipboardCheck, Wrench, Trophy, BookOpen,
+  PenSquare, CalendarCheck, GraduationCap, ClipboardCheck, Wrench, Trophy, BookOpen, ScanLine,
 } from "lucide-react";
 import useLmsLicence from "../../hooks/useLmsLicence";
 import useUnreadNotifications from "../../hooks/useUnreadNotifications";
@@ -40,6 +40,7 @@ export const NAV_GROUPS = [
     items: [
       { name: "Class Register",     path: "/teacher/attendance",        Icon: CalendarCheck },
       { name: "Attendance Report",  path: "/teacher/attendance-report", Icon: FileText },
+      { name: "Check-in",           path: "/teacher/attendance-checkin", Icon: ScanLine },
       { name: "Students",           path: "/teacher/students",          Icon: GraduationCap },
       { name: "Reports",            path: "/teacher/reports",           Icon: BarChart3 },
     ],
