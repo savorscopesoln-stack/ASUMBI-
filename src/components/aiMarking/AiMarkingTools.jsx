@@ -1,5 +1,6 @@
 import { useState } from "react";
 import API from "../../api";
+import useModules from "../../hooks/useModules";
 import AiMarkingPanel from "./AiMarkingPanel";
 import AiReviewPanel from "./AiReviewPanel";
 import AiSchemePanel from "./AiSchemePanel";
@@ -18,6 +19,9 @@ export default function AiMarkingTools({ assessmentId = null }) {
   const [tab, setTab] = useState("Schemes");
   const [tick, setTick] = useState(0);
   const refresh = () => setTick((t) => t + 1);
+  const { has } = useModules();
+  // AI Marking is a separately licensed add-on (exams_ai, decision M3): without it this optional panel is not shown.
+  if (!has("exams", "exams_ai")) return null;
 
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}

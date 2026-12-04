@@ -87,9 +87,15 @@ function CourseGroups() {
 
   const count = Number(n), bodyFor = (extra) => ({ groups: count, ...(seed.trim() ? { seed: seed.trim() } : {}), ...extra });
   const preview = async () => { setBusy(true); try { const r = await API.post(`${base}/allocate`, bodyFor({ dryRun: true })); setPlan(r.data); setMsg(null); } catch (e) { setPlan(null); setMsg({ ok: false, text: errText(e, "Could not preview.") }); } finally { setBusy(false); } };
+  // D11: replacing groups hides the old groups' forum threads from students (group hand-ins are kept).
+  const gw = plan?.groupWork || { forums: 0, submissions: 0 };
+  const plural = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
+  const groupWorkText = gw.forums || gw.submissions
+    ? `The current groups already have ${[gw.forums ? plural(gw.forums, "group forum") : "", gw.submissions ? plural(gw.submissions, "group hand-in") : ""].filter(Boolean).join(" and ")}. After replacing, students can no longer see the old group forums. Hand-ins already submitted are kept.`
+    : "";
   const makeGroups = async () => {
     const exists = data.items.length > 0;
-    if (exists && !(await ask("This replaces the current groups. Learners are released and placed again. Continue?"))) return;
+    if (exists && !(await ask(`This replaces the current groups. Learners are released and placed again.${groupWorkText ? ` ${groupWorkText}` : ""} Continue?`))) return;
     const r = await act(() => API.post(`${base}/allocate`, bodyFor(exists ? { replace: true, ...(plan ? { seed: plan.seed } : {}) } : (plan ? { seed: plan.seed } : {}))), "Groups created.");
     if (r) { setPlan(null); setOpen(null); }
   };
@@ -136,8 +142,12 @@ function CourseGroups() {
             {plan && (
               <div role="status" style={{ marginTop: 10, fontSize: 14 }}>
                 <p style={{ margin: "0 0 4px" }}>Preview (nothing saved): {plan.learners} learners in {plan.groups.length} groups. Seed: <code>{plan.seed}</code></p>
+                {data.items.length > 0 && <p style={{ margin: "0 0 4px", color: C.muted }}>This replaces the {data.items.length} current group{data.items.length === 1 ? "" : "s"}. Every learner is placed again.</p>}
+                {data.items.length > 0 && groupWorkText && (
+                  <p role="alert" style={{ margin: "6px 0", padding: "8px 10px", fontSize: 13, border: "1px solid #E8C77A", background: "#FFF8E6", color: "#6B4E00", borderRadius: 8 }}>{groupWorkText}</p>
+                )}
                 <ul aria-label="Preview" style={{ margin: 0, paddingLeft: 18 }}>{plan.groups.map((g, i) => <li key={i}>{g.name}: {g.size}</li>)}</ul>
-                <button type="button" className="dc-btn dc-btn-primary" style={{ marginTop: 8 }} disabled={busy} onClick={makeGroups}>Create these groups</button>
+                <button type="button" className="dc-btn dc-btn-primary" style={{ marginTop: 8 }} disabled={busy} onClick={makeGroups}>{data.items.length > 0 ? "Replace with these groups" : "Create these groups"}</button>
               </div>)}
           </section>
         </>)}

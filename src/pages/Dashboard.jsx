@@ -1,4 +1,6 @@
 import useTenantPageAccess from "../hooks/useTenantPageAccess";
+import useHubAccess from "../hooks/useHubAccess";
+import { visibleHubs, hubForPath, firstTarget } from "../moduleHubs";
 import { wipeOfflineDeviceData } from "../utils/lmsOfflineWipe";
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import API from "../api";
@@ -21,57 +23,11 @@ import {
   Skeleton, Toast, greeting, longDate,
 } from "../components/dashboard/DashboardKit";
 
-const NAV_GROUPS = [
-  {
-    label: "Overview",
-    items: [{ name: "Dashboard", Icon: LayoutDashboard }],
-  },
-  {
-    label: "Academics",
-    items: [
-      { name: "Students", Icon: Users },
-      { name: "Teachers", Icon: UserRound },
-      { name: "E-Assessments", Icon: MonitorCheck },
-      { name: "Invigilation", Icon: ShieldCheck, page: "Invigilator" },
-      { name: "Practicum", Icon: FlaskConical },
-    ],
-  },
-  {
-    label: "Administration",
-    items: [
-      { name: "Registration", Icon: ClipboardList },
-      { name: "Users", Icon: ShieldCheck },
-      { name: "Password Reset", Icon: KeyRound },
-      { name: "Leave-out", Icon: DoorOpen },
-      { name: "Meals", Icon: Utensils },
-      { name: "AttendanceReport", Icon: CalendarCheck },
-      // QR + face / RFID check-in. Same permission as the attendance report (page key "AttendanceReport").
-      { name: "Check-in", Icon: ScanLine, page: "AttendanceReport" },
-      { name: "Reports", Icon: FolderOpen },
-      { name: "Graduation", Icon: GraduationCap },
-      { name: "Notifications", Icon: Bell },
-      { name: "Student Council", Icon: Vote },
-      { name: "Gate", Icon: DoorOpen },
-      { name: "Kitchen", Icon: Utensils },
-      { name: "Profile Change Requests", Icon: UserRoundCog },
-      { name: "School Settings", Icon: Building2 },
-      { name: "Wallet", Icon: Wallet },
-      { name: "Fees", Icon: Receipt },
-      // Licensed module — hidden unless /tenant/modules reports lms enabled.
-      { name: "LMS", Icon: BookOpen },
-      // Admin / module_admin only (not grantable to sub-admins).
-      { name: "Notification Settings", Icon: Settings },
-      { name: "Portal Pages", Icon: SlidersHorizontal },
-    ],
-  },
-];
-const NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
-const FULL_ADMIN_ONLY_NAV_ITEMS = ["Portal Pages", "Notification Settings"];
-const NAV_LABELS = { AttendanceReport: "Attendance Report" };
-
+/* The sidebar is built from moduleHubs.js (one entry per module, its pages as tabs in the NavBar: M8).
+   Plan / Finance locks and sub-admin permissions decide which entries show (hooks/useHubAccess.js). */
 const ROUTES = {
   Dashboard:"/dashboard", Registration:"/registration", Students:"/students",
-  Teachers:"/teachers", Marks:"/marks", Users:"/users", Assessments:"/assessments",
+  Teachers:"/teachers", Marks:"/marks", Users:"/users",
   "E-Assessments":"/e-assessments", Reports:"/reports", "Leave-out":"/leave-out",
   Practicum:"/practicum", Invigilation:"/invigilation", Meals:"/meals", AttendanceReport:"/attendance-report", "Check-in":"/attendance-checkin",
   Graduation:"/graduation", "Password Reset":"/password-reset",
@@ -104,10 +60,6 @@ const formatYear = (y) => {
 
 const formatRole = (r = "") => String(r).replace(/_/g, " ");
 
-const getMenuFromPath = (path) => {
-  const found = NAV_ITEMS.find((n) => path.includes(n.name.toLowerCase()));
-  return found?.name || "Dashboard";
-};
 
 export default function DashboardPage() {
   return <Dashboard />;
@@ -120,30 +72,13 @@ function Dashboard() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [licensedModules, setLicensedModules] = useState({});
-  useEffect(() => {
-    let alive = true;
-    API.get("/tenant/modules").then((r) => { if (alive) setLicensedModules(r.data?.modules || {}); }).catch(() => {});
-    return () => { alive = false; };
-  }, []);
   const { isAdminPageOff } = useTenantPageAccess();
-  const role = String(user?.role || "").toLowerCase();
-  const visibleNavGroups = NAV_GROUPS
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) =>
-        item.name === "LMS" && !licensedModules?.lms?.enabled ? false :
-        isAdminPageOff(item.page || item.name) ? false :
-        FULL_ADMIN_ONLY_NAV_ITEMS.includes(item.name)
-          ? ["admin", "module_admin"].includes(role)
-          : hasPage(user, item.page || item.name)
-      ),
-    }))
-    .filter((group) => group.items.length > 0);
-  const canSee = (name) => visibleNavGroups.some((g) => g.items.some((i) => i.name === name));
+  const { canSee: canSeeTab } = useHubAccess("admin");
+  const adminHubs = visibleHubs("admin", canSeeTab);
+  const canSee = (page) => hasPage(user, page) && !isAdminPageOff(page);
+  const activeHubId = hubForPath("admin", location.pathname)?.id || "dashboard";
 
   /* ─ data state ─ */
-  const [activeMenu, setActiveMenu]           = useState(getMenuFromPath(location.pathname));
   const [stats, setStats]                     = useState({ users:0, students:0, teachers:0, activeStudents:0 });
   const [roles, setRoles]                     = useState([]);
   const [uploadType, setUploadType]           = useState("students");
@@ -191,10 +126,6 @@ function Dashboard() {
     setToast({ msg, type, id: Date.now() });
     toastTimer.current = setTimeout(() => setToast(null), 3200);
   };
-
-  useEffect(() => {
-    setActiveMenu(getMenuFromPath(location.pathname));
-  }, [location.pathname]);
 
   /* ─── API ─── */
   const loadStats = useCallback(async () => {
@@ -475,7 +406,7 @@ function Dashboard() {
       pullRecords();
       loadStats();
       fetchGraduated();
-    } catch (err) { console.log(err); showToast("Promotion failed", "error"); }
+    } catch (err) { console.log(err); showToast(err?.response?.data?.message || "Promotion failed. Nothing was changed.", "error"); }
   };
 
   const logout = () => {
@@ -508,15 +439,16 @@ function Dashboard() {
   const sortedRoles = [...roles].sort((a, b) => b.value - a.value);
   const isCoreType = CORE_TYPES.includes(uploadType);
 
-  const shellGroups = visibleNavGroups.map((g) => ({
-    label: g.label,
-    items: g.items.map((i) => ({
-      key: i.name,
-      label: NAV_LABELS[i.name] || i.name,
-      Icon: i.Icon,
-      badge: i.name === "Notifications" ? unreadNotifCount : 0,
+  const shellGroups = adminHubs.map((g) => ({
+    label: g.group,
+    items: g.hubs.map((h) => ({
+      key: h.id,
+      label: h.label,
+      Icon: h.Icon,
+      badge: h.tabs.some((t) => t.page === "Notifications") ? unreadNotifCount : 0,
     })),
   }));
+  const hubById = (id) => adminHubs.flatMap((g) => g.hubs).find((h) => h.id === id);
 
   const updatedLabel = lastUpdated
     ? lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
@@ -528,9 +460,9 @@ function Dashboard() {
       onToggleTheme={toggleTheme}
       brand={{ title: "Doravocore", subtitle: "Administration" }}
       groups={shellGroups}
-      isActive={(item) => item.key === activeMenu}
-      onNavigate={(item) => { setActiveMenu(item.key); navigate(ROUTES[item.key] || "/dashboard"); }}
-      onIntent={(item) => prefetchRoute(ROUTES[item.key])}
+      isActive={(item) => item.key === activeHubId}
+      onNavigate={(item) => { const h = hubById(item.key); navigate(h ? firstTarget(h) : "/dashboard"); }}
+      onIntent={(item) => { const h = hubById(item.key); if (h) prefetchRoute(firstTarget(h)); }}
       user={{ name: user.username || "User", meta: formatRole(user.role || "sub_admin"), onClick: () => navigate("/profile") }}
       onLogout={logout}
       title="Dashboard"

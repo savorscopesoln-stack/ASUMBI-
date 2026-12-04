@@ -2,9 +2,11 @@ import React, { useState, useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
 import {
   CircleDot, PenLine, Star, Clock, FileText, Paperclip, Plus, Pencil, Trash2, Check, X,
-  ClipboardList, AlertTriangle, Download, ListChecks, Music, Palette, CalendarClock, Upload,
+  ClipboardList, AlertTriangle, Download, ListChecks, Music, Palette, CalendarClock, Upload, GraduationCap,
 } from "lucide-react";
 import API, { resolveFileUrl } from "../../api";
+import useModules from "../../hooks/useModules";
+import { LmsSharePanel } from "../../components/eassessment/LmsShare";
 import ModelAnswerPad from "../../components/music/ModelAnswerPad";
 import { splitAnswer } from "../../utils/musicAnswer";
 import { Screen, PageHeader, Panel, Badge, Button, EmptyState, Toast, Switch, ConfirmProvider, useConfirm } from "../../components/dashboard/DashboardKit";
@@ -100,6 +102,7 @@ function AddQuestionsPage() {
   const { id } = useParams();
   const askConfirm = useConfirm();
   const [toast, setToast] = useState(null);
+  const { has: hasModule } = useModules();
   const notify = (msg, type = "success") => { setToast({ msg, type, id: Date.now() }); setTimeout(() => setToast(null), 3200); };
 
   /* ── State ── */
@@ -548,6 +551,12 @@ const submitQuestion = async () => {
                 : "Off. Turn it on if students must sketch, design or colour their answers."}
           />
         </div>
+      )}
+
+      {assessment && hasModule("lms") && (
+        <Panel title="LMS coursework" Icon={GraduationCap} desc="Take part of this assessment's final mark from the students' LMS course total.">
+          <LmsSharePanel bare eAssessmentId={id} showToast={notify} />
+        </Panel>
       )}
 
       <Panel

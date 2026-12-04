@@ -83,6 +83,11 @@ function DirectSmsPanelInner({ showToast }) {
   const ask = useConfirm();
   const toast = useCallback((type, msg) => { if (typeof showToast === "function") showToast(type, msg); }, [showToast]);
 
+  /* ── this month's SMS allowance (M9; quota null = no limit) ── */
+  const [smsUse, setSmsUse] = useState(null);
+  const loadSmsUse = useCallback(() => { API.get("/tenant/sms-usage").then((r) => setSmsUse(r.data?.sms || null)).catch(() => {}); }, []);
+  useEffect(() => { loadSmsUse(); }, [loadSmsUse]);
+
   /* ── compose ── */
   const [numberInput, setNumberInput] = useState("");
   const [typed, setTyped] = useState([]);              // normalized typed numbers
@@ -202,6 +207,7 @@ function DirectSmsPanelInner({ showToast }) {
         setMessage(""); setTyped([]); setSelectedIds([]); setNumberInput(""); setInputError("");
       }
       loadLog();
+      loadSmsUse();
     } catch (err) {
       toast("error", err?.response?.data?.message || "Failed to send SMS");
     } finally {
@@ -260,6 +266,14 @@ function DirectSmsPanelInner({ showToast }) {
       <div className="dc-grid dc-grid-main">
         {/* ══════════ COMPOSE ══════════ */}
         <Panel title="Send an SMS" Icon={MessageSquare} desc="Type numbers, pick saved contacts below, or both.">
+          {smsUse && (
+            <p role="status" style={{ margin: "0 0 12px", fontSize: 12.5, color: "var(--text-muted)" }}>
+              {smsUse.quota == null
+                ? `SMS sent this month: ${smsUse.used}.`
+                : `SMS this month: ${smsUse.used} of ${smsUse.quota} used (${smsUse.remaining} left).`}
+              {smsUse.quota != null && smsUse.remaining === 0 && <Badge tone="danger" style={{ marginLeft: 8 }}>Allowance used up</Badge>}
+            </p>
+          )}
           <label className="dc-field">
             <span className="dc-field-label">Phone numbers</span>
             <div style={{ display: "flex", gap: 8 }}>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import API, { resolvePhotoUrl } from "../../api";
 import PasskeyCard from "../../components/PasskeyCard";
+import useSchoolSettings from "../../hooks/useSchoolSettings";
 import { UserRound, KeyRound, CheckCircle2, AlertTriangle, Camera, IdCard } from "lucide-react";
 import { Screen, PageHeader, Panel, Badge, Button } from "../../components/dashboard/DashboardKit";
 
@@ -41,6 +42,8 @@ const Msg = ({ tone, children }) => (
 export default function TeacherProfile() {
   const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
   const [user, setUser] = useState(storedUser);
+  const { settings: schoolSettings } = useSchoolSettings();
+  const schoolLabel = schoolSettings?.shortName || schoolSettings?.schoolName || "";
   const [loading, setLoading] = useState(true);
 
   const [oldPass, setOldPass] = useState("");
@@ -153,7 +156,7 @@ export default function TeacherProfile() {
             <div className="pr-top">
               <div className="pr-id" aria-label="Staff ID card">
                 <div className="pr-id-head">
-                  <div className="pr-id-school">ASUMBI TTC</div>
+                  <div className="pr-id-school">{schoolLabel}</div>
                   <div className="pr-id-sub">Staff identification</div>
                 </div>
                 <div className="pr-id-body">

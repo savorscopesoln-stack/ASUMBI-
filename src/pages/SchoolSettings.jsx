@@ -50,7 +50,7 @@ const SS_CSS = `
 
 const emptyForm = {
   schoolName: "", shortName: "", motto: "", centreCode: "",
-  address: "", phone: "", email: "", website: "", numberOfClasses: "", logoUrl: "", governmentLogoUrl: "", stampUrl: "",
+  address: "", phone: "", email: "", website: "", numberOfClasses: "", finalYear: "3", lastPromotedAt: null, logoUrl: "", governmentLogoUrl: "", stampUrl: "",
   reportTheme: "", reportSubjects: [],
 };
 
@@ -283,6 +283,8 @@ function SchoolSettingsInner() {
         email: settings.email || "",
         website: settings.website || "",
         numberOfClasses: settings.numberOfClasses ?? "",
+        finalYear: String(settings.finalYear || 3),
+        lastPromotedAt: settings.lastPromotedAt || null,
         logoUrl: settings.logoUrl || "",
         governmentLogoUrl: settings.governmentLogoUrl || "",
         stampUrl: settings.stampUrl || "",
@@ -517,6 +519,16 @@ function SchoolSettingsInner() {
     <Screen>
       <style>{SS_CSS}</style>
       <Toast toast={toast} />
+      {/* Shared hidden pickers for the per-person signature / stamp thumbnails (officials and class
+          teachers). They were lost in a redesign, so those upload buttons opened nothing. */}
+      <input
+        ref={signatureInputRef} type="file" accept="image/png,image/jpeg,image/webp"
+        style={{ display: "none" }} onChange={handleSignatureFileChange}
+      />
+      <input
+        ref={personalStampInputRef} type="file" accept="image/png,image/jpeg,image/webp"
+        style={{ display: "none" }} onChange={handlePersonalStampFileChange}
+      />
       <PageHeader
         title="School settings"
         Icon={Building2}
@@ -639,6 +651,25 @@ function SchoolSettingsInner() {
             <div>
               <label className="dc-field-label" style={sx.fieldLabel}>Number of classes</label>
               <input className="dc-input" type="number" min="0" value={form.numberOfClasses} onChange={handleField("numberOfClasses")} />
+            </div>
+          </div>
+
+          <div style={sx.row} className="ss-row">
+            <div>
+              <label className="dc-field-label" style={sx.fieldLabel} htmlFor="ss-final-year">Final year of study</label>
+              <select id="ss-final-year" className="dc-input" value={form.finalYear} onChange={handleField("finalYear")}>
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={String(n)}>Year {n}</option>)}
+              </select>
+              <p style={{ margin: "6px 0 0", fontSize: 11.5, color: C.textMuted }}>
+                Promote Year graduates students in this year and moves everyone else up one year.
+              </p>
+            </div>
+            <div>
+              <label className="dc-field-label" style={sx.fieldLabel}>Last promotion</label>
+              <input className="dc-input" readOnly value={form.lastPromotedAt ? new Date(form.lastPromotedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Not yet recorded"} />
+              <p style={{ margin: "6px 0 0", fontSize: 11.5, color: C.textMuted }}>
+                Promote Year can run once every 6 months.
+              </p>
             </div>
           </div>
 

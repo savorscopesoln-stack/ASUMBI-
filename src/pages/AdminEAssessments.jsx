@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import useModules from "../hooks/useModules";
 import { useNavigate } from "react-router-dom";
 import API, { resolveFileUrl } from "../api";
 import { useTheme } from "../context/ThemeContext";
@@ -16,6 +17,8 @@ import MarksTableView from "../components/eassessment/MarksTableView";
 import PastExamsPanel from "../components/eassessment/PastExamsPanel";
 import SuggestedRemarksPanel from "../components/eassessment/SuggestedRemarksPanel";
 import MarkingDeadlinePanel from "../components/eassessment/MarkingDeadlinePanel";
+import { LmsShareCreateFields, LmsSharePanel } from "../components/eassessment/LmsShare";
+import { applyShareToNew } from "../components/eassessment/lmsShareApi";
 import { downloadTablesPdf } from "../utils/pdfExport";
 import { downloadCsv, objectsToTable } from "../utils/tableExport";
 import ExportButtons from "../components/ExportButtons";
@@ -192,6 +195,10 @@ export default function AdminEAssessments() {
 
 function AdminEAssessmentsPage() {
   useDashboardStyles();
+  // Licensed modules: Local sync (LAN exam devices) belongs to the Secure Offline Exams add-on (exams_offline, decision M3);
+  // the LMS coursework share needs the LMS module.
+  const { has: hasModule } = useModules();
+  const hasOffline = hasModule("exams", "exams_offline");
   const askConfirm = useConfirm();
   const [notice, setNotice] = useState(null); // persistent message (replaces window.alert)
 
@@ -257,7 +264,7 @@ function AdminEAssessmentsPage() {
   const [selAssignments, setSelAssignments] = useState([]);
 
   /* forms */
-  const blank = { title: "", subject: "", subjects: [], class_ids: [], duration_minutes: 30, instructions: "", total_marks: 100, exam_password: "", questions_deadline: "", question_setter_teacher_ids: [] };
+  const blank = { title: "", subject: "", subjects: [], class_ids: [], duration_minutes: 30, instructions: "", total_marks: 100, exam_password: "", questions_deadline: "", question_setter_teacher_ids: [], lms: { enabled: false, weight: "30" } };
   const [form,          setForm]          = useState(blank);
   const [editForm,      setEditForm]      = useState(blank);
   const [assignForm,    setAssignForm]    = useState({ teacher_ids: [], subject_ids: [], class_ids: [] });
@@ -453,6 +460,11 @@ function AdminEAssessmentsPage() {
     if (!form.title || !subjectNames.length || !targets.length) {
       showToast("Please fill all required fields", "error"); return;
     }
+    const lmsOn = hasModule("lms") && form.lms?.enabled;
+    const lmsWeight = Number(form.lms?.weight);
+    if (lmsOn && !(lmsWeight > 0 && lmsWeight < 100)) {
+      showToast("The LMS share must be more than 0% and less than 100%", "error"); return;
+    }
     try {
       setSaving(true);
       // One assessment per (subject × target) combination — a "year"
@@ -463,7 +475,7 @@ function AdminEAssessmentsPage() {
       const combos = subjectNames.flatMap((subject) =>
         targets.map((target) => ({ subject, ...target }))
       );
-      await Promise.all(combos.map(({ subject, class_id, year_of_study }) =>
+      const created = await Promise.all(combos.map(({ subject, class_id, year_of_study }) =>
         API.post("/e-assessments", {
           title:            buildAssessmentTitle(subject, form.title),
           subject,
@@ -475,10 +487,15 @@ function AdminEAssessmentsPage() {
           exam_password:    form.exam_password,
           questions_deadline: form.questions_deadline || null,
           question_setter_teacher_ids: form.question_setter_teacher_ids,
-        })
+        }).then((r) => ({ subject, id: r.data?.assessment_id }))
       ));
+      // LMS coursework share: each new assessment is linked to its own subject + class LMS course.
+      const lmsFailed = lmsOn ? (await applyShareToNew(created, lmsWeight)).filter((x) => !x.ok) : [];
       setForm(blank); setFormOpen(false);
       showToast(combos.length > 1 ? `Created ${combos.length} assessments` : "Assessment created successfully");
+      if (lmsFailed.length) {
+        showToast(`LMS share not set for ${lmsFailed.length} assessment(s) (${[...new Set(lmsFailed.map((x) => x.subject))].join(", ")}): no published LMS course found. Open Edit to link one.`, "error");
+      }
       loadAll();
     } catch (err) {
       showToast(err?.response?.data?.message || "Create failed", "error");
@@ -1495,7 +1512,7 @@ function AdminEAssessmentsPage() {
             : i === 2 && pendingRemarks > 0 ? pendingRemarks
             : i === 4 && (lockedSessions + deviceAccess.filter((d) => d.status === "blocked").length) > 0 ? (lockedSessions + deviceAccess.filter((d) => d.status === "blocked").length)
             : undefined,
-        }))}
+        })).filter((t) => t.key !== 5 || hasOffline)}
       />
 
       {/* ════════════════════════════════════════════
@@ -2178,7 +2195,7 @@ function AdminEAssessmentsPage() {
         </>
       )}
 
-      {activeTab === 5 && <LocalSyncPanel assessments={list} />}
+      {activeTab === 5 && hasOffline && <LocalSyncPanel assessments={list} />}
 
       {activeTab === 7 && <ActivityLogTab assessments={list} />}
       {activeTab === 8 && <StudentActivationPanel showToast={showToast} />}
@@ -2253,6 +2270,24 @@ function AdminEAssessmentsPage() {
                 onChange={(v) => setForm({ ...form, total_marks: v })} />
             </div>
           </div>
+
+          {hasModule("lms") && (() => {
+            const t = resolveAssessmentTargets(form.class_ids);
+            const subj = resolveSubjects(form.subjects);
+            const one = subj.length === 1 && t.length === 1;
+            return (
+              <>
+                <FieldLabel>LMS coursework (optional)</FieldLabel>
+                <LmsShareCreateFields
+                  value={form.lms}
+                  onChange={(lms) => setForm({ ...form, lms })}
+                  subject={one ? subj[0] : null}
+                  classId={one ? t[0].class_id : null}
+                  yearOfStudy={one ? t[0].year_of_study : null}
+                />
+              </>
+            );
+          })()}
 
           <FieldLabel>Instructions (optional)</FieldLabel>
           <textarea
@@ -2412,6 +2447,13 @@ function AdminEAssessmentsPage() {
             Each exam can have its own unique cover page — students see it before they start this
             specific assessment.
           </p>
+
+          {hasModule("lms") && editForm.id && (
+            <>
+              <FieldLabel>LMS coursework (optional)</FieldLabel>
+              <LmsSharePanel key={editForm.id} eAssessmentId={editForm.id} showToast={showToast} />
+            </>
+          )}
 
           <SaveButton onClick={saveEditAssessment} loading={saving} label="Save Changes" />
         </Modal>
@@ -2896,6 +2938,7 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
         <MetaRow label="Class"       value={a.year_of_study ? `Year ${a.year_of_study} (all classes)` : a.class_name || a.class_id || "N/A"} />
         <MetaRow label="Duration"    value={`${a.duration_minutes || 0} min`} />
         <MetaRow label="Total Marks" value={a.total_marks || 100} />
+        {Number(a.lms_weight) > 0 && <MetaRow label="LMS coursework" value={`${Number(a.lms_weight)}% of the final mark`} />}
         <MetaRow label="Questions"   value={a.question_count || 0} />
         <MetaRow label="Submissions" value={a.submission_count || 0} />
         <MetaRow

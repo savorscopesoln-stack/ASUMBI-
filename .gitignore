@@ -13,6 +13,9 @@ dist-ssr
 *.local
 .env
 .env.local
+# never commit real env files (keep .env.example only)
+.env.*
+!.env.example
 
 # Editor directories and files
 .vscode/*

@@ -36,7 +36,7 @@ export default function SendReportLinksModal({ onClose, onToast }) {
     (async () => {
       try {
         const res = await API.get("/meta/classes");
-        setClasses(extract(res).map((r) => r.class_name || r).filter(Boolean));
+        setClasses(extract(res).map((r) => (typeof r === "string" ? r : r?.class_name)).filter((c) => typeof c === "string" && c.trim()));
       } catch { onToast?.("Failed to load classes", "error"); }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps

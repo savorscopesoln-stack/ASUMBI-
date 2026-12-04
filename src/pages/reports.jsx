@@ -23,7 +23,7 @@ import {
 } from "recharts";
 import {
   BarChart3, Trophy, FileText, Printer, Download, TrendingUp, AlertTriangle,
-  ClipboardList, Layers, Award, FileSpreadsheet, UserRound,
+  ClipboardList, Layers, Award, FileSpreadsheet, UserRound, Info,
 } from "lucide-react";
 import {
   Screen, PageHeader, Panel, MetricStrip, Tabs, Button, Badge, EmptyState, Toast, ProgressBar,
@@ -142,7 +142,7 @@ const LetterHead = ({ school, docName, meta = [] }) => (
         : (school?.shortName || "TTC").split(/\s+/).map((w) => w[0]).join("").slice(0, 3)}
     </div>
     <div className="rp-lh-main">
-      <h1 className="rp-lh-name">{school?.schoolName || "ASUMBI TEACHERS TRAINING COLLEGE"}</h1>
+      <h1 className="rp-lh-name">{school?.schoolName || "School name not set"}</h1>
       <p className="rp-lh-sub">Diploma in Teacher Education (DTE)</p>
       {[school?.address, school?.phone && `Tel: ${school.phone}`].filter(Boolean).length > 0 && (
         <p className="rp-lh-sub">{[school?.address, school?.phone && `Tel: ${school.phone}`].filter(Boolean).join(" | ")}</p>
@@ -210,6 +210,11 @@ export default function Reports() {
   // and which of them are optional (shown, but only counted for students who took them).
   const [reportForm, setReportForm] = useState({ configured: false, subjects: [] });
   const [assessments, setAssessments] = useState([]);
+  // View: one assessment (one paper), or a whole Main Examination with every paper combined.
+  const [view, setView] = useState("assessment");
+  const [exams, setExams] = useState([]);
+  const [examId, setExamId] = useState("");
+  const [combined, setCombined] = useState(null);
 
   const [mode, setMode] = useState("DTE1");
   const [tab, setTab] = useState("dashboard");
@@ -253,6 +258,12 @@ export default function Reports() {
         notify("Could not load assessments, students or subjects.", "error");
       }
       try {
+        const ex = await API.get("/combined-results/exams");
+        setExams(ex.data?.exams || []);
+      } catch {
+        setExams([]); // Examinations module off, or no main examinations yet
+      }
+      try {
         const src = await API.get("/report-card-source");
         setReportForm({ configured: !!src.data?.configured, subjects: src.data?.subjects || [] });
       } catch {
@@ -290,6 +301,34 @@ export default function Reports() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assessmentId]);
 
+  /* Main examination, every paper combined (backend applies the official rules). */
+  const loadCombined = async () => {
+    if (view !== "exam" || !examId) return;
+    setLoadingMarks(true);
+    try {
+      const res = await API.get(`/combined-results/exams/${examId}`);
+      const data = res.data || null;
+      setCombined(data);
+      const rows = data?.rows || [];
+      if (rows.length) {
+        const avg = rows.reduce((s, r) => s + Number(r.average), 0) / rows.length;
+        setTrendCache((c) => ({ ...c, [`exam:${examId}`]: round2(avg) }));
+      }
+    } catch {
+      setCombined(null);
+      notify("Could not load the combined results for this examination.", "error");
+    } finally {
+      setLoadingMarks(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCombined();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, examId]);
+
+  const activeCombined = view === "exam" && combined && String(combined.exam?.id) === String(examId) ? combined : null;
+
   /* ================= MAP ================= */
   const studentMap = useMemo(() => {
     const m = {};
@@ -299,6 +338,46 @@ export default function Reports() {
 
   /* ================= REPORTS (UNCHANGED LOGIC) ================= */
   const reports = useMemo(() => {
+    if (view === "exam") {
+      if (!activeCombined) return [];
+      const colBy = new Map((activeCombined.columns || []).map((c) => [c.key, c]));
+      return (activeCombined.rows || []).map((row) => {
+        const subjectBreakdown = row.cells.filter((c) => c.status !== "n/a").map((c) => {
+          const col = colBy.get(c.key) || {};
+          const has = c.percentage != null && ["sat", "sat_not_counted", "absent"].includes(c.status);
+          const score = has ? Number(c.percentage) : 0;
+          const g = has && c.status !== "absent" ? getGradeForScore(score, gradingSystem) : null;
+          return {
+            subject: col.subject,
+            optional: !!col.optional,
+            marked: c.status === "sat" || c.status === "sat_not_counted",
+            score,
+            counted: !!c.counted,
+            status: c.status,
+            // AB = registered, did not sit (counts as 0) · Pending = not released (not counted) · — = optional not taken / other paper of a split subject
+            display: c.status === "absent" ? "AB" : c.status === "pending" ? "Pending" : (c.status === "optional" || c.status === "spare") ? "—" : `${score}%`,
+            grade: g ? g.grade : "",
+            points: g ? g.label : "",
+            result: g ? getOverallResultForScore(score, gradingSystem) : "",
+            remark: c.status === "absent" ? "Absent" : c.status === "pending" ? "Not released" : g ? getRemarkForScore(score, gradingSystem) : "",
+          };
+        });
+        const failedCount = subjectBreakdown.filter((x) => x.counted && x.score < passMark).length;
+        const avg = Number(row.average);
+        return {
+          studentId: String(row.student_id),
+          student: studentMap[row.student_id] || { id: row.student_id, name: row.name, admissionNo: row.admission_no, studentClass: row.student_class },
+          total: row.total,
+          possible: row.possible,
+          avg,
+          subjects: subjectBreakdown,
+          grade: getGradeForScore(avg, gradingSystem),
+          failedCount,
+          result: getOverallResult(avg, failedCount, gradingSystem),
+        };
+      }).sort((a, b) => b.avg - a.avg);
+    }
+
     const map = {};
 
     marks.forEach((m) => {
@@ -364,7 +443,7 @@ export default function Reports() {
 
     // Sorted by performance: positions everywhere follow this order.
     return list.sort((a, b) => b.avg - a.avg);
-  }, [marks, subjects, studentMap, gradingSystem, reportForm]);
+  }, [marks, subjects, studentMap, gradingSystem, reportForm, view, activeCombined, passMark]);
 
   /* ================= MERIT LIST ================= */
   const meritList = useMemo(() => {
@@ -395,7 +474,13 @@ export default function Reports() {
   /* Average per subject across every student in the assessment. */
   const subjectAverages = useMemo(
     () =>
-      subjects.map((sub) => {
+      view === "exam" && activeCombined
+        ? (activeCombined.columns || []).map((col) => {
+            // counted papers only (sat, or absent = 0); optional-not-taken and pending are left out
+            const vals = (activeCombined.rows || []).map((r) => r.cells.find((c) => c.key === col.key)).filter((c) => c && c.counted && c.percentage != null).map((c) => Number(c.percentage));
+            return vals.length ? { name: col.subject, avg: round2(vals.reduce((a, b) => a + b, 0) / vals.length) } : null;
+          }).filter(Boolean) // a paper with no released marks yet is not a 0 average
+        : subjects.map((sub) => {
         const avg =
           reports.reduce((sum, r) => {
             const s = r.subjects.find((x) => x.subject === sub.name);
@@ -403,7 +488,7 @@ export default function Reports() {
           }, 0) / (reports.length || 1);
         return { name: sub.name, avg: round2(avg) };
       }),
-    [subjects, reports]
+    [subjects, reports, view, activeCombined]
   );
 
   const classAverages = useMemo(
@@ -419,11 +504,15 @@ export default function Reports() {
   );
 
   const trend = useMemo(
-    () =>
-      assessments
+    () => [
+      ...assessments
         .filter((a) => trendCache[a.id] !== undefined)
         .map((a) => ({ name: a.name, avg: trendCache[a.id] })),
-    [assessments, trendCache]
+      ...exams
+        .filter((e) => trendCache[`exam:${e.id}`] !== undefined)
+        .map((e) => ({ name: `${e.name} (combined)`, avg: trendCache[`exam:${e.id}`] })),
+    ],
+    [assessments, exams, trendCache]
   );
 
   const strengths = useMemo(() => [...subjectAverages].sort((a, b) => b.avg - a.avg).slice(0, 3), [subjectAverages]);
@@ -437,7 +526,10 @@ export default function Reports() {
     [reports, printClass]
   );
 
-  const assessmentName = assessments.find((a) => String(a.id) === String(assessmentId))?.name || "";
+  const assessmentName = view === "exam"
+    ? (exams.find((e) => String(e.id) === String(examId))?.name || activeCombined?.exam?.name || "")
+    : (assessments.find((a) => String(a.id) === String(assessmentId))?.name || "");
+  const selected = view === "exam" ? !!examId : !!assessmentId;
   const classLabel = (c) => (c === "ALL" ? "All classes" : c);
   const today = new Date().toLocaleDateString();
 
@@ -531,11 +623,21 @@ export default function Reports() {
   const tooltipStyle = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12, color: "var(--text)" };
 
   const noAssessment = (
-    <EmptyState Icon={ClipboardList} title="Choose an assessment" hint="Pick an assessment at the top of the page to see results, the merit list and report cards." />
+    <EmptyState
+      Icon={ClipboardList}
+      title={view === "exam" ? "Choose a main examination" : "Choose an assessment"}
+      hint={view === "exam"
+        ? "Pick a main examination at the top of the page to see every paper combined: results, the merit list and report cards."
+        : "Pick an assessment at the top of the page to see results, the merit list and report cards."}
+    />
   );
 
   const noMarks = (
-    <EmptyState Icon={ClipboardList} title="No marks yet" hint="No marks have been entered for this assessment." />
+    <EmptyState
+      Icon={ClipboardList}
+      title="No marks yet"
+      hint={view === "exam" ? "No marks have been released for any paper of this examination yet." : "No marks have been entered for this assessment."}
+    />
   );
 
   const classSelect = (
@@ -550,14 +652,14 @@ export default function Reports() {
   );
 
   const metricItems = [
-    { label: "Students", value: analytics.total ?? "—", Icon: UserRound, foot: assessmentName || "No assessment selected" },
+    { label: "Students", value: analytics.total ?? "—", Icon: UserRound, foot: assessmentName || (view === "exam" ? "No examination selected" : "No assessment selected") },
     { label: "Average", value: analytics.avg != null ? fmt2(analytics.avg) : "—", suffix: analytics.avg != null ? "%" : "", Icon: BarChart3, foot: "Mean of student averages" },
     { label: "Pass rate", value: analytics.passRate ?? "—", suffix: analytics.passRate != null ? "%" : "", Icon: Award, foot: `Pass mark ${passMark}%` },
     { label: "Highest", value: analytics.highest != null ? fmt2(analytics.highest) : "—", Icon: TrendingUp, foot: meritList[0]?.student?.name || "—" },
     { label: "Lowest", value: analytics.lowest != null ? fmt2(analytics.lowest) : "—", Icon: AlertTriangle, foot: meritList[meritList.length - 1]?.student?.name || "—" },
   ];
 
-  const hasData = !!assessmentId && !loadingMarks && reports.length > 0;
+  const hasData = selected && !loadingMarks && reports.length > 0;
 
   return (
     <Screen>
@@ -566,23 +668,45 @@ export default function Reports() {
 
       <PageHeader
         title="Results and reports"
-        desc={`${school?.shortName || "ASUMBI TTC"} · Examination results, merit lists and report cards.`}
+        desc={`${school?.shortName ? `${school.shortName} · ` : ""}Examination results, merit lists and report cards.`}
         Icon={FileSpreadsheet}
         actions={
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <select
-              className="dc-select"
-              aria-label="Assessment"
-              value={assessmentId}
-              onChange={(e) => setAssessmentId(e.target.value)}
-              disabled={booting}
-              style={{ width: 260 }}
-            >
-              <option value="">{booting ? "Loading assessments…" : "Select assessment"}</option>
-              {assessments.map((a) => (
-                <option key={a.id} value={a.id}>{a.name}</option>
-              ))}
+            <select className="dc-select" aria-label="View" value={view} onChange={(e) => setView(e.target.value)} style={{ width: 210 }}>
+              <option value="assessment">Single assessment</option>
+              <option value="exam">Main exam (combined)</option>
             </select>
+            {view === "exam" ? (
+              <select
+                className="dc-select"
+                aria-label="Main examination"
+                value={examId}
+                onChange={(e) => setExamId(e.target.value)}
+                disabled={booting}
+                style={{ width: 320 }}
+              >
+                <option value="">{booting ? "Loading examinations…" : exams.length ? "Select main examination" : "No main examinations yet"}</option>
+                {exams.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}{e.term ? ` · Term ${e.term}` : ""}{e.academic_year ? ` ${e.academic_year}` : ""}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                className="dc-select"
+                aria-label="Assessment"
+                value={assessmentId}
+                onChange={(e) => setAssessmentId(e.target.value)}
+                disabled={booting}
+                style={{ width: 260 }}
+              >
+                <option value="">{booting ? "Loading assessments…" : "Select assessment"}</option>
+                {assessments.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+            )}
             <select className="dc-select" aria-label="Grading mode" value={mode} onChange={(e) => setMode(e.target.value)} style={{ width: 110 }}>
               {GRADING_MODES.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
@@ -597,6 +721,17 @@ export default function Reports() {
       />
 
       {/* ================= OVERVIEW ================= */}
+      {view === "exam" && activeCombined && !loadingMarks && (
+        <div className="dc-inline" data-tone="info" style={{ marginTop: 0, marginBottom: 20 }}>
+          <Info size={15} style={{ color: "var(--info)", flexShrink: 0 }} />
+          <span className="dc-inline-text">
+            {activeCombined.released_papers} of {activeCombined.papers} papers released and combined. Each paper counts as its percentage;
+            AB means registered but did not sit (counts as 0); papers not released yet are left out.
+            {activeCombined.pending_students > 0 ? ` ${activeCombined.pending_students} student(s) have no released marks yet and are not ranked.` : ""}
+          </span>
+        </div>
+      )}
+
       {tab === "dashboard" && (
         <>
           <MetricStrip items={metricItems} loading={loadingMarks} />
@@ -605,7 +740,7 @@ export default function Reports() {
           <div className="dc-grid dc-grid-main">
             <div style={{ display: "grid", gap: 20, alignContent: "start", minWidth: 0 }}>
               <Panel title="Performance" Icon={BarChart3} desc="Average score per subject and per class for the selected assessment.">
-                {!assessmentId ? noAssessment : !hasData ? (loadingMarks ? <p className="dc-muted">Loading marks…</p> : noMarks) : (
+                {!selected ? noAssessment : !hasData ? (loadingMarks ? <p className="dc-muted">Loading marks…</p> : noMarks) : (
                   <div className="rp-chart-grid">
                     <div className="rp-chart">
                       <p className="rp-chart-title">By subject</p>
@@ -797,7 +932,7 @@ export default function Reports() {
             </>
           )}
         >
-          {!assessmentId ? noAssessment : loadingMarks ? <p className="dc-muted">Loading marks…</p> : !hasData ? noMarks : (
+          {!selected ? noAssessment : loadingMarks ? <p className="dc-muted">Loading marks…</p> : !hasData ? noMarks : (
             <div className="rp-sheet" ref={meritRef} data-no-export>
               <LetterHead
                 school={school}
@@ -866,7 +1001,7 @@ export default function Reports() {
               })()}
 
               <p className="rp-security" style={{ marginTop: 24 }}>
-                This document is system-generated and valid only when verified by the {school?.shortName || "Asumbi TTC"} Examination Office.
+                This document is system-generated and valid only when verified by the {school?.shortName || school?.schoolName || "school"} Examination Office.
               </p>
             </div>
           )}
@@ -894,7 +1029,7 @@ export default function Reports() {
             </div>
           </Panel>
 
-          {!assessmentId ? <Panel>{noAssessment}</Panel> : loadingMarks ? <Panel><p className="dc-muted" style={{ margin: 0 }}>Loading marks…</p></Panel> : !hasData ? <Panel>{noMarks}</Panel> : filteredReports.length === 0 ? (
+          {!selected ? <Panel>{noAssessment}</Panel> : loadingMarks ? <Panel><p className="dc-muted" style={{ margin: 0 }}>Loading marks…</p></Panel> : !hasData ? <Panel>{noMarks}</Panel> : filteredReports.length === 0 ? (
             <Panel><EmptyState Icon={UserRound} title="No students in this class" hint="Choose another class or all classes." /></Panel>
           ) : (
             <div className="rp-cards">
@@ -981,7 +1116,7 @@ export default function Reports() {
                               {s.subject}
                               {s.optional && <span className="rp-optional">Optional</span>}
                             </td>
-                            <td className="rp-c" style={{ fontWeight: 600 }}>{s.optional && !s.marked ? "—" : `${s.score}%`}</td>
+                            <td className="rp-c" style={{ fontWeight: 600 }}>{s.display ?? (s.optional && !s.marked ? "—" : `${s.score}%`)}</td>
                             <td className="rp-c">{s.points}</td>
                             <td>{s.result}</td>
                             <td>{s.remark}</td>
@@ -1003,6 +1138,11 @@ export default function Reports() {
                         </tr>
                       </tbody>
                     </table>
+                    {view === "exam" && r.subjects.some((x) => ["absent", "pending", "spare"].includes(x.status)) && (
+                      <p className="rp-note">
+                        Combined result of every released paper in this examination. AB: registered but did not sit (counts as 0). Pending: marks not released yet (not counted). A dash on a split subject means the other paper was the one sat.
+                      </p>
+                    )}
                     {r.subjects.some((x) => x.optional) && (
                       <p className="rp-note">
                         Optional subjects count toward the total, average, grade and position only for students who took them; a dash (—) means the student did not take that subject.
@@ -1024,7 +1164,7 @@ export default function Reports() {
                     </div>
 
                     <p className="rp-security">
-                      This transcript is an official academic document generated by the {school?.shortName || "Asumbi TTC"} Examination
+                      This transcript is an official academic document generated by the {school?.shortName || school?.schoolName || "school"} Examination
                       Management System. Any alteration renders this document invalid.
                     </p>
                   </div>

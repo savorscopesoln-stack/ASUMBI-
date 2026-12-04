@@ -86,6 +86,8 @@ import {
   ReportLink,
   ReportDownload,
   GuardianView,
+  VerifyReceipt,
+  Admissions,
   GuardianLinks,
   TranscriptLink,
   StudentMainExamTimetable,
@@ -119,6 +121,7 @@ import PrefetchManager from "./components/PrefetchManager";
    ADMIN PAGES
 ========================================================= */
 import useTenantPageAccess from "./hooks/useTenantPageAccess";
+import NotInPlanPage from "./components/NotInPlanPage";
 import LmsErrorBoundary from "./components/LmsErrorBoundary";
 import NavBar from "./components/NavBar";
 import AutoTableExport from "./components/AutoTableExport";
@@ -203,7 +206,7 @@ const ProtectedRoute = ({
 }) => {
   const user = getUser();
   // Pages Doravo Finance switched off for this institution: blocked for every admin tier, even by URL.
-  const { loaded: pageAccessLoaded, isAdminPageOff } = useTenantPageAccess();
+  const { loaded: pageAccessLoaded, isAdminPageOff, isAdminPageNotInPlan } = useTenantPageAccess();
 
   const role = String(
     user?.role || ""
@@ -272,6 +275,8 @@ const ProtectedRoute = ({
 
   if (page && ADMIN_PORTAL_ROLES.includes(role)) {
     if (!pageAccessLoaded) return <p role="status" style={{ padding: 24 }}>Loading…</p>; // wait for the list so a switched-off page never flashes (the hook fails open after a few seconds)
+    // M6: a module the school has not licensed shows the full "Not in your plan" page; a page Finance switched off goes home.
+    if (isAdminPageNotInPlan(page)) return <NotInPlanPage portal="admin" pageKey={page} />;
     if (isAdminPageOff(page)) return <Navigate to="/dashboard" replace />;
   }
 
@@ -442,6 +447,8 @@ export default function App() {
       <Route path="/t/:token" element={<TranscriptLink />} />
       {/* GUARDIAN VIEW — a guardian opens the private link the school gave them (no login): progress and missed work only */}
       <Route path="/g/:school/:secret" element={<GuardianView />} />
+      {/* RECEIPT VERIFICATION — anyone scanning the QR on a fee receipt (no login): genuine or not + minimal details */}
+      <Route path="/verify/receipt/:school/:code?" element={<VerifyReceipt />} />
 
       {/* UNAUTHORIZED */}
       <Route
@@ -727,6 +734,17 @@ export default function App() {
             page="Registration"
           >
             <RegistrationPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admissions"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Registration"
+          >
+            <Admissions />
           </ProtectedRoute>
         }
       />
@@ -1258,6 +1276,9 @@ export default function App() {
           path="profile"
           element={<StudentProfile />}
         />
+        {/* The student menu's "Settings" link had no page and fell through to the public landing page.
+            Password, fingerprint/face sign-in and photo all live on the Profile page. */}
+        <Route path="settings" element={<Navigate to="/student/profile" replace />} />
 
         <Route
           path="report"

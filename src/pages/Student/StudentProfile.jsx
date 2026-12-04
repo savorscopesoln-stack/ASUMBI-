@@ -265,7 +265,7 @@ export default function StudentProfile() {
               {/* Student ID card */}
               <div className="pr-id" aria-label="Student ID card">
                 <div className="pr-id-head">
-                  <div className="pr-id-school">{school.name || "ASUMBI TTC"}</div>
+                  <div className="pr-id-school">{school.shortName || school.name}</div>
                   <div className="pr-id-sub">Student identification</div>
                 </div>
                 <div className="pr-id-body">

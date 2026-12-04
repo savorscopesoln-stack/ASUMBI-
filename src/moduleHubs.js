@@ -1,0 +1,179 @@
+import {
+  LayoutDashboard, Users, UserRound, MonitorCheck, FolderOpen, DoorOpen, FlaskConical,
+  CalendarCheck, Settings, Vote, Receipt, BookOpen, Globe, BarChart3, Wallet, Utensils, PenSquare,
+} from "lucide-react";
+
+/* =========================================================================
+   MODULE HUBS  (decision M8: one menu entry per module, its pages become tabs)
+
+   Every portal menu is built from this file:
+     - the sidebar shows one entry per hub (the hub opens its first page the user may see)
+     - the global NavBar shows the hub's pages as tabs while you are on one of them (components/HubTabs.jsx)
+   A tab is hidden when the user may not open it (permissions / Portal Pages) or when its module is not in the
+   school's plan (GET /tenant/pages -> unlicensed). A hub with no visible tab disappears.
+   Routes did NOT change, so every old link and bookmark still works.
+
+   module: the licensed module the hub belongs to (backend utils/moduleRegistry.js); "core" = always included.
+   Admin tabs: page = permission key (utils/pages.js), fullAdmin = admin / module_admin only.
+   Student / teacher tabs: path = the portal route (also the Portal Pages key).
+========================================================================= */
+
+export const ADMIN_HUBS = [
+  { group: "Overview", hubs: [
+    { id: "dashboard", label: "Dashboard", Icon: LayoutDashboard, module: "core", tabs: [
+      { label: "Dashboard", page: "Dashboard", route: "/dashboard" },
+    ] },
+  ] },
+  { group: "People", hubs: [
+    { id: "students", label: "Students", Icon: Users, module: "core", tabs: [
+      { label: "Students", page: "Students", route: "/students" },
+      { label: "Registration", page: "Registration", route: "/registration" },
+      { label: "Admissions", page: "Registration", route: "/admissions" },
+      { label: "Profile changes", page: "Profile Change Requests", route: "/profile-change-requests" },
+      { label: "Graduation", page: "Graduation", route: "/graduation" },
+    ] },
+    { id: "staff", label: "Staff & Users", Icon: UserRound, module: "core", tabs: [
+      { label: "Teachers", page: "Teachers", route: "/teachers" },
+      { label: "Users", page: "Users", route: "/users" },
+      { label: "Password reset", page: "Password Reset", route: "/password-reset" },
+    ] },
+  ] },
+  { group: "Modules", hubs: [
+    { id: "academics", label: "Academics", Icon: FolderOpen, module: "core", tabs: [
+      { label: "Reports", page: "Reports", route: "/reports" },
+    ] },
+    { id: "exams", label: "Examinations", Icon: MonitorCheck, module: "exams", tabs: [
+      { label: "E-Assessments", page: "E-Assessments", route: "/e-assessments" },
+      { label: "Main examinations", page: "E-Assessments", route: "/main-exams" },
+      { label: "Invigilation", page: "Invigilator", route: "/invigilation" },
+      { label: "Examination wallet", page: "Wallet", route: "/wallet" },
+    ] },
+    { id: "lms", label: "Learning (LMS)", Icon: BookOpen, module: "lms", tabs: [
+      { label: "LMS", page: "LMS", route: "/lms" },
+    ] },
+    { id: "attendance", label: "Attendance", Icon: CalendarCheck, module: "attendance", tabs: [
+      { label: "Attendance report", page: "AttendanceReport", route: "/attendance-report" },
+      { label: "Check-in", page: "AttendanceReport", route: "/attendance-checkin" },
+    ] },
+    { id: "fees", label: "Fees & Finance", Icon: Receipt, module: "fees", tabs: [
+      { label: "Fees", page: "Fees", route: "/fees" },
+    ] },
+    { id: "boarding", label: "Boarding & Welfare", Icon: DoorOpen, module: "boarding", tabs: [
+      { label: "Leave-out", page: "Leave-out", route: "/leave-out" },
+      { label: "Gate", page: "Gate", route: "/gate" },
+      { label: "Meals", page: "Meals", route: "/meals" },
+      { label: "Kitchen", page: "Kitchen", route: "/kitchen" },
+    ] },
+    { id: "council", label: "Student Council", Icon: Vote, module: "council", tabs: [
+      { label: "Student Council", page: "Student Council", route: "/student-council" },
+    ] },
+    { id: "practicum", label: "Practicum", Icon: FlaskConical, module: "practicum", tabs: [
+      { label: "Practicum", page: "Practicum", route: "/practicum" },
+    ] },
+    { id: "website", label: "Website", Icon: Globe, module: "website", tabs: [
+      { label: "Website", page: "Website", route: "/website" },
+    ] },
+  ] },
+  { group: "Settings", hubs: [
+    { id: "settings", label: "Settings", Icon: Settings, module: "core", tabs: [
+      { label: "School settings", page: "School Settings", route: "/school-settings" },
+      { label: "Notifications", page: "Notifications", route: "/notifications" },
+      { label: "Notification settings", fullAdmin: true, route: "/notification-settings" },
+      { label: "Portal pages", fullAdmin: true, route: "/portal-pages" },
+    ] },
+  ] },
+];
+
+export const STUDENT_HUBS = [
+  { group: "", hubs: [
+    { id: "s-dashboard", label: "Dashboard", Icon: LayoutDashboard, module: "core", tabs: [{ label: "Dashboard", path: "/student" }] },
+    { id: "s-learning", label: "Learning", Icon: BookOpen, module: "lms", tabs: [
+      { label: "My learning", path: "/student/learning" },
+      { label: "Planner", path: "/student/planner" },
+      { label: "Announcements", path: "/student/announcements" },
+      { label: "Courses", path: "/student/courses" },
+    ] },
+    { id: "s-results", label: "My Results", Icon: BarChart3, module: "core", tabs: [
+      { label: "Marks & grades", path: "/student/marks" },
+      { label: "Report card", path: "/student/report" },
+      { label: "Results summary", path: "/student/results" },
+    ] },
+    { id: "s-exams", label: "Exams", Icon: MonitorCheck, module: "exams", tabs: [
+      { label: "E-Assessments", path: "/student/e-assessments" },
+      { label: "Timetable", path: "/student/timetable" },
+    ] },
+    { id: "s-attendance", label: "Attendance", Icon: CalendarCheck, module: "attendance", tabs: [{ label: "Attendance", path: "/student/attendance" }] },
+    { id: "s-fees", label: "Fees & Finance", Icon: Wallet, module: "fees", tabs: [{ label: "Fees & Finance", path: "/student/fees" }] },
+    { id: "s-boarding", label: "Boarding", Icon: Utensils, module: "boarding", tabs: [
+      { label: "Meals & dining", path: "/student/meals" },
+      { label: "Leave requests", path: "/student/leave" },
+    ] },
+    { id: "s-council", label: "Student Council", Icon: Vote, module: "council", tabs: [{ label: "Student Council", path: "/student/council" }] },
+    { id: "s-profile", label: "Profile", Icon: UserRound, module: "core", badge: "notifications", tabs: [
+      { label: "Profile", path: "/student/profile" },
+      { label: "Notifications", path: "/student/notifications" },
+    ] },
+  ] },
+];
+
+export const TEACHER_HUBS = [
+  { group: "", hubs: [
+    { id: "t-dashboard", label: "Dashboard", Icon: LayoutDashboard, module: "core", tabs: [{ label: "Dashboard", path: "/teacher/dashboard" }] },
+    { id: "t-marks", label: "Marks & Reports", Icon: PenSquare, module: "core", tabs: [
+      { label: "Marks entry", path: "/teacher/marks" },
+      { label: "Assessments", path: "/teacher/assessments" },
+      { label: "Reports", path: "/teacher/reports" },
+    ] },
+    { id: "t-exams", label: "Examinations", Icon: MonitorCheck, module: "exams", tabs: [
+      { label: "E-Assessments", path: "/teacher/e-assessments" },
+      { label: "Marking board", path: "/teacher/marking-leaderboard" },
+    ] },
+    { id: "t-courses", label: "Courses", Icon: BookOpen, module: "lms", tabs: [{ label: "Courses", path: "/teacher/courses" }] },
+    { id: "t-attendance", label: "Attendance", Icon: CalendarCheck, module: "attendance", tabs: [
+      { label: "Class register", path: "/teacher/attendance" },
+      { label: "Attendance report", path: "/teacher/attendance-report" },
+      { label: "Check-in", path: "/teacher/attendance-checkin" },
+    ] },
+    { id: "t-practicum", label: "Practicum", Icon: FlaskConical, module: "practicum", tabs: [{ label: "Practicum", path: "/teacher/practicum" }] },
+    { id: "t-students", label: "Students", Icon: Users, module: "core", tabs: [{ label: "Students", path: "/teacher/students" }] },
+    { id: "t-profile", label: "Profile", Icon: UserRound, module: "core", badge: "notifications", tabs: [
+      { label: "Profile", path: "/teacher/profile" },
+      { label: "Notifications", path: "/teacher/notifications" },
+    ] },
+  ] },
+];
+
+export const HUBS_BY_PORTAL = { admin: ADMIN_HUBS, student: STUDENT_HUBS, teacher: TEACHER_HUBS };
+
+const lc = (s) => String(s || "").toLowerCase().replace(/\/+$/, "");
+const tabTarget = (t) => t.route || t.path;
+
+/* Does `pathname` sit on this tab (the page itself or one of its sub-pages)? Case-insensitive like the router.
+   The portal home ("/student") only matches exactly, otherwise it would swallow every student page. */
+export function onTab(tab, pathname) {
+  const t = lc(tabTarget(tab)), p = lc(pathname);
+  if (t === "/student" || t === "/dashboard" || t === "/teacher/dashboard") return p === t;
+  return p === t || p.startsWith(t + "/");
+}
+
+export function hubForPath(portal, pathname) {
+  for (const g of HUBS_BY_PORTAL[portal] || []) for (const h of g.hubs) if (h.tabs.some((t) => onTab(t, pathname))) return h;
+  return null;
+}
+
+export function portalForPath(pathname) {
+  const p = lc(pathname);
+  if (p === "/student" || p.startsWith("/student/")) return "student";
+  if (p.startsWith("/teacher/")) return "teacher";
+  return "admin";
+}
+
+/* Pure: keep the tabs `canSee(tab)` allows; drop hubs left empty. */
+export function visibleHubs(portal, canSee) {
+  return (HUBS_BY_PORTAL[portal] || [])
+    .map((g) => ({ ...g, hubs: g.hubs.map((h) => ({ ...h, tabs: h.tabs.filter(canSee) })).filter((h) => h.tabs.length > 0) }))
+    .filter((g) => g.hubs.length > 0);
+}
+
+export const firstTarget = (hub) => tabTarget(hub.tabs[0]);
+export { tabTarget };

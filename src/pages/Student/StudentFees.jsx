@@ -172,7 +172,8 @@ export default function StudentFees() {
   const mpesa = channels.find((c) => c.kind === "mpesa");
   const card = channels.find((c) => c.kind === "card");
   const banks = channels.filter((c) => c.kind === "bank");
-  const admNo = data?.student?.admissionNo || "";
+  const admNo = data?.student?.payRef || data?.student?.admissionNo || ""; // payment reference (login ID until an admission number is assigned)
+  const realAdmNo = data?.student?.admissionNo || "";
   const totals = data?.totals || { charged: 0, paid: 0, balance: 0, overdue: 0 };
   const balance = Number(totals.balance) || 0;
 
@@ -263,7 +264,7 @@ export default function StudentFees() {
       <PageHeader
         title="Fees"
         Icon={Wallet}
-        desc={`${data.student?.name || ""}${admNo ? ` · ${admNo}` : ""}${data.student?.studentClass ? ` · ${data.student.studentClass}` : ""}`}
+        desc={`${data.student?.name || ""}${realAdmNo ? ` · ${realAdmNo}` : ""}${data.student?.studentClass ? ` · ${data.student.studentClass}` : ""}`}
         actions={<Button Icon={RefreshCw} onClick={() => load({ quiet: true })}>Refresh</Button>}
       />
 

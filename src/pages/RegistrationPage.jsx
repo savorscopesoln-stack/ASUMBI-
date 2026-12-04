@@ -6,6 +6,7 @@ import {
   CheckCircle2, AlertTriangle, Copy, X, Info,
 } from "lucide-react";
 import { Screen, PageHeader, Panel, Tabs, Button, Badge } from "../components/dashboard/DashboardKit";
+import StudentAdmissionPanel from "../components/admissions/StudentAdmissionPanel";
 
 const TYPE_TABS = [
   { key: "student", label: "Student", Icon: GraduationCap },
@@ -322,7 +323,9 @@ export default function RegistrationPage() {
           )}
 
           {/* ================= MANUAL ================= */}
-          {mode === "manual" && (
+          {mode === "manual" && type === "student" && <StudentAdmissionPanel />}
+
+          {mode === "manual" && type !== "student" && (
             <Panel
               title={type === "account" ? "New staff account" : `New ${type}`}
               desc={type === "account" ? "Login credentials are generated for you." : "All fields are required, including the photo."}
@@ -463,6 +466,14 @@ export default function RegistrationPage() {
                   ["Module admin", "Admin privileges, limited pages."],
                   ["Sub admin 1 / 2", "Limited privileges and pages."],
                   ["Passwords", "A temporary password is shown once after creation."],
+                ]
+              : type === "student"
+              ? [
+                  ["Full admission", "Class, hostel bed, IDs, parents and health in one form."],
+                  ["Admission number", "Auto-generated, typed in, or assigned later from Admissions."],
+                  ["Photo", "A passport photo is required."],
+                  ["Credentials", "Username and temporary password appear here after saving."],
+                  ["Bulk upload", "Excel or CSV, one row per student."],
                 ]
               : [
                   ["Photo", "Every student and teacher needs a profile photo."],

@@ -2,7 +2,11 @@
    Route: /invigilation (admin, and staff given the "Invigilator" page).
    Backend: /api/offline-exams/admin/* (routes/offlineExams.js).
 
-   Papers   : choose which papers are written offline; download counts per paper; per-paper detail.
+   Offline exams are an OPTION. Nothing changes for any exam until the school turns them on
+   (Setup) and then chooses papers; a paper that is not switched to offline runs online exactly
+   as before, and an offline paper can still be written online.
+   Papers   : papers by day (single exams and main-exam papers); offline switch; per-paper detail.
+   Main exams: each Main Examination's generated timetable; offline per paper or for all papers.
    Rooms    : one entry per invigilator laptop. The room key is shown once, for the invigilator app.
    Answers  : copies that only reached the school through an invigilator laptop (student never
               reconnected) and copies that need review.
@@ -13,7 +17,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   ShieldCheck, FileText, Wifi, Inbox, Activity, Settings2, RefreshCw, ChevronLeft, ChevronRight, Plus, X,
-  Download, Copy, KeyRound, AlertTriangle, Send, Laptop, MonitorCheck, Info,
+  Download, Copy, KeyRound, AlertTriangle, Send, Laptop, MonitorCheck, Info, CalendarDays, Power,
 } from "lucide-react";
 import API from "../api";
 import {
@@ -121,7 +125,7 @@ function ErrorLine({ children, style }) {
 }
 
 /* ───────────────────────────── Papers ───────────────────────────── */
-function PapersTab({ data, date, setDate, reload, notify, openPaper }) {
+function PapersTab({ data, date, setDate, reload, notify, openPaper, enabled }) {
   const [busy, setBusy] = useState(null);
   const [warn, setWarn] = useState(null);
   const papers = data?.papers || [];
@@ -146,11 +150,15 @@ function PapersTab({ data, date, setDate, reload, notify, openPaper }) {
         <tbody>
           {list.map((p) => (
             <tr key={p.id} className="is-clickable" onClick={() => openPaper(p.id)}>
-              <td><div style={{ fontWeight: 600 }}>{p.title}</div><div className="iv-sub">{[p.subject, p.class_name].filter(Boolean).join(" · ")}</div></td>
+              <td>
+                <div style={{ fontWeight: 600 }}>{p.title}</div>
+                <div className="iv-sub">{[p.subject, p.class_name, p.venue].filter(Boolean).join(" · ")}</div>
+                {p.main_exam && <div style={{ marginTop: 4 }}><Badge tone="info">{p.main_exam.name || "Main examination"}{p.main_exam.published === false ? " · timetable not published" : ""}</Badge></div>}
+              </td>
               <td style={{ whiteSpace: "nowrap" }}>{p.from_label ? <>{p.from_label}<div className="iv-sub">to {p.until_label}</div></> : <span className="dc-muted">Not set</span>}</td>
               <td>{p.password_ok ? (p.password_strong ? <Badge tone="success">Set</Badge> : <Badge tone="warning">Short</Badge>) : <Badge tone="danger">Missing</Badge>}</td>
               <td onClick={(e) => e.stopPropagation()}>
-                <Switch checked={p.offline_mode} disabled={busy === p.id} label={`Write ${p.title} offline`} onChange={(v) => toggle(p, v)} />
+                <Switch checked={p.offline_mode} disabled={busy === p.id || (!enabled && !p.offline_mode)} title={!enabled && !p.offline_mode ? "Turn on offline exams in Setup first" : undefined} label={`Write ${p.title} offline`} onChange={(v) => toggle(p, v)} />
               </td>
               <td>{p.offline_mode ? p.downloaded : "—"}</td>
               <td>{p.offline_mode ? p.submitted : "—"}</td>
@@ -167,7 +175,7 @@ function PapersTab({ data, date, setDate, reload, notify, openPaper }) {
       <Panel
         title="Papers"
         Icon={FileText}
-        desc="Turn on Offline for papers written in Safe Exam Browser with no internet. Students download them in the morning and open them with the exam password when it is read out."
+        desc="Single exams and main-exam papers open on this day. Turn on Offline only for papers written in Safe Exam Browser with no internet; every other paper stays online as before. Main-exam papers use the time in their timetable."
         bodyStyle={{ padding: 0 }}
       >
         <div className="iv-toolbar" style={{ padding: "16px 20px 0" }}>
@@ -282,6 +290,146 @@ function PaperDetail({ id, data, back, notify }) {
           {!detail ? <Skeleton height={100} /> : <EventsTable events={detail.events} label="Paper activity" compact />}
         </Panel>
       </div>
+    </div>
+  );
+}
+
+/* ───────────────────────────── Main exams ───────────────────────────── */
+const SESSION_STATUS = {
+  draft: { label: "Draft" }, scheduled: { label: "Scheduled", tone: "info" }, waiting: { label: "Waiting", tone: "info" },
+  active: { label: "Active", tone: "success" }, ended: { label: "Ended" }, marking: { label: "Marking", tone: "warning" }, completed: { label: "Completed" },
+};
+
+function MainExamsTab({ enabled, notify, go, openExamId, reloadOverview }) {
+  const [list, setList] = useState(null);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    setError("");
+    try { setList((await get(`${BASE}/admin/main-exams`)).data.main_exams); }
+    catch (e) { setError(errMsg(e, "Could not load main examinations.")); }
+  }, []);
+  useEffect(() => { if (!openExamId) load(); }, [load, openExamId]);
+
+  if (openExamId) return <MainExamDetail id={openExamId} enabled={enabled} notify={notify} back={() => go("main", {})} reloadOverview={reloadOverview} />;
+  return (
+    <Panel
+      title="Main examinations"
+      Icon={CalendarDays}
+      desc="Each main examination's generated timetable. Open one to choose which papers are written offline; the date, time and venue come from the timetable."
+      actions={<Button size="sm" variant="ghost" Icon={RefreshCw} aria-label="Refresh" onClick={load} />}
+      bodyStyle={{ padding: 20 }}
+    >
+      {error && <ErrorLine style={{ marginBottom: 12 }}>{error}</ErrorLine>}
+      {!list ? <Skeleton height={140} /> : list.length ? (
+        <div className="dc-table-wrap">
+          <table className="dc-table" aria-label="Main examinations">
+            <thead><tr><th>Examination</th><th>Timetable</th><th>Dates</th><th>Papers</th><th>Offline</th></tr></thead>
+            <tbody>
+              {list.map((m) => (
+                <tr key={m.id} className="is-clickable" onClick={() => go("main", { exam: m.id })}>
+                  <td><div style={{ fontWeight: 600 }}>{m.name}</div><div className="iv-sub">{[m.term, m.academic_year].filter(Boolean).join(" · ")}</div></td>
+                  <td>{m.status === "published" ? <Badge tone="success">Published</Badge> : <Badge>{m.status ? m.status[0].toUpperCase() + m.status.slice(1) : "Draft"}</Badge>}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{m.first_paper ? `${when(m.first_paper)} – ${when(m.last_paper)}` : <span className="dc-muted">No times yet</span>}</td>
+                  <td>{m.paper_count} / {m.session_count}</td>
+                  <td>{m.offline_count ? <Badge tone="primary">{m.offline_count} offline</Badge> : <span className="dc-muted">All online</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <EmptyState Icon={CalendarDays} title="No main examinations" hint="Main examinations and their timetables are created in E-Assessments, Main examinations." />}
+    </Panel>
+  );
+}
+
+function MainExamDetail({ id, enabled, notify, back, reloadOverview }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(null);
+  const [report, setReport] = useState(null);
+  const ask = useConfirm();
+
+  const load = useCallback(async () => {
+    setError("");
+    try { setData((await get(`${BASE}/admin/main-exams/${id}`)).data); }
+    catch (e) { setError(errMsg(e, "Could not load this examination.")); }
+  }, [id]);
+  useEffect(() => { load(); }, [load]);
+
+  const toggle = async (s, on) => {
+    setBusy(s.session_id); setReport(null);
+    try {
+      const r = await API.put(`${BASE}/admin/papers/${s.paper.id}/offline`, { enabled: on });
+      if (r.data.warnings?.length) setReport({ tone: "warning", lines: r.data.warnings.map((w) => `${s.subject}: ${w}`) });
+      notify(on ? `${s.subject} will be written offline.` : `${s.subject} is back to online only.`);
+      await load(); reloadOverview();
+    } catch (e) { notify(errMsg(e, "Could not change the paper."), "error"); }
+    finally { setBusy(null); }
+  };
+  const all = async (on) => {
+    const n = (data?.sessions || []).filter((s) => s.paper).length;
+    if (!(await ask(on
+      ? `Write all ${n} papers in ${data.exam.name} offline? Papers that are not ready are skipped and stay online.`
+      : `Turn offline off for every paper in ${data.exam.name}? They go back to online only.`, { confirmLabel: on ? "Make all offline" : "Turn all off", danger: !on }))) return;
+    setBusy("all"); setReport(null);
+    try {
+      const r = (await API.put(`${BASE}/admin/main-exams/${id}/offline`, { enabled: on })).data;
+      const lines = r.results.filter((x) => !x.ok).map((x) => `${x.subject}: ${x.message}`)
+        .concat(r.results.flatMap((x) => (x.warnings || []).map((w) => `${x.subject}: ${w}`)));
+      setReport(lines.length ? { tone: "warning", lines } : null);
+      notify(`${r.changed} paper${r.changed === 1 ? "" : "s"} changed${r.skipped ? `, ${r.skipped} skipped` : ""}.`, r.changed || !r.skipped ? "success" : "error");
+      await load(); reloadOverview();
+    } catch (e) { notify(errMsg(e, "Could not change the papers."), "error"); }
+    finally { setBusy(null); }
+  };
+
+  const sessions = data?.sessions || [];
+  const offlineCount = sessions.filter((s) => s.paper?.offline_mode).length;
+  return (
+    <div className="iv-stack">
+      <div className="iv-toolbar">
+        <Button size="sm" Icon={ChevronLeft} onClick={back}>All main examinations</Button>
+        <div style={{ marginLeft: 6 }}>
+          <div style={{ fontWeight: 650, fontSize: 16 }}>{data?.exam?.name || "Main examination"}</div>
+          {data && <div className="iv-sub">{[data.exam.term, data.exam.academic_year, data.published ? "Timetable published" : "Timetable not published"].filter(Boolean).join(" · ")}</div>}
+        </div>
+        <div className="iv-toolbar" style={{ marginLeft: "auto" }}>
+          <Button size="sm" Icon={Power} disabled={!data || !enabled || busy === "all"} loading={busy === "all"} title={!enabled ? "Turn on offline exams in Setup first" : undefined} onClick={() => all(true)}>Make all offline</Button>
+          <Button size="sm" variant="ghost" disabled={!data || !offlineCount || busy === "all"} onClick={() => all(false)}>Turn all off</Button>
+          <Button size="sm" variant="ghost" Icon={RefreshCw} aria-label="Refresh" onClick={load} />
+        </div>
+      </div>
+      {error && <ErrorLine>{error}</ErrorLine>}
+      {data && !data.published && <Note tone="warning">This timetable is not published. Students can download offline papers once it is published, on the day of each paper.</Note>}
+      {report && <Note tone={report.tone}>{report.lines.map((l, i) => <span key={i} style={{ display: "block" }}>{l}</span>)}</Note>}
+      <Panel title="Timetable" Icon={CalendarDays} desc="Generated timetable. Offline papers download on their day and open with the paper's exam password, only between the start and end time shown." bodyStyle={{ padding: 20 }}>
+        {!data ? <Skeleton height={160} /> : sessions.length ? (
+          <div className="dc-table-wrap">
+            <table className="dc-table" aria-label={`${data.exam.name} timetable`}>
+              <thead><tr><th>Date and time</th><th>Subject</th><th>Paper</th><th>Exam password</th><th>Offline</th><th>Downloaded</th><th>Submitted</th></tr></thead>
+              <tbody>
+                {sessions.map((s) => (
+                  <tr key={s.session_id}>
+                    <td style={{ whiteSpace: "nowrap" }}>{s.from_label ? <>{s.from_label}<div className="iv-sub">to {s.until_label}{s.duration_minutes ? ` · ${s.duration_minutes} min` : ""}</div></> : <span className="dc-muted">Not set</span>}</td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{s.subject}</div>
+                      <div className="iv-sub">{[s.class_name, s.venue].filter(Boolean).join(" · ")}</div>
+                      <div style={{ marginTop: 4 }}><Badge tone={SESSION_STATUS[s.session_status]?.tone}>{SESSION_STATUS[s.session_status]?.label || s.session_status}</Badge></div>
+                    </td>
+                    <td>{s.paper ? <>{s.paper.title}<div className="iv-sub">{s.paper.question_count} question{s.paper.question_count === 1 ? "" : "s"}{s.paper.drawing_paper ? " · drawing pad not offline" : ""}</div></> : <span className="dc-muted">No paper attached</span>}
+                      {s.problems.length > 0 && s.paper && <div className="iv-sub" style={{ color: "var(--destructive)" }}>{s.problems.join(" · ")}</div>}
+                    </td>
+                    <td>{!s.paper ? "—" : s.paper.password_ok ? (s.paper.password_strong ? <Badge tone="success">Set</Badge> : <Badge tone="warning">Short</Badge>) : <Badge tone="danger">Missing</Badge>}</td>
+                    <td>{s.paper ? <Switch checked={s.paper.offline_mode} disabled={busy === s.session_id || busy === "all" || (!enabled && !s.paper.offline_mode)} title={!enabled && !s.paper.offline_mode ? "Turn on offline exams in Setup first" : undefined} label={`Write ${s.subject} offline`} onChange={(v) => toggle(s, v)} /> : "—"}</td>
+                    <td>{s.paper?.offline_mode ? s.paper.downloaded : "—"}</td>
+                    <td>{s.paper?.offline_mode ? s.paper.submitted : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <EmptyState Icon={CalendarDays} title="No subjects in this timetable yet" />}
+      </Panel>
     </div>
   );
 }
@@ -486,7 +634,34 @@ function EventsTable({ events, label, compact }) {
 }
 
 /* ───────────────────────────── Setup ───────────────────────────── */
-function SetupTab({ notify }) {
+function SchoolSwitch({ enabled, notify, reload }) {
+  const [busy, setBusy] = useState(false);
+  const ask = useConfirm();
+  const change = async (on) => {
+    if (!on && !(await ask("Turn off offline exams? Students can no longer download papers and every exam runs online only. Answers already written offline can still be uploaded.", { confirmLabel: "Turn off", danger: true }))) return;
+    setBusy(true);
+    try {
+      await API.put(`${BASE}/admin/settings`, { enabled: on });
+      notify(on ? "Offline exams turned on. Choose papers in Papers or Main exams." : "Offline exams turned off. All exams run online.");
+      await reload();
+    } catch (e) { notify(errMsg(e, "Could not change the setting."), "error"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Panel title="Offline exams for this school" Icon={Power} bodyStyle={{ padding: 20 }}>
+      <div className="iv-toolbar" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
+        <div style={{ flex: "1 1 420px", fontSize: 13.5 }}>
+          {enabled
+            ? "On. Papers you switch to Offline (single exams or main-exam papers) can be downloaded in the morning and written in Safe Exam Browser with no internet. All other papers stay online."
+            : "Off. Every exam runs online exactly as before. Turn this on to choose papers that are written offline."}
+        </div>
+        <div className="iv-toolbar"><Switch checked={!!enabled} disabled={busy || enabled == null} label="Offline exams for this school" onChange={change} /><span className="iv-sub">{enabled ? "On" : "Off"}</span></div>
+      </div>
+    </Panel>
+  );
+}
+
+function SetupTab({ notify, enabled, reload }) {
   const [busy, setBusy] = useState(null);
   const download = async (key, url, params, fallback) => {
     setBusy(key);
@@ -497,6 +672,8 @@ function SetupTab({ notify }) {
     finally { setBusy(null); }
   };
   return (
+    <div className="iv-stack">
+    <SchoolSwitch enabled={enabled} notify={notify} reload={reload} />
     <div className="iv-grid">
       <Panel title="Invigilator laptop" Icon={MonitorCheck} desc="Windows or macOS. One laptop per exam room." bodyStyle={{ padding: 20 }}>
         <div className="iv-stack" style={{ gap: 14 }}>
@@ -526,12 +703,15 @@ function SetupTab({ notify }) {
       </Panel>
       <Panel title="Before exam day" Icon={ShieldCheck} bodyStyle={{ padding: 20 }}>
         <ol className="iv-steps">
-          <li>Each offline paper needs an exam password of 8 or more characters and an open and close time (E-Assessments).</li>
-          <li>Turn on Offline for the paper in Papers.</li>
+          <li>Turn on offline exams for the school above.</li>
+          <li>Each offline paper needs an exam password of 8 or more characters, and a time: its open and close time (single exams) or its slot in the main examination timetable.</li>
+          <li>Turn on Offline for the paper in Papers, or for a whole main examination in Main exams.</li>
           <li>Try one paper end to end with a test student a day before.</li>
           <li>The exam password is the only key to a downloaded paper. Read it out only when the paper starts, and do not change it after students download.</li>
+          <li>Main examinations: publish the timetable, then use Main exams to make papers offline. The paper opens at the timetable time.</li>
         </ol>
       </Panel>
+    </div>
     </div>
   );
 }
@@ -539,6 +719,7 @@ function SetupTab({ notify }) {
 /* ───────────────────────────── page ───────────────────────────── */
 const TABS = [
   { key: "papers", label: "Papers", Icon: FileText },
+  { key: "main", label: "Main exams", Icon: CalendarDays },
   { key: "rooms", label: "Rooms", Icon: Wifi },
   { key: "answers", label: "Answers", Icon: Inbox },
   { key: "activity", label: "Activity", Icon: Activity },
@@ -572,6 +753,8 @@ export default function Invigilation() {
 
   const tab = TABS.some((t) => t.key === params.get("tab")) ? params.get("tab") : "papers";
   const paperId = Number(params.get("paper")) || null;
+  const examId = Number(params.get("exam")) || null;
+  const enabled = data ? !!data.enabled : null;
 
   const counts = useMemo(() => ({
     answers: (data?.pending_room_copies?.length || 0) + (data?.flagged_copies?.length || 0),
@@ -582,7 +765,8 @@ export default function Invigilation() {
   let body;
   if (error && !data) body = <ErrorLine>{error}</ErrorLine>;
   else if (tab === "papers" && paperId) body = <PaperDetail id={paperId} data={data} back={() => go("papers")} notify={notify} />;
-  else if (tab === "papers") body = <PapersTab data={data} date={date} setDate={setDate} reload={load} notify={notify} openPaper={(id) => go("papers", { paper: id })} />;
+  else if (tab === "papers") body = <PapersTab data={data} date={date} setDate={setDate} reload={load} notify={notify} enabled={enabled} openPaper={(id) => go("papers", { paper: id })} />;
+  else if (tab === "main") body = <MainExamsTab enabled={enabled} notify={notify} go={go} openExamId={examId} reloadOverview={load} />;
   else if (tab === "rooms") body = <RoomsTab data={data} reload={load} notify={notify} />;
   else if (tab === "answers") body = <AnswersTab data={data} reload={load} notify={notify} />;
   else if (tab === "activity") body = (
@@ -590,7 +774,7 @@ export default function Invigilation() {
       {!data ? <Skeleton height={140} /> : <EventsTable events={data.events} label="Offline exam activity" />}
     </Panel>
   );
-  else body = <SetupTab notify={notify} />;
+  else body = <SetupTab notify={notify} enabled={enabled} reload={load} />;
 
   return (
     <ConfirmProvider>
@@ -600,7 +784,7 @@ export default function Invigilation() {
         <PageHeader
           title="Invigilation"
           Icon={ShieldCheck}
-          desc="Offline e-assessments in Safe Exam Browser: papers, exam rooms, answers that came through invigilator laptops, and what happened on each laptop."
+          desc="Optional offline e-assessments in Safe Exam Browser, for single exams and main-exam papers. Exams not switched to offline stay online as before."
         />
         <MetricStrip
           loading={!data && !error}
@@ -611,6 +795,11 @@ export default function Invigilation() {
             { label: "Flags (2 days)", value: counts.flags, Icon: AlertTriangle },
           ]}
         />
+        {enabled === false && (
+          <div style={{ marginBottom: 16 }}>
+            <Note>Offline exams are off for this school, so every exam runs online as usual. {tab !== "setup" && <button type="button" className="dc-btn dc-btn-ghost dc-btn-sm" style={{ marginLeft: 6 }} onClick={() => go("setup")}>Turn on in Setup</button>}</Note>
+          </div>
+        )}
         <Tabs tabs={TABS.map(({ key, label, Icon }) => ({ key, label, Icon, count: key === "answers" && counts.answers ? counts.answers : undefined }))} value={tab} onChange={(k) => go(k)} />
         <div style={{ marginTop: 20 }}>{body}</div>
       </Screen>

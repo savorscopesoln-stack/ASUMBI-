@@ -17,15 +17,18 @@ import API from "../api";
 ========================================================= */
 export function usePortalPageAccess(portal) {
   const [disabledPaths, setDisabledPaths] = useState([]);
+  const [notInPlanPaths, setNotInPlanPaths] = useState([]); // pages of modules the school has not licensed (M6)
   const [loaded, setLoaded] = useState(false);
 
   const reload = useCallback(async () => {
+    if (!portal) { setLoaded(true); return; } // null = not needed by this caller (see useHubAccess)
     try {
       const res = await API.get(`/portal-pages/${portal}`);
       const rows = res.data || [];
       setDisabledPaths(
         rows.filter((r) => r.enabled === false).map((r) => r.page_key)
       );
+      setNotInPlanPaths(rows.filter((r) => r.not_in_plan).map((r) => r.page_key));
     } catch (err) {
       console.log(err);
     } finally {
@@ -53,5 +56,10 @@ export function usePortalPageAccess(portal) {
     [disabledPaths]
   );
 
-  return { loaded, isEnabled, isPathDisabled, reload };
+  const isPathNotInPlan = useCallback(
+    (pathname) => notInPlanPaths.some((p) => pathname === p || pathname.startsWith(p + "/")),
+    [notInPlanPaths]
+  );
+
+  return { loaded, isEnabled, isPathDisabled, isPathNotInPlan, reload };
 }

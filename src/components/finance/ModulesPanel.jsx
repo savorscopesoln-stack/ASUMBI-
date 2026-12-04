@@ -1,108 +1,184 @@
 import React, { useEffect, useState } from "react";
 
-/* Finance -> "LMS Licence" tab: switch the separately licensed LMS on or off for this institution, choose
-   its tier (base / standard) and add-ons. Until it is switched on the school sees no LMS menu items
-   (Admin "LMS", Teacher/Student "Courses") and the API refuses LMS requests. Switching it off hides it
-   again but never deletes data. Talks to /api/finance/institutions/:tenantKey/modules (financeOnly). */
+/* =========================================================================
+   Finance -> "Modules & plan" (was "LMS licence")
+   What this institution has licensed (decisions M1–M10, backend utils/moduleRegistry.js):
+     Plan            apply Basic / Standard / Premium in one step (writes every module; data is never deleted)
+     SMS allowance   messages per month (M9); empty = no limit; this month's usage
+     Modules         switch each module on/off; LMS tier; add-ons (AI Marking, Secure Offline Exams, LMS add-ons)
+   A module that is off disappears from every portal menu; a direct link shows "Not in your plan".
+   Talks to /api/finance/institutions/:tenantKey/{modules,modules/:key,plan} (financeOnly).
+   No popups (UI rules §2): applying a plan asks for confirmation inline.
+========================================================================= */
 
-const ADDON_LABELS = { lms_offline: "Offline use", lms_guardian: "Guardian view", lms_live: "Live classes", lms_scorm: "SCORM packages" };
 const btn = (kind) => ({
-  padding: "9px 16px", borderRadius: 10, border: kind === "ghost" ? "1px solid var(--border)" : "none", fontWeight: 700, cursor: "pointer", fontSize: 14,
+  padding: "8px 14px", borderRadius: 10, border: kind === "ghost" ? "1px solid var(--border)" : "1px solid transparent", fontWeight: 600, cursor: "pointer", fontSize: 13,
   background: kind === "danger" ? "var(--destructive)" : kind === "ghost" ? "var(--card-elevated)" : "var(--primary)",
   color: kind === "ghost" ? "var(--text-secondary)" : "var(--card)",
 });
-const field = { width: "100%", padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text)", fontSize: 14, marginBottom: 10 };
+const box = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 14, padding: 20, marginBottom: 16 };
+const field = { padding: "8px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text)", fontSize: 14 };
+const muted = { color: "var(--text-muted)", fontSize: 13 };
+const LMS_TIER_LABEL = { base: "Base: courses, assignments, quizzes, gradebook", standard: "Standard: adds discussions, learning paths, competencies, analytics" };
+const PLAN_LABEL = (p, plans) => (p === "custom" ? "Custom (adjusted after a plan)" : plans?.[p]?.label || "No plan applied");
+
+function Msg({ msg }) {
+  if (!msg) return null;
+  const err = msg.tone === "error";
+  return (
+    <div role={err ? "alert" : "status"} style={{ padding: "10px 14px", borderRadius: 10, marginBottom: 14, fontSize: 13,
+      background: err ? "var(--destructive-tint)" : "var(--success-tint)", color: err ? "var(--destructive)" : "var(--success)" }}>{msg.text}</div>
+  );
+}
 
 export default function ModulesPanel({ api, tenantKey }) {
-  const [info, setInfo] = useState(null);       // { status, tiers, addons }
-  const [enabled, setEnabled] = useState(false);
-  const [tier, setTier] = useState("base");
-  const [addons, setAddons] = useState([]);
-  const [note, setNote] = useState("");
+  const [data, setData] = useState(null); // { modules, registry, plans, sms }
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [pendingPlan, setPendingPlan] = useState(null);
+  const [quota, setQuota] = useState("");
 
-  const apply = (data) => {
-    const st = data?.modules?.lms || { enabled: false, flags: [] };
-    const reg = data?.registry?.lms || { tiers: ["base", "standard"], addons: [] };
-    const flags = st.flags || [];
-    setInfo({ status: st, tiers: reg.tiers, addons: reg.addons });
-    setEnabled(!!st.enabled);
-    setTier(flags.includes("lms_discussions") ? "standard" : "base");
-    setAddons(flags.filter((f) => reg.addons.includes(f)));
-    setNote(st.note || "");
+  const absorb = (d) => {
+    setData((cur) => ({ ...(cur || {}), ...d, modules: d.modules || cur?.modules, sms: d.sms || cur?.sms }));
+    const q = d.modules?.core?.limits?.smsMonthlyQuota;
+    if (d.modules) setQuota(q ? String(q) : "");
   };
 
   useEffect(() => { // the parent remounts this panel per institution (key=tenantKey)
     let alive = true;
     api.get(`/finance/institutions/${tenantKey}/modules`)
-      .then((r) => { if (alive) apply(r.data); })
-      .catch((err) => { if (alive) setMsg({ tone: "error", text: err.response?.data?.message || "Could not load the licence" }); });
+      .then((r) => { if (alive) absorb(r.data); })
+      .catch((err) => { if (alive) setMsg({ tone: "error", text: err.response?.data?.message || "Could not load the modules" }); });
     return () => { alive = false; };
   }, [api, tenantKey]);
 
-  const save = async (nextEnabled) => {
+  const run = async (fn, okText) => {
     setBusy(true); setMsg(null);
-    try {
-      const r = await api.put(`/finance/institutions/${tenantKey}/modules/lms`, { enabled: nextEnabled, tier, addons, note: note.trim() || undefined });
-      apply({ ...r.data, registry: { lms: { tiers: info.tiers, addons: info.addons } } });
-      setMsg({ tone: "ok", text: nextEnabled ? "LMS is ON for this institution. Users see it after their next page load." : "LMS is OFF for this institution. Nothing was deleted." });
-    } catch (err) {
-      setMsg({ tone: "error", text: err.response?.data?.message || "Could not save the licence" });
-    } finally { setBusy(false); }
+    try { const r = await fn(); absorb(r.data); setMsg({ tone: "ok", text: okText }); return true; }
+    catch (err) { setMsg({ tone: "error", text: err.response?.data?.message || "Could not save" }); return false; }
+    finally { setBusy(false); }
   };
 
-  const toggleAddon = (a) => setAddons((cur) => (cur.includes(a) ? cur.filter((x) => x !== a) : [...cur, a]));
+  const applyPlan = async (planKey) => {
+    const p = data.plans[planKey];
+    const ok = await run(() => api.put(`/finance/institutions/${tenantKey}/plan`, { plan: planKey }),
+      `${p.label} plan applied. Users see the change after their next page load. Nothing was deleted.`);
+    if (ok) setPendingPlan(null);
+  };
+  const saveQuota = () => run(() => api.put(`/finance/institutions/${tenantKey}/modules/core`, { limits: { smsMonthlyQuota: quota.trim() === "" ? null : Number(quota) } }),
+    quota.trim() === "" ? "SMS allowance removed (no limit)." : `SMS allowance set to ${quota} messages a month.`);
+  const saveModule = (key, body, okText) => run(() => api.put(`/finance/institutions/${tenantKey}/modules/${key}`, body), okText);
+
+  if (!data) return <div style={box}><h3 style={{ marginTop: 0, fontSize: 14 }}>Modules & plan</h3><Msg msg={msg} />{!msg && <div style={muted}>Loading…</div>}</div>;
+
+  const { modules = {}, registry = {}, plans = {}, sms } = data;
+  const currentPlan = modules.core?.limits?.plan || null;
 
   return (
-    <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 14, padding: 20, marginBottom: 16 }}>
-      <h3 style={{ marginTop: 0, fontSize: 14 }}>LMS licence</h3>
-      <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 0 }}>
-        The LMS is licensed separately. While it is off, this institution sees no LMS pages in the Admin, Teacher or Student portals. Only Finance can change this.
-      </p>
+    <div>
+      <Msg msg={msg} />
 
-      {msg && (
-        <div style={{ padding: "10px 14px", borderRadius: 10, marginBottom: 14, fontSize: 13,
-          background: msg.tone === "error" ? "var(--destructive-tint)" : "var(--success-tint)",
-          color: msg.tone === "error" ? "var(--destructive)" : "var(--success)" }}>{msg.text}</div>
-      )}
-
-      {!info ? <div style={{ color: "var(--text-muted)", fontSize: 13 }}>Loading…</div> : (
-        <>
-          <div style={{ background: "var(--card-elevated)", border: "1px solid var(--border)", borderRadius: 10, padding: 14, marginBottom: 14 }}>
-            <div style={{ color: "var(--text-muted)", fontSize: 13 }}>Status</div>
-            <div style={{ fontWeight: 700, fontSize: 15, marginTop: 2 }}>
-              {enabled ? `ON — ${tier === "standard" ? "Standard" : "Base"} tier` : "OFF"}
+      <section style={box} aria-labelledby="mp-plan">
+        <h3 id="mp-plan" style={{ marginTop: 0, fontSize: 14 }}>Plan</h3>
+        <p style={{ ...muted, marginTop: 0 }}>Current: <strong style={{ color: "var(--text)" }}>{PLAN_LABEL(currentPlan, plans)}</strong>. Applying a plan switches every module on or off to match it. Data is never deleted; switching a module back on restores it.</p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 230px), 1fr))", gap: 12 }}>
+          {Object.entries(plans).map(([k, p]) => (
+            <div key={k} style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 14, background: currentPlan === k ? "var(--primary-tint)" : "var(--card-elevated)" }}>
+              <div style={{ fontWeight: 700, fontSize: 14, color: currentPlan === k ? "var(--primary)" : "var(--text)" }}>{p.label}{currentPlan === k ? " (current)" : ""}</div>
+              <p style={{ ...muted, margin: "6px 0 8px" }}>{p.desc}</p>
+              <div style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: 10 }}>SMS allowance: {p.smsMonthlyQuota ? `${p.smsMonthlyQuota.toLocaleString()} a month` : "no limit"}</div>
+              <button type="button" style={btn(currentPlan === k ? "ghost" : undefined)} disabled={busy} onClick={() => setPendingPlan(k)}>
+                {currentPlan === k ? "Apply again" : `Apply ${p.label}`}
+              </button>
+            </div>
+          ))}
+        </div>
+        {pendingPlan && (
+          <div role="alert" style={{ marginTop: 14, padding: 14, borderRadius: 12, border: "1px solid var(--border)", background: "var(--warning-tint)" }}>
+            <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6, color: "var(--text)" }}>Apply the {plans[pendingPlan].label} plan?</div>
+            <div style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 10 }}>
+              Switched off: {Object.keys(registry).filter((k) => !registry[k].always && !plans[pendingPlan].modules.includes(k)).map((k) => registry[k].label).join(", ") || "nothing"}.
+              The SMS allowance becomes {plans[pendingPlan].smsMonthlyQuota ? plans[pendingPlan].smsMonthlyQuota.toLocaleString() : "unlimited"}. You can still adjust single modules below afterwards.
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" style={btn()} disabled={busy} onClick={() => applyPlan(pendingPlan)}>Apply {plans[pendingPlan].label}</button>
+              <button type="button" style={btn("ghost")} disabled={busy} onClick={() => setPendingPlan(null)}>Cancel</button>
             </div>
           </div>
+        )}
+      </section>
 
-          <label style={{ fontSize: 13, color: "var(--text-secondary)" }}>Tier</label>
-          <select style={field} value={tier} onChange={(e) => setTier(e.target.value)} disabled={busy}>
-            {info.tiers.map((t) => (
-              <option key={t} value={t}>
-                {t === "standard" ? "Standard — + discussions, learning paths, competencies, analytics" : "Base — courses, assignments, quizzes, gradebook"}
-              </option>
-            ))}
-          </select>
+      <section style={box} aria-labelledby="mp-sms">
+        <h3 id="mp-sms" style={{ marginTop: 0, fontSize: 14 }}>SMS allowance</h3>
+        <p style={{ ...muted, marginTop: 0 }}>
+          {sms ? (sms.quota == null ? `This month: ${sms.used} SMS sent, no limit.` : `This month: ${sms.used} of ${sms.quota} used (${sms.remaining} left).`) : "Usage not available."}
+          {" "}When the allowance is used up, further SMS are not sent until next month (in-app notifications and email continue).
+        </p>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <label htmlFor="mp-quota" style={{ fontSize: 13, color: "var(--text-secondary)" }}>Messages per month</label>
+          <input id="mp-quota" style={{ ...field, width: 160 }} type="number" min="1" step="1" placeholder="No limit" value={quota} onChange={(e) => setQuota(e.target.value)} disabled={busy} />
+          <button type="button" style={btn()} disabled={busy} onClick={saveQuota}>Save allowance</button>
+        </div>
+      </section>
 
-          <div style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 6 }}>Add-ons</div>
-          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 12 }}>
-            {info.addons.map((a) => (
-              <label key={a} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
-                <input type="checkbox" checked={addons.includes(a)} disabled={busy} onChange={() => toggleAddon(a)} />
-                {ADDON_LABELS[a] || a}
-              </label>
-            ))}
+      <section style={box} aria-labelledby="mp-mods">
+        <h3 id="mp-mods" style={{ marginTop: 0, fontSize: 14 }}>Modules</h3>
+        <p style={{ ...muted, marginTop: 0 }}>Core (students, staff, academics and report cards, notifications, settings) is always included.</p>
+        <div style={{ display: "grid", gap: 10 }}>
+          {Object.entries(registry).filter(([, r]) => !r.always).map(([key, r]) => (
+            // keyed by the saved state so the row's tier / add-on choices reset after every save
+            <ModuleRow key={`${key}:${modules[key]?.enabled ? 1 : 0}:${(modules[key]?.flags || []).join(",")}`} moduleKey={key} reg={r} status={modules[key] || { enabled: false, flags: [] }} busy={busy} onSave={saveModule} />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ModuleRow({ moduleKey, reg, status, busy, onSave }) {
+  const flags = status.flags || [];
+  const [tier, setTier] = useState(flags.includes("lms_discussions") ? "standard" : "base");
+  const [addons, setAddons] = useState(flags.filter((f) => reg.addons.includes(f)));
+  const on = !!status.enabled;
+  const multiTier = reg.tiers.length > 1;
+  const body = (enabled) => ({ enabled, ...(multiTier ? { tier } : {}), addons });
+  const toggle = (a) => setAddons((cur) => (cur.includes(a) ? cur.filter((x) => x !== a) : [...cur, a]));
+  return (
+    <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 14, background: "var(--card-elevated)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 600, fontSize: 14 }}>
+            {reg.label}{" "}
+            <span style={{ fontSize: 11.5, fontWeight: 600, padding: "2px 8px", borderRadius: 999, marginLeft: 4,
+              background: on ? "var(--success-tint)" : "var(--hover)", color: on ? "var(--success)" : "var(--text-muted)" }}>{on ? "On" : "Off"}</span>
+            {status.isDefault && on && <span style={{ ...muted, fontSize: 12, marginLeft: 8 }}>(on by default)</span>}
           </div>
-
-          <label style={{ fontSize: 13, color: "var(--text-secondary)" }}>Note (optional)</label>
-          <input style={field} type="text" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Standard tier agreed, invoice INV-0042" />
-
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button style={btn()} disabled={busy} onClick={() => save(true)}>{enabled ? "Save changes (keep ON)" : "Switch LMS ON"}</button>
-            {enabled && <button style={btn("ghost")} disabled={busy} onClick={() => save(false)}>Switch LMS OFF</button>}
-          </div>
-        </>
+          <div style={{ ...muted, marginTop: 4 }}>{reg.desc}</div>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          {on
+            ? <button type="button" style={btn("ghost")} disabled={busy} onClick={() => onSave(moduleKey, body(false), `${reg.label} is OFF. Nothing was deleted.`)}>Switch off</button>
+            : <button type="button" style={btn()} disabled={busy} onClick={() => onSave(moduleKey, body(true), `${reg.label} is ON.`)}>Switch on</button>}
+        </div>
+      </div>
+      {(multiTier || reg.addons.length > 0) && (
+        <div style={{ marginTop: 12, display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
+          {multiTier && (
+            <label style={{ fontSize: 13, color: "var(--text-secondary)", display: "flex", gap: 8, alignItems: "center" }}>
+              Tier
+              <select style={field} value={tier} onChange={(e) => setTier(e.target.value)} disabled={busy}>
+                {reg.tiers.map((t) => <option key={t} value={t}>{LMS_TIER_LABEL[t] || t}</option>)}
+              </select>
+            </label>
+          )}
+          {reg.addons.map((a) => (
+            <label key={a} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+              <input type="checkbox" checked={addons.includes(a)} disabled={busy} onChange={() => toggle(a)} />
+              {reg.addonLabels?.[a] || a}
+            </label>
+          ))}
+          {on && <button type="button" style={btn("ghost")} disabled={busy} onClick={() => onSave(moduleKey, body(true), `${reg.label}: changes saved.`)}>Save {multiTier ? "tier and add-ons" : "add-ons"}</button>}
+        </div>
       )}
     </div>
   );

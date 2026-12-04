@@ -9,9 +9,11 @@ import useUnreadNotifications from "../../hooks/useUnreadNotifications";
 import {
   LayoutDashboard, UserRound, Bell, BarChart3, FileText, MonitorCheck,
   Trophy, CalendarDays, CalendarCheck, Wallet, Utensils, DoorOpen,
-  Settings, Vote, BookOpen, Megaphone,
+  Vote, BookOpen, Megaphone,
 } from "lucide-react";
 import useLmsLicence from "../../hooks/useLmsLicence";
+import NotInPlanPage from "../../components/NotInPlanPage";
+import { visibleHubs, hubForPath, firstTarget } from "../../moduleHubs";
 import { wipeOfflineDeviceData } from "../../utils/lmsOfflineWipe";
 import { AppShell } from "../../components/dashboard/DashboardKit";
 
@@ -49,10 +51,12 @@ export const NAV_GROUPS = [
       { name: "Meals & Dining",  path: "/student/meals",             Icon: Utensils },
       { name: "Leave Requests",  path: "/student/leave",             Icon: DoorOpen },
       { name: "Student Council", path: "/student/council",           Icon: Vote },
-      { name: "Settings",        path: "/student/settings",          Icon: Settings },
     ],
   },
 ];
+
+// Pages of the LMS (kept hidden while the licence is unknown, as before).
+const LMS_PATHS = new Set(NAV_GROUPS.flatMap((g) => g.items).filter((i) => i.lms).map((i) => i.path));
 
 export default function StudentLayout() {
   const { theme, toggleTheme } = useTheme();
@@ -61,23 +65,25 @@ export default function StudentLayout() {
   const user = JSON.parse(localStorage.getItem("user") || "{}");
 
   // Pages an admin switched off are hidden here, and direct visits bounce to the dashboard.
-  const { loaded: pagesLoaded, isEnabled, isPathDisabled } = usePortalPageAccess("student");
+  const { loaded: pagesLoaded, isEnabled, isPathDisabled, isPathNotInPlan } = usePortalPageAccess("student");
   const { count: unreadCount } = useUnreadNotifications();
   const lmsLicence = useLmsLicence();
 
   useEffect(() => {
     if (!pagesLoaded) return;
-    if (isPathDisabled(location.pathname)) {
+    // M6: a module not in the plan shows the "Not in your plan" page below instead of bouncing home.
+    if (isPathDisabled(location.pathname) && !isPathNotInPlan(location.pathname)) {
       navigate("/student", { replace: true });
     }
-  }, [location.pathname, pagesLoaded, isPathDisabled, navigate]);
+  }, [location.pathname, pagesLoaded, isPathDisabled, isPathNotInPlan, navigate]);
 
+  // Menu: one entry per module hub (moduleHubs.js, decision M8); the hub's pages show as tabs in the NavBar.
   // Show nothing until the disabled-pages list is known, so hidden pages never flash in.
-  const visibleNavGroups = pagesLoaded
-    ? NAV_GROUPS
-        .map((group) => ({ ...group, items: group.items.filter((item) => isEnabled(item.path) && (!item.lms || lmsLicence.enabled)) }))
-        .filter((group) => group.items.length > 0)
+  const hubs = pagesLoaded
+    ? visibleHubs("student", (tab) => isEnabled(tab.path) && (!LMS_PATHS.has(tab.path) || lmsLicence.enabled))
     : [];
+  const hubById = (id) => hubs.flatMap((g) => g.hubs).find((h) => h.id === id);
+  const activeHubId = hubForPath("student", location.pathname)?.id;
 
   const isActivePath = (path) => {
     if (path === "/student") return location.pathname === "/student";
@@ -91,13 +97,13 @@ export default function StudentLayout() {
     window.location.href = "/login";
   };
 
-  const groups = visibleNavGroups.map((g) => ({
-    label: g.label,
-    items: g.items.map((i) => ({
-      key: i.path,
-      label: i.name,
-      Icon: i.Icon,
-      badge: i.badgeKey === "notifications" ? unreadCount : 0,
+  const groups = hubs.map((g) => ({
+    label: g.group,
+    items: g.hubs.map((h) => ({
+      key: h.id,
+      label: h.label,
+      Icon: h.Icon,
+      badge: h.badge === "notifications" ? unreadCount : 0,
     })),
   }));
 
@@ -110,9 +116,9 @@ export default function StudentLayout() {
       onToggleTheme={toggleTheme}
       brand={{ title: "Doravocore", subtitle: "Student portal" }}
       groups={groups}
-      isActive={(item) => isActivePath(item.key)}
-      onNavigate={(item) => navigate(item.key)}
-      onIntent={(item) => prefetchRoute(item.key)}
+      isActive={(item) => item.key === activeHubId}
+      onNavigate={(item) => { const h = hubById(item.key); if (h) navigate(firstTarget(h)); }}
+      onIntent={(item) => { const h = hubById(item.key); if (h) prefetchRoute(firstTarget(h)); }}
       user={{
         name: user.name || user.username || "Student",
         meta: user.admissionNo || user.studentClass || "Student",
@@ -123,7 +129,9 @@ export default function StudentLayout() {
       routeKey={location.pathname}
     >
       {/* Pages the fees office paused for overdue fees show a "Pay fees" notice instead (the API enforces it too). */}
-      {pagesLoaded && !isPathDisabled(location.pathname) ? <FeeLockGate path={location.pathname}><Suspense fallback={<PageFallback />}><Outlet /></Suspense></FeeLockGate> : null}
+      {!pagesLoaded ? null
+        : isPathNotInPlan(location.pathname) ? <NotInPlanPage portal="student" pageKey={location.pathname} />
+        : !isPathDisabled(location.pathname) ? <FeeLockGate path={location.pathname}><Suspense fallback={<PageFallback />}><Outlet /></Suspense></FeeLockGate> : null}
     </AppShell>
   );
 }

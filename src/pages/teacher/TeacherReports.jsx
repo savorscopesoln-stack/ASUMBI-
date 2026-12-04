@@ -80,6 +80,11 @@ export default function TeacherReports() {
   const [subjects, setSubjects] = useState([]);
   const [assessments, setAssessments] = useState([]);
   const [loading, setLoading] = useState(false);
+  // View: one assessment, or a whole Main Examination with every paper combined.
+  const [view, setView] = useState("assessment");
+  const [exams, setExams] = useState([]);
+  const [examId, setExamId] = useState("");
+  const [combined, setCombined] = useState(null);
 
   const reportRef = useRef();
 
@@ -102,8 +107,40 @@ useEffect(() => {
     } catch (err) {
       console.error("Error loading report data:", err);
     }
+    try {
+      const ex = await API.get("/combined-results/exams");
+      setExams(ex.data?.exams || []);
+    } catch {
+      setExams([]); // Examinations module off, or no main examinations yet
+    }
   })();
 }, []);
+
+/* ================= MAIN EXAM: EVERY PAPER COMBINED ================= */
+useEffect(() => {
+  if (view !== "exam" || !examId) return;
+  let alive = true;
+  (async () => {
+    setLoading(true);
+    try {
+      const res = await API.get(`/combined-results/exams/${examId}`);
+      if (alive) setCombined(res.data || null);
+    } catch (err) {
+      console.error("Error loading combined results:", err);
+      if (alive) setCombined(null);
+    } finally {
+      if (alive) setLoading(false);
+    }
+  })();
+  return () => { alive = false; };
+}, [view, examId]);
+
+const activeCombined = view === "exam" && combined && String(combined.exam?.id) === String(examId) ? combined : null;
+const ALL_SUBJECTS = "__all__";
+const examSubjectNames = useMemo(
+  () => [...new Set((activeCombined?.columns || []).map((c) => c.subject))],
+  [activeCombined]
+);
 
 /* ================= LOAD MARKS ================= */
 useEffect(() => {
@@ -145,6 +182,29 @@ const subjectMarks = useMemo(() => {
 
 /* ================= REPORTS ================= */
 const reports = useMemo(() => {
+  if (view === "exam") {
+    if (!activeCombined) return [];
+    const rows = activeCombined.rows || [];
+    const asStudent = (r) => ({ id: r.student_id, name: r.name, admissionNo: r.admission_no, studentClass: r.student_class });
+    // All subjects: each student's overall combined average (same as the merit list).
+    if (activeSubject === ALL_SUBJECTS) {
+      return rows.map((r) => ({ student: asStudent(r), avg: Number(r.average), grade: getGrade(Number(r.average)) }));
+    }
+    // One subject: its paper(s) in this exam — "Science" also covers "Science Paper 1" / "Paper 2".
+    const want = String(activeSubject || "").trim().toLowerCase();
+    if (!want) return [];
+    const keys = new Set((activeCombined.columns || [])
+      .filter((c) => { const n = String(c.subject || "").trim().toLowerCase(); return n === want || n.startsWith(`${want} `); })
+      .map((c) => c.key));
+    return rows.map((r) => {
+      // counted papers only: sat, or absent (0); optional-not-taken, pending and the spare split paper are left out
+      const vals = r.cells.filter((c) => keys.has(c.key) && c.counted && c.percentage != null).map((c) => Number(c.percentage));
+      if (!vals.length) return null;
+      const avg = round2(vals.reduce((a, b) => a + b, 0) / vals.length);
+      return { student: asStudent(r), avg, grade: getGrade(avg) };
+    }).filter(Boolean);
+  }
+
   const map = {};
 
   subjectMarks.forEach((m) => {
@@ -168,7 +228,7 @@ const reports = useMemo(() => {
       grade: getGrade(avg),
     };
   });
-}, [subjectMarks, students]);
+}, [subjectMarks, students, view, activeCombined, activeSubject]);
 
 /* ================= ANALYTICS ================= */
 const analytics = useMemo(() => {
@@ -225,7 +285,11 @@ const insights = useMemo(() => {
 
   const ranked = useMemo(() => [...reports].sort((a, b) => b.avg - a.avg), [reports]);
   const atRisk = useMemo(() => ranked.filter((r) => r.avg < passMark).reverse(), [ranked, passMark]);
-  const assessmentName = assessments.find((a) => String(a.id) === String(assessmentId))?.name;
+  const assessmentName = view === "exam"
+    ? (exams.find((e) => String(e.id) === String(examId))?.name || activeCombined?.exam?.name)
+    : assessments.find((a) => String(a.id) === String(assessmentId))?.name;
+  const selected = view === "exam" ? !!examId : !!assessmentId;
+  const subjectLabel = activeSubject === ALL_SUBJECTS ? "All subjects (overall average)" : activeSubject;
 
   /* ================= PDF ================= */
   const printReport = async () => {
@@ -238,11 +302,11 @@ const insights = useMemo(() => {
 
     const pdf = new jsPDF("p", "mm", "a4");
     pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, 210, 297);
-    pdf.save(`${activeSubject || "subject"}-report.pdf`);
+    pdf.save(`${(activeSubject === ALL_SUBJECTS ? "all-subjects" : activeSubject) || "subject"}-report.pdf`);
   };
 
   const hasData = reports.length > 0;
-  const shortName = school?.shortName || "ASUMBI TTC";
+  const shortName = school?.shortName || school?.schoolName || "School";
   const crest = (school?.shortName || school?.schoolName || "S").split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
 
   return (
@@ -250,17 +314,31 @@ const insights = useMemo(() => {
       <style>{TR_CSS}</style>
       <PageHeader
         title="Subject report"
-        desc={activeSubject ? `${activeSubject}${assessmentName ? ` · ${assessmentName}` : ""}` : "Choose an assessment to see how your class performed."}
+        desc={activeSubject ? `${subjectLabel}${assessmentName ? ` · ${assessmentName}${view === "exam" ? " (all papers combined)" : ""}` : ""}` : "Choose an assessment to see how your class performed."}
         Icon={FileBarChart2}
         actions={
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <select className="dc-select" style={{ width: "auto", minWidth: 200 }} aria-label="Assessment" value={assessmentId} onChange={(e) => setAssessmentId(e.target.value)}>
-              <option value="">Select assessment</option>
-              {assessments.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            <select className="dc-select" style={{ width: "auto", minWidth: 200 }} aria-label="View" value={view} onChange={(e) => { setView(e.target.value); if (selectedSubject === ALL_SUBJECTS) setSelectedSubject(""); }}>
+              <option value="assessment">Single assessment</option>
+              <option value="exam">Main exam (combined)</option>
             </select>
+            {view === "exam" ? (
+              <select className="dc-select" style={{ width: "auto", minWidth: 220 }} aria-label="Main examination" value={examId} onChange={(e) => setExamId(e.target.value)}>
+                <option value="">{exams.length ? "Select main examination" : "No main examinations yet"}</option>
+                {exams.map((e) => <option key={e.id} value={e.id}>{e.name}{e.term ? ` · Term ${e.term}` : ""}{e.academic_year ? ` ${e.academic_year}` : ""}</option>)}
+              </select>
+            ) : (
+              <select className="dc-select" style={{ width: "auto", minWidth: 200 }} aria-label="Assessment" value={assessmentId} onChange={(e) => setAssessmentId(e.target.value)}>
+                <option value="">Select assessment</option>
+                {assessments.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            )}
             <select className="dc-select" style={{ width: "auto", minWidth: 200 }} aria-label="Subject" value={selectedSubject} onChange={(e) => setSelectedSubject(e.target.value)}>
               <option value="">{teacherSubject ? `My subject (${teacherSubject})` : "My subject"}</option>
-              {subjects.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+              {view === "exam" && <option value={ALL_SUBJECTS}>All subjects (overall average)</option>}
+              {view === "exam" && activeCombined
+                ? examSubjectNames.map((n) => <option key={n} value={n}>{n}</option>)
+                : subjects.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
             </select>
             <Button variant="primary" Icon={Download} disabled={!hasData} onClick={printReport}>Download PDF</Button>
           </div>
@@ -277,10 +355,16 @@ const insights = useMemo(() => {
         ]}
       />
 
-      {!assessmentId ? (
-        <Panel><EmptyState Icon={ClipboardList} title="Select an assessment" hint="Pick an assessment above to load marks for your subject." /></Panel>
+      {!selected ? (
+        <Panel>
+          {view === "exam"
+            ? <EmptyState Icon={ClipboardList} title="Select a main examination" hint="Pick a main examination above to see every paper combined, for your subject or all subjects." />
+            : <EmptyState Icon={ClipboardList} title="Select an assessment" hint="Pick an assessment above to load marks for your subject." />}
+        </Panel>
       ) : !loading && !hasData ? (
-        <Panel><EmptyState Icon={BarChart3} title="No marks for this subject" hint={`Nothing has been recorded for ${activeSubject || "this subject"} in this assessment.`} /></Panel>
+        <Panel><EmptyState Icon={BarChart3} title="No marks for this subject" hint={view === "exam"
+          ? `No released marks for ${subjectLabel || "this subject"} in this examination yet.`
+          : `Nothing has been recorded for ${activeSubject || "this subject"} in this assessment.`} /></Panel>
       ) : (
         <>
           <div className="dc-grid dc-grid-main" style={{ marginBottom: 20 }}>
@@ -330,17 +414,17 @@ const insights = useMemo(() => {
             <div className="trp-body">
               <div className="trp-head">
                 {school?.logoUrl ? <img src={school.logoUrl} alt="" style={{ width: 56, height: 56, objectFit: "contain", marginBottom: 8 }} /> : <div className="trp-crest">{crest}</div>}
-                <h1>{school?.schoolName || "ASUMBI TEACHERS TRAINING COLLEGE"}</h1>
+                <h1>{school?.schoolName || "School name not set"}</h1>
                 <p>
-                  {[school?.address, school?.phone && `Tel: ${school.phone}`, school?.email].filter(Boolean).join(" | ") || "P.O BOX XXX - KENYA | TEL: 07XX XXX XXX | EMAIL: info@asumbi.ac.ke"}
+                  {[school?.address, school?.phone && `Tel: ${school.phone}`, school?.email].filter(Boolean).join(" | ")}
                 </p>
                 <h3>Teacher performance report</h3>
               </div>
 
               <div className="trp-meta">
                 <div><b>Teacher:</b> {user.name || "—"}</div>
-                <div><b>Subject:</b> {activeSubject || "—"}</div>
-                <div><b>Assessment:</b> {assessmentName || "N/A"}</div>
+                <div><b>Subject:</b> {subjectLabel || "—"}</div>
+                <div><b>{view === "exam" ? "Examination" : "Assessment"}:</b> {assessmentName ? `${assessmentName}${view === "exam" ? " (all papers combined)" : ""}` : "N/A"}</div>
                 <div><b>Students:</b> {analytics.total || 0}</div>
                 <div><b>Average score:</b> {hasData ? `${fmt2(analytics.avg)}%` : "—"}</div>
                 <div><b>Pass rate:</b> {analytics.passRate || 0}%</div>
@@ -382,7 +466,7 @@ const insights = useMemo(() => {
               </div>
 
               <div className="trp-qr">
-                <QRCode value={JSON.stringify({ teacher: user.name, subject: activeSubject, avg: analytics.avg, students: analytics.total })} size={110} />
+                <QRCode value={JSON.stringify({ teacher: user.name, subject: subjectLabel, exam: assessmentName || null, avg: analytics.avg, students: analytics.total })} size={110} />
               </div>
             </div>
           </div>

@@ -21,15 +21,22 @@ import { StatusCard, Button } from "./dashboard/DashboardKit";
 export const isModuleNotLicensed = (err) =>
   err?.response?.status === 403 && err?.response?.data?.code === "MODULE_NOT_LICENSED";
 
+/* Names match backend utils/moduleRegistry.js (labels) and the add-ons sold separately. */
+const MODULE_NAMES = {
+  lms: "The Learning Management System", exams: "Examinations", attendance: "Attendance", fees: "Fees & Finance",
+  boarding: "Boarding & Welfare", council: "Student Council", practicum: "Practicum", website: "The School Website",
+};
+const FLAG_NAMES = { exams_ai: "AI Marking", exams_offline: "Secure Offline Exams and Invigilation" };
+
 export default function UpgradePrompt({ module = "lms", flag = null, onBack }) {
   ensureThemeTokens();
-  const what = module === "lms" ? "The Learning Management System" : "This module";
+  const what = FLAG_NAMES[flag] || MODULE_NAMES[module] || "This module";
   return (
     <div style={{ fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" }}>
     <StatusCard
       Icon={Lock}
       title="Not included in your plan"
-      message={`${what} is not part of your institution's licence. Please contact Doravo to enable it.`}
+      message={`${what} is not part of your institution's plan. Please contact Doravo to add it.`}
     >
       {flag && (
         <p style={{ margin: "0 0 16px", fontSize: 12.5, color: "var(--text-muted)" }}>

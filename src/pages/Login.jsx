@@ -226,6 +226,12 @@ export default function Login() {
             return;
           }
 
+          // Too many failed sign-ins (server brute-force guard): show its message at once instead of retrying.
+          if (status === 429 && err.response?.data?.message) {
+            setError(err.response.data.message);
+            return;
+          }
+
           if (!isRetryableLoginError(err)) {
             setError(err.response?.data?.message || "Login failed. Try again.");
             return;

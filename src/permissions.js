@@ -12,7 +12,6 @@ export const PAGES = [
   { key: "Students",         label: "Students",          route: "/students" },
   { key: "Teachers",         label: "Teachers",          route: "/teachers" },
   { key: "Marks",            label: "Marks",              route: "/Marks" },
-  { key: "Assessments",      label: "Assessments",       route: "/assessment-feature" },
   { key: "E-Assessments",    label: "E-Assessments",     route: "/e-assessments" },
   { key: "Practicum",        label: "Practicum",         route: "/practicum" },
   { key: "Registration",     label: "Registration",      route: "/registration" },

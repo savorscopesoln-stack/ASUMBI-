@@ -213,7 +213,14 @@ API.interceptors.response.use(
     // ============================
     const isLoginAttempt = error.config?.url === "/auth/login";
 
-    if (!isLoginAttempt && (status === 401 || status === 403)) {
+    // Round 8: a 403 means "signed in, but not allowed to do this" (a page permission, a suspended meal card,
+    // a protected account, a lock…). The backend reports every dead session as 401 (expired / invalid token),
+    // so outside the exam flow only a 401 ends the session; a 403 just reaches the page, which shows the message.
+    // The exam flow keeps its old rule: its exam-session refusals are 403s and must send the student back to the gate.
+    const onExamFlow = typeof window !== "undefined" && (window.location.pathname === "/take-assessment" || window.location.pathname.startsWith("/take-assessment/"));
+    const endsSession = status === 401 || (status === 403 && onExamFlow);
+
+    if (!isLoginAttempt && endsSession) {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
 

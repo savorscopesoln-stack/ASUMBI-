@@ -44,6 +44,7 @@ const TABLE = [
   ["/users", [P.Users], () => [["/users"]]],
   ["/reports", [P.Reports], () => [["/assessments"], ["/students"], ["/subjects"]]],
   ["/registration", [P.RegistrationPage]],
+  ["/admissions", [P.Admissions]],
   ["/marks", [P.MarksEntry]],
   ["/graduation", [P.Graduation]],
   ["/practicum", [P.Practicum]],

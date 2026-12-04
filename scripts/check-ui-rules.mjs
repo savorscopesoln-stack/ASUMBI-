@@ -28,7 +28,6 @@ const problems = [];
 const ALLOW = [
   ["components/BiometricPrompt.jsx", "zIndex: 10000", "system biometric sign-in sheet, not a page or tab"],
   ["components/TrialBanner.jsx", "zIndex: 3000", "blocking 'trial ended' notice"],
-  ["components/LampBackground.jsx", "bk-front", "decorative 3D book illustration on the landing page"],
   ["pages/Dashboard.jsx", ".dash-backdrop", "scrim behind the mobile sidebar drawer"],
   ["pages/Student/StudentLayout.jsx", ".dash-backdrop", "scrim behind the mobile sidebar drawer"],
   ["pages/teacher/TeacherLayout.jsx", ".dash-backdrop", "scrim behind the mobile sidebar drawer"],

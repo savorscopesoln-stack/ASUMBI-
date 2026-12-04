@@ -29,11 +29,12 @@ export default function PageAccessPanel({ api, tenantKey }) {
   const [draft, setDraft] = useState(null);   // same shape, unsaved edits
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [notInPlan, setNotInPlan] = useState({ admin: [], student: [], teacher: [] }); // module not licensed (Modules & plan)
 
   useEffect(() => { // the parent remounts this panel per institution (key=tenantKey)
     let alive = true;
     api.get(`/finance/institutions/${tenantKey}/pages`)
-      .then((r) => { if (alive) { const c = cleanMap(r.data?.disabled); setSaved(c); setDraft(c); } })
+      .then((r) => { if (alive) { const c = cleanMap(r.data?.disabled); setSaved(c); setDraft(c); setNotInPlan(cleanMap(r.data?.unlicensed)); } })
       .catch((err) => { if (alive) setMsg({ tone: "error", text: err.response?.data?.message || "Could not load page access" }); });
     return () => { alive = false; };
   }, [api, tenantKey]);
@@ -98,11 +99,13 @@ export default function PageAccessPanel({ api, tenantKey }) {
                 </div>
                 {p.pages.map((pg) => {
                   const locked = LOCKED.has(`${p.id}:${pg.key}`);
+                  const planOff = (notInPlan[p.id] || []).includes(pg.key);
                   const on = !draft[p.id].includes(pg.key);
                   return (
                     <label key={pg.key} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 0", fontSize: 13, opacity: locked ? 0.6 : 1, cursor: locked ? "not-allowed" : "pointer" }}>
                       <input type="checkbox" checked={on} disabled={locked || busy} onChange={() => flip(p.id, pg.key)} />
                       <span>{pg.label}{locked ? " (always on)" : ""}</span>
+                      {planOff && <span style={{ fontSize: 11.5, padding: "1px 8px", borderRadius: 999, background: "var(--hover)", color: "var(--text-muted)" }}>Not in plan</span>}
                     </label>
                   );
                 })}

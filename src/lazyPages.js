@@ -87,6 +87,8 @@ export const StudentReport = lazyPage(() => import("./pages/Student/StudentRepor
 export const ReportLink = lazyPage(() => import("./pages/ReportLink"));
 export const ReportDownload = lazyPage(() => import("./pages/ReportDownload"));
 export const GuardianView = lazyPage(() => import("./pages/lms/GuardianView"));
+export const VerifyReceipt = lazyPage(() => import("./pages/VerifyReceipt"));
+export const Admissions = lazyPage(() => import("./pages/Admissions"));
 export const GuardianLinks = lazyPage(() => import("./pages/lms/GuardianLinks"));
 export const TranscriptLink = lazyPage(() => import("./pages/TranscriptLink"));
 export const StudentMainExamTimetable = lazyPage(() => import("./pages/Student/StudentMainExamTimetable"));

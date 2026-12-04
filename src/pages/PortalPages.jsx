@@ -71,6 +71,7 @@ function PortalPagesInner() {
   const isEnabled = (portal, path) => enabledMap[`${portal}:${path}`] !== false;
   // Pages Doravo Finance switched off for this institution: the school cannot switch them back on.
   const financeLocked = useMemo(() => new Set(settings.filter((s) => s.finance_locked).map((s) => `${s.portal}:${s.page_key}`)), [settings]);
+  const notInPlan = useMemo(() => new Set(settings.filter((s) => s.not_in_plan).map((s) => `${s.portal}:${s.page_key}`)), [settings]);
 
   const toggle = async (portal, path, current, label) => {
     const nextEnabled = !current;
@@ -128,7 +129,7 @@ function PortalPagesInner() {
                         <div className="dc-list-title" style={{ color: enabled ? undefined : "var(--text-muted)" }}>{p.label}</div>
                         <div className="dc-list-sub" style={{ display: "flex", alignItems: "center", gap: 6 }}>
                           <span className="dc-num">{p.path}</span>
-                          {byFinance ? <Badge tone="warning">Off by Doravo</Badge> : locked ? <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><Lock size={11} /> Always on</span> : null}
+                          {notInPlan.has(key) ? <Badge>Not in your plan</Badge> : byFinance ? <Badge tone="warning">Off by Doravo</Badge> : locked ? <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><Lock size={11} /> Always on</span> : null}
                         </div>
                       </div>
                       <Switch
@@ -136,7 +137,7 @@ function PortalPagesInner() {
                         disabled={locked || busyKey === key}
                         onChange={() => !locked && toggle(portal, p.path, enabled, p.label)}
                         label={enabled ? `Disable ${p.label}` : `Enable ${p.label}`}
-                        title={byFinance ? "Switched off for your institution by Doravo" : locked ? "This is the portal's landing page and can't be disabled" : undefined}
+                        title={notInPlan.has(key) ? "This module is not included in your plan" : byFinance ? "Switched off for your institution by Doravo" : locked ? "This is the portal's landing page and can't be disabled" : undefined}
                       />
                     </div>
                   );

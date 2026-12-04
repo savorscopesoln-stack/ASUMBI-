@@ -131,7 +131,7 @@ const TAB_GROUPS = [
 ];
 const TAB_LABELS = {
   "Verify Payment": "Verify payment", "Issue Credits": "Issue credits", "Reverse Credits": "Reverse credits", "Audit Log": "Audit log",
-  "Trial Period": "Trial period", "LMS Licence": "LMS licence", "Page Access": "Page access",
+  "Trial Period": "Trial period", "LMS Licence": "Modules & plan", "Page Access": "Page access",
   "AI Marking Wallet": "AI marking wallet", "AI Marking Analytics": "AI marking analytics",
 };
 const TAB_ICONS = {
