@@ -1,13 +1,14 @@
 /* =========================================================================
    OFFLINE PAPER: one-click start
-   The student enters the exam password once (POST /e-assessments/exam-login,
-   the same check as an online exam). For an offline paper the server answers
-   with a short-lived launch code instead of an exam session. We then:
+   The student presses "Go to offline exams" (no exam password here). The server
+   (POST /e-assessments/public/offline-launch) checks the paper is offline and the
+   student may download it today, and answers with a short-lived launch code. Then:
      - in a normal browser: open Safe Exam Browser with this paper's .seb file
        (seb-config?k=...). Its start page is the offline exams page with the code.
      - already inside Safe Exam Browser: go straight to the offline exams page.
-   The offline exams page swaps the code for the paper (download starts by
-   itself), asks the student to turn the internet off, and opens the paper.
+   The offline exams page swaps the code for the encrypted paper (download starts
+   by itself), asks the student to turn the internet off, and only then asks for
+   the exam password to open the paper.
 ========================================================================= */
 import API, { BASE_URL } from "../api";
 
@@ -30,17 +31,18 @@ export const offlinePageUrl = (code) =>
 /* Returns { launched: true, code, inSeb } after starting SEB / the offline page,
    or { online: true } if the paper is no longer offline (take it online instead).
    Throws an Error with the server's message otherwise. */
-export async function startOfflinePaper({ assessmentId, username, examPassword }) {
+export async function startOfflinePaper({ assessmentId, username }) {
   let data;
   try {
-    const res = await API.post("/e-assessments/exam-login", {
+    const res = await API.post("/e-assessments/public/offline-launch", {
       assessmentId: Number(assessmentId),
       username: String(username || "").trim(),
-      examPassword: String(examPassword || "").trim(),
     });
     data = res.data || {};
   } catch (err) {
-    throw new Error(err?.response?.data?.message || "Could not reach the school. Check your connection and try again.");
+    const d = err?.response?.data;
+    if (d && d.code === "NOT_OFFLINE") return { online: true };
+    throw new Error(d?.message || "Could not reach the school. Check your connection and try again.");
   }
   if (data.offline && data.launch_code) {
     const code = data.launch_code;
@@ -48,6 +50,5 @@ export async function startOfflinePaper({ assessmentId, username, examPassword }
     else window.location.href = offlineSebLaunchUrl(assessmentId, code);
     return { launched: true, code, inSeb: IN_SEB };
   }
-  if (data.success && data.token) return { online: true };
   throw new Error(data.message || "Could not start this paper. Try again.");
 }

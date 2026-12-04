@@ -108,18 +108,15 @@ export default function TakeAssessmentPicker() {
   const [error, setError] = useState("");
   const [selectedId, setSelectedId] = useState(null);
   const [now, setNow] = useState(Date.now());
-  // Offline papers: exam password typed on the card, then SEB opens and downloads the paper.
-  const [offlinePw, setOfflinePw] = useState({});   // id -> password
+  // Offline papers: one press starts SEB, which downloads the paper by itself.
+  // The exam password is typed later, on the offline page, once the internet is off.
   const [offlineRun, setOfflineRun] = useState({}); // id -> { busy, err, code }
-  const goOffline = async (assessment, e) => {
-    e.preventDefault();
+  const goOffline = async (assessment) => {
     const id = assessment.id;
-    const pw = String(offlinePw[id] || "").trim();
     if (offlineRun[id]?.busy) return;
-    if (!pw) { setOfflineRun((m) => ({ ...m, [id]: { err: "Enter the exam password." } })); return; }
     setOfflineRun((m) => ({ ...m, [id]: { busy: true } }));
     try {
-      const r = await startOfflinePaper({ assessmentId: id, username: identity.username, examPassword: pw });
+      const r = await startOfflinePaper({ assessmentId: id, username: identity.username });
       if (r.online) { navigate(`/take-assessment/${id}`); return; } // no longer offline
       setOfflineRun((m) => ({ ...m, [id]: { code: r.code } }));
     } catch (err) {
@@ -330,41 +327,24 @@ export default function TakeAssessmentPicker() {
                           {assessment.offline && (
                             <div className="dc-inline" data-tone="info" role="note" style={{ marginTop: 0 }}>
                               <WifiOff size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
-                              <span className="dc-inline-text">Sat offline. Enter the exam password and press Go to offline exams. Safe Exam Browser opens and downloads the paper by itself. Then turn off the internet and the paper starts.</span>
+                              <span className="dc-inline-text">Sat offline. Press Go to offline exams: Safe Exam Browser opens and downloads the paper by itself. Turn off the internet, then enter the exam password your invigilator gives you.</span>
                             </div>
                           )}
 
-                          {assessment.offline && (
-                            <form id={`tp-off-${assessment.id}`} onSubmit={(e) => goOffline(assessment, e)} style={{ display: "grid", gap: 8 }}>
-                              <div className="dc-field">
-                                <label className="dc-field-label" htmlFor={`tp-off-pw-${assessment.id}`}>Exam password</label>
-                                <input
-                                  id={`tp-off-pw-${assessment.id}`}
-                                  className="dc-input"
-                                  type="password"
-                                  autoComplete="off"
-                                  value={offlinePw[assessment.id] || ""}
-                                  aria-invalid={!!offlineRun[assessment.id]?.err}
-                                  aria-describedby={offlineRun[assessment.id]?.err ? `tp-off-err-${assessment.id}` : undefined}
-                                  onChange={(e) => { const v = e.target.value; setOfflinePw((m) => ({ ...m, [assessment.id]: v })); setOfflineRun((m) => ({ ...m, [assessment.id]: {} })); }}
-                                />
-                              </div>
-                              {offlineRun[assessment.id]?.err && (
-                                <div className="tp-id-error" id={`tp-off-err-${assessment.id}`} role="alert">{offlineRun[assessment.id].err}</div>
-                              )}
-                              {offlineRun[assessment.id]?.code && !IN_SEB && (
-                                <div className="dc-inline" data-tone="info" role="status" style={{ marginTop: 0 }}>
-                                  <span className="dc-inline-text">Starting Safe Exam Browser. If your browser asks, choose <b>Open Safe Exam Browser</b>. Nothing opened? <a href={offlineSebFileUrl(assessment.id, offlineRun[assessment.id].code)}>Download the offline exams file</a> and double-click it.</span>
-                                </div>
-                              )}
-                            </form>
+                          {assessment.offline && offlineRun[assessment.id]?.err && (
+                            <div className="tp-id-error" role="alert">{offlineRun[assessment.id].err}</div>
+                          )}
+                          {assessment.offline && offlineRun[assessment.id]?.code && !IN_SEB && (
+                            <div className="dc-inline" data-tone="info" role="status" style={{ marginTop: 0 }}>
+                              <span className="dc-inline-text">Starting Safe Exam Browser. If your browser asks, choose <b>Open Safe Exam Browser</b>. Nothing opened? <a href={offlineSebFileUrl(assessment.id, offlineRun[assessment.id].code)}>Download the offline exams file</a> and double-click it.</span>
+                            </div>
                           )}
 
                           <div className="tp-actions">
                             {assessment.offline ? (
-                              <Button type="submit" form={`tp-off-${assessment.id}`} variant="primary" Icon={Download}
+                              <Button variant="primary" Icon={Download} onClick={() => goOffline(assessment)}
                                 loading={!!offlineRun[assessment.id]?.busy} disabled={!!offlineRun[assessment.id]?.busy}>
-                                {offlineRun[assessment.id]?.busy ? "Checking…" : "Go to offline exams"}
+                                {offlineRun[assessment.id]?.busy ? "Starting…" : offlineRun[assessment.id]?.code ? "Go to offline exams again" : "Go to offline exams"}
                               </Button>
                             ) : (
                               <Button variant="primary" Icon={PlayCircle} onClick={() => navigate(`/take-assessment/${assessment.id}`)}>

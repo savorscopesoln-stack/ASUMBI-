@@ -1171,8 +1171,8 @@ export default function TakeEAssessment() {
   const [sebCustom, setSebCustom] = useState(false); // admin uploaded a .seb file for this exam
   const sebLaunchedRef = useRef(false);
   const [sebQuitIn, setSebQuitIn] = useState(null); // seconds until SEB closes itself after the exam is submitted
-  // Offline paper card: exam password -> launch code -> SEB opens and downloads the paper.
-  const [offlinePw, setOfflinePw] = useState("");
+  // Offline paper card: one press -> launch code -> SEB opens and downloads the paper.
+  // The exam password is typed on the offline page once the internet is off.
   const [offlineBusy, setOfflineBusy] = useState(false);
   const [offlineErr, setOfflineErr] = useState("");
   const [offlineCode, setOfflineCode] = useState("");
@@ -1183,8 +1183,8 @@ export default function TakeEAssessment() {
         const r = await API.get(`/e-assessments/public/${id}/seb-info`);
         if (cancelled) return;
         if (r.data?.offline) {
-          // Offline paper: never sat online. The student enters the exam password
-          // on the offline card below; that starts SEB and the download by itself.
+          // Offline paper: never sat online. "Go to offline exams" on the card
+          // below starts SEB and the download by itself.
           setSebGate("offline");
           return;
         }
@@ -1657,7 +1657,7 @@ export default function TakeEAssessment() {
         username: examUsername.trim(),
         examPassword: examPasswordInput.trim(),
       });
-      if (res.data?.offline) { setOfflinePw(examPasswordInput); setSebGate("offline"); return; } // offline paper: use the offline card
+      if (res.data?.offline) { setSebGate("offline"); return; } // offline paper: use the offline card
       if (!res.data?.success) {
         setExamLoginError(res.data?.message || "Login failed. Please try again.");
         return;
@@ -3033,10 +3033,10 @@ export default function TakeEAssessment() {
     const goOffline = async (e) => {
       e.preventDefault();
       if (offlineBusy) return;
-      if (!offlineUser || !offlinePw.trim()) { setOfflineErr(examIdentity ? "Enter the exam password." : "Enter your assessment number and the exam password."); return; }
+      if (!offlineUser) { setOfflineErr("Enter your assessment number."); return; }
       setOfflineErr(""); setOfflineBusy(true);
       try {
-        const r = await startOfflinePaper({ assessmentId: id, username: offlineUser, examPassword: offlinePw });
+        const r = await startOfflinePaper({ assessmentId: id, username: offlineUser });
         if (r.online) { setSebGate("ok"); return; } // no longer offline: normal sign-in
         setOfflineCode(r.code);
       } catch (err) {
@@ -3055,7 +3055,7 @@ export default function TakeEAssessment() {
           tone="info"
           chip="Offline paper"
           title="This paper is sat offline"
-          desc={<>Enter the exam password and press <b>Go to offline exams</b>. Safe Exam Browser opens and downloads your paper by itself. Then turn off the internet and the paper starts.</>}
+          desc={<>Press <b>Go to offline exams</b>. Safe Exam Browser opens and downloads your paper by itself. Turn off the internet, then enter the exam password your invigilator gives you.</>}
         >
           <div style={{ display: "grid", gap: 14 }}>
             {examIdentity ? (
@@ -3069,15 +3069,10 @@ export default function TakeEAssessment() {
               <div className="dc-field">
                 <label className="dc-field-label" htmlFor="offline-user">Assessment number</label>
                 <input id="offline-user" className="dc-input" value={examUsername} autoComplete="username" autoCapitalize="off"
+                  aria-invalid={!!offlineErr} aria-describedby={offlineErr ? "offline-err" : undefined}
                   onChange={(e) => { setExamUsername(e.target.value); setOfflineErr(""); }} />
               </div>
             )}
-            <div className="dc-field">
-              <label className="dc-field-label" htmlFor="offline-pw">Exam password</label>
-              <input id="offline-pw" className="dc-input" type="password" value={offlinePw} autoComplete="off" autoFocus={!!examIdentity}
-                aria-invalid={!!offlineErr} aria-describedby={offlineErr ? "offline-err" : undefined}
-                onChange={(e) => { setOfflinePw(e.target.value); setOfflineErr(""); }} />
-            </div>
             {offlineErr && <p id="offline-err" role="alert" className="te-err" style={{ margin: 0 }}>{offlineErr}</p>}
             <div className="te-actions">
               <Button type="submit" variant="primary" Icon={Download} loading={offlineBusy} disabled={offlineBusy}>
