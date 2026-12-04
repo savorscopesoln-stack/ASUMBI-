@@ -5,6 +5,7 @@ import App from "./App.jsx";
 import { ThemeProvider } from "./context/ThemeContext";
 import "./mobile-fixes.css";
 import "./ruled-paper.css";
+import { registerOfflineShell } from "./utils/lmsOfflineShell";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
@@ -15,3 +16,12 @@ ReactDOM.createRoot(document.getElementById("root")).render(
     </ThemeProvider>
   </React.StrictMode>
 );
+
+// App files (code, fonts, public images) are cached by public/lms-sw.js so every later page opens
+// from this computer. It never stores school data. Production builds on https only; after first paint.
+if (typeof window !== "undefined") {
+  window.addEventListener("load", () => {
+    const go = () => registerOfflineShell();
+    if ("requestIdleCallback" in window) window.requestIdleCallback(go, { timeout: 5000 }); else setTimeout(go, 2000);
+  }, { once: true });
+}

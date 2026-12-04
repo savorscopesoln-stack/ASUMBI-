@@ -7,17 +7,21 @@
    as before, and an offline paper can still be written online.
    Papers   : papers by day (single exams and main-exam papers); offline switch; per-paper detail.
    Main exams: each Main Examination's generated timetable; offline per paper or for all papers.
-   Rooms    : one entry per invigilator laptop. The room key is shown once, for the invigilator app.
+   Exam rooms: students grouped into rooms, each with its invigilators (teachers or staff). An
+              invigilator sees only their rooms' students on Exam room (pages/ExamRoom.jsx).
+   Room laptops: one entry per invigilator laptop (optional; schools with no exam-room Wi-Fi skip it).
+              The room key is shown once, for the invigilator app.
    Answers  : copies that only reached the school through an invigilator laptop (student never
               reconnected) and copies that need review.
    Activity : what happened on student laptops and invigilator laptops (internet on, clock changed...).
-   Setup    : invigilator app download, the Safe Exam Browser file for students, the backup file.
-   The open tab is kept in ?tab= (and an open paper in ?paper=) so Back works. */
+   Setup    : on/off, exam-room Wi-Fi or none, sync after each / the last paper, downloads.
+   The open tab is kept in ?tab= (and an open paper in ?paper=, an exam room in ?group=) so Back works. */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   ShieldCheck, FileText, Wifi, Inbox, Activity, Settings2, RefreshCw, ChevronLeft, ChevronRight, Plus, X,
   Download, Copy, KeyRound, AlertTriangle, Send, Laptop, MonitorCheck, Info, CalendarDays, Power,
+  DoorOpen, UserCheck, UserPlus, Users,
 } from "lucide-react";
 import API from "../api";
 import {
@@ -51,7 +55,6 @@ const fileName = (res, fallback) => {
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const addDays = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
-const hm = (ms) => (ms ? new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—");
 const when = (v) => {
   if (!v) return "—";
   const d = new Date(v);
@@ -115,6 +118,13 @@ const CSS = `
 .iv-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; word-break: break-all; }
 .iv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; }
 .iv-sub { font-size: 12.5px; color: var(--text-muted); }
+.iv-pick { display: grid; max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm, 10px); }
+.iv-pick-row { display: flex; gap: 10px; align-items: center; padding: 8px 12px; font-size: 13.5px; cursor: pointer; border-bottom: 1px solid var(--border); }
+.iv-pick-row:last-child { border-bottom: 0; }
+.iv-pick-row:hover { background: var(--hover, rgba(0,0,0,.03)); }
+.iv-choice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm, 10px); cursor: pointer; font-size: 13.5px; }
+.iv-choice input { margin-top: 3px; }
+.iv-choice[data-on] { border-color: var(--primary-solid, #8B1E2D); background: var(--primary-soft, rgba(139,30,45,.05)); }
 `;
 
 function Note({ tone, children }) {
@@ -304,10 +314,10 @@ function MainExamsTab({ enabled, notify, go, openExamId, reloadOverview }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
-    setError("");
-    try { setList((await get(`${BASE}/admin/main-exams`)).data.main_exams); }
+    try { setList((await get(`${BASE}/admin/main-exams`)).data.main_exams); setError(""); }
     catch (e) { setError(errMsg(e, "Could not load main examinations.")); }
   }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount / when the key changes
   useEffect(() => { if (!openExamId) load(); }, [load, openExamId]);
 
   if (openExamId) return <MainExamDetail id={openExamId} enabled={enabled} notify={notify} back={() => go("main", {})} reloadOverview={reloadOverview} />;
@@ -661,7 +671,7 @@ function SchoolSwitch({ enabled, notify, reload }) {
   );
 }
 
-function SetupTab({ notify, enabled, reload }) {
+function SetupTab({ notify, enabled, reload, settings }) {
   const [busy, setBusy] = useState(null);
   const download = async (key, url, params, fallback) => {
     setBusy(key);
@@ -671,34 +681,56 @@ function SetupTab({ notify, enabled, reload }) {
     } catch (e) { notify(await blobErr(e, "Download failed."), "error"); }
     finally { setBusy(null); }
   };
+  const laptops = settings ? settings.room_laptops !== false : true;
+  const each = settings?.sync_after === "each";
+  const sebButton = <Button variant="primary" Icon={Download} loading={busy === "seb"} onClick={() => download("seb", `${BASE}/seb-config`, { origin: window.location.origin }, "offline-exams.seb")}>Download exam file (.seb)</Button>;
   return (
     <div className="iv-stack">
     <SchoolSwitch enabled={enabled} notify={notify} reload={reload} />
+    <ExamDaySettings settings={settings} notify={notify} reload={reload} />
     <div className="iv-grid">
-      <Panel title="Invigilator laptop" Icon={MonitorCheck} desc="Windows or macOS. One laptop per exam room." bodyStyle={{ padding: 20 }}>
-        <div className="iv-stack" style={{ gap: 14 }}>
+      {laptops ? (
+        <Panel title="Invigilator laptop" Icon={MonitorCheck} desc="Windows or macOS. One laptop per exam room." bodyStyle={{ padding: 20 }}>
+          <div className="iv-stack" style={{ gap: 14 }}>
+            <ol className="iv-steps">
+              <li>Install Node.js (LTS) from nodejs.org.</li>
+              <li>Download the invigilator app below and unzip it.</li>
+              <li>Windows: run <strong>allow-firewall.cmd</strong> once (Run as administrator), then double-click <strong>start-invigilator.cmd</strong>. macOS: double-click <strong>start-invigilator.command</strong>.</li>
+              <li>In Room laptops, add the room and paste its key into the app. With internet, press Download today&apos;s papers.</li>
+              <li>Turn on the laptop&apos;s hotspot (Windows Mobile hotspot gives 192.168.137.1). Students join it; the internet can then be switched off.</li>
+            </ol>
+            <div><Button variant="primary" Icon={Download} loading={busy === "kit"} onClick={() => download("kit", `${BASE}/admin/install-kit`, undefined, "invigilator-app.zip")}>Download invigilator app</Button></div>
+          </div>
+        </Panel>
+      ) : (
+        <Panel title="Invigilators" Icon={UserCheck} desc="No invigilator laptop is needed." bodyStyle={{ padding: 20 }}>
           <ol className="iv-steps">
-            <li>Install Node.js (LTS) from nodejs.org.</li>
-            <li>Download the invigilator app below and unzip it.</li>
-            <li>Windows: run <strong>allow-firewall.cmd</strong> once (Run as administrator), then double-click <strong>start-invigilator.cmd</strong>. macOS: double-click <strong>start-invigilator.command</strong>.</li>
-            <li>In Rooms, add the room and paste its key into the app. With internet, press Download today&apos;s papers.</li>
-            <li>Turn on the laptop&apos;s hotspot (Windows Mobile hotspot gives 192.168.137.1). Students join it; the internet can then be switched off.</li>
+            <li>In Exam rooms, group the students into rooms and give each room its invigilators (teachers or staff).</li>
+            <li>On the day, each invigilator opens Exam room in their portal on a phone or computer. They see only their students: who has downloaded each paper and whose answers have reached the school.</li>
+            <li>Read the exam password out when the paper starts. It opens the paper on the student laptops.</li>
+            <li>A laptop that cannot get online stays on the &quot;connect to send&quot; screen. The invigilator can release it with the exam password; the answers are sent the next time the page opens with internet.</li>
           </ol>
-          <div><Button variant="primary" Icon={Download} loading={busy === "kit"} onClick={() => download("kit", `${BASE}/admin/install-kit`, undefined, "invigilator-app.zip")}>Download invigilator app</Button></div>
-        </div>
-      </Panel>
+        </Panel>
+      )}
       <Panel title="Student laptops" Icon={Laptop} desc="Safe Exam Browser 3.x on Windows 10/11 or macOS." bodyStyle={{ padding: 20 }}>
         <div className="iv-stack" style={{ gap: 14 }}>
-          <ol className="iv-steps">
-            <li>Windows only, once per laptop: from the invigilator app folder, run <strong>install-certificate.cmd</strong> as administrator. macOS trusts the certificate from the exam file.</li>
-            <li>In the morning, with internet: open the exam file below in Safe Exam Browser, sign in and press Download today&apos;s papers.</li>
-            <li>Keep Safe Exam Browser open. Switch off the internet and join the exam-room Wi-Fi before the first paper.</li>
-            <li>After the last paper, reconnect to the internet; the answers are sent by themselves.</li>
-          </ol>
-          <div className="iv-toolbar">
-            <Button variant="primary" Icon={Download} loading={busy === "seb"} onClick={() => download("seb", `${BASE}/seb-config`, { origin: window.location.origin }, "offline-exams.seb")}>Download exam file (.seb)</Button>
-          </div>
-          <Note>If a student closes Safe Exam Browser during the exam, give them the room&apos;s backup file (Rooms). It opens the papers from the invigilator laptop with no internet.</Note>
+          {laptops ? (
+            <ol className="iv-steps">
+              <li>Windows only, once per laptop: from the invigilator app folder, run <strong>install-certificate.cmd</strong> as administrator. macOS trusts the certificate from the exam file.</li>
+              <li>In the morning, with internet: open the exam file below in Safe Exam Browser, sign in and press Download today&apos;s papers.</li>
+              <li>Keep Safe Exam Browser open. Switch off the internet and join the exam-room Wi-Fi before the first paper.</li>
+              <li>After the last paper, reconnect to the internet; the answers are sent by themselves.</li>
+            </ol>
+          ) : (
+            <ol className="iv-steps">
+              <li>Before the first paper, on the school Wi-Fi: open the exam file below in Safe Exam Browser, sign in and press Download today&apos;s papers. The papers come straight from the Doravo server.</li>
+              <li>Keep Safe Exam Browser open and switch the Wi-Fi off. Papers open at their time with the exam password.</li>
+              <li>{each ? "After each paper" : "After the last paper"} the laptop shows a &quot;connect to send&quot; screen and stays there until the school has received every answer. Turn the Wi-Fi back on.</li>
+              <li>Answers are kept encrypted on the laptop until they are received, even if it is switched off.</li>
+            </ol>
+          )}
+          <div className="iv-toolbar">{sebButton}</div>
+          {laptops && <Note>If a student closes Safe Exam Browser during the exam, give them the room&apos;s backup file (Room laptops). It opens the papers from the invigilator laptop with no internet.</Note>}
         </div>
       </Panel>
       <Panel title="Before exam day" Icon={ShieldCheck} bodyStyle={{ padding: 20 }}>
@@ -706,6 +738,7 @@ function SetupTab({ notify, enabled, reload }) {
           <li>Turn on offline exams for the school above.</li>
           <li>Each offline paper needs an exam password of 8 or more characters, and a time: its open and close time (single exams) or its slot in the main examination timetable.</li>
           <li>Turn on Offline for the paper in Papers, or for a whole main examination in Main exams.</li>
+          <li>Group students into exam rooms and assign invigilators in Exam rooms.</li>
           <li>Try one paper end to end with a test student a day before.</li>
           <li>The exam password is the only key to a downloaded paper. Read it out only when the paper starts, and do not change it after students download.</li>
           <li>Main examinations: publish the timetable, then use Main exams to make papers offline. The paper opens at the timetable time.</li>
@@ -716,11 +749,337 @@ function SetupTab({ notify, enabled, reload }) {
   );
 }
 
+/* ───────────────────────────── Exam rooms (students grouped under invigilators) ───────────────────────────── */
+const ROLE_LABEL = { teacher: "Teacher", admin: "Admin", module_admin: "Module admin", sub_admin: "Staff", sub_admin_2: "Staff", staff: "Staff" };
+
+function GroupsTab({ notify, go, mainExams }) {
+  const [list, setList] = useState(null);
+  const [error, setError] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [examId, setExamId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState("");
+  const load = useCallback(async () => {
+    try { setList((await get(`${BASE}/admin/groups`)).data.groups || []); setError(""); }
+    catch (e) { setError(errMsg(e, "Exam rooms could not be loaded.")); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const create = async (e) => {
+    e.preventDefault();
+    setFormError(""); setBusy(true);
+    try {
+      const r = await API.post(`${BASE}/admin/groups`, { name: name.trim(), main_examination_id: examId ? Number(examId) : null });
+      notify(`${r.data.group.name} added. Now choose its invigilators and students.`);
+      go("groups", { group: r.data.group.id });
+    } catch (er) { setFormError(errMsg(er, "Could not add the exam room.")); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="iv-stack">
+      <Note>Group students into exam rooms and give each room its invigilators. An invigilator sees only the students in their rooms, on Exam room in their portal. A student can be in one room at a time (one room per main examination when the room belongs to one).</Note>
+      <Panel
+        title="Exam rooms"
+        Icon={DoorOpen}
+        desc={list ? `${list.length} room${list.length === 1 ? "" : "s"}` : undefined}
+        actions={!adding && <Button size="sm" variant="primary" Icon={Plus} onClick={() => setAdding(true)}>Add exam room</Button>}
+        bodyStyle={{ padding: 20 }}
+      >
+        <div className="iv-stack" style={{ gap: 16 }}>
+          {adding && (
+            <form onSubmit={create} className="iv-stack" style={{ gap: 12, padding: 16, border: "1px solid var(--border)", borderRadius: "var(--radius-sm, 10px)" }}>
+              <div className="iv-grid" style={{ gap: 12 }}>
+                <label className="dc-field"><span className="dc-field-label">Name</span>
+                  <input className="dc-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Computer Lab 1" maxLength={120} required autoFocus />
+                </label>
+                <label className="dc-field"><span className="dc-field-label">For</span>
+                  <select className="dc-input" value={examId} onChange={(e) => setExamId(e.target.value)}>
+                    <option value="">Every offline paper</option>
+                    {(mainExams || []).map((m) => <option key={m.id} value={m.id}>Only {m.name}</option>)}
+                  </select>
+                </label>
+              </div>
+              {formError && <ErrorLine>{formError}</ErrorLine>}
+              <div className="iv-toolbar">
+                <Button type="submit" variant="primary" loading={busy} disabled={!name.trim()}>Add</Button>
+                <Button type="button" variant="ghost" onClick={() => { setAdding(false); setFormError(""); }}>Cancel</Button>
+              </div>
+            </form>
+          )}
+          {error && <ErrorLine>{error}</ErrorLine>}
+          {!list && !error ? <Skeleton h={120} /> : list && !list.length ? (
+            <EmptyState Icon={DoorOpen} title="No exam rooms yet" hint="Add a room, then choose its invigilators and students." />
+          ) : list && (
+            <div className="dc-table-wrap">
+              <table className="dc-table" aria-label="Exam rooms">
+                <thead><tr><th>Room</th><th>For</th><th>Invigilators</th><th>Students</th><th>Status</th><th aria-label="Actions" /></tr></thead>
+                <tbody>
+                  {list.map((g) => (
+                    <tr key={g.id}>
+                      <td><div style={{ fontWeight: 600 }}>{g.name}</div>{g.notes && <div className="iv-sub">{g.notes}</div>}</td>
+                      <td>{g.main_exam ? g.main_exam.name || "Main examination" : "Every offline paper"}</td>
+                      <td>{g.invigilators.length ? g.invigilators.map((i) => i.name).join(", ") : <Badge tone="warning">None yet</Badge>}</td>
+                      <td>{g.student_count || <Badge tone="warning">0</Badge>}</td>
+                      <td>{g.is_active ? <Badge tone="success">In use</Badge> : <Badge>Not in use</Badge>}</td>
+                      <td style={{ textAlign: "right" }}><Button size="sm" onClick={() => go("groups", { group: g.id })}>Open</Button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+function GroupDetail({ id, notify, back, mainExams }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(null);
+  const [edit, setEdit] = useState(null); // { name, notes, exam }
+  const [people, setPeople] = useState(null);
+  const [invSel, setInvSel] = useState(null); // Set of "kind:id" while editing invigilators
+  const [invQ, setInvQ] = useState("");
+  const [picker, setPicker] = useState({ classes: [], students: [] });
+  const [cls, setCls] = useState("");
+  const [q, setQ] = useState("");
+  const [addSel, setAddSel] = useState(() => new Set());
+  const [remSel, setRemSel] = useState(() => new Set());
+  const [rosterQ, setRosterQ] = useState("");
+  const ask = useConfirm();
+
+  const load = useCallback(async () => {
+    try { setData((await get(`${BASE}/admin/groups/${id}`)).data); setError(""); }
+    catch (e) { setError(errMsg(e, "This exam room could not be loaded.")); }
+  }, [id]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { get(`${BASE}/admin/student-picker`).then((r) => setPicker((p) => ({ ...p, classes: r.data.classes || [] }))).catch(() => {}); }, []);
+  // Student search: by class and / or text, debounced.
+  useEffect(() => {
+    if (!cls && q.trim().length < 2) { setPicker((p) => ({ ...p, students: [] })); return undefined; }
+    const t = setTimeout(() => {
+      get(`${BASE}/admin/student-picker`, { params: { class: cls || undefined, q: q.trim() || undefined } })
+        .then((r) => setPicker({ classes: r.data.classes || [], students: r.data.students || [] }))
+        .catch((e) => notify(errMsg(e, "Students could not be loaded."), "error"));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [cls, q, notify]);
+
+  const g = data?.group;
+  const roster = useMemo(() => data?.students || [], [data]);
+  const inRoom = useMemo(() => new Set(roster.map((s) => s.id)), [roster]);
+  const results = picker.students.filter((s) => !inRoom.has(s.id));
+  const rosterShown = rosterQ.trim()
+    ? roster.filter((s) => `${s.name} ${s.adm} ${s.username} ${s.cls}`.toLowerCase().includes(rosterQ.trim().toLowerCase()))
+    : roster;
+
+  const run = async (key, fn, okMsg) => {
+    setBusy(key);
+    try { const r = await fn(); if (r?.data?.group) setData(r.data); if (okMsg) notify(typeof okMsg === "function" ? okMsg(r.data) : okMsg); return r; }
+    catch (e) { notify(errMsg(e, "That did not work. Try again."), "error"); return null; }
+    finally { setBusy(null); }
+  };
+  const saveDetails = async (e) => {
+    e.preventDefault();
+    const r = await run("details", () => API.put(`${BASE}/admin/groups/${id}`, { name: edit.name, notes: edit.notes, main_examination_id: edit.exam ? Number(edit.exam) : null }), "Exam room saved.");
+    if (r) setEdit(null);
+  };
+  const toggleActive = () => run("active", () => API.put(`${BASE}/admin/groups/${id}`, { is_active: !g.is_active }), g.is_active ? `${g.name} is not in use. Its invigilators no longer see it.` : `${g.name} is in use again.`);
+  const remove = async () => {
+    if (!(await ask(`Delete ${g.name}? Its students and invigilators are unassigned. Papers and answers are not affected.`, { confirmLabel: "Delete room", danger: true }))) return;
+    const r = await run("delete", () => API.delete(`${BASE}/admin/groups/${id}`), `${g.name} deleted.`);
+    if (r) back();
+  };
+  const startInvigilators = async () => {
+    setInvSel(new Set(g.invigilators.map((i) => `${i.kind}:${i.id}`))); setInvQ("");
+    if (!people) {
+      try { setPeople((await get(`${BASE}/admin/invigilator-candidates`)).data.people || []); }
+      catch (e) { notify(errMsg(e, "Staff and teachers could not be loaded."), "error"); setInvSel(null); }
+    }
+  };
+  const saveInvigilators = async () => {
+    const list = [...invSel].map((k) => { const [kind, n] = k.split(":"); return { kind, id: Number(n) }; });
+    const r = await run("inv", () => API.put(`${BASE}/admin/groups/${id}/invigilators`, { invigilators: list }), `Invigilators saved (${list.length}).`);
+    if (r) setInvSel(null);
+  };
+  const addStudents = async (ids) => {
+    const r = await run("add", () => API.post(`${BASE}/admin/groups/${id}/students`, { student_ids: ids }),
+      (d) => `${d.added} student${d.added === 1 ? "" : "s"} added${d.moved ? `, ${d.moved} moved here from another room` : ""}.`);
+    if (r) setAddSel(new Set());
+  };
+  const removeStudents = async () => {
+    const ids = [...remSel];
+    const r = await run("remove", () => API.post(`${BASE}/admin/groups/${id}/students/remove`, { student_ids: ids }), (d) => `${d.removed} removed from ${g.name}.`);
+    if (r) setRemSel(new Set());
+  };
+  const toggle = (set, setter, key) => { const n = new Set(set); if (n.has(key)) n.delete(key); else n.add(key); setter(n); };
+
+  if (error && !data) return <div className="iv-stack"><div><Button size="sm" variant="ghost" Icon={ChevronLeft} onClick={back}>All exam rooms</Button></div><ErrorLine>{error}</ErrorLine></div>;
+  if (!g) return <Skeleton h={220} />;
+  const peopleShown = (people || []).filter((p) => !invQ.trim() || `${p.name} ${p.username}`.toLowerCase().includes(invQ.trim().toLowerCase()));
+
+  return (
+    <div className="iv-stack">
+      <div className="iv-toolbar" style={{ justifyContent: "space-between" }}>
+        <Button size="sm" variant="ghost" Icon={ChevronLeft} onClick={back}>All exam rooms</Button>
+        <div className="iv-toolbar">
+          <Button size="sm" loading={busy === "active"} onClick={toggleActive}>{g.is_active ? "Mark not in use" : "Mark in use"}</Button>
+          <Button size="sm" variant="danger" loading={busy === "delete"} onClick={remove}>Delete room</Button>
+        </div>
+      </div>
+
+      <Panel title={g.name} Icon={DoorOpen} desc={`${g.main_exam ? `Only ${g.main_exam.name || "one main examination"}` : "Every offline paper"} · ${roster.length} students · ${g.is_active ? "in use" : "not in use"}`}
+        actions={!edit && <Button size="sm" onClick={() => setEdit({ name: g.name, notes: g.notes || "", exam: g.main_exam?.id ? String(g.main_exam.id) : "" })}>Edit</Button>}
+        bodyStyle={{ padding: 20 }}>
+        {edit ? (
+          <form onSubmit={saveDetails} className="iv-stack" style={{ gap: 12 }}>
+            <div className="iv-grid" style={{ gap: 12 }}>
+              <label className="dc-field"><span className="dc-field-label">Name</span><input className="dc-input" value={edit.name} maxLength={120} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required /></label>
+              <label className="dc-field"><span className="dc-field-label">For</span>
+                <select className="dc-input" value={edit.exam} onChange={(e) => setEdit({ ...edit, exam: e.target.value })}>
+                  <option value="">Every offline paper</option>
+                  {(mainExams || []).map((m) => <option key={m.id} value={m.id}>Only {m.name}</option>)}
+                </select>
+              </label>
+            </div>
+            <label className="dc-field"><span className="dc-field-label">Notes for invigilators (optional)</span><input className="dc-input" value={edit.notes} maxLength={400} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} placeholder="e.g. Block B, first floor" /></label>
+            <div className="iv-toolbar"><Button type="submit" variant="primary" loading={busy === "details"}>Save</Button><Button type="button" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button></div>
+          </form>
+        ) : <div style={{ fontSize: 13.5 }}>{g.notes || <span className="iv-sub">No notes.</span>}</div>}
+      </Panel>
+
+      <Panel title="Invigilators" Icon={UserCheck} desc="They see this room's students on Exam room in their portal."
+        actions={!invSel && <Button size="sm" onClick={startInvigilators}>Change</Button>} bodyStyle={{ padding: 20 }}>
+        {!invSel ? (
+          g.invigilators.length ? (
+            <div className="iv-toolbar">{g.invigilators.map((i) => <Badge key={`${i.kind}:${i.id}`} tone="info">{i.name} · {ROLE_LABEL[i.role] || (i.kind === "teacher" ? "Teacher" : "Staff")}</Badge>)}</div>
+          ) : <Note tone="warning">No invigilator yet. Only the exams office can see this room.</Note>
+        ) : !people ? <Skeleton h={120} /> : (
+          <div className="iv-stack" style={{ gap: 12 }}>
+            <input className="dc-input" value={invQ} onChange={(e) => setInvQ(e.target.value)} placeholder="Search teachers and staff" aria-label="Search teachers and staff" />
+            <div className="iv-pick">
+              {peopleShown.map((p) => {
+                const key = `${p.kind}:${p.id}`;
+                return (
+                  <label key={key} className="iv-pick-row">
+                    <input type="checkbox" checked={invSel.has(key)} onChange={() => toggle(invSel, setInvSel, key)} />
+                    <span><strong>{p.name}</strong> <span className="iv-sub">{ROLE_LABEL[p.role] || p.role} · {p.username}</span></span>
+                  </label>
+                );
+              })}
+              {!peopleShown.length && <div className="iv-sub" style={{ padding: 10 }}>Nobody matches.</div>}
+            </div>
+            <div className="iv-toolbar"><Button variant="primary" loading={busy === "inv"} onClick={saveInvigilators}>Save {invSel.size} invigilator{invSel.size === 1 ? "" : "s"}</Button><Button variant="ghost" onClick={() => setInvSel(null)}>Cancel</Button></div>
+          </div>
+        )}
+      </Panel>
+
+      <div className="iv-grid">
+        <Panel title="Add students" Icon={UserPlus} desc="Choose a class, search by name or admission number, or both." bodyStyle={{ padding: 20 }}>
+          <div className="iv-stack" style={{ gap: 12 }}>
+            <div className="iv-grid" style={{ gap: 10 }}>
+              <select className="dc-input" value={cls} onChange={(e) => { setCls(e.target.value); setAddSel(new Set()); }} aria-label="Class">
+                <option value="">Any class</option>
+                {picker.classes.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <input className="dc-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or admission number" aria-label="Search students" />
+            </div>
+            {!cls && q.trim().length < 2 ? <div className="iv-sub">Choose a class or type at least 2 letters.</div> : (
+              <>
+                <div className="iv-toolbar" style={{ justifyContent: "space-between" }}>
+                  <span className="iv-sub">{results.length} not in this room{picker.students.length - results.length ? ` · ${picker.students.length - results.length} already here` : ""}</span>
+                  {results.length > 0 && <Button size="sm" variant="ghost" onClick={() => setAddSel(addSel.size === results.length ? new Set() : new Set(results.map((s) => s.id)))}>{addSel.size === results.length ? "Clear" : "Select all"}</Button>}
+                </div>
+                <div className="iv-pick">
+                  {results.map((s) => (
+                    <label key={s.id} className="iv-pick-row">
+                      <input type="checkbox" checked={addSel.has(s.id)} onChange={() => toggle(addSel, setAddSel, s.id)} />
+                      <span><strong>{s.name}</strong> <span className="iv-sub">{s.adm || s.username} · {s.cls || "No class"}</span></span>
+                    </label>
+                  ))}
+                  {!results.length && <div className="iv-sub" style={{ padding: 10 }}>Nobody to add.</div>}
+                </div>
+                <div><Button variant="primary" Icon={UserPlus} disabled={!addSel.size} loading={busy === "add"} onClick={() => addStudents([...addSel])}>Add {addSel.size || ""} to {g.name}</Button></div>
+                <div className="iv-sub">A student already in another room is moved here.</div>
+              </>
+            )}
+          </div>
+        </Panel>
+
+        <Panel title={`Students in ${g.name}`} Icon={Users} desc={`${roster.length} student${roster.length === 1 ? "" : "s"}`} bodyStyle={{ padding: 20 }}>
+          {!roster.length ? <EmptyState Icon={Users} title="No students yet" hint="Add students on the left." /> : (
+            <div className="iv-stack" style={{ gap: 12 }}>
+              <div className="iv-toolbar" style={{ justifyContent: "space-between" }}>
+                <input className="dc-input" style={{ flex: "1 1 200px" }} value={rosterQ} onChange={(e) => setRosterQ(e.target.value)} placeholder="Find in this room" aria-label="Find in this room" />
+                <Button size="sm" variant="danger" disabled={!remSel.size} loading={busy === "remove"} onClick={removeStudents}>Remove {remSel.size || ""}</Button>
+              </div>
+              <div className="dc-table-wrap">
+                <table className="dc-table" aria-label={`Students in ${g.name}`}>
+                  <thead><tr>
+                    <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all shown" checked={rosterShown.length > 0 && rosterShown.every((s) => remSel.has(s.id))} onChange={(e) => setRemSel(e.target.checked ? new Set(rosterShown.map((s) => s.id)) : new Set())} /></th>
+                    <th>Student</th><th>Adm. no.</th><th>Class</th>
+                  </tr></thead>
+                  <tbody>
+                    {rosterShown.map((s) => (
+                      <tr key={s.id}>
+                        <td><input type="checkbox" aria-label={`Select ${s.name}`} checked={remSel.has(s.id)} onChange={() => toggle(remSel, setRemSel, s.id)} /></td>
+                        <td>{s.name}</td><td>{s.adm || s.username}</td><td>{s.cls || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function ExamDaySettings({ settings, notify, reload }) {
+  const [busy, setBusy] = useState(null);
+  if (!settings) return null;
+  const save = async (key, body, msg) => {
+    setBusy(key);
+    try { await API.put(`${BASE}/admin/settings`, body); notify(msg); await reload(); }
+    catch (e) { notify(errMsg(e, "Could not change the setting."), "error"); }
+    finally { setBusy(null); }
+  };
+  const choice = (key, value, current, label, hint, body, msg) => (
+    <label className="iv-choice" data-on={current === value ? "1" : undefined}>
+      <input type="radio" name={key} checked={current === value} disabled={busy != null} onChange={() => save(key, body, msg)} />
+      <span><strong>{label}</strong><span className="iv-sub" style={{ display: "block" }}>{hint}</span></span>
+    </label>
+  );
+  return (
+    <Panel title="How exam day works" Icon={Settings2} bodyStyle={{ padding: 20 }}>
+      <div className="iv-grid">
+        <div className="iv-stack" style={{ gap: 10 }}>
+          <div className="dc-field-label">Exam-room Wi-Fi</div>
+          {choice("room_laptops", false, settings.room_laptops, "No exam-room Wi-Fi", "Students download papers from the Doravo server on the school Wi-Fi, then write with no network. Answers are sent when they reconnect.", { room_laptops: false }, "Exam rooms run without an invigilator laptop.")}
+          {choice("room_laptops", true, settings.room_laptops, "Invigilator laptop in each room", "An invigilator laptop runs a hotspot in the room for live monitoring and a backup of the answers.", { room_laptops: true }, "Invigilator laptops are used in exam rooms.")}
+        </div>
+        <div className="iv-stack" style={{ gap: 10 }}>
+          <div className="dc-field-label">When students send their answers</div>
+          {choice("sync_after", "last", settings.sync_after, "After the last paper of the day", "The laptop stays on a \"connect to send\" screen after the last paper until every answer has reached the school.", { sync_after: "last" }, "Answers are sent after the last paper.")}
+          {choice("sync_after", "each", settings.sync_after, "After every paper", settings.room_laptops ? "Used only when there is no exam-room Wi-Fi." : "After each paper the laptop waits on the \"connect to send\" screen until the answers are received, then shows the next paper.", { sync_after: "each" }, "Answers are sent after every paper.")}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
 /* ───────────────────────────── page ───────────────────────────── */
 const TABS = [
   { key: "papers", label: "Papers", Icon: FileText },
   { key: "main", label: "Main exams", Icon: CalendarDays },
-  { key: "rooms", label: "Rooms", Icon: Wifi },
+  { key: "groups", label: "Exam rooms", Icon: DoorOpen },
+  { key: "rooms", label: "Room laptops", Icon: Wifi },
   { key: "answers", label: "Answers", Icon: Inbox },
   { key: "activity", label: "Activity", Icon: Activity },
   { key: "setup", label: "Setup", Icon: Settings2 },
@@ -731,6 +1090,7 @@ export default function Invigilation() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [toast, setToast] = useState(null);
+  const [loadedAt, setLoadedAt] = useState(0);
   const [date, setDate] = useState(() => params.get("date") || todayISO());
 
   const notify = useCallback((msg, type = "success") => setToast({ msg, type, id: Date.now() }), []);
@@ -738,10 +1098,13 @@ export default function Invigilation() {
 
   const load = useCallback(async () => {
     setError("");
-    try { setData((await get(`${BASE}/admin/overview`, { params: { date } })).data); }
+    try { setData((await get(`${BASE}/admin/overview`, { params: { date } })).data); setLoadedAt(Date.now()); }
     catch (e) { setError(errMsg(e, "Invigilation could not be loaded.")); }
   }, [date]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount / when the key changes
   useEffect(() => { load(); }, [load]);
+  const [mainExams, setMainExams] = useState([]);
+  useEffect(() => { get(`${BASE}/admin/main-exams`).then((r) => setMainExams(r.data.main_exams || [])).catch(() => {}); }, []);
 
   const go = useCallback((key, extra = {}) => {
     const next = new URLSearchParams();
@@ -754,6 +1117,7 @@ export default function Invigilation() {
   const tab = TABS.some((t) => t.key === params.get("tab")) ? params.get("tab") : "papers";
   const paperId = Number(params.get("paper")) || null;
   const examId = Number(params.get("exam")) || null;
+  const groupId = Number(params.get("group")) || null;
   const enabled = data ? !!data.enabled : null;
 
   const counts = useMemo(() => ({
@@ -767,6 +1131,8 @@ export default function Invigilation() {
   else if (tab === "papers" && paperId) body = <PaperDetail id={paperId} data={data} back={() => go("papers")} notify={notify} />;
   else if (tab === "papers") body = <PapersTab data={data} date={date} setDate={setDate} reload={load} notify={notify} enabled={enabled} openPaper={(id) => go("papers", { paper: id })} />;
   else if (tab === "main") body = <MainExamsTab enabled={enabled} notify={notify} go={go} openExamId={examId} reloadOverview={load} />;
+  else if (tab === "groups" && groupId) body = <GroupDetail key={groupId} id={groupId} notify={notify} back={() => go("groups")} mainExams={mainExams} />;
+  else if (tab === "groups") body = <GroupsTab notify={notify} go={go} mainExams={mainExams} />;
   else if (tab === "rooms") body = <RoomsTab data={data} reload={load} notify={notify} />;
   else if (tab === "answers") body = <AnswersTab data={data} reload={load} notify={notify} />;
   else if (tab === "activity") body = (
@@ -774,7 +1140,7 @@ export default function Invigilation() {
       {!data ? <Skeleton height={140} /> : <EventsTable events={data.events} label="Offline exam activity" />}
     </Panel>
   );
-  else body = <SetupTab notify={notify} enabled={enabled} reload={load} />;
+  else body = <SetupTab notify={notify} enabled={enabled} reload={load} settings={data?.settings} />;
 
   return (
     <ConfirmProvider>
@@ -791,7 +1157,9 @@ export default function Invigilation() {
           items={[
             { label: "Offline papers today", value: todayOffline.length, Icon: FileText },
             { label: "Downloaded today", value: todayOffline.reduce((n, p) => n + (p.downloaded || 0), 0), Icon: Download },
-            { label: "Rooms seen today", value: (data?.rooms || []).filter((r) => r.last_seen_at && Date.now() - new Date(r.last_seen_at).getTime() < 86400000).length, suffix: ` / ${(data?.rooms || []).filter((r) => r.is_active).length}`, Icon: Wifi },
+            data?.settings?.room_laptops === false
+              ? { label: "Answers received today", value: todayOffline.reduce((n, p) => n + (p.submitted || 0), 0), Icon: Inbox }
+              : { label: "Rooms seen today", value: (data?.rooms || []).filter((r) => r.last_seen_at && loadedAt - new Date(r.last_seen_at).getTime() < 86400000).length, suffix: ` / ${(data?.rooms || []).filter((r) => r.is_active).length}`, Icon: Wifi },
             { label: "Flags (2 days)", value: counts.flags, Icon: AlertTriangle },
           ]}
         />

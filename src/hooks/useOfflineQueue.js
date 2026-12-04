@@ -22,7 +22,7 @@ export default function useOfflineQueue() {
       .catch((e) => { if (alive && noResponse(e) && remembered()) setOk(true); /* network down: the last answer from the server is used so packs already on the device can be read; any real answer replaces it. Otherwise asked again on the next visit */ });
     return () => { alive = false; };
   }, []);
-  useEffect(() => { if (ok) registerOfflineShell(); }, [ok]); // offline app shell: only for a licensed learner (D-129)
+  useEffect(() => { if (ok) registerOfflineShell(); }, [ok]); // app shell cache (D-129); main.jsx already registers it for everyone, so this is a no-op then
   return useMemo(() => {
     if (!ok) return null;
     try { const u = getUser(); return u && u.id ? createQueue({ storage: window.localStorage, post: (p, b) => API.post(p, b), userKey: `${u.role || "user"}-${u.id}` }) : null; } catch { return null; }

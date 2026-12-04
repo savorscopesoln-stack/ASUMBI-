@@ -324,7 +324,7 @@ const RK_CSS = `
 .rk-search svg{color:var(--text-muted)}
 .rk-search .dc-input{width:200px}
 .rk-table-wrap{overflow-x:auto}
-.rk-note{max-width:260px;white-space:normal}
+.dc-table td.rk-note{min-width:160px;max-width:260px;white-space:normal}
 .rk-titles{display:grid;gap:6px}
 .rk-title{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:7px 10px;min-height:40px}
 .rk-title[data-off='1']{opacity:.65}

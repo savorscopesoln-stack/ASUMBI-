@@ -416,7 +416,7 @@ const VT_CSS = `
 .vt-check input{accent-color:var(--primary)}
 .vt-actions{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap}
 .vt-table-wrap{overflow-x:auto}
-.vt-reason{max-width:320px;white-space:normal;line-height:1.4}
+.dc-table td.vt-reason{min-width:220px;max-width:320px;white-space:normal;line-height:1.4}
 .vt-seg{display:inline-flex;border:1px solid var(--border);border-radius:999px;padding:3px;gap:2px;flex-wrap:wrap}
 .vt-seg-btn{border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;cursor:pointer}
 .vt-seg-btn.is-on{background:var(--primary-tint);color:var(--primary);font-weight:600}

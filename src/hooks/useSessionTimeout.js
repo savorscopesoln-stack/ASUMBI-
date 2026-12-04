@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { isLoggedIn } from "../utils/auth";
+import { clearApiCache } from "../api";
 
 /* =========================================================
    SESSION TIMEOUT
@@ -43,6 +44,7 @@ export default function useSessionTimeout() {
       window.location.pathname.startsWith("/take-assessment");
 
     const clearSessionKeys = () => {
+      clearApiCache(); // last-seen copies of lists / settings: shared computers
       localStorage.removeItem("token");
       localStorage.removeItem("user");
       localStorage.removeItem("loginAt");

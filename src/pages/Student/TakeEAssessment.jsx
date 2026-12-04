@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { handleBeforeInput, handleAfterInput, handleEnterKey, fixWordBeforeCaret, setParagraphSeparator } from "../../utils/ruledTyping";
 import { useParams, useNavigate } from "react-router-dom";
-import API, { resolveFileUrl, BASE_URL } from "../../api";
+import API, { resolveFileUrl, BASE_URL, clearApiCache } from "../../api";
 import { useTheme } from "../../context/ThemeContext";
 import {
   examCacheKey, loadExamCache, saveExamCache, clearExamCache,
@@ -2894,6 +2894,7 @@ export default function TakeEAssessment() {
     // this session, whether they were on an exam-only token or a full
     // portal login, so both are cleared here exactly like the normal
     // student logout (StudentLayout.jsx's logout()).
+    clearApiCache();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setLoggedOut(true);

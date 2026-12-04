@@ -1,5 +1,5 @@
 import axios from "axios";
-import { apiCache, makeKey, isNever } from "./utils/apiCache";
+import { apiCache, makeKey, isNever, persistableRequest } from "./utils/apiCache";
 
 // ================================
 // BASE URL
@@ -223,6 +223,7 @@ API.interceptors.response.use(
     if (!isLoginAttempt && endsSession) {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
+      apiCache.clear(); // the session is over: drop the last-seen copies on this computer too
 
       // A student on the standalone exam flow never went through the
       // normal /login screen — if their exam-scoped session expires or
@@ -268,14 +269,24 @@ const currentToken = () => {
 };
 
 let lastScope = null;
+const OWNER_KEY = "doravo_swr_owner";
 const cacheScope = () => {
   const t = currentToken();
   const scope = t ? t.slice(-24) : "anon";
   // login / logout / another school's account: never let one session read another's data
   if (lastScope !== null && lastScope !== scope) apiCache.clear();
+  // The last-seen store outlives the tab: a different login on this computer (shared lab PCs)
+  // finds it wiped, even if the previous person closed the browser instead of signing out.
+  if (lastScope !== scope && scope !== "anon") {
+    try {
+      const owner = localStorage.getItem(OWNER_KEY);
+      if (owner !== scope) { apiCache.clear(); localStorage.setItem(OWNER_KEY, scope); }
+    } catch { /* storage blocked: memory cache only */ }
+  }
   lastScope = scope;
   return scope;
 };
+const onShareLink = () => { try { return typeof window !== "undefined" && isReportLinkPath(window.location.pathname); } catch { return false; } };
 
 const rawGet = API.get.bind(API);
 
@@ -291,16 +302,25 @@ API.get = (url, config = {}) => {
   ) {
     return rawGet(url, config);
   }
-  const key = makeKey(cacheScope(), url, config.params);
-  return apiCache.request({ key, url, prefetch: !!config.prefetch, fetcher: () => rawGet(url, config) });
+  const scope = cacheScope();
+  const key = makeKey(scope, url, config.params);
+  const persist = scope !== "anon" && !onShareLink() && persistableRequest(url, config.params);
+  return apiCache.request({ key, url, persist, prefetch: !!config.prefetch, fetcher: () => rawGet(url, config) });
 };
 
 /* Fire a GET ahead of time. Never throws, never shows an error; the result is simply waiting
    in the cache when the page asks for it. */
 export const prefetchGet = (url, config = {}) => API.get(url, { ...config, prefetch: true }).catch(() => null);
 
-/* Drop every cached read (called on logout and whenever the server pushes a live update). */
-export const clearApiCache = () => apiCache.clear();
+/* Drop every cached read, in memory and on this computer. Call at sign-out. */
+export const clearApiCache = () => {
+  apiCache.clear();
+  try { localStorage.removeItem(OWNER_KEY); } catch { /* ignore */ }
+  lastScope = null;
+};
+
+/* fn({ key, url }) runs when a last-seen copy was shown and the server's answer was different. */
+export const onFreshData = (fn) => apiCache.onFreshData(fn);
 
 /* Wake a sleeping backend (Render free tier / paused Azure SQL) while the visitor is still on the
    login or landing page, so the first real request isn't the one that pays the cold start. */

@@ -1,6 +1,6 @@
 /* Run: node scripts/test-api-cache.mjs   (no framework — plain node:assert) */
 import assert from "node:assert/strict";
-import { createApiCache, makeKey, policyFor, isNever, normalizeUrl } from "../src/utils/apiCache.js";
+import { createApiCache, makeKey, policyFor, isNever, normalizeUrl, persistableRequest, createLastSeenStore, LAST_SEEN_PREFIX } from "../src/utils/apiCache.js";
 
 let n = 0, failed = 0;
 const test = async (name, fn) => {
@@ -21,6 +21,7 @@ await test("policy tiers + never list", () => {
   assert.equal(policyFor("/student/marks").tier, "none");
   assert.ok(isNever("/auth/login") && isNever("/e-assessments/12/questions") && isNever("/marks/5") && isNever("/finance/x"));
   assert.ok(!isNever("/e-assessments/grading-system"), "grading-system is an allowed exception");
+  assert.ok(isNever("/offline-exams/invigilate/rooms/2") && isNever("/api/offline-exams/me/today"), "offline exams are live");
   assert.ok(isNever("/student-fees/me") && isNever("/student-fees/me/intents/9") && isNever("/student-fees/admin/payments"), "money data is never cached");
   assert.equal(normalizeUrl("/api/Students/?a=1"), "/students");
 });
@@ -127,6 +128,102 @@ await test("entry cap evicts oldest", async () => {
   const c = createApiCache({ now: () => 0, maxEntries: 3 }); const s = counter();
   for (const i of [1, 2, 3, 4]) await req(c, `/students/${i}`, s.fn);
   assert.equal(c._store.size, 3);
+});
+
+console.log("last seen (persisted stale-while-revalidate)");
+const memStorage = () => {
+  const m = new Map();
+  return { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, _m: m };
+};
+const realClock = () => Date.now();
+const mkP = (storage = memStorage(), graceMs = 30) => ({ storage, c: createApiCache({ now: realClock, persist: createLastSeenStore(storage), graceMs }) });
+const preq = (c, url, fetcher, params) => c.request({ key: makeKey("scopeA", url, params), url, fetcher, persist: persistableRequest(url, params) });
+const slow = (data, ms) => async () => { await new Promise((r) => setTimeout(r, ms)); return ok(structuredClone(data)); };
+
+await test("allowlist: lists + settings yes; money, marks, exams, generic records never", () => {
+  for (const u of ["/school-settings", "/subjects", "/students", "/teachers", "/users", "/stats", "/tenant/pages", "/portal-pages/teacher"]) assert.ok(persistableRequest(u), u);
+  for (const u of ["/student-fees/me", "/finance/x", "/marks/2", "/e-assessments/grading-system", "/e-assessments/marking-option", "/main-exams", "/attendance/x", "/wallet", "/student/marks", "/auth/me", "/records/tables"]) assert.ok(!persistableRequest(u), u);
+  assert.ok(persistableRequest("/records", { type: "students", page: 1 }) && persistableRequest("/records?type=teachers"));
+  assert.ok(!persistableRequest("/records", { type: "Marks" }) && !persistableRequest("/records", { type: "fees" }) && !persistableRequest("/records"));
+  assert.ok(!persistableRequest("/students/fees-summary") && !persistableRequest("/students?view=marks"), "keyword guard");
+});
+
+await test("fast server: fresh answer, last-seen copy not used", async () => {
+  const { storage, c } = mkP();
+  await preq(c, "/students", slow({ v: 1 }, 0));
+  assert.ok(storage.getItem(LAST_SEEN_PREFIX + makeKey("scopeA", "/students")), "stored on disk");
+  const c2 = createApiCache({ now: realClock, persist: createLastSeenStore(storage), graceMs: 30 });
+  const r = await preq(c2, "/students", slow({ v: 2 }, 0));
+  assert.deepEqual(r.data, { v: 2 }); assert.ok(!r.stale);
+});
+
+await test("slow server: last-seen copy at once, fresh copy later + onFreshData", async () => {
+  const { storage, c } = mkP();
+  await preq(c, "/subjects", slow({ v: 1 }, 0));
+  const c2 = createApiCache({ now: realClock, persist: createLastSeenStore(storage), graceMs: 30 });
+  const seen = []; c2.onFreshData((i) => seen.push(i.url));
+  const t0 = Date.now();
+  const r = await preq(c2, "/subjects", slow({ v: 2 }, 200));
+  assert.ok(Date.now() - t0 < 150, "did not wait for the server"); assert.ok(r.stale); assert.deepEqual(r.data, { v: 1 });
+  await new Promise((res) => setTimeout(res, 260));
+  assert.deepEqual(seen, ["/subjects"]);
+  const again = await preq(c2, "/subjects", slow({ v: 3 }, 0));
+  assert.deepEqual(again.data, { v: 2 }, "fresh copy now served from memory");
+});
+
+await test("slow server, same data: no remount signal", async () => {
+  const { storage, c } = mkP();
+  await preq(c, "/subjects", slow({ v: 1 }, 0));
+  const c2 = createApiCache({ now: realClock, persist: createLastSeenStore(storage), graceMs: 20 });
+  let fired = 0; c2.onFreshData(() => fired++);
+  await preq(c2, "/subjects", slow({ v: 1 }, 80)); await new Promise((r) => setTimeout(r, 120));
+  assert.equal(fired, 0);
+});
+
+await test("offline (no answer at all): last-seen copy; server error answers are never hidden", async () => {
+  const { storage, c } = mkP();
+  await preq(c, "/teachers", slow([1], 0));
+  const c2 = createApiCache({ now: realClock, persist: createLastSeenStore(storage), graceMs: 50 });
+  const r = await preq(c2, "/teachers", async () => { throw Object.assign(new Error("Network Error"), { isAxiosError: true }); });
+  assert.ok(r.stale); assert.deepEqual(r.data, [1]);
+  const c3 = createApiCache({ now: realClock, persist: createLastSeenStore(storage), graceMs: 50 });
+  await assert.rejects(preq(c3, "/teachers", async () => { throw Object.assign(new Error("403"), { response: { status: 403 } }); }));
+});
+
+await test("money / marks are never written to disk", async () => {
+  const { storage, c } = mkP();
+  await c.request({ key: makeKey("scopeA", "/records", { type: "fees" }), url: "/records", fetcher: slow([9], 0), persist: persistableRequest("/records", { type: "fees" }) });
+  await c.request({ key: makeKey("scopeA", "/student/marks"), url: "/student/marks", fetcher: slow([9], 0), persist: persistableRequest("/student/marks") });
+  assert.equal([...storage._m.keys()].filter((k) => k.startsWith(LAST_SEEN_PREFIX)).length, 0);
+});
+
+await test("a write drops last-seen lists (and reference data of the same resource); clear() wipes the disk", async () => {
+  const { storage, c } = mkP();
+  await preq(c, "/students", slow([1], 0)); await preq(c, "/subjects", slow([1], 0)); await preq(c, "/school-settings", slow({ a: 1 }, 0));
+  c.invalidateAfterWrite("/subjects/4");
+  const left = [...storage._m.keys()].filter((k) => k.startsWith(LAST_SEEN_PREFIX)).map((k) => k.split("|")[1]);
+  assert.deepEqual(left, ["/school-settings"]);
+  c.clear();
+  assert.equal([...storage._m.keys()].filter((k) => k.startsWith("doravo_swr")).length, 0);
+});
+
+await test("signed-out scope is never stored; too-large bodies skipped; entry cap", async () => {
+  const st = memStorage(); const store = createLastSeenStore(st, { maxEntries: 2, maxChars: 90 });
+  store.write("anon|/subjects|", { at: 1, tier: "reference", seg: "subjects", data: [1] });
+  assert.equal(st.length, 0);
+  store.write("s|/students|", { at: 1, tier: "list", seg: "students", data: "x".repeat(100) });
+  assert.equal(store.read("s|/students|"), null);
+  for (const i of [1, 2, 3]) store.write(`s|/subjects/${i}|`, { at: i, tier: "reference", seg: "subjects", data: i });
+  assert.equal(store.read("s|/subjects/1|"), null, "oldest evicted"); assert.equal(store.read("s|/subjects/3|").data, 3);
+});
+
+await test("expired last-seen copy is not shown", async () => {
+  const st = memStorage();
+  st.setItem(LAST_SEEN_PREFIX + makeKey("scopeA", "/students"), JSON.stringify({ at: Date.now() - 13 * 3600 * 1000, tier: "list", seg: "students", data: [0] }));
+  const c = createApiCache({ now: realClock, persist: createLastSeenStore(st), graceMs: 10 });
+  const r = await preq(c, "/students", slow([5], 40));
+  assert.deepEqual(r.data, [5]); assert.ok(!r.stale);
 });
 
 console.log(`\n${n} passed, ${failed} failed`);

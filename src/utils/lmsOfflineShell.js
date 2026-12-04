@@ -1,5 +1,6 @@
-/* Registers the offline app shell (public/lms-sw.js, D-129). Only in a production build on a secure origin, and only called for a learner whose school
-   has the `lms_offline` licence (see useOfflineQueue). Fails quietly: no service worker support or a failed registration just means no offline shell. */
+/* Registers the app shell cache (public/lms-sw.js, D-129). Only in a production build on a secure origin. Since Dec 2026 main.jsx registers it
+   for every visitor (it caches public app files only, never school data); useOfflineQueue still calls it for licensed learners, which is a no-op
+   once started. Fails quietly: no service worker support or a failed registration just means no cache. */
 export const SW_URL = "/lms-sw.js";
 export function offlineShellSupported(env = {}) {
   const nav = env.navigator ?? (typeof navigator !== "undefined" ? navigator : null);

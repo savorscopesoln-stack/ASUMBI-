@@ -64,6 +64,8 @@ const TABLE = [
   ["/school-settings", [P.SchoolSettings]],
   ["/website", [P.Website]],
   ["/wallet", [P.InstitutionWallet]],
+  ["/exam-room", [P.ExamRoom]],
+  ["/invigilation", [P.Invigilation]],
   ["/fees", [P.Fees]],
   ["/finance", [P.FinanceDashboard]],
   ["/lms", [P.LmsAdmin]],
@@ -84,6 +86,7 @@ const TABLE = [
   ["/teacher/profile", [P.TeacherProfile]],
   ["/teacher/notifications", [P.TeacherNotifications]],
   ["/teacher/marking-leaderboard", [P.TeacherMarkingLeaderboard]],
+  ["/teacher/exam-room", [P.ExamRoom]],
   ["/teacher/courses", [P.TeacherCourses]],
   ["/teacher/department", [P.LmsDepartment]],
   ["/teacher/e-assessments/:id/questions", [P.AddQuestions]],
@@ -163,9 +166,14 @@ export function prefetchRoute(path, { data = true } = {}) {
 
 /* ---- idle prefetch (after login / on app start) ---- */
 
-const ADMIN_NEXT = ["/students", "/teachers", "/reports", "/e-assessments", "/users", "/registration"];
-const TEACHER_NEXT = ["/teacher/students", "/teacher/marks", "/teacher/assessments", "/teacher/reports", "/teacher/e-assessments"];
-const STUDENT_NEXT = ["/student/marks", "/student/report", "/student/e-assessments", "/student/results", "/student/profile"];
+/* JavaScript only (data:false), one page per idle slot, so it costs the server nothing. Pages a user may not
+   open are harmless: only their code is downloaded, and the app files cache (lms-sw.js) keeps it for next time. */
+const ADMIN_NEXT = ["/students", "/teachers", "/reports", "/e-assessments", "/users", "/registration",
+  "/main-exams", "/fees", "/attendance-report", "/invigilation", "/exam-room", "/school-settings", "/notifications"];
+const TEACHER_NEXT = ["/teacher/students", "/teacher/marks", "/teacher/assessments", "/teacher/reports", "/teacher/e-assessments",
+  "/teacher/attendance", "/teacher/marking-leaderboard", "/teacher/exam-room", "/teacher/profile", "/teacher/notifications"];
+const STUDENT_NEXT = ["/student/marks", "/student/report", "/student/e-assessments", "/student/results", "/student/profile",
+  "/student/fees", "/student/timetable", "/student/notifications"];
 /* Student learning pages: also pulled in idle time so the offline service worker (lms-sw.js)
    has every chunk cached for a learner who goes offline. */
 const STUDENT_LMS = ["/student/learning", "/student/planner", "/student/announcements", "/student/courses"];
@@ -201,6 +209,6 @@ export function prefetchAfterLogin() {
 
     // 2) idle: JavaScript only for the pages this role opens next, one at a time
     const next = isStudent ? [...STUDENT_NEXT, ...STUDENT_LMS] : isTeacher ? TEACHER_NEXT : ADMIN_NEXT;
-    next.forEach((path, i) => setTimeout(() => idle(() => prefetchRoute(path, { data: false })), 900 * (i + 1)));
+    next.forEach((path, i) => setTimeout(() => idle(() => prefetchRoute(path, { data: false })), 700 * (i + 1)));
   } catch { /* ignore */ }
 }

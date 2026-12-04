@@ -3,7 +3,7 @@ import useHubAccess from "../hooks/useHubAccess";
 import { visibleHubs, hubForPath, firstTarget } from "../moduleHubs";
 import { wipeOfflineDeviceData } from "../utils/lmsOfflineWipe";
 import React, { useEffect, useState, useCallback, useRef } from "react";
-import API from "../api";
+import API, { clearApiCache } from "../api";
 import { prefetchRoute } from "../utils/routePrefetch";
 import * as XLSX from "xlsx";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -411,6 +411,7 @@ function Dashboard() {
 
   const logout = () => {
     wipeOfflineDeviceData();
+    clearApiCache();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     window.location.href = "/login";
