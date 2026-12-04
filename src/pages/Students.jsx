@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import API from "../api";
 import * as XLSX from "xlsx";
 import {
@@ -9,7 +9,21 @@ import {
   Screen, PageHeader, Panel, Button, Badge, Skeleton, EmptyState, MetricStrip, Toast,
 } from "../components/dashboard/DashboardKit";
 
-const CLASS_LETTERS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));
+/* Filter choices come from the rows actually loaded (no fixed Year 1–4 / A–Z lists):
+   a value appears only if at least one student in the table has it. */
+const naturalSort = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
+const distinctValues = (rows, pick) => {
+  const seen = new Map(); // lower-case key -> first spelling seen
+  rows.forEach((r) => {
+    const v = pick(r);
+    if (v === null || v === undefined) return;
+    const t = String(v).trim();
+    if (!t) return;
+    const k = t.toLowerCase();
+    if (!seen.has(k)) seen.set(k, t);
+  });
+  return [...seen.values()].sort(naturalSort);
+};
 
 /* Small checkbox dropdown used by every filter on this page. */
 function FilterMenu({ id, label, Icon = Filter, count, open, onToggle, options, isChecked, onChange, renderLabel }) {
@@ -20,6 +34,7 @@ function FilterMenu({ id, label, Icon = Filter, count, open, onToggle, options, 
       </Button>
       {open && (
         <div className="tc-menu" onClick={(e) => e.stopPropagation()}>
+          {options.length === 0 && <div className="dc-muted" style={{ fontSize: 12.5, padding: "6px 10px" }}>No values in the table yet</div>}
           {options.map((o) => (
             <label key={o} className="tc-menu-item">
               <input type="checkbox" checked={isChecked(o)} onChange={() => onChange(o)} />
@@ -190,6 +205,12 @@ export default function Students() {
     }
   };
 
+  /* ================= FILTER OPTIONS (from the table) ================= */
+  const yearOptions = useMemo(() => distinctValues(activeData, (r) => r.yearOfStudy), [activeData]);
+  const genderOptions = useMemo(() => distinctValues(activeData, (r) => r.gender), [activeData]);
+  const classOptions = useMemo(() => distinctValues(activeData, (r) => r.studentClass), [activeData]);
+  const statusOptions = useMemo(() => distinctValues(activeData, (r) => String(r.status || "").toLowerCase()), [activeData]);
+
   /* ================= FILTER ================= */
   const filteredData = () =>
     activeData.filter((row) => {
@@ -208,11 +229,11 @@ export default function Students() {
       return (
         matchesSearch &&
         (yearFilter.length === 0 ||
-          yearFilter.includes(String(row.yearOfStudy))) &&
+          yearFilter.includes(String(row.yearOfStudy ?? "").trim())) &&
         (genderFilter.length === 0 ||
-          genderFilter.includes(String(row.gender))) &&
+          genderFilter.some((g) => g.toLowerCase() === String(row.gender || "").trim().toLowerCase())) &&
         (streamFilter.length === 0 ||
-          streamFilter.includes(String(row.studentClass))) &&
+          streamFilter.some((c) => c.toLowerCase() === String(row.studentClass || "").trim().toLowerCase())) &&
         (statusFilter.length === 0 ||
           statusFilter.includes(
             String(row.status || "").toLowerCase()
@@ -441,13 +462,13 @@ export default function Students() {
           </div>
 
           <FilterMenu id="year" label="Year" count={yearFilter.length} open={openFilter === "year"} onToggle={toggleMenu}
-            options={["1", "2", "3", "4"]} isChecked={(y) => yearFilter.includes(y)} onChange={(y) => toggleArray(y, yearFilter, setYearFilter)} renderLabel={(y) => `Year ${y}`} />
+            options={yearOptions} isChecked={(y) => yearFilter.includes(y)} onChange={(y) => toggleArray(y, yearFilter, setYearFilter)} renderLabel={(y) => (/^\d+$/.test(y) ? `Year ${y}` : y)} />
           <FilterMenu id="gender" label="Gender" count={genderFilter.length} open={openFilter === "gender"} onToggle={toggleMenu}
-            options={["Male", "Female"]} isChecked={(g) => genderFilter.includes(g)} onChange={(g) => toggleArray(g, genderFilter, setGenderFilter)} />
+            options={genderOptions} isChecked={(g) => genderFilter.includes(g)} onChange={(g) => toggleArray(g, genderFilter, setGenderFilter)} />
           <FilterMenu id="stream" label="Class" count={streamFilter.length} open={openFilter === "stream"} onToggle={toggleMenu}
-            options={CLASS_LETTERS} isChecked={(s) => streamFilter.includes(s)} onChange={(s) => toggleArray(s, streamFilter, setStreamFilter)} renderLabel={(s) => `Class ${s}`} />
+            options={classOptions} isChecked={(s) => streamFilter.includes(s)} onChange={(s) => toggleArray(s, streamFilter, setStreamFilter)} />
           <FilterMenu id="status" label="Status" count={statusFilter.length} open={openFilter === "status"} onToggle={toggleMenu}
-            options={["active", "inactive"]} isChecked={(s) => statusFilter.includes(s)} onChange={(s) => toggleArray(s, statusFilter, setStatusFilter)} renderLabel={(s) => <span style={{ textTransform: "capitalize" }}>{s}</span>} />
+            options={statusOptions} isChecked={(s) => statusFilter.includes(s)} onChange={(s) => toggleArray(s, statusFilter, setStatusFilter)} renderLabel={(s) => <span style={{ textTransform: "capitalize" }}>{s}</span>} />
 
           <div className="tc-dd">
             <Button size="sm" Icon={Columns3} onClick={(e) => { e.stopPropagation(); setOpenFilter(null); setShowColumnsMenu(!showColumnsMenu); }} aria-expanded={showColumnsMenu}>

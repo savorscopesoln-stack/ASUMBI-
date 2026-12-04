@@ -3,12 +3,13 @@ import API, { resolvePhotoUrl } from "../api";
 import {
   Vote, Plus, Users, FileText, Flag, Layers, BarChart3, CheckCircle2,
   XCircle, Check, Search, UserRound, Trash2, Eye, Inbox,
-  Clock, PlayCircle, StopCircle, Award, Landmark, Ban, RotateCcw, Save,
+  Clock, PlayCircle, StopCircle, Award, Landmark, Ban, RotateCcw, Save, Settings2, ShieldBan,
 } from "lucide-react";
 import {
   Screen, PageHeader, Panel, Button, Badge, Skeleton, EmptyState, MetricStrip,
   Toast, Tabs, PageOverlay, ProgressBar, ConfirmProvider, useConfirm, initials as toInitials,
 } from "../components/dashboard/DashboardKit";
+import { VotingSettingsTab, BlacklistTab, LiveCount } from "../components/voting/VotingAdmin";
 
 const STAGES = [
   "DRAFT", "APPLICATIONS_OPEN", "APPLICATIONS_CLOSED",
@@ -26,6 +27,8 @@ const TABS = [
   { key: "candidates", label: "Candidates", Icon: Users },
   { key: "parties", label: "Parties", Icon: Flag },
   { key: "voting", label: "Voting and results", Icon: BarChart3 },
+  { key: "settings", label: "Live view and conditions", Icon: Settings2 },
+  { key: "blacklist", label: "Blacklist", Icon: ShieldBan },
 ];
 
 const errMsg = (err, fallback) => err?.response?.data?.message || fallback;
@@ -138,9 +141,9 @@ function StudentCouncilInner() {
       <Toast toast={toast} />
 
       <PageHeader
-        title="Student council elections"
+        title="Voting"
         Icon={Vote}
-        desc="Run each election from posts and applications through to voting and results."
+        desc="Run each election from posts and applications through to voting and results: who may vote, what students see live, and the blacklist."
         actions={elections.length > 0 && (
           <>
             <select
@@ -243,6 +246,12 @@ function StudentCouncilInner() {
               )}
               {activeTab === "voting" && (
                 <VotingResultsTab electionId={election.id} election={election} />
+              )}
+              {activeTab === "settings" && (
+                <VotingSettingsTab election={election} settings={detail.voting_settings} onSaved={refreshAll} showToast={showToast} />
+              )}
+              {activeTab === "blacklist" && (
+                <BlacklistTab election={election} elections={elections} showToast={showToast} askConfirm={askConfirm} />
               )}
             </div>
           </Panel>
@@ -1119,9 +1128,11 @@ function VotingResultsTab({ electionId, election }) {
         </div>
       )}
 
+      {["VOTING_OPEN", "VOTING_CLOSED"].includes(election.status) && <LiveCount electionId={electionId} live={live} />}
+
       {!results && !closed && (
         <div className="dc-inline" data-tone="info">
-          <Clock size={14} /> Results become available once voting has closed.
+          <Clock size={14} /> Final results are listed here once voting has closed. The live count above is visible to officers only.
         </div>
       )}
 

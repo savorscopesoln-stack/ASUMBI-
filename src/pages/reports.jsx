@@ -10,6 +10,7 @@ import useReportTheme from "../hooks/useReportTheme";
 import OfficialAuthorisation from "../components/OfficialAuthorisation";
 import { getGradeForScore, getOverallResultForScore, getOverallResult, getRemarkForScore, getPassMark, getTotalMarksPossible } from "../utils/grading";
 import { downloadCsv } from "../utils/tableExport";
+import ExamAnalysis from "../components/reports/ExamAnalysis";
 import {
   ResponsiveContainer,
   BarChart,
@@ -29,15 +30,13 @@ import {
   Screen, PageHeader, Panel, MetricStrip, Tabs, Button, Badge, EmptyState, Toast, ProgressBar,
 } from "../components/dashboard/DashboardKit";
 
-/* ================= DTE GRADING MODE =================
-   DTE1 / DTE2 only changes the label printed on documents. */
-const GRADING_MODES = ["DTE1", "DTE2"];
 
 /* Grade, points, result and remark come from Admin → E-Assessments →
    Grading System (hooks/useGradingSystem.js + utils/grading.js). */
 
 const TABS = [
   { key: "dashboard", label: "Overview", Icon: BarChart3 },
+  { key: "analysis", label: "Analysis", Icon: TrendingUp },
   { key: "merit", label: "Merit list", Icon: Trophy },
   { key: "reports", label: "Report cards", Icon: FileText },
 ];
@@ -143,7 +142,7 @@ const LetterHead = ({ school, docName, meta = [] }) => (
     </div>
     <div className="rp-lh-main">
       <h1 className="rp-lh-name">{school?.schoolName || "School name not set"}</h1>
-      <p className="rp-lh-sub">Diploma in Teacher Education (DTE)</p>
+      {school?.motto && <p className="rp-lh-sub">{school.motto}</p>}
       {[school?.address, school?.phone && `Tel: ${school.phone}`].filter(Boolean).length > 0 && (
         <p className="rp-lh-sub">{[school?.address, school?.phone && `Tel: ${school.phone}`].filter(Boolean).join(" | ")}</p>
       )}
@@ -216,7 +215,6 @@ export default function Reports() {
   const [examId, setExamId] = useState("");
   const [combined, setCombined] = useState(null);
 
-  const [mode, setMode] = useState("DTE1");
   const [tab, setTab] = useState("dashboard");
   const [booting, setBooting] = useState(true);
   const [loadingMarks, setLoadingMarks] = useState(false);
@@ -608,7 +606,7 @@ export default function Reports() {
     try {
       await downloadCsv({
         title: "Merit list",
-        subtitle: `${assessmentName} · ${mode} · ${meritList.length} student(s)`,
+        subtitle: `${assessmentName} · ${meritList.length} student(s)`,
         head: ["Position", "Name", "Class", "Average", "Result"],
         body: meritList.map((r) => [r.position, r.student?.name || "", r.student?.studentClass || "", fmt2(r.avg), r.result]),
         filename: "merit-list",
@@ -707,9 +705,6 @@ export default function Reports() {
                 ))}
               </select>
             )}
-            <select className="dc-select" aria-label="Grading mode" value={mode} onChange={(e) => setMode(e.target.value)} style={{ width: 110 }}>
-              {GRADING_MODES.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
           </div>
         }
       />
@@ -919,12 +914,32 @@ export default function Reports() {
         </>
       )}
 
+      {/* ================= ANALYSIS ================= */}
+      {tab === "analysis" && (
+        !selected ? noAssessment : loadingMarks ? <p className="dc-muted">Loading marks…</p> : !reports.length ? noMarks : (
+          <ExamAnalysis
+            rows={reports}
+            view={view}
+            currentId={view === "exam" ? examId : assessmentId}
+            title={assessmentName}
+            passMark={passMark}
+            gradingSystem={gradingSystem}
+            assessments={assessments}
+            exams={exams}
+            subjects={subjects}
+            school={school}
+            LetterHead={LetterHead}
+            notify={notify}
+          />
+        )
+      )}
+
       {/* ================= MERIT ================= */}
       {tab === "merit" && (
         <Panel
           title="Merit list"
           Icon={Trophy}
-          desc={assessmentName ? `${assessmentName} · ${mode} · ${meritList.length} student(s), ranked by average.` : "Ranked by average score."}
+          desc={assessmentName ? `${assessmentName} · ${meritList.length} student(s), ranked by average.` : "Ranked by average score."}
           actions={hasData && (
             <>
               <Button size="sm" Icon={Download} onClick={exportMeritCsv}>CSV</Button>
@@ -937,7 +952,7 @@ export default function Reports() {
               <LetterHead
                 school={school}
                 docName={`Merit list${assessmentName ? ` — ${assessmentName}` : ""}`}
-                meta={[["Date of issue", today], ["Grading mode", mode]]}
+                meta={[["Date of issue", today]]}
               />
               <table className="rp-doc-table">
                 <thead>
@@ -1014,7 +1029,7 @@ export default function Reports() {
           <Panel
             title="Report cards"
             Icon={FileText}
-            desc={assessmentName ? `${assessmentName} · ${mode}. Download one transcript or print every card for a class.` : "One card per student, in merit order."}
+            desc={assessmentName ? `${assessmentName}. Download one transcript or print every card for a class.` : "One card per student, in merit order."}
             style={{ marginBottom: 20 }}
           >
             <div className="rp-toolbar">
@@ -1049,7 +1064,7 @@ export default function Reports() {
                     <LetterHead
                       school={school}
                       docName={assessmentName || "Internal Formative Assessment Report (IFA)"}
-                      meta={[["Date", today], ["Class", r.student?.studentClass || "N/A"], ["Admission", r.student?.admissionNo || r.student?.id || "N/A"], ["Mode", mode]]}
+                      meta={[["Date", today], ["Class", r.student?.studentClass || "N/A"], ["Admission", r.student?.admissionNo || r.student?.id || "N/A"]]}
                     />
 
                     <div className="rp-profile">

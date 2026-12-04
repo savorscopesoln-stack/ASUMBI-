@@ -13,6 +13,8 @@
 import { lazyPage } from "./utils/lazyPage";
 
 export const Dashboard = lazyPage(() => import("./pages/Dashboard"));
+export const ExamRoom = lazyPage(() => import("./pages/ExamRoom"));
+export const Invigilation = lazyPage(() => import("./pages/Invigilation"));
 export const InstitutionWallet = lazyPage(() => import("./pages/InstitutionWallet"));
 export const LmsAdmin = lazyPage(() => import("./pages/LmsAdmin"));
 export const TeacherCourses = lazyPage(() => import("./pages/lms/TeacherCourses"));
@@ -59,7 +61,9 @@ export const Users = lazyPage(() => import("./pages/Users"));
 export const AdminPasswordReset = lazyPage(() => import("./pages/AdminPasswordReset"));
 export const ProfileChangeRequests = lazyPage(() => import("./pages/ProfileChangeRequests"));
 export const Reports = lazyPage(() => import("./pages/reports"));
+export const ReportCentre = lazyPage(() => import("./pages/ReportCentre"));
 export const Graduation = lazyPage(() => import("./pages/Graduation"));
+export const Ranks = lazyPage(() => import("./pages/Ranks"));
 export const RegistrationPage = lazyPage(() => import("./pages/RegistrationPage"));
 export const MarksEntry = lazyPage(() => import("./pages/teacher/MarksEntry"));
 export const LeaveOut = lazyPage(() => import("./pages/LeaveOut"));

@@ -231,6 +231,9 @@ function AdminEAssessmentsPage() {
   const [splitFor, setSplitFor] = useState(null); // { assessmentId } — manual split marking window
   const [subSearch, setSubSearch] = useState(""); // submissions: individual records only render once something is searched
   const [statusFilter,  setStatusFilter]  = useState("");
+  // Main examinations live in the Examinations module. Their papers are e-assessments too
+  // (questions, marking, release), so they can still be shown here on request.
+  const [kindFilter,    setKindFilter]    = useState("single"); // single | exam | all
   const [markFilter,    setMarkFilter]    = useState(""); // submissions tab: "" | awaiting | marked | auto | released
   const [toast,         setToast]         = useState(null);
   const [bulkMenu,      setBulkMenu]      = useState(false);
@@ -376,9 +379,8 @@ function AdminEAssessmentsPage() {
     return ids.map(Number).filter(Boolean);
   };
 
-  // Classes are named like "DTE1A".."DTE1Z" for Year 1, "DTE2A".."DTE2Z"
-  // for Year 2, etc. — the year of study is always the first digit in
-  // the class name. Students.yearOfStudy already uses this same 1/2/3
+  // The year of study is the first digit in the class name
+  // ("Form 2 East", "Y1A", "3B"…). Students.yearOfStudy already uses this same 1/2/3
   // scale, which is what actually decides who gets notified (see
   // toggleEAssessmentActive on the backend) — this parse is only used
   // here on the frontend to group classes for the picker.
@@ -388,7 +390,8 @@ function AdminEAssessmentsPage() {
   };
 
   const classesByYear = useMemo(() => {
-    const map = { 1: [], 2: [], 3: [] };
+    // Years 1–8 (School Settings → final year can be up to 8); only years that have classes show.
+    const map = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [], 8: [] };
     for (const c of classes) {
       const y = parseClassYear(c.class_name || c.name);
       if (map[y]) map[y].push(c);
@@ -1410,8 +1413,10 @@ function AdminEAssessmentsPage() {
       const ok  = String(a.title || "").toLowerCase().includes(txt) ||
                   String(a.subject || "").toLowerCase().includes(txt);
       const st  = !statusFilter || String(a.status || "").toLowerCase() === statusFilter;
-      return ok && st;
-    }), [list, search, statusFilter]);
+      const kd  = kindFilter === "all" || (kindFilter === "exam" ? !!a.main_exam_id : !a.main_exam_id);
+      return ok && st && kd;
+    }), [list, search, statusFilter, kindFilter]);
+  const examPaperCount = useMemo(() => list.filter((a) => a.main_exam_id).length, [list]);
 
   const submissionsBySubject = useMemo(() => {
     const map = {};
@@ -1423,12 +1428,15 @@ function AdminEAssessmentsPage() {
     return map;
   }, [submissions]);
 
-  const stats = useMemo(() => ({
-    total:    list.length,
-    approved: list.filter((x) => String(x.status || "").toLowerCase() === "approved").length,
-    pending:  list.filter((x) => String(x.status || "").toLowerCase() === "pending").length,
-    rejected: list.filter((x) => String(x.status || "").toLowerCase() === "rejected").length,
-  }), [list]);
+  const stats = useMemo(() => {
+    const kinded = list.filter((x) => kindFilter === "all" || (kindFilter === "exam" ? !!x.main_exam_id : !x.main_exam_id));
+    return {
+      total:    kinded.length,
+      approved: kinded.filter((x) => String(x.status || "").toLowerCase() === "approved").length,
+      pending:  kinded.filter((x) => String(x.status || "").toLowerCase() === "pending").length,
+      rejected: kinded.filter((x) => String(x.status || "").toLowerCase() === "rejected").length,
+    };
+  }, [list, kindFilter]);
 
   const subStats = useMemo(() => ({
     total:      submissions.length,
@@ -1479,7 +1487,6 @@ function AdminEAssessmentsPage() {
         desc="Assessments, submissions, the marking workflow and mark release."
         actions={
           <>
-            <Button Icon={IconClipboardList} onClick={() => navigate("/main-exams")}>Main examinations</Button>
             <Button Icon={IconAward} onClick={() => setReportCardOpen(true)}>Report card marks</Button>
             <Button Icon={IconClipboardList} onClick={() => setReportFormOpen(true)}>Report form subjects</Button>
             <Button Icon={IconUserPlus} onClick={() => setAssignOpen(true)}>Assign teacher</Button>
@@ -1539,6 +1546,12 @@ function AdminEAssessmentsPage() {
               <option value="pending">Pending</option>
               <option value="approved">Approved</option>
               <option value="rejected">Rejected</option>
+            </select>
+
+            <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} style={sx.select} aria-label="Assessment type">
+              <option value="single">Standalone assessments</option>
+              <option value="exam">Main examination papers ({examPaperCount})</option>
+              <option value="all">All</option>
             </select>
 
             <div style={{ position: "relative" }}>
@@ -1675,7 +1688,9 @@ function AdminEAssessmentsPage() {
             )}
           />
           {filtered.length === 0 ? (
-            <EmptyState icon={<IconInbox size={26} />} text="No assessments match your filters." />
+            <EmptyState icon={<IconInbox size={26} />} text={kindFilter === "single" && examPaperCount > 0 && list.length === examPaperCount
+              ? "Every assessment here is a main examination paper. Main examinations are managed under Examinations → Main examinations; choose “Main examination papers” above to set questions or mark a paper."
+              : "No assessments match your filters."} />
           ) : (
             <div style={sx.cardGrid}>
               {filtered.map((a) => (
@@ -1703,6 +1718,7 @@ function AdminEAssessmentsPage() {
                   onEdit={() => openEditModal(a)}
                   onDelete={() => deleteAssessments([a.id])}
                   onAddQuestions={() => navigate(`/admin-e-assessments/${a.id}/questions`)}
+                  onOpenExam={a.main_exam_id ? () => navigate(`/main-exams/${a.main_exam_id}`) : undefined}
                 />
               ))}
             </div>
@@ -2900,7 +2916,7 @@ function ThemeToggle({ theme, onToggle }) {
 /* ═══════════════════════════════════════════════════════════
    ASSESSMENT CARD
 ═══════════════════════════════════════════════════════════ */
-function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onToggleDesktop, onToggleMusic, onToggleArt, onToggleWritingAid, onToggleSecurity, onSaveSeb, onUploadSebConfig, onRemoveSebConfig, onStats, onAttendance, attendanceBusy, onEdit, onDelete, onAddQuestions }) {
+function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onToggleDesktop, onToggleMusic, onToggleArt, onToggleWritingAid, onToggleSecurity, onSaveSeb, onUploadSebConfig, onRemoveSebConfig, onStats, onAttendance, attendanceBusy, onEdit, onDelete, onAddQuestions, onOpenExam }) {
   const [sebKeysDraft, setSebKeysDraft] = React.useState(a.seb_keys || "");
   const [sebSaving, setSebSaving] = React.useState(false);
   const sebKeysDirty = (sebKeysDraft || "").trim() !== (a.seb_keys || "").trim();
@@ -2926,6 +2942,12 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
             {a.title}
           </p>
           <p style={{ margin: 0, fontSize: 12, color: C.textSec }}>{a.subject}</p>
+          {onOpenExam && (
+            <button type="button" onClick={onOpenExam} title="Open this examination in Examinations → Main examinations"
+              style={{ marginTop: 6, padding: "2px 8px", borderRadius: 999, border: `1px solid ${C.border}`, background: "transparent", color: C.textSec, fontSize: 11, cursor: "pointer", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              Main exam paper · {a.main_exam_name || "examination"}
+            </button>
+          )}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginLeft: 10 }}>
           <StatusBadge status={a.status} />
@@ -5446,9 +5468,8 @@ function SubjectMultiSelect({ value, onChange, subjects }) {
 
 /* ═══════════════════════════════════════════════════════════
    ASSESSMENT TARGET SELECT — Create/Edit Assessment's class
-   picker. Classes are named "DTE1A".."DTE1Z" for Year 1,
-   "DTE2A".."DTE2Z" for Year 2, etc., so they're grouped here by
-   the year number in their name. Checking "Year 1" selects every
+   picker. Classes are grouped here by the first digit in their
+   name ("Form 2 East" → Year 2). Checking "Year 1" selects every
    class in that year as ONE target — the assessment ends up
    covering the whole year (via year_of_study) instead of needing
    a separate copy per class, which is what made "All Classes"
@@ -5464,7 +5485,7 @@ function SubjectMultiSelect({ value, onChange, subjects }) {
 function AssessmentTargetSelect({ value, onChange, classes, classesByYear }) {
   const C = useC();
 
-  const yearsWithClasses = [1, 2, 3].filter((y) => classesByYear[y]?.length);
+  const yearsWithClasses = Object.keys(classesByYear).map(Number).sort((a, b) => a - b).filter((y) => classesByYear[y]?.length);
   const allYearTokens = yearsWithClasses.map((y) => `year:${y}`);
   const isAllYears = allYearTokens.length > 0 && allYearTokens.every((t) => value.includes(t));
 
@@ -5516,7 +5537,7 @@ function AssessmentTargetSelect({ value, onChange, classes, classesByYear }) {
       {!classes.length && <span style={{ display: "block", padding: "6px 13px 10px", fontSize: 13, color: C.textMuted }}>No classes found</span>}
       {classes.map((c) => {
         const id = String(c.id || c.class_id);
-        const year = [1, 2, 3].find((y) => (classesByYear[y] || []).some((cy) => String(cy.id || cy.class_id) === id));
+        const year = yearsWithClasses.find((y) => (classesByYear[y] || []).some((cy) => String(cy.id || cy.class_id) === id));
         const lockedByYear = year != null && value.includes(`year:${year}`);
         const checked = lockedByYear || value.includes(id);
         return (

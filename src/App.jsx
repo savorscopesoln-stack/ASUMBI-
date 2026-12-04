@@ -8,6 +8,7 @@ import {
 } from "react-router-dom";
 import { getDefaultRoute, hasPage } from "./permissions";
 import useSessionTimeout from "./hooks/useSessionTimeout";
+import useFreshDataRemount from "./hooks/useFreshDataRemount";
 import {
   Dashboard,
   InstitutionWallet,
@@ -56,7 +57,9 @@ import {
   AdminPasswordReset,
   ProfileChangeRequests,
   Reports,
+  ReportCentre,
   Graduation,
+  Ranks,
   RegistrationPage,
   MarksEntry,
   LeaveOut,
@@ -113,6 +116,8 @@ import {
   AllQuestionsMarking,
   TeacherPracticum,
   TeacherMarkingLeaderboard,
+  ExamRoom,
+  Invigilation,
 } from "./lazyPages";
 import PageFallback from "./components/PageFallback";
 import PrefetchManager from "./components/PrefetchManager";
@@ -152,7 +157,6 @@ import TrialBanner from "./components/TrialBanner";
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
 const AttendanceCheckin = React.lazy(() => import("./pages/AttendanceCheckin"));
-const Invigilation = React.lazy(() => import("./pages/Invigilation"));
 const TeacherAttendanceCheckin = React.lazy(() => import("./pages/teacher/TeacherAttendanceCheckin"));
 const StudentAttendance = React.lazy(() => import("./pages/Student/StudentAttendance"));
 
@@ -202,9 +206,10 @@ const ADMIN_PORTAL_ROLES = ["admin", "sub_admin", "sub_admin_2", "module_admin"]
 const ProtectedRoute = ({
   children,
   allowedRoles = [],
-  page, // page key from permissions.js — only enforced for sub_admin
+  page, // page key from permissions.js — only enforced for sub_admin; an array means "any one of these"
 }) => {
   const user = getUser();
+  const pageKeys = Array.isArray(page) ? page : page ? [page] : [];
   // Pages Doravo Finance switched off for this institution: blocked for every admin tier, even by URL.
   const { loaded: pageAccessLoaded, isAdminPageOff, isAdminPageNotInPlan } = useTenantPageAccess();
 
@@ -273,11 +278,11 @@ const ProtectedRoute = ({
     );
   }
 
-  if (page && ADMIN_PORTAL_ROLES.includes(role)) {
+  if (pageKeys.length && ADMIN_PORTAL_ROLES.includes(role)) {
     if (!pageAccessLoaded) return <p role="status" style={{ padding: 24 }}>Loading…</p>; // wait for the list so a switched-off page never flashes (the hook fails open after a few seconds)
     // M6: a module the school has not licensed shows the full "Not in your plan" page; a page Finance switched off goes home.
-    if (isAdminPageNotInPlan(page)) return <NotInPlanPage portal="admin" pageKey={page} />;
-    if (isAdminPageOff(page)) return <Navigate to="/dashboard" replace />;
+    if (pageKeys.every((k) => isAdminPageNotInPlan(k))) return <NotInPlanPage portal="admin" pageKey={pageKeys[0]} />;
+    if (pageKeys.every((k) => isAdminPageOff(k) || isAdminPageNotInPlan(k))) return <Navigate to="/dashboard" replace />;
   }
 
   // A sub_admin (either tier) or module_admin only gets in if this
@@ -285,8 +290,8 @@ const ProtectedRoute = ({
   // always returns true for it.
   if (
     (role === ROLES.SUB_ADMIN || role === ROLES.SUB_ADMIN_2 || role === ROLES.MODULE_ADMIN) &&
-    page &&
-    !hasPage(user, page)
+    pageKeys.length &&
+    !pageKeys.some((k) => hasPage(user, k))
   ) {
     return (
       <Navigate
@@ -394,6 +399,8 @@ export default function App() {
   // Global: 5-minute inactivity logout + 24-hour absolute session
   // limit, enforced for every logged-in user across every route.
   useSessionTimeout();
+  // Last-seen lists / settings shown while the server was slow: remount once when fresher data arrives.
+  const freshKey = useFreshDataRemount();
 
   return (
     <>
@@ -403,7 +410,7 @@ export default function App() {
     <BiometricPrompt />
     <PrefetchManager />
     <Suspense fallback={<PageFallback />}>
-    <Routes>
+    <Routes key={freshKey}>
 
       {/* ROOT — the marketing landing page for anyone not logged in yet.
           Logged-in users are bounced straight to their own dashboard
@@ -715,6 +722,19 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+
+      {/* Report centre: every downloadable report; each card checks its own page, so any page that owns reports opens it. */}
+      <Route
+        path="/report-centre"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page={["Reports", "E-Assessments", "Students", "Teachers", "Fees", "AttendanceReport", "Gate", "Leave-out", "Meals", "Graduation", "Student Council"]}
+          >
+            <ReportCentre />
+          </ProtectedRoute>
+        }
+      />
  <Route
         path="/graduation"
         element={
@@ -723,6 +743,17 @@ export default function App() {
             page="Graduation"
           >
             <Graduation />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/ranks"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page={["Teachers", "Students"]}
+          >
+            <Ranks />
           </ProtectedRoute>
         }
       />
@@ -820,6 +851,15 @@ export default function App() {
             page="Invigilator"
           >
             <Invigilation />
+          </ProtectedRoute>
+        }
+      />
+      {/* Exam room: every staff account may open it; the API shows only the rooms the person invigilates. */}
+      <Route
+        path="/exam-room"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}>
+            <ExamRoom />
           </ProtectedRoute>
         }
       />
@@ -1162,6 +1202,7 @@ export default function App() {
           path="marking-leaderboard"
           element={<ExamThemeScope><TeacherMarkingLeaderboard /></ExamThemeScope>}
         />
+        <Route path="exam-room" element={<ExamRoom />} />
         <Route
   path="/teacher/e-assessments/:id/all-questions-marking"
   element={<ExamThemeScope><AllQuestionsMarking /></ExamThemeScope>}

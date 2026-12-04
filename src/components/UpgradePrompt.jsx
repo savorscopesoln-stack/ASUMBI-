@@ -24,7 +24,7 @@ export const isModuleNotLicensed = (err) =>
 /* Names match backend utils/moduleRegistry.js (labels) and the add-ons sold separately. */
 const MODULE_NAMES = {
   lms: "The Learning Management System", exams: "Examinations", attendance: "Attendance", fees: "Fees & Finance",
-  boarding: "Boarding & Welfare", council: "Student Council", practicum: "Practicum", website: "The School Website",
+  boarding: "Boarding & Welfare", council: "Voting (student elections)", practicum: "Practicum", website: "The School Website",
 };
 const FLAG_NAMES = { exams_ai: "AI Marking", exams_offline: "Secure Offline Exams and Invigilation" };
 

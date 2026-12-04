@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import API, { resolvePhotoUrl } from "../../api";
 import {
-  Vote, FileText, CheckCircle2, ChevronRight, Award, Landmark, AlertTriangle, Info, Send,
+  Vote, FileText, CheckCircle2, ChevronRight, Award, Landmark, AlertTriangle, Info, Send, Radio, ShieldBan,
 } from "lucide-react";
 import {
   Screen, PageHeader, Panel, Tabs, Badge, Button, EmptyState, Toast, PageOverlay, ProgressBar,
@@ -49,6 +49,13 @@ const SCP_CSS = `
 .scp-res-rank { font-size: 12.5px; color: var(--text-muted); text-align: center; font-variant-numeric: tabular-nums; }
 .scp-res-name { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; margin-bottom: 6px; }
 .scp-res-count { font-size: 12px; color: var(--text-muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.scp-live { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.scp-live-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.scp-live-turnout { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.scp-live-turnout b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.scp-live-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(60px, 1fr) 74px; gap: 10px; align-items: center; font-size: 13px; padding: 3px 0; }
+.scp-barred { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--danger-tint, var(--primary-tint)); }
+.scp-barred ul { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; }
 .scp-me { display: flex; gap: 14px; align-items: center; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 18px; }
 `;
 
@@ -89,7 +96,7 @@ export default function StudentCouncilPortal() {
     <Screen>
       <style>{SCP_CSS}</style>
       <Toast toast={toast} />
-      <PageHeader title="Student council" desc="Elections, applications and voting." Icon={Vote} />
+      <PageHeader title="Voting" desc="Elections, applications, your ballot and results." Icon={Vote} />
 
       <Tabs
         tabs={TABS.map((t) => ({ ...t, count: counts[t.key] || undefined }))}
@@ -173,8 +180,8 @@ function ElectionsList({ elections }) {
       const res = await API.get(`/student-council/student/elections/${e.id}/results`);
       setResultsById((prev) => ({ ...prev, [e.id]: res.data }));
     } catch (err) {
-      console.log(err);
-      setErrorId(e.id);
+      if (err?.response?.status === 403) setResultsById((prev) => ({ ...prev, [e.id]: { blocked: err.response.data?.message || "You are not allowed to view these results." } }));
+      else setErrorId(e.id);
     } finally {
       setLoadingId(null);
     }
@@ -206,6 +213,8 @@ function ElectionsList({ elections }) {
                   <p className="dc-muted" style={{ margin: 0, fontSize: 13 }}>Loading results…</p>
                 ) : errorId === e.id ? (
                   <div className="dc-inline" style={{ marginTop: 0 }} data-tone="danger">Results could not be loaded. Try again shortly.</div>
+                ) : resultsById[e.id]?.blocked ? (
+                  <div className="dc-inline" style={{ marginTop: 0 }} data-tone="warning">{resultsById[e.id].blocked}</div>
                 ) : resultsById[e.id] ? (
                   <div style={{ borderTop: "1px solid var(--border)", paddingTop: 14, marginTop: 4 }}>
                     <ResultsView results={resultsById[e.id]} />
@@ -378,17 +387,22 @@ function VotePanel({ elections, showToast, refreshElections }) {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [results, setResults] = useState(null);
+  const [resultsBlocked, setResultsBlocked] = useState("");
 
   const load = useCallback(async (id) => {
     if (!id) return;
     setLoading(true);
+    setResultsBlocked("");
     try {
       const statusRes = await API.get(`/student-council/student/elections/${id}/vote-status`);
       setVoteStatus(statusRes.data);
 
       const election = elections.find((e) => e.id === Number(id));
       if (election?.status === "RESULTS") {
-        const resultsRes = await API.get(`/student-council/student/elections/${id}/results`).catch(() => null);
+        const resultsRes = await API.get(`/student-council/student/elections/${id}/results`).catch((err) => {
+          if (err?.response?.status === 403) setResultsBlocked(err.response.data?.message || "You are not allowed to view these results.");
+          return null;
+        });
         setResults(resultsRes?.data || null);
       } else {
         setResults(null);
@@ -465,6 +479,17 @@ function VotePanel({ elections, showToast, refreshElections }) {
     );
   } else if (results) {
     body = <ResultsView results={results} />;
+  } else if (resultsBlocked) {
+    body = <div className="dc-inline" data-tone="warning" style={{ marginTop: 0 }}>{resultsBlocked}</div>;
+  } else if (ballot && ballot.eligibility && !ballot.eligibility.canVote) {
+    const why = (ballot.eligibility.reasons || []).filter((r) => r.vote);
+    body = (
+      <div className="scp-barred" role="alert">
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}><ShieldBan size={16} />You cannot vote in this election</div>
+        {why.length > 0 && <ul>{why.map((r) => <li key={r.text}>{r.text}</li>)}</ul>}
+        <div className="dc-muted" style={{ fontSize: 12.5 }}>If you think this is a mistake, speak to the election officer before voting closes.</div>
+      </div>
+    );
   } else if (!ballot) {
     body = <EmptyState Icon={AlertTriangle} title="Ballot not available" hint="The ballot for this election is not available right now." />;
   } else {
@@ -540,6 +565,9 @@ function VotePanel({ elections, showToast, refreshElections }) {
         actions={picker}
       >
         {body}
+        {election && ["VOTING_OPEN", "VOTING_CLOSED"].includes(election.status) && !loading && (
+          <StudentLiveView electionId={election.id} live={election.status === "VOTING_OPEN"} />
+        )}
       </Panel>
 
       {confirming && ballot && (
@@ -567,6 +595,57 @@ function VotePanel({ elections, showToast, refreshElections }) {
         </PageOverlay>
       )}
     </>
+  );
+}
+
+/* What the election officer chose to show while voting is open:
+   nothing, turnout only, or live counts. Barred students get the reason. */
+function StudentLiveView({ electionId, live }) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let alive = true; let timer;
+    const load = () => API.get(`/student-council/student/elections/${electionId}/live`)
+      .then((r) => { if (alive) setData(r.data); })
+      .catch((err) => { if (alive) setData(err?.response?.data?.show ? err.response.data : { show: "none", message: err?.response?.data?.message || "The live count is not available." }); });
+    load();
+    if (live) timer = setInterval(load, 8000);
+    return () => { alive = false; if (timer) clearInterval(timer); };
+  }, [electionId, live]);
+
+  if (!data) return null;
+  if (data.show === "none") {
+    if (data.why === "not_started") return null;
+    return (
+      <div className="scp-live">
+        <div className="dc-inline" data-tone={data.why === "barred" ? "warning" : "info"} style={{ marginTop: 0 }}>
+          {data.message}
+          {data.why === "barred" && data.reasons?.length > 0 && <> Reason: {data.reasons.map((r) => r.text).join("; ")}.</>}
+        </div>
+      </div>
+    );
+  }
+  const t = data.turnout || {};
+  return (
+    <div className="scp-live">
+      <div className="scp-live-head">
+        <div className="scp-post-title" style={{ display: "flex", alignItems: "center", gap: 6 }}><Radio size={15} />{live ? "Live" : "Count before results are published"}</div>
+        {data.at && <span className="dc-muted" style={{ fontSize: 12 }}>Updated {new Date(data.at).toLocaleTimeString()}</span>}
+      </div>
+      <div className="scp-live-turnout"><b>{t.pct ?? 0}%</b><span className="dc-muted" style={{ fontSize: 13 }}>turnout · {t.voted ?? 0} of {t.registered ?? 0} have voted</span></div>
+      <ProgressBar value={t.pct || 0} max={100} height={6} />
+      {data.show === "counts" && (data.posts || []).map((p) => (
+        <div key={p.postId} style={{ marginTop: 14 }}>
+          <div className="scp-res-head" style={{ marginBottom: 4 }}><span className="scp-post-title">{p.title}</span><span className="dc-muted" style={{ fontSize: 12 }}>{p.total} vote{p.total === 1 ? "" : "s"}</span></div>
+          {p.candidates.map((c) => (
+            <div key={c.candidateId} className="scp-live-row">
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}{c.leading && <Badge tone="success" style={{ marginLeft: 6 }}>Leading</Badge>}</span>
+              <ProgressBar value={c.pct} max={100} tone={c.leading ? "success" : undefined} height={6} />
+              <span className="dc-num" style={{ textAlign: "right", fontSize: 12.5 }}>{c.votes} · {c.pct}%</span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
   );
 }
 

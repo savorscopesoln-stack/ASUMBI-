@@ -14,7 +14,9 @@ import {
    Routes did NOT change, so every old link and bookmark still works.
 
    module: the licensed module the hub belongs to (backend utils/moduleRegistry.js); "core" = always included.
-   Admin tabs: page = permission key (utils/pages.js), fullAdmin = admin / module_admin only.
+   Admin tabs: page = permission key (utils/pages.js), fullAdmin = admin / module_admin only,
+     anyStaff = every admin-portal account (page is then only used for the Finance / plan locks).
+     alsoPage = a second permission key that also shows the tab (either one is enough).
    Student / teacher tabs: path = the portal route (also the Portal Pages key).
 ========================================================================= */
 
@@ -34,6 +36,7 @@ export const ADMIN_HUBS = [
     ] },
     { id: "staff", label: "Staff & Users", Icon: UserRound, module: "core", tabs: [
       { label: "Teachers", page: "Teachers", route: "/teachers" },
+      { label: "Ranks", page: "Teachers", alsoPage: "Students", route: "/ranks" },
       { label: "Users", page: "Users", route: "/users" },
       { label: "Password reset", page: "Password Reset", route: "/password-reset" },
     ] },
@@ -41,11 +44,14 @@ export const ADMIN_HUBS = [
   { group: "Modules", hubs: [
     { id: "academics", label: "Academics", Icon: FolderOpen, module: "core", tabs: [
       { label: "Reports", page: "Reports", route: "/reports" },
+      { label: "Report centre", page: "Reports", route: "/report-centre" },
     ] },
     { id: "exams", label: "Examinations", Icon: MonitorCheck, module: "exams", tabs: [
       { label: "E-Assessments", page: "E-Assessments", route: "/e-assessments" },
       { label: "Main examinations", page: "E-Assessments", route: "/main-exams" },
       { label: "Invigilation", page: "Invigilator", route: "/invigilation" },
+      // anyStaff: every staff account sees it (an invigilator need not have the Invigilation page); the API shows only their rooms.
+      { label: "Exam room", page: "Invigilator", anyStaff: true, route: "/exam-room" },
       { label: "Examination wallet", page: "Wallet", route: "/wallet" },
     ] },
     { id: "lms", label: "Learning (LMS)", Icon: BookOpen, module: "lms", tabs: [
@@ -64,8 +70,8 @@ export const ADMIN_HUBS = [
       { label: "Meals", page: "Meals", route: "/meals" },
       { label: "Kitchen", page: "Kitchen", route: "/kitchen" },
     ] },
-    { id: "council", label: "Student Council", Icon: Vote, module: "council", tabs: [
-      { label: "Student Council", page: "Student Council", route: "/student-council" },
+    { id: "council", label: "Voting", Icon: Vote, module: "council", tabs: [
+      { label: "Voting", page: "Student Council", route: "/student-council" },
     ] },
     { id: "practicum", label: "Practicum", Icon: FlaskConical, module: "practicum", tabs: [
       { label: "Practicum", page: "Practicum", route: "/practicum" },
@@ -108,7 +114,7 @@ export const STUDENT_HUBS = [
       { label: "Meals & dining", path: "/student/meals" },
       { label: "Leave requests", path: "/student/leave" },
     ] },
-    { id: "s-council", label: "Student Council", Icon: Vote, module: "council", tabs: [{ label: "Student Council", path: "/student/council" }] },
+    { id: "s-council", label: "Voting", Icon: Vote, module: "council", tabs: [{ label: "Voting", path: "/student/council" }] },
     { id: "s-profile", label: "Profile", Icon: UserRound, module: "core", badge: "notifications", tabs: [
       { label: "Profile", path: "/student/profile" },
       { label: "Notifications", path: "/student/notifications" },
@@ -127,6 +133,7 @@ export const TEACHER_HUBS = [
     { id: "t-exams", label: "Examinations", Icon: MonitorCheck, module: "exams", tabs: [
       { label: "E-Assessments", path: "/teacher/e-assessments" },
       { label: "Marking board", path: "/teacher/marking-leaderboard" },
+      { label: "Exam room", path: "/teacher/exam-room" },
     ] },
     { id: "t-courses", label: "Courses", Icon: BookOpen, module: "lms", tabs: [{ label: "Courses", path: "/teacher/courses" }] },
     { id: "t-attendance", label: "Attendance", Icon: CalendarCheck, module: "attendance", tabs: [

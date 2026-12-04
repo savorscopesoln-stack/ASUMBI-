@@ -23,7 +23,7 @@ export const PAGES = [
   { key: "Reports",          label: "Reports",             route: "/reports" },
   { key: "Graduation",       label: "Graduation",         route: "/graduation" },
   { key: "Notifications",    label: "Notifications",      route: "/notifications" },
-  { key: "Student Council",  label: "Student Council",    route: "/student-council" },
+  { key: "Student Council",  label: "Voting",    route: "/student-council" },
   { key: "Gate",             label: "Gate",                route: "/gate" },
   { key: "Kitchen",          label: "Kitchen",             route: "/kitchen" },
   { key: "Profile Change Requests", label: "Profile Change Requests", route: "/profile-change-requests" },

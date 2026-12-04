@@ -18,7 +18,9 @@ export default function useHubAccess(portal) {
   const canSee = useCallback((tab) => {
     if (portal === "admin") {
       if (tab.fullAdmin) return FULL_ADMIN.includes(role);
-      return hasPage(user, tab.page) && !admin.isAdminPageOff(tab.page);
+      if (tab.anyStaff) return !admin.isAdminPageOff(tab.page) && !admin.isAdminPageNotInPlan?.(tab.page);
+      // alsoPage: a second page key that also opens the tab (e.g. Ranks: Teachers or Students).
+      return [tab.page, tab.alsoPage].filter(Boolean).some((k) => hasPage(user, k) && !admin.isAdminPageOff(k));
     }
     return portalAccess.isEnabled(tab.path);
   }, [portal, role, user, admin, portalAccess]);

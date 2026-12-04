@@ -3,7 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import API from "../api";
 import { useTheme } from "../context/ThemeContext";
 import {
-  ArrowLeft, Plus, RefreshCw, CalendarRange, Users, BookOpenCheck,
+  Plus, RefreshCw, CalendarRange, Users, BookOpenCheck,
   CheckCircle2, ClipboardCheck, GraduationCap, Wallet, AlertTriangle, Send, Link2, X, Search,
 } from "lucide-react";
 import SendReportLinksModal from "../components/mainExams/SendReportLinksModal";
@@ -390,7 +390,6 @@ export default function MainExaminations() {
         desc="Scheduled examination events. Each one groups several subject papers that open and close automatically."
         actions={
           <>
-            <Button Icon={ArrowLeft} onClick={() => navigate("/e-assessments")}>E-Assessments</Button>
             <Button variant="primary" Icon={Plus} disabled={!!createBlockedReason} onClick={openCreate} title={createBlockedReason || undefined}>
               New examination
             </Button>

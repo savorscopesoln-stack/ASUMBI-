@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import API, { resolveFileUrl } from "../api";
 import useSchoolSettings from "../hooks/useSchoolSettings";
-import { GraduationCap, Printer, Search, Users, CheckSquare, Layers, ChevronLeft, ChevronRight, AlertTriangle } from "lucide-react";
+import { GraduationCap, Printer, Search, Users, CheckSquare, Layers, ChevronLeft, ChevronRight, AlertTriangle, CalendarCheck } from "lucide-react";
 import {
-  Screen, PageHeader, MetricStrip, Panel, Button, Badge, EmptyState, Skeleton, ProgressBar, Toast,
+  Screen, PageHeader, MetricStrip, Panel, Button, EmptyState, Skeleton, ProgressBar, Toast, Tabs, ConfirmProvider, useConfirm,
 } from "../components/dashboard/DashboardKit";
+import CeremonyWorkspace from "../components/graduation/CeremonyWorkspace";
 
 const PAGE_SIZE = 20;
 const idOf = (g) => g.id ?? g._id;
@@ -21,8 +22,17 @@ const LETTER_CSS = `
   .footer { margin-top: 40px; text-align: right; }
 `;
 
+/* Students → Graduation
+     Ceremonies  prospective graduates, requirements, clearance, gowns, tentative and final lists
+     Graduates   graduate records and completion letters (unchanged) */
 export default function Graduation() {
+  return <ConfirmProvider><GraduationInner /></ConfirmProvider>;
+}
+
+function GraduationInner() {
   const { settings: school, getOfficial } = useSchoolSettings();
+  const askConfirm = useConfirm();
+  const [view, setView] = useState("ceremonies");
 
   const [graduated, setGraduated] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -34,10 +44,10 @@ export default function Graduation() {
   const [yearFilter, setYearFilter] = useState([]);
   const [toast, setToast] = useState(null);
 
-  const notify = (msg, type = "success") => {
+  const notify = useCallback((msg, type = "success") => {
     setToast({ msg, type, id: Date.now() });
     setTimeout(() => setToast(null), 3200);
-  };
+  }, []);
 
   const fetchGraduated = async () => {
     try {
@@ -140,13 +150,25 @@ export default function Graduation() {
       <PageHeader
         title="Graduation"
         Icon={GraduationCap}
-        desc="Graduate records and completion letters."
-        actions={
+        desc="Prospective graduates, requirements, clearance and gowns, the tentative and final lists, graduate records and completion letters."
+        actions={view === "graduates" ? (
           <Button variant="primary" Icon={Printer} onClick={() => printLetters(selected)} disabled={!selected.length}>
             Print letters{selected.length ? ` (${selected.length})` : ""}
           </Button>
-        }
+        ) : null}
       />
+
+      <Tabs value={view} onChange={setView} tabs={[
+        { key: "ceremonies", label: "Ceremonies", Icon: CalendarCheck },
+        { key: "graduates", label: "Graduates", Icon: GraduationCap, count: graduated.length || undefined },
+      ]} />
+      <div style={{ height: 16 }} />
+
+      {view === "ceremonies" && (
+        <CeremonyWorkspace notify={notify} askConfirm={askConfirm} school={school} onCompleted={fetchGraduated} />
+      )}
+
+      {view === "graduates" && (<>
 
       {error && (
         <div className="dc-alert" role="alert">
@@ -267,6 +289,7 @@ export default function Graduation() {
           )}
         </Panel>
       </div>
+      </>)}
     </Screen>
   );
 }

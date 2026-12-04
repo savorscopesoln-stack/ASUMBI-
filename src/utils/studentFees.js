@@ -114,7 +114,7 @@ export const FEATURE_LABELS = {
   lms: "Online learning",
   meals: "Meal card",
   leave: "Leave-out requests",
-  council: "Student council voting",
+  council: "Voting",
   practicum: "Practicum",
 };
 

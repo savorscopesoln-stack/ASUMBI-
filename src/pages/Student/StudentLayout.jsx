@@ -5,6 +5,7 @@ import PageFallback from "../../components/PageFallback";
 import FeeLockGate from "../../components/fees/FeeLockGate";
 import { prefetchRoute } from "../../utils/routePrefetch";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
+import { clearApiCache } from "../../api";
 import useUnreadNotifications from "../../hooks/useUnreadNotifications";
 import {
   LayoutDashboard, UserRound, Bell, BarChart3, FileText, MonitorCheck,
@@ -50,7 +51,7 @@ export const NAV_GROUPS = [
       { name: "Fees & Finance",  path: "/student/fees",              Icon: Wallet },
       { name: "Meals & Dining",  path: "/student/meals",             Icon: Utensils },
       { name: "Leave Requests",  path: "/student/leave",             Icon: DoorOpen },
-      { name: "Student Council", path: "/student/council",           Icon: Vote },
+      { name: "Voting",          path: "/student/council",           Icon: Vote },
     ],
   },
 ];
@@ -92,6 +93,7 @@ export default function StudentLayout() {
 
   const logout = () => {
     wipeOfflineDeviceData();
+    clearApiCache();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     window.location.href = "/login";
