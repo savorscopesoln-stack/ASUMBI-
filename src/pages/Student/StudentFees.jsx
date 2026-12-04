@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import API from "../../api";
 import BrandLogo, { brandKeyFor } from "../../components/fees/BrandLogo";
+import StudentFeeStructures from "../../components/fees/StudentFeeStructures";
 import { banner } from "../../utils/paymentBrands";
 import {
   Screen, PageHeader, Panel, MetricStrip, Button, Badge, Tabs, EmptyState, Skeleton, Toast,
@@ -424,6 +425,8 @@ export default function StudentFees() {
             <Button size="sm" onClick={() => load({ quiet: true })}>Check again</Button>
           </div>
         )}
+
+        <StudentFeeStructures onError={(m) => showToast(m, "error")} />
 
         <Panel
           title="Statement"

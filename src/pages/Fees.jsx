@@ -4,12 +4,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
-  Wallet, LayoutDashboard, Users, FilePlus2, Receipt, Upload, Lock, Landmark, History,
+  Wallet, LayoutDashboard, Users, FilePlus2, Receipt, Upload, Lock, Landmark, History, FileSpreadsheet,
 } from "lucide-react";
 import { Screen, PageHeader, Tabs, Toast, ConfirmProvider } from "../components/dashboard/DashboardKit";
 import FeesOverview from "./fees/FeesOverview";
 import FeesStudents from "./fees/FeesStudents";
 import FeesBilling from "./fees/FeesBilling";
+import FeesStructure from "./fees/FeesStructure";
 import FeesPayments from "./fees/FeesPayments";
 import FeesImport from "./fees/FeesImport";
 import FeesLocks from "./fees/FeesLocks";
@@ -19,6 +20,7 @@ import FeesAudit from "./fees/FeesAudit";
 const TABS = [
   { key: "overview", label: "Overview", Icon: LayoutDashboard, C: FeesOverview },
   { key: "students", label: "Balances", Icon: Users, C: FeesStudents },
+  { key: "structure", label: "Fee structure", Icon: FileSpreadsheet, C: FeesStructure },
   { key: "billing", label: "Billing", Icon: FilePlus2, C: FeesBilling },
   { key: "payments", label: "Payments", Icon: Receipt, C: FeesPayments },
   { key: "import", label: "Bank statements", Icon: Upload, C: FeesImport },
@@ -50,7 +52,7 @@ export default function Fees() {
     <ConfirmProvider>
       <Screen>
         <Toast toast={toast} />
-        <PageHeader title="Fees" Icon={Wallet} desc="Bill students, receive payments from M-Pesa and any Kenyan bank, and pause features for overdue accounts." />
+        <PageHeader title="Fees" Icon={Wallet} desc="Publish fee structures, bill students, receive payments from M-Pesa and any Kenyan bank, and pause features for overdue accounts." />
         <Tabs tabs={tabs} value={tab} onChange={(k) => go(k)} />
         <div style={{ marginTop: 20 }}>
           <Current notify={notify} go={go} params={params} onUnmatched={setUnmatched} />

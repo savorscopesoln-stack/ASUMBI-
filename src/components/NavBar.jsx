@@ -25,7 +25,7 @@ const hasToken = () => !!localStorage.getItem("token");
 export const NAVBAR_HEIGHT = 46;
 
 const HIDDEN_EXACT = new Set(["/", "/login", "/register", "/unauthorized", "/report-download", "/force-password-change", "/complete-profile"]);
-const HIDDEN_PREFIX = ["/take-assessment", "/r/", "/t/", "/g/", "/verify/"];
+const HIDDEN_PREFIX = ["/take-assessment", "/r/", "/t/", "/g/", "/verify/", "/f/"];
 
 const isHiddenRoute = (path) => HIDDEN_EXACT.has(path) || HIDDEN_PREFIX.some((p) => path.startsWith(p));
 

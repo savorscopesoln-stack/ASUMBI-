@@ -90,6 +90,7 @@ import {
   ReportDownload,
   GuardianView,
   VerifyReceipt,
+  PublicFeeStructure,
   Admissions,
   GuardianLinks,
   TranscriptLink,
@@ -456,6 +457,7 @@ export default function App() {
       <Route path="/g/:school/:secret" element={<GuardianView />} />
       {/* RECEIPT VERIFICATION — anyone scanning the QR on a fee receipt (no login): genuine or not + minimal details */}
       <Route path="/verify/receipt/:school/:code?" element={<VerifyReceipt />} />
+      <Route path="/f/:school/:code" element={<PublicFeeStructure />} />
 
       {/* UNAUTHORIZED */}
       <Route
