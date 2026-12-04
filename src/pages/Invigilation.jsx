@@ -688,6 +688,11 @@ function SetupTab({ notify, enabled, reload, settings }) {
     <div className="iv-stack">
     <SchoolSwitch enabled={enabled} notify={notify} reload={reload} />
     <ExamDaySettings settings={settings} notify={notify} reload={reload} />
+    <div className="dc-inline" data-tone="info" style={{ marginTop: 0 }}>
+      <span className="dc-inline-text" style={{ fontWeight: 400 }}>
+        Safe Exam Browser settings (quit password, task bar, and blocking the internet so students do not have to switch Wi-Fi off) are in E-Assessments, Safe Exam Browser.
+      </span>
+    </div>
     <div className="iv-grid">
       {laptops ? (
         <Panel title="Invigilator laptop" Icon={MonitorCheck} desc="Windows or macOS. One laptop per exam room." bodyStyle={{ padding: 20 }}>

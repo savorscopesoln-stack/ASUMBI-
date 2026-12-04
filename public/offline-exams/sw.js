@@ -1,7 +1,7 @@
 /* Offline exams: keeps index.html available when Safe Exam Browser reloads the page
    with no internet. Network first (so updates arrive), the saved copy when offline.
    Only this folder is covered (scope /offline-exams/). */
-const CACHE = "offline-exams-v4";
+const CACHE = "offline-exams-v5";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["index.html"])).then(() => self.skipWaiting()));
 });

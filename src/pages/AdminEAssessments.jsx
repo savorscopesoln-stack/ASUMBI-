@@ -15,6 +15,7 @@ import { fmtDateTime } from "../components/mainExams/shared";
 import MarkingLeaderboard from "../components/eassessment/MarkingLeaderboard";
 import MarksTableView from "../components/eassessment/MarksTableView";
 import PastExamsPanel from "../components/eassessment/PastExamsPanel";
+import SebSettingsPanel from "../components/eassessment/SebSettingsPanel";
 import SuggestedRemarksPanel from "../components/eassessment/SuggestedRemarksPanel";
 import MarkingDeadlinePanel from "../components/eassessment/MarkingDeadlinePanel";
 import { LmsShareCreateFields, LmsSharePanel } from "../components/eassessment/LmsShare";
@@ -180,6 +181,7 @@ const TABS = [
   { label: "Activity log",    icon: IconFileText },
   { label: "Students",        icon: IconUserPlus },
   { label: "Past exams",      icon: IconAward },
+  { label: "Safe Exam Browser", icon: ShieldCheck },
 ];
 
 /* ═══════════════════════════════════════════════════════════
@@ -2215,6 +2217,7 @@ function AdminEAssessmentsPage() {
 
       {activeTab === 7 && <ActivityLogTab assessments={list} />}
       {activeTab === 8 && <StudentActivationPanel showToast={showToast} />}
+      {activeTab === 10 && <SebSettingsPanel showToast={showToast} />}
 
       {activeTab === 9 && (
         <>
