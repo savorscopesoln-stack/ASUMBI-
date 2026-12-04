@@ -1682,9 +1682,10 @@ const REPORT_TYPES = [
   { key: "timetable", label: "Examination Timetable", needs: null, path: (id) => `/main-exams/${id}/reports/timetable` },
   { key: "grade-distribution", label: "Grade Distribution", needs: null, path: (id) => `/main-exams/${id}/reports/grade-distribution` },
   { key: "marking-progress", label: "Marking Progress", needs: null, path: (id) => `/main-exams/${id}/reports/marking-progress` },
+  { key: "missing-marks", label: "Absentees and Missing Marks", needs: null, path: (id) => `/main-exams/${id}/reports/missing-marks` },
+  { key: "class-gender-analysis", label: "Class and Gender Analysis", needs: null, path: (id) => `/main-exams/${id}/reports/class-gender-analysis` },
   { key: "subject-results", label: "Subject Results", needs: "subject", path: (id, sel) => `/main-exams/${id}/reports/subjects/${sel}/results` },
   { key: "question-analysis", label: "Question Analysis", needs: "subject", path: (id, sel) => `/main-exams/${id}/reports/subjects/${sel}/question-analysis` },
-  { key: "topic-analysis", label: "Topic / Competency Analysis", needs: "subject", path: (id, sel) => `/main-exams/${id}/reports/subjects/${sel}/topic-analysis` },
   { key: "class-results", label: "Class Results", needs: "class", path: (id, sel) => `/main-exams/${id}/reports/classes/${sel}/results` },
   { key: "student-result", label: "Candidate Result", needs: "student", path: (id, sel) => `/main-exams/${id}/reports/students/${sel}/result` },
   { key: "candidate-schedule", label: "Candidate Examination Schedule", needs: "student", path: (id, sel) => `/main-exams/${id}/reports/students/${sel}/schedule` },
@@ -2109,10 +2110,14 @@ function ReportView({ reportKey, data }) {
             rows={data.rows}
             emptyText="No candidates found for this subject."
             columns={[
+              { key: "position", label: "Pos" },
               { key: "name", label: "Candidate", strong: true },
               { key: "admission_no", label: "Admission No." },
+              { key: "class", label: "Class" },
               { key: "marks", label: "Marks", fmt: (v, r) => (v != null ? `${v}/${r.total_marks ?? "—"}` : "—") },
               { key: "percentage", label: "Percentage", fmt: (v) => (v != null ? `${v}%` : "—") },
+              { key: "grade", label: "Grade" },
+              { key: "remark", label: "Remark" },
               { key: "status", label: "Status" },
             ]}
           />
@@ -2127,7 +2132,8 @@ function ReportView({ reportKey, data }) {
             rows={data.rows}
             emptyText="No questions found for this subject."
             columns={[
-              { key: "question_id", label: "Q#" },
+              { key: "question_no", label: "No." },
+              { key: "question_text", label: "Question" },
               { key: "question_type", label: "Type" },
               { key: "marks", label: "Marks" },
               { key: "attempts", label: "Attempts" },
@@ -2135,7 +2141,8 @@ function ReportView({ reportKey, data }) {
               { key: "incorrect", label: "Incorrect %", fmt: (v) => (v != null ? `${v}%` : "—") },
               { key: "unanswered", label: "Unanswered %", fmt: (v) => (v != null ? `${v}%` : "—") },
               { key: "difficulty", label: "Difficulty" },
-              { key: "discrimination", label: "Discrimination", fmt: (v, r) => (v != null ? v : r.discrimination_label || "—") },
+              { key: "avg_marks", label: "Avg mark" },
+              { key: "discrimination", label: "Discrimination", fmt: (v, r) => (v != null ? `${Number(v).toFixed(2)}${r.discrimination_label ? ` · ${r.discrimination_label}` : ""}` : r.discrimination_label || "—") },
             ]}
           />
         </div>
@@ -2149,6 +2156,8 @@ function ReportView({ reportKey, data }) {
             : <RowsTable rows={data.rows} columns={[{ key: "topic", label: "Topic" }, { key: "percentage", label: "Percentage" }]} />}
         </div>
       );
+    case "missing-marks": return <MissingMarksReportView data={data} />;
+    case "class-gender-analysis": return <ClassGenderReportView data={data} />;
     case "class-results": return <ClassResultsReportView data={data} />;
     case "student-result": return <StudentResultReportView data={data} />;
     case "candidate-schedule": return <CandidateScheduleReportView data={data} />;
@@ -2176,6 +2185,16 @@ function SummaryReportView({ data }) {
         ]}
       />
       {data.grade_distribution_note && <NoteBanner text={data.grade_distribution_note} />}
+      {Array.isArray(data.grade_distribution) && (
+        <RowsTable
+          rows={data.grade_distribution}
+          columns={[
+            { key: "grade", label: "Overall result", strong: true },
+            { key: "number", label: "Candidates" },
+            { key: "percentage", label: "% of candidates", fmt: PCT },
+          ]}
+        />
+      )}
       <RowsTable
         rows={data.subjects}
         emptyText="No subjects scheduled with an attached assessment yet."
@@ -2528,11 +2547,97 @@ function TimetableReportView({ data }) {
   );
 }
 
+const PCT = (v) => (v != null ? `${v}%` : "—");
+
+/* Overall results per band, then grades per subject (Grading System bands). */
 function GradeDistributionReportView({ data }) {
   const gd = data.grade_distribution;
-  if (!gd) return <NoteBanner text={data.note || "Grade distribution is unavailable."} />;
-  const rows = Object.entries(gd).map(([grade, count]) => ({ grade, count }));
-  return <RowsTable rows={rows} columns={[{ key: "grade", label: "Grade", strong: true }, { key: "count", label: "Candidates" }]} />;
+  if (!Array.isArray(gd)) return <NoteBanner text={data.note || "Grade distribution is unavailable."} />;
+  const sg = data.subject_grades || { grades: [], rows: [] };
+  const subjectRows = (sg.rows || []).map((r) => {
+    const row = { ...r };
+    (sg.grades || []).forEach((g) => { row[`g_${g.grade}`] = r.counts ? r.counts[g.grade] ?? 0 : 0; });
+    return row;
+  });
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      {data.grading?.system_name && <ReportHeadline items={[["Grading system", data.grading.system_name], ["Candidates", data.candidates ?? "—"]]} />}
+      <RowsTable
+        rows={gd}
+        columns={[{ key: "grade", label: "Overall result", strong: true }, { key: "number", label: "Candidates" }, { key: "percentage", label: "% of candidates", fmt: PCT }]}
+      />
+      <RowsTable
+        rows={subjectRows}
+        emptyText="No subjects with an attached assessment yet."
+        columns={[
+          { key: "subject", label: "Subject", strong: true },
+          { key: "sat", label: "Sat" },
+          { key: "absent", label: "Absent" },
+          ...(sg.grades || []).map((g) => ({ key: `g_${g.grade}`, label: String(g.grade) })),
+          { key: "mean", label: "Mean", fmt: PCT },
+          { key: "mean_grade", label: "Mean grade" },
+        ]}
+      />
+    </div>
+  );
+}
+
+/* Every registered compulsory paper with no mark (absent / awaiting a mark). */
+function MissingMarksReportView({ data }) {
+  const rows = data.rows || [];
+  const absent = rows.filter((r) => r.status === "Absent").length;
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      <ReportHeadline items={[["Absent papers", absent], ["Awaiting a mark", rows.length - absent], ["Candidates affected", new Set(rows.map((r) => r.admission_no)).size]]} />
+      <RowsTable
+        rows={data.by_subject}
+        emptyText="Every registered candidate has a mark in every compulsory paper."
+        columns={[{ key: "subject", label: "Subject", strong: true }, { key: "absent", label: "Absent" }, { key: "pending", label: "No mark yet" }]}
+      />
+      {rows.length > 0 && (
+        <RowsTable
+          rows={rows}
+          columns={[
+            { key: "subject", label: "Subject" },
+            { key: "name", label: "Candidate", strong: true },
+            { key: "admission_no", label: "Admission No." },
+            { key: "class", label: "Class" },
+            { key: "status", label: "Status" },
+          ]}
+        />
+      )}
+    </div>
+  );
+}
+
+/* Class means, gender means and each subject's mean per class. */
+function ClassGenderReportView({ data }) {
+  const m = data.subject_class_means || { classes: [], rows: [] };
+  const matrix = (m.rows || []).map((r) => {
+    const row = { subject: r.subject, overall: r.overall };
+    (m.classes || []).forEach((c, i) => { row[`c_${i}`] = r.by_class ? r.by_class[c] : null; });
+    return row;
+  });
+  const perfCols = [
+    { key: "registered", label: "Registered" },
+    { key: "scored", label: "Scored" },
+    { key: "mean", label: "Mean", fmt: PCT },
+    { key: "result", label: "Result" },
+    { key: "highest", label: "Highest", fmt: PCT },
+    { key: "lowest", label: "Lowest", fmt: PCT },
+    { key: "pass_rate", label: "Pass rate", fmt: PCT },
+  ];
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      <RowsTable rows={data.class_performance} emptyText="No registered candidates found." columns={[{ key: "class", label: "Class", strong: true }, ...perfCols]} />
+      <RowsTable rows={data.gender_performance} emptyText="No registered candidates found." columns={[{ key: "class", label: "Class", strong: true }, { key: "gender", label: "Gender" }, ...perfCols]} />
+      <RowsTable
+        rows={matrix}
+        emptyText="No subjects with an attached assessment yet."
+        columns={[{ key: "subject", label: "Subject", strong: true }, ...(m.classes || []).map((c, i) => ({ key: `c_${i}`, label: c, fmt: PCT })), { key: "overall", label: "All classes", fmt: PCT }]}
+      />
+    </div>
+  );
 }
 
 function ClassResultsReportView({ data }) {
@@ -2548,18 +2653,20 @@ function ClassResultsReportView({ data }) {
         <div style={{ overflowX: "auto", border: `1px solid ${C.border}`, borderRadius: 10 }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr>
-              <Th>Student</Th><Th>Admission No.</Th>
+              <Th>Pos</Th><Th>Student</Th><Th>Admission No.</Th>
               {subjects.map((s) => <Th key={s.session_id}>{s.subject}</Th>)}
-              <Th>Total</Th><Th>Average</Th>
+              <Th>Total</Th><Th>Average</Th><Th>Result</Th>
             </tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.student_id}>
+                  <Td>{r.class_position ?? "—"}</Td>
                   <Td style={{ fontWeight: 600, color: C.textPri }}>{r.name}</Td>
                   <Td>{r.admission_no || "—"}</Td>
-                  {r.subjects.map((sm, i) => <Td key={i}>{sm.percentage != null ? `${sm.percentage}%` : "—"}</Td>)}
+                  {r.subjects.map((sm, i) => <Td key={i}>{sm.absent ? "AB" : sm.percentage != null ? `${sm.percentage}%` : "—"}</Td>)}
                   <Td>{r.total_marks_obtained != null ? `${r.total_marks_obtained}/${r.total_marks_possible}` : "—"}</Td>
                   <Td>{r.average_percentage != null ? `${r.average_percentage}%` : "—"}</Td>
+                  <Td>{r.result || "—"}</Td>
                 </tr>
               ))}
               {rows.length === 0 && <tr><Td style={{ textAlign: "center", padding: 20 }}>No students in this class.</Td></tr>}
@@ -2579,6 +2686,11 @@ function StudentResultReportView({ data }) {
           ["Candidate", data.student?.name], ["Admission No.", data.student?.admission_no ?? "—"],
           ["Total Marks", data.total_possible > 0 ? `${data.total_obtained}/${data.total_possible}` : "—"],
           ["Overall Average", data.overall_average != null ? `${data.overall_average}%` : "Not enough data"],
+          ...(data.standing ? [
+            ["Result", data.standing.result || "—"],
+            ["Class position", data.standing.class_position != null ? `${data.standing.class_position} of ${data.standing.class_size}` : "—"],
+            ["Overall position", data.standing.overall_position != null ? `${data.standing.overall_position} of ${data.standing.cohort_size}` : "—"],
+          ] : []),
           ["Completed", data.subjects_completed], ["Absent", data.subjects_absent], ["Upcoming", data.subjects_upcoming],
         ]}
       />
@@ -2589,6 +2701,8 @@ function StudentResultReportView({ data }) {
           { key: "subject", label: "Subject", strong: true },
           { key: "score", label: "Score", fmt: (v, r) => (v != null ? `${v}/${r.total_marks ?? "—"}` : "—") },
           { key: "percentage", label: "Percentage", fmt: (v) => (v != null ? `${v}%` : "—") },
+          { key: "grade", label: "Grade" },
+          { key: "remark", label: "Remark" },
           { key: "status", label: "Status" },
         ]}
       />
@@ -2856,7 +2970,21 @@ function AnalyticsTab({ id, subjects, classes, showToast }) {
 
           {/* ── Grade distribution (§16) ── */}
           <SectionHeader title="Grade Distribution" />
-          <EmptyState icon={<BarChart3 size={22} />} text={mainData.grade_distribution_note} />
+          {Array.isArray(mainData.grade_distribution) && mainData.grade_distribution.some((g) => g.number > 0) ? (
+            <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: "18px 18px 6px", marginBottom: 20, height: 240 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={mainData.grade_distribution.map((g) => ({ name: g.grade, candidates: g.number }))}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={C.border} />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: C.textMuted }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: C.textMuted }} />
+                  <Tooltip contentStyle={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12 }} />
+                  <Bar dataKey="candidates" name="Candidates" fill={C.accent} radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <EmptyState icon={<BarChart3 size={22} />} text={mainData.grade_distribution_note || "No candidate has an overall average yet."} />
+          )}
 
           {/* ── Performance by subject (§17) ── */}
           <SectionHeader title="Performance by Subject" />

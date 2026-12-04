@@ -103,16 +103,18 @@ const OPTION_LOADERS = {
 
 /* ---------------- report catalogue ---------------- */
 const MAIN_EXAM_REPORTS = [
-  { key: "summary", title: "Examination summary", desc: "Candidates, means, pass rate and the headline results of the whole examination.", path: "summary" },
-  { key: "subject-analysis", title: "Subject analysis", desc: "Every subject ranked by mean score, with grade spread.", path: "subject-analysis" },
-  { key: "class-ranking", title: "Class performance ranking", desc: "Classes ranked by mean score.", path: "class-ranking" },
-  { key: "overall-performance", title: "Candidate ranking", desc: "All candidates ranked by overall average.", path: "overall-performance" },
-  { key: "grade-distribution", title: "Grade distribution", desc: "How many candidates got each grade, overall and per subject.", path: "grade-distribution" },
+  { key: "summary", title: "Examination summary", desc: "Candidates, means, pass rate, overall results, subject and class rankings, gender analysis and the nominal roll.", path: "summary" },
+  { key: "subject-analysis", title: "Subject analysis", desc: "Every subject ranked by mean, with median, highest, lowest, pass rate and grades per subject.", path: "subject-analysis" },
+  { key: "class-ranking", title: "Class performance ranking", desc: "Every candidate ranked within their own class, with marks per subject and the result.", path: "class-ranking" },
+  { key: "overall-performance", title: "Candidate ranking (merit list)", desc: "All candidates ranked by overall average, with marks per subject.", path: "overall-performance" },
+  { key: "grade-distribution", title: "Grade distribution", desc: "How many candidates got each overall result, and each grade per subject, from the Grading System.", path: "grade-distribution" },
+  { key: "class-gender-analysis", title: "Class and gender analysis", desc: "Class means, boys against girls per class, and each subject's mean per class.", path: "class-gender-analysis" },
+  { key: "exam-comparison", title: "Progress against an earlier examination", desc: "Subject means and every candidate's average now against an earlier examination, with the most improved.", needs: "compare", path: "exam-comparison" },
+  { key: "missing-marks", title: "Absentees and missing marks", desc: "Every registered paper with no mark: absent candidates and marks still to come.", path: "missing-marks" },
   { key: "marking-progress", title: "Marking progress", desc: "Scripts marked and outstanding per paper.", path: "marking-progress" },
   { key: "timetable", title: "Examination timetable", desc: "Every paper with date, time and venue.", path: "timetable" },
   { key: "subject-results", title: "Subject results", desc: "Every candidate's mark in one subject.", needs: "subject", path: (s) => `subjects/${s}/results` },
   { key: "question-analysis", title: "Question analysis", desc: "How candidates did on each question of one paper.", needs: "subject", path: (s) => `subjects/${s}/question-analysis` },
-  { key: "topic-analysis", title: "Topic / competency analysis", desc: "Performance per topic or competency in one subject.", needs: "subject", path: (s) => `subjects/${s}/topic-analysis` },
   { key: "class-results", title: "Class results", desc: "Mark sheet for one class.", needs: "class", path: (s) => `classes/${s}/results` },
   { key: "student-result", title: "Candidate result slip", desc: "One candidate's results in every subject.", needs: "student", path: (s) => `students/${s}/result` },
   { key: "candidate-schedule", title: "Candidate examination schedule", desc: "One candidate's personal timetable.", needs: "student", path: (s) => `students/${s}/schedule` },
@@ -132,7 +134,7 @@ const GROUPS = [
 const REPORTS = [
   {
     id: "main-exam", group: "exams", page: "E-Assessments", title: "Main examination reports", tag: "Main examination",
-    desc: "Summary, subject and class rankings, grade distribution, marking progress, timetable, and results per subject, class or candidate.",
+    desc: "Summary, subject and class rankings, grade distribution, class and gender analysis, progress against an earlier examination, absentees, marking progress, timetable, and results per subject, class or candidate.",
     fields: [
       { key: "exam", label: "Main examination", type: "select", source: "exams", wide: true },
       { key: "type", label: "Report", type: "select", initial: "summary", wide: true,
@@ -140,6 +142,7 @@ const REPORTS = [
       { key: "subject", label: "Subject paper", type: "select", source: "examSubjects", dependsOn: "exam", wide: true, showIf: (v) => needOf(v.type) === "subject" },
       { key: "cls", label: "Class", type: "select", source: "examClasses", wide: true, showIf: (v) => needOf(v.type) === "class" },
       { key: "student", label: "Candidate", type: "select", source: "examStudents", dependsOn: "exam", wide: true, showIf: (v) => needOf(v.type) === "student" },
+      { key: "compare", label: "Compare with (earlier examination)", type: "select", source: "exams", wide: true, showIf: (v) => needOf(v.type) === "compare" },
     ],
     hint: (v) => MAIN_EXAM_REPORTS.find((r) => r.key === v.type)?.desc,
     formats: ["pdf", "excel"],
@@ -147,7 +150,9 @@ const REPORTS = [
       const r = MAIN_EXAM_REPORTS.find((x) => x.key === v.type) || MAIN_EXAM_REPORTS[0];
       const sel = { subject: v.subject, class: v.cls, student: v.student }[r.needs];
       const sub = typeof r.path === "function" ? r.path(sel) : r.path;
-      return serverFile(`/main-exams/${v.exam}/reports/${sub}/${fmt}`, {}, `${r.key}.${fmt === "excel" ? "xlsx" : "pdf"}`);
+      if (r.needs === "compare" && String(v.compare) === String(v.exam)) throw new Error("Choose a different examination to compare with.");
+      const params = r.needs === "compare" ? { compare: v.compare } : {};
+      return serverFile(`/main-exams/${v.exam}/reports/${sub}/${fmt}`, params, `${r.key}.${fmt === "excel" ? "xlsx" : "pdf"}`);
     },
   },
   {
