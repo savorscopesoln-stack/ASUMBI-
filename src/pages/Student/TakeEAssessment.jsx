@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import { handleBeforeInput, handleAfterInput, handleEnterKey, fixWordBeforeCaret, setParagraphSeparator } from "../../utils/ruledTyping";
 import { useParams, useNavigate } from "react-router-dom";
 import API, { resolveFileUrl, BASE_URL, clearApiCache } from "../../api";
+import { startOfflinePaper, offlineSebFileUrl } from "../../utils/offlineLaunch";
 import { useTheme } from "../../context/ThemeContext";
 import {
   examCacheKey, loadExamCache, saveExamCache, clearExamCache,
@@ -336,12 +337,6 @@ const sebConfigHttpUrl = (assessmentId) => {
 };
 const sebLaunchUrl = (assessmentId) =>
   sebConfigHttpUrl(assessmentId).replace(/^https:/i, "sebs:").replace(/^http:/i, "seb:");
-// Offline exams page (static, works without internet). It needs the API address
-// in ?api= because it cannot read the app's build settings.
-const offlineExamsPageUrl = () => {
-  const api = new URL(BASE_URL, window.location.origin).href.replace(/\/+$/, "");
-  return `/offline-exams/index.html?api=${encodeURIComponent(api)}`;
-};
 const HEARTBEAT_MS = 15000;
 // When time runs out every student's browser would submit in the same second and
 // the server would have to write hundreds of papers at once. Each device waits a
@@ -1176,6 +1171,11 @@ export default function TakeEAssessment() {
   const [sebCustom, setSebCustom] = useState(false); // admin uploaded a .seb file for this exam
   const sebLaunchedRef = useRef(false);
   const [sebQuitIn, setSebQuitIn] = useState(null); // seconds until SEB closes itself after the exam is submitted
+  // Offline paper card: exam password -> launch code -> SEB opens and downloads the paper.
+  const [offlinePw, setOfflinePw] = useState("");
+  const [offlineBusy, setOfflineBusy] = useState(false);
+  const [offlineErr, setOfflineErr] = useState("");
+  const [offlineCode, setOfflineCode] = useState("");
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -1183,13 +1183,9 @@ export default function TakeEAssessment() {
         const r = await API.get(`/e-assessments/public/${id}/seb-info`);
         if (cancelled) return;
         if (r.data?.offline) {
-          // Offline paper: never sat online. Outside SEB, start SEB with the
-          // offline exams file (this paper's .seb is that file now).
+          // Offline paper: never sat online. The student enters the exam password
+          // on the offline card below; that starts SEB and the download by itself.
           setSebGate("offline");
-          if (!IN_SEB && !sebLaunchedRef.current) {
-            sebLaunchedRef.current = true;
-            window.location.href = sebLaunchUrl(id);
-          }
           return;
         }
         if (IN_SEB) { setSebGate("ok"); return; }
@@ -1661,6 +1657,7 @@ export default function TakeEAssessment() {
         username: examUsername.trim(),
         examPassword: examPasswordInput.trim(),
       });
+      if (res.data?.offline) { setOfflinePw(examPasswordInput); setSebGate("offline"); return; } // offline paper: use the offline card
       if (!res.data?.success) {
         setExamLoginError(res.data?.message || "Login failed. Please try again.");
         return;
@@ -3032,32 +3029,69 @@ export default function TakeEAssessment() {
     );
   }
   if (sebGate === "offline") {
+    const offlineUser = (examIdentity?.username || examUsername || "").trim();
+    const goOffline = async (e) => {
+      e.preventDefault();
+      if (offlineBusy) return;
+      if (!offlineUser || !offlinePw.trim()) { setOfflineErr(examIdentity ? "Enter the exam password." : "Enter your assessment number and the exam password."); return; }
+      setOfflineErr(""); setOfflineBusy(true);
+      try {
+        const r = await startOfflinePaper({ assessmentId: id, username: offlineUser, examPassword: offlinePw });
+        if (r.online) { setSebGate("ok"); return; } // no longer offline: normal sign-in
+        setOfflineCode(r.code);
+      } catch (err) {
+        setOfflineErr(err.message);
+      } finally {
+        setOfflineBusy(false);
+      }
+    };
     return (
-      <ExamStage>
+      <ExamStage corner={themeToggle}>
         <ExamCard
+          as="form"
+          onSubmit={goOffline}
           wide
           Icon={WifiOff}
           tone="info"
           chip="Offline paper"
           title="This paper is sat offline"
-          desc={IN_SEB
-            ? <>It is not taken on this page. Open the offline exams page, sign in with your student portal username and password, and press <b>Download today's papers</b> while you are on the school Wi-Fi. When the paper opens you can sit it without internet.</>
-            : <>We are starting Safe Exam Browser with the offline exams file. If your browser asks, choose <b>Open Safe Exam Browser</b>. Then sign in and press <b>Download today's papers</b> while you are on the school Wi-Fi.</>}
+          desc={<>Enter the exam password and press <b>Go to offline exams</b>. Safe Exam Browser opens and downloads your paper by itself. Then turn off the internet and the paper starts.</>}
         >
-          <div className="te-actions">
-            {IN_SEB ? (
-              <a className="dc-btn dc-btn-primary" href={offlineExamsPageUrl()}><Download size={15} aria-hidden="true" />Open offline exams page</a>
+          <div style={{ display: "grid", gap: 14 }}>
+            {examIdentity ? (
+              <div className="te-who">
+                <div style={{ minWidth: 0 }}>
+                  <div className="te-who-name">{examIdentity.name || examIdentity.username}</div>
+                  <div className="te-who-meta">No. {examIdentity.username}{examIdentity.school ? ` · ${examIdentity.school}` : ""}</div>
+                </div>
+              </div>
             ) : (
-              <>
-                <a className="dc-btn dc-btn-primary" href={sebLaunchUrl(id)}><ExternalLink size={15} aria-hidden="true" />Open in Safe Exam Browser</a>
-                <p className="te-note">Nothing opened? Make sure Safe Exam Browser is installed, then download the offline exams file and double-click it.</p>
-                <a className="dc-btn dc-btn-secondary" href={sebConfigHttpUrl(id)}><Download size={15} aria-hidden="true" />Download offline exams file</a>
-              </>
+              <div className="dc-field">
+                <label className="dc-field-label" htmlFor="offline-user">Assessment number</label>
+                <input id="offline-user" className="dc-input" value={examUsername} autoComplete="username" autoCapitalize="off"
+                  onChange={(e) => { setExamUsername(e.target.value); setOfflineErr(""); }} />
+              </div>
+            )}
+            <div className="dc-field">
+              <label className="dc-field-label" htmlFor="offline-pw">Exam password</label>
+              <input id="offline-pw" className="dc-input" type="password" value={offlinePw} autoComplete="off" autoFocus={!!examIdentity}
+                aria-invalid={!!offlineErr} aria-describedby={offlineErr ? "offline-err" : undefined}
+                onChange={(e) => { setOfflinePw(e.target.value); setOfflineErr(""); }} />
+            </div>
+            {offlineErr && <p id="offline-err" role="alert" className="te-err" style={{ margin: 0 }}>{offlineErr}</p>}
+            <div className="te-actions">
+              <Button type="submit" variant="primary" Icon={Download} loading={offlineBusy} disabled={offlineBusy}>
+                {offlineBusy ? "Checking…" : offlineCode ? "Go to offline exams again" : "Go to offline exams"}
+              </Button>
+            </div>
+            {offlineCode && !IN_SEB && (
+              <div className="dc-inline" data-tone="info" role="status" style={{ marginTop: 0 }}>
+                <span className="dc-inline-text">Starting Safe Exam Browser. If your browser asks, choose <b>Open Safe Exam Browser</b>. Nothing opened? <a href={offlineSebFileUrl(id, offlineCode)}>Download the offline exams file</a> and double-click it. The link works for 15 minutes.</span>
+              </div>
             )}
           </div>
           <div className="te-divider" />
-          <p className="te-note">Downloaded your papers already? Keep Safe Exam Browser open and wait on the offline exams page. Each paper opens at its time. Your answers are saved on this computer and are sent to the school after your last paper.</p>
-          <p className="te-note" style={{ marginTop: 12 }}>No papers listed, or the download fails? Tell your invigilator.</p>
+          <p className="te-note">After you submit, turn the internet back on. Your answers are sent to the school by themselves. If the download fails, tell your invigilator.</p>
         </ExamCard>
       </ExamStage>
     );
