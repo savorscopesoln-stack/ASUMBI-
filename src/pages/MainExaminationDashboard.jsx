@@ -66,6 +66,9 @@ export default function MainExaminationDashboard() {
   const [classes, setClasses] = useState([]);
   const [subjectCatalog, setSubjectCatalog] = useState([]); // master Subjects list, for the "Subject / Learning Area" dropdown
   const [toast, setToast] = useState(null);
+  // Why the last dashboard load failed: { notFound: true } only for a real 404; any other failure keeps the
+  // message so the page never claims an examination was deleted when the server just failed to answer.
+  const [loadError, setLoadError] = useState(null);
 
   const showToast = useCallback((msg, type = "success") => {
     setToast({ msg, type, id: Date.now() });
@@ -76,12 +79,16 @@ export default function MainExaminationDashboard() {
     try {
       setLoading(true);
       const res = await API.get(`/main-exams/${id}/dashboard`);
+      setLoadError(null);
       setExamination(res.data.examination);
       setSummary(res.data.summary);
       setSubjects(res.data.subjects || []);
     } catch (err) {
       console.error(err);
-      showToast(err?.response?.data?.message || "Failed to load examination dashboard", "error");
+      const status = err?.response?.status;
+      const message = err?.response?.data?.message || (status ? "The server could not load this examination." : "No connection to the server.");
+      setLoadError({ notFound: status === 404, message });
+      showToast(message, "error");
     } finally {
       setLoading(false);
     }
@@ -131,6 +138,20 @@ export default function MainExaminationDashboard() {
         <div style={{ marginBottom: 24 }}><Skeleton w={280} h={26} /><Skeleton w={420} h={14} style={{ marginTop: 10 }} /></div>
         <MetricStrip loading items={[{ label: "" }, { label: "" }, { label: "" }, { label: "" }]} />
         <Skeleton h={300} r={12} />
+      </Screen>
+    );
+  }
+
+  if (!examination && loadError && !loadError.notFound) {
+    return (
+      <Screen>
+        <PageHeader title="Examination could not be loaded" Icon={CalendarRange} actions={headerActions} />
+        <Panel>
+          <EmptyState icon={<AlertCircle size={26} />} text={`${loadError.message} The examination has not been deleted. Try again in a moment.`} />
+          <div style={{ display: "flex", justifyContent: "center", marginTop: 12 }}>
+            <Button Icon={RefreshCw} onClick={loadDashboard} loading={loading} disabled={loading}>Try again</Button>
+          </div>
+        </Panel>
       </Screen>
     );
   }
