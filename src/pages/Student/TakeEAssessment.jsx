@@ -336,6 +336,12 @@ const sebConfigHttpUrl = (assessmentId) => {
 };
 const sebLaunchUrl = (assessmentId) =>
   sebConfigHttpUrl(assessmentId).replace(/^https:/i, "sebs:").replace(/^http:/i, "seb:");
+// Offline exams page (static, works without internet). It needs the API address
+// in ?api= because it cannot read the app's build settings.
+const offlineExamsPageUrl = () => {
+  const api = new URL(BASE_URL, window.location.origin).href.replace(/\/+$/, "");
+  return `/offline-exams/index.html?api=${encodeURIComponent(api)}`;
+};
 const HEARTBEAT_MS = 15000;
 // When time runs out every student's browser would submit in the same second and
 // the server would have to write hundreds of papers at once. Each device waits a
@@ -1165,17 +1171,28 @@ export default function TakeEAssessment() {
 
   // Safe Exam Browser gate: when this exam requires SEB and we are in a normal
   // browser, launch the installed SEB automatically (it reopens this exam inside SEB).
-  const [sebGate, setSebGate] = useState(IN_SEB ? "ok" : "checking"); // checking | needed | ok
+  // offline = the paper is sat on the offline exams page, never here (checked inside SEB too).
+  const [sebGate, setSebGate] = useState("checking"); // checking | needed | offline | ok
   const [sebCustom, setSebCustom] = useState(false); // admin uploaded a .seb file for this exam
   const sebLaunchedRef = useRef(false);
   const [sebQuitIn, setSebQuitIn] = useState(null); // seconds until SEB closes itself after the exam is submitted
   useEffect(() => {
-    if (IN_SEB) return undefined;
     let cancelled = false;
     (async () => {
       try {
         const r = await API.get(`/e-assessments/public/${id}/seb-info`);
         if (cancelled) return;
+        if (r.data?.offline) {
+          // Offline paper: never sat online. Outside SEB, start SEB with the
+          // offline exams file (this paper's .seb is that file now).
+          setSebGate("offline");
+          if (!IN_SEB && !sebLaunchedRef.current) {
+            sebLaunchedRef.current = true;
+            window.location.href = sebLaunchUrl(id);
+          }
+          return;
+        }
+        if (IN_SEB) { setSebGate("ok"); return; }
         if (r.data?.require_seb) {
           // "Continue in this browser" was pressed on this device for this exam:
           // go to the sign-in form. The server still decides (an admin must have
@@ -1550,7 +1567,9 @@ export default function TakeEAssessment() {
 
     if (finalErr) {
       const err = finalErr;
-      if (err?.response?.data?.code === "ACTIVE_EXAM_SESSION") {
+      if (err?.response?.data?.code === "OFFLINE_PAPER") {
+        setSebGate("offline");
+      } else if (err?.response?.data?.code === "ACTIVE_EXAM_SESSION") {
         // One session per student: another exam of theirs is still running.
         setErrorMsg(err.response.data.message);
         setPhase("error");
@@ -1650,7 +1669,9 @@ export default function TakeEAssessment() {
       localStorage.setItem("user", JSON.stringify(res.data.user));
       await bootStart();
     } catch (err) {
-      if (err?.response?.data?.code === "SEB_REQUIRED" && err?.response?.data?.sebStale) {
+      if (err?.response?.data?.code === "OFFLINE_PAPER") {
+        setSebGate("offline");
+      } else if (err?.response?.data?.code === "SEB_REQUIRED" && err?.response?.data?.sebStale) {
         // SEB is running but from an old / different .seb file or saved settings.
         setExamLoginError(err.response.data.message);
       } else if (err?.response?.data?.code === "SEB_REQUIRED") {
@@ -1840,7 +1861,9 @@ export default function TakeEAssessment() {
         preGrantedStreamRef.current = null;
         resetCamTest(); // that stream is gone, so the camera check has to be redone
       }
-      if (err?.response?.data?.code === "ACTIVE_EXAM_SESSION") {
+      if (err?.response?.data?.code === "OFFLINE_PAPER") {
+        setSebGate("offline");
+      } else if (err?.response?.data?.code === "ACTIVE_EXAM_SESSION") {
         setErrorMsg(err.response.data.message);
         setPhase("error");
       } else if (err?.response?.status === 423) {
@@ -3005,6 +3028,37 @@ export default function TakeEAssessment() {
     return (
       <ExamStage>
         <ExamCard Icon={ShieldAlert} title="Checking exam requirements" desc="This takes a moment." busy />
+      </ExamStage>
+    );
+  }
+  if (sebGate === "offline") {
+    return (
+      <ExamStage>
+        <ExamCard
+          wide
+          Icon={WifiOff}
+          tone="info"
+          chip="Offline paper"
+          title="This paper is sat offline"
+          desc={IN_SEB
+            ? <>It is not taken on this page. Open the offline exams page, sign in with your student portal username and password, and press <b>Download today's papers</b> while you are on the school Wi-Fi. When the paper opens you can sit it without internet.</>
+            : <>We are starting Safe Exam Browser with the offline exams file. If your browser asks, choose <b>Open Safe Exam Browser</b>. Then sign in and press <b>Download today's papers</b> while you are on the school Wi-Fi.</>}
+        >
+          <div className="te-actions">
+            {IN_SEB ? (
+              <a className="dc-btn dc-btn-primary" href={offlineExamsPageUrl()}><Download size={15} aria-hidden="true" />Open offline exams page</a>
+            ) : (
+              <>
+                <a className="dc-btn dc-btn-primary" href={sebLaunchUrl(id)}><ExternalLink size={15} aria-hidden="true" />Open in Safe Exam Browser</a>
+                <p className="te-note">Nothing opened? Make sure Safe Exam Browser is installed, then download the offline exams file and double-click it.</p>
+                <a className="dc-btn dc-btn-secondary" href={sebConfigHttpUrl(id)}><Download size={15} aria-hidden="true" />Download offline exams file</a>
+              </>
+            )}
+          </div>
+          <div className="te-divider" />
+          <p className="te-note">Downloaded your papers already? Keep Safe Exam Browser open and wait on the offline exams page. Each paper opens at its time. Your answers are saved on this computer and are sent to the school after your last paper.</p>
+          <p className="te-note" style={{ marginTop: 12 }}>No papers listed, or the download fails? Tell your invigilator.</p>
+        </ExamCard>
       </ExamStage>
     );
   }

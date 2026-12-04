@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import API, { resolveFileUrl } from "../../api";
 import {
   MonitorCheck, Clock, Inbox, AlertTriangle, FileText, PlayCircle, Timer, BookOpen, Eye,
-  RefreshCw, CalendarDays, ListChecks, User, Building2, LogOut, ArrowRight, GraduationCap,
+  RefreshCw, CalendarDays, ListChecks, User, Building2, LogOut, ArrowRight, GraduationCap, WifiOff, Download,
 } from "lucide-react";
 import { Screen, PageHeader, Panel, Badge, Button, EmptyState } from "../../components/dashboard/DashboardKit";
 
@@ -280,7 +280,7 @@ export default function TakeAssessmentPicker() {
                       return (
                         <article key={assessment.id} className="tp-card" data-selected={isSelected && assessment.cover_page_url ? "true" : undefined}>
                           <div className="tp-card-top">
-                            <Badge tone="success">Open now</Badge>
+                            {assessment.offline ? <Badge tone="info">Offline paper</Badge> : <Badge tone="success">Open now</Badge>}
                             {assessment.duration_minutes ? (
                               <span className="tp-meta"><span><Clock size={13} />{assessment.duration_minutes} minutes allowed</span></span>
                             ) : null}
@@ -308,10 +308,23 @@ export default function TakeAssessmentPicker() {
                             </div>
                           </div>
 
+                          {assessment.offline && (
+                            <div className="dc-inline" data-tone="info" role="note" style={{ marginTop: 0 }}>
+                              <WifiOff size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
+                              <span className="dc-inline-text">This paper is sat offline in Safe Exam Browser. Download it on the offline exams page while you are on the school Wi-Fi.</span>
+                            </div>
+                          )}
+
                           <div className="tp-actions">
-                            <Button variant="primary" Icon={PlayCircle} onClick={() => navigate(`/take-assessment/${assessment.id}`)}>
-                              Start assessment
-                            </Button>
+                            {assessment.offline ? (
+                              <Button variant="primary" Icon={Download} onClick={() => navigate(`/take-assessment/${assessment.id}`)}>
+                                Go to offline exams
+                              </Button>
+                            ) : (
+                              <Button variant="primary" Icon={PlayCircle} onClick={() => navigate(`/take-assessment/${assessment.id}`)}>
+                                Start assessment
+                              </Button>
+                            )}
                             {assessment.cover_page_url && (
                               <Button Icon={Eye} aria-pressed={!!isSelected} onClick={() => setSelectedId(assessment.id)}>
                                 {isSelected ? "Cover shown" : "View cover"}
