@@ -183,11 +183,9 @@ export function prefetchRoute(path, { data = true } = {}) {
 const ADMIN_NEXT = ["/students", "/teachers", "/reports", "/e-assessments", "/users", "/registration",
   "/main-exams", "/fees", "/attendance-report", "/invigilation", "/exam-room", "/school-settings", "/notifications"];
 const TEACHER_NEXT = ["/teacher/students", "/teacher/marks", "/teacher/assessments", "/teacher/reports", "/teacher/e-assessments",
-  "/teacher/attendance", "/teacher/marking-leaderboard", "/teacher/exam-room", "/teacher/profile", "/teacher/notifications",
-  "/teacher/timetable"]; // update 8: the installed app opens the timetable offline, so its code must be cached too
+  "/teacher/attendance", "/teacher/marking-leaderboard", "/teacher/exam-room", "/teacher/profile", "/teacher/notifications"];
 const STUDENT_NEXT = ["/student/marks", "/student/report", "/student/e-assessments", "/student/results", "/student/profile",
-  "/student/fees", "/student/timetable", "/student/notifications",
-  "/student/my-timetable", "/student/leave", "/student/meals"]; // update 8: screens the installed app opens offline
+  "/student/fees", "/student/timetable", "/student/notifications"];
 /* Student learning pages: also pulled in idle time so the offline service worker (lms-sw.js)
    has every chunk cached for a learner who goes offline. */
 const STUDENT_LMS = ["/student/learning", "/student/planner", "/student/announcements", "/student/courses"];

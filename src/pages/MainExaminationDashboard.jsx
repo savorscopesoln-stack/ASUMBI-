@@ -187,7 +187,6 @@ export default function MainExaminationDashboard() {
         >
           <div style={{ marginTop: 10 }}>
             <Badge tone={STATUS_TONE[examination.status]} style={{ textTransform: "capitalize" }}>{examination.status || "draft"}</Badge>
-            {examination.delivery_mode === "paper" && <Badge style={{ marginLeft: 6 }}>Paper and pen</Badge>}
           </div>
         </PageHeader>
 
@@ -229,7 +228,7 @@ export default function MainExaminationDashboard() {
         {activeTab === "analytics" && <AnalyticsTab id={id} summary={summary} subjects={subjects} classes={classes} showToast={showToast} />}
 
         {activeTab === "reports" && (
-          <ReportsTab id={id} subjects={subjects} classes={classes} examination={examination} showToast={showToast} />
+          <ReportsTab id={id} subjects={subjects} classes={classes} showToast={showToast} />
         )}
 
         {activeTab === "settings" && (
@@ -366,14 +365,11 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null); // subject row being edited, or null for create
   const [saving, setSaving] = useState(false);
-  const paper = mainExam?.delivery_mode === "paper"; // paper and pen: papers are written on paper, a last day for marks per paper
-  // ...unless one of them uses an online assessment (it then runs online, like a paper of an online exam)
-  const onPaper = (s) => paper && (!s.e_assessment_id || s.assessment_delivery === "paper");
 
   const blank = {
     subject: "", class_id: "", e_assessment_id: "", exam_date: "", start_clock: "", end_clock: "",
     duration_minutes: "", venue: "", max_marks: "", instructions: "",
-    allow_concurrent: false, paper_label: "", marks_due: "",
+    allow_concurrent: false, paper_label: "",
     status: "", // create only: "" = draft, "scheduled", or "done"
   };
   const [form, setForm] = useState(blank);
@@ -391,8 +387,7 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
     const endSplit = splitDateTime(s.end_time);
     setEditing(s);
     setForm({
-      subject: s.subject || "", class_id: s.session_class_id ?? s.class_id ?? "", e_assessment_id: s.e_assessment_id || "",
-      marks_due: s.marks_due ? String(s.marks_due).slice(0, 10) : "",
+      subject: s.subject || "", class_id: s.class_id || "", e_assessment_id: s.e_assessment_id || "",
       exam_date: startSplit.date || (s.exam_date ? String(s.exam_date).slice(0, 10) : ""),
       start_clock: startSplit.time, end_clock: endSplit.time,
       duration_minutes: s.duration_minutes || "", venue: s.venue || "", max_marks: s.max_marks || "",
@@ -410,7 +405,7 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
       paper_label: form.paper_label.trim() || null,
       subject: form.subject.trim(),
       class_id: form.class_id || null,
-      ...(paper ? { marks_due: form.marks_due || null } : { e_assessment_id: form.e_assessment_id || null }),
+      e_assessment_id: form.e_assessment_id || null,
       exam_date: form.exam_date || null,
       start_time: combineDateTime(form.exam_date, form.start_clock),
       end_time: combineDateTime(form.exam_date, form.end_clock),
@@ -451,13 +446,9 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
 
   // Draft -> Scheduled / Done, at any time (not only when the whole timetable is published)
   const moveSubject = async (s, target) => {
-    const msg = onPaper(s)
-      ? (target === "done"
-        ? `Mark "${s.subject}" as done?\n\nUse this for a paper that has been written. Teachers can still enter marks until its last day for marks.`
-        : `Schedule "${s.subject}"?\n\nIt shows on the exam timetable. Teachers enter the marks under Enter marks.`)
-      : target === "done"
-        ? `Mark "${s.subject}" as done?\n\nIt closes now: nobody can start it any more. Use this for a paper that was already sat (or won't run). You can still replay it for individual students.`
-        : `Schedule "${s.subject}"?\n\nIt opens automatically at its start time and closes at its end time.`;
+    const msg = target === "done"
+      ? `Mark "${s.subject}" as done?\n\nIt closes now: nobody can start it any more. Use this for a paper that was already sat (or won't run). You can still replay it for individual students.`
+      : `Schedule "${s.subject}"?\n\nIt opens automatically at its start time and closes at its end time.`;
     if (!(await askConfirm(msg))) return;
     try {
       const r = await API.put(`/main-exams/${id}/subjects/${s.id}/status`, { status: target });
@@ -469,25 +460,12 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
   };
 
   const attachAssessment = async (s, eAssessmentId) => {
-    if (paper && onPaper(s) && !(await askConfirm(`Use an online assessment for "${s.subject}${s.paper_label ? ` — ${s.paper_label}` : ""}"?\n\nThis paper is then written online at its scheduled time, and its marks come from online marking instead of Marks entry. It moves to this exam's Online papers folder. You can switch it back to paper and pen until students submit.`))) return;
     try {
       await API.put(`/main-exams/${id}/subjects/${s.id}/assessment`, { e_assessment_id: eAssessmentId });
-      showToast(paper && onPaper(s) ? "This paper now uses an online assessment" : "Assessment attached");
+      showToast("Assessment attached");
       onChanged();
     } catch (err) {
       showToast(err?.response?.data?.message || "Failed to attach assessment", "error");
-    }
-  };
-
-  // Paper-and-pen exams: an online paper can go back to being written on paper.
-  const backToPaper = async (s) => {
-    if (!(await askConfirm(`Write "${s.subject}${s.paper_label ? ` — ${s.paper_label}` : ""}" on paper again?\n\nThe online assessment is taken off this paper (it is not deleted) and teachers enter the marks under Marks entry.`))) return;
-    try {
-      const r = await API.delete(`/main-exams/${id}/subjects/${s.id}/assessment`);
-      showToast(r.data?.message || "This paper is written on paper again");
-      onChanged();
-    } catch (err) {
-      showToast(err?.response?.data?.message || "Could not change the paper", "error");
     }
   };
 
@@ -526,9 +504,6 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
               onMove={(target) => moveSubject(s, target)}
               assessmentOptions={assessmentOptions.filter((o) => o.value !== s.e_assessment_id)}
               onAttach={(eid) => attachAssessment(s, eid)}
-              onBackToPaper={() => backToPaper(s)}
-              paper={onPaper(s)}
-              paperExam={paper}
               mainExamId={id}
               showToast={showToast}
               onChanged={onChanged}
@@ -541,7 +516,7 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
         <PageOverlay title={editing ? `Edit Schedule — ${editing.subject}` : "Add Subject / Learning Area"} onClose={() => setFormOpen(false)}>
           {locked && (
             <div style={{ marginBottom: 14, padding: "10px 12px", background: C.bgAlt, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12.5, color: C.textSec }}>
-              This subject is {editing.status} — its schedule is locked, but you can still update venue/instructions/{paper ? "the last day for marks" : "assessment"} and the Concurrent / split paper setting.
+              This subject is {editing.status} — its schedule is locked, but you can still update venue/instructions/assessment and the Concurrent / split paper setting.
             </div>
           )}
           <FieldLabel>Subject / Learning Area</FieldLabel>
@@ -553,7 +528,7 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
               <ModalSelect value={form.status} onChange={(v) => setForm((f) => ({ ...f, status: v }))}
                 options={[{ value: "scheduled", label: "Scheduled — opens automatically at its start time" }, { value: "done", label: "Done — already sat, closed now" }]}
                 placeholder="Draft — finish setting it up, schedule it later" />
-              {form.status === "scheduled" && <div style={{ margin: "-8px 0 12px", fontSize: 11.5, color: C.textMuted }}>{paper ? "Needs a date, start and end time (still in the future)." : "Needs a date, start and end time (still in the future) and an approved paper."}</div>}
+              {form.status === "scheduled" && <div style={{ margin: "-8px 0 12px", fontSize: 11.5, color: C.textMuted }}>Needs a date, start and end time (still in the future) and an approved paper.</div>}
               {form.status === "done" && <div style={{ margin: "-8px 0 12px", fontSize: 11.5, color: C.textMuted }}>Records a paper that has already been sat. It is closed straight away; you can still replay it for students.</div>}
             </>
           )}
@@ -582,22 +557,8 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
           <FieldLabel>Class (optional — leave blank for whole cohort)</FieldLabel>
           <ModalSelect value={form.class_id} onChange={(v) => setForm((f) => ({ ...f, class_id: v }))} options={classOptions} placeholder="Whole cohort" />
 
-          {paper && editing && !onPaper(editing) ? (
-            <div style={{ margin: "0 0 12px", fontSize: 12, color: C.textSec }}>
-              This paper uses the online assessment <strong>{editing.assessment_title || `#${editing.e_assessment_id}`}</strong>. Change it, or switch it back to paper and pen, from the paper's row.
-            </div>
-          ) : paper ? (
-            <>
-              <FieldLabel>Last day for marks</FieldLabel>
-              <ModalInput type="date" value={form.marks_due} onChange={(v) => setForm((f) => ({ ...f, marks_due: v }))} />
-              <div style={{ margin: "-8px 0 12px", fontSize: 11.5, color: C.textMuted }}>Teachers can enter and change marks until the end of this day. After it, only the office can. Leave blank for no limit.</div>
-            </>
-          ) : (
-            <>
-              <FieldLabel>Question Paper / Assessment</FieldLabel>
-              <ModalSelect value={form.e_assessment_id} onChange={(v) => setForm((f) => ({ ...f, e_assessment_id: v }))} options={assessmentOptions} placeholder="Attach later" />
-            </>
-          )}
+          <FieldLabel>Question Paper / Assessment</FieldLabel>
+          <ModalSelect value={form.e_assessment_id} onChange={(v) => setForm((f) => ({ ...f, e_assessment_id: v }))} options={assessmentOptions} placeholder="Attach later" />
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
             <div>
@@ -638,13 +599,13 @@ function SubjectsTab({ id, subjects, assessments, classes, subjectCatalog, mainE
   );
 }
 
-function SubjectRow({ s, onEdit, onDelete, onMove, assessmentOptions, onAttach, onBackToPaper, paper, paperExam, mainExamId, showToast, onChanged }) {
+function SubjectRow({ s, onEdit, onDelete, onMove, assessmentOptions, onAttach, mainExamId, showToast, onChanged }) {
   const C = useC();
   const [attaching, setAttaching] = useState(false);
   const [replayOpen, setReplayOpen] = useState(false);
   const [timeOpen, setTimeOpen] = useState(false);
-  const canAddTime = !paper && !!s.e_assessment_id && s.status === "active";
-  const canReplay = !paper && !!s.e_assessment_id && ["ended", "marking", "completed"].includes(s.status);
+  const canAddTime = !!s.e_assessment_id && s.status === "active";
+  const canReplay = !!s.e_assessment_id && ["ended", "marking", "completed"].includes(s.status);
   // Only an actually-live session is protected from removal — a finished
   // one (ended/marking/completed) can be removed since its results live
   // entirely on the referenced e_assessment, not on this row (matches the
@@ -666,21 +627,18 @@ function SubjectRow({ s, onEdit, onDelete, onMove, assessmentOptions, onAttach, 
             {s.duration_minutes ? ` · ${s.duration_minutes} min` : ""}
             {s.venue ? ` · ${s.venue}` : ""}
           </div>
-          {!paper && <CountdownToActive startTime={s.start_time} status={s.status} style={{ marginTop: 4 }} />}
+          <CountdownToActive startTime={s.start_time} status={s.status} style={{ marginTop: 4 }} />
           <div style={{ fontSize: 12.5, color: C.textSec, marginTop: 4 }}>
-            {paper
-              ? <>Paper and pen · Last day for marks: <strong>{s.marks_due ? fmtDate(s.marks_due) : "not set"}</strong>{s.max_marks ? ` · Out of ${s.max_marks}` : ""}</>
-              : s.e_assessment_id
-                ? <>{paperExam ? "Online paper · " : ""}Assessment: <strong>{s.assessment_title || `#${s.e_assessment_id}`}</strong></>
-                : <span style={{ color: C.warning }}>No assessment attached yet</span>}
+            {s.e_assessment_id
+              ? <>Assessment: <strong>{s.assessment_title || `#${s.e_assessment_id}`}</strong></>
+              : <span style={{ color: C.warning }}>No assessment attached yet</span>}
           </div>
         </div>
 
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           {!attaching ? (
-            <MiniBtn icon={<Link2 size={12} />} onClick={() => setAttaching(true)}
-              title={paper ? "Write this paper online instead: pick an approved online assessment" : undefined}>
-              {paper ? "Use online assessment" : s.e_assessment_id ? "Change Paper" : "Attach Paper"}
+            <MiniBtn icon={<Link2 size={12} />} onClick={() => setAttaching(true)}>
+              {s.e_assessment_id ? "Change Paper" : "Attach Paper"}
             </MiniBtn>
           ) : (
             <select
@@ -693,9 +651,6 @@ function SubjectRow({ s, onEdit, onDelete, onMove, assessmentOptions, onAttach, 
               <option value="">Select assessment…</option>
               {assessmentOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
-          )}
-          {paperExam && !paper && s.status !== "active" && (
-            <MiniBtn icon={<Pencil size={12} />} onClick={onBackToPaper} title="Take the online assessment off this paper and write it on paper">Back to paper and pen</MiniBtn>
           )}
           {s.status === "draft" && (
             <>
@@ -1747,15 +1702,8 @@ function downloadBlob(blob, filename) {
   window.URL.revokeObjectURL(url);
 }
 
-// Reports that read online scripts. A paper-and-pen paper is marked by hand and its marks typed in,
-// so it has no marking progress and no question breakdown.
-const ONLINE_ONLY_REPORTS = new Set(["marking-progress", "question-analysis"]);
-
-function ReportsTab({ id, subjects, classes, examination, showToast }) {
+function ReportsTab({ id, subjects, classes, showToast }) {
   const C = useC();
-  const paperExam = examination?.delivery_mode === "paper";
-  const onlineSubjects = (subjects || []).filter((s) => s.e_assessment_id && s.assessment_delivery !== "paper");
-  const reportTypes = paperExam && !onlineSubjects.length ? REPORT_TYPES.filter((r) => !ONLINE_ONLY_REPORTS.has(r.key)) : REPORT_TYPES;
   const [reportKey, setReportKey] = useState(REPORT_TYPES[0].key);
   const [subjectSel, setSubjectSel] = useState("");
   const [classSel, setClassSel] = useState("");
@@ -1767,7 +1715,7 @@ function ReportsTab({ id, subjects, classes, examination, showToast }) {
   const [loading, setLoading] = useState(false);
   const [downloading, setDownloading] = useState(null); // "excel" | "pdf" | null
 
-  const report = reportTypes.find((r) => r.key === reportKey);
+  const report = REPORT_TYPES.find((r) => r.key === reportKey);
   const selValue = report?.needs === "subject" ? subjectSel : report?.needs === "class" ? classSel : report?.needs === "student" ? studentSel : null;
   const ready = !report?.needs || !!selValue;
 
@@ -1829,7 +1777,7 @@ function ReportsTab({ id, subjects, classes, examination, showToast }) {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }} className="dash-two-col">
         <div>
           <FieldLabel>Report Type</FieldLabel>
-          <ModalSelect value={reportKey} onChange={changeReport} placeholder="Select a report…" options={reportTypes.map((r) => ({ value: r.key, label: r.label }))} />
+          <ModalSelect value={reportKey} onChange={changeReport} placeholder="Select a report…" options={REPORT_TYPES.map((r) => ({ value: r.key, label: r.label }))} />
         </div>
 
         {report?.needs === "subject" && (
@@ -1839,7 +1787,7 @@ function ReportsTab({ id, subjects, classes, examination, showToast }) {
               value={subjectSel}
               onChange={(v) => { setSubjectSel(v); setData(null); }}
               placeholder="Select a subject…"
-              options={(report?.key === "question-analysis" && paperExam ? onlineSubjects : (subjects || [])).map((s) => ({
+              options={(subjects || []).map((s) => ({
                 value: String(s.id),
                 label: s.class_name
                   ? `${s.subject} — ${s.class_name}`
@@ -2141,11 +2089,9 @@ function ReportView({ reportKey, data }) {
     case "grade-distribution": return <GradeDistributionReportView data={data} />;
     case "marking-progress":
       return (
-        <>
-        {data.note && <NoteBanner text={data.note} />}
         <RowsTable
           rows={data.rows}
-          emptyText={data.paper_papers ? "No papers in this examination are marked online." : "No subjects with attached assessments yet."}
+          emptyText="No subjects with attached assessments yet."
           columns={[
             { key: "subject", label: "Subject", strong: true },
             { key: "total_submissions", label: "Submissions" },
@@ -2154,7 +2100,6 @@ function ReportView({ reportKey, data }) {
             { key: "progress_pct", label: "Progress", fmt: (v) => (v != null ? `${v}%` : "—") },
           ]}
         />
-        </>
       );
     case "subject-results":
       return (
@@ -2930,8 +2875,7 @@ function AnalyticsTab({ id, subjects, classes, showToast }) {
       <div>
         <AnalyticsPdfBar id={id} showToast={showToast} items={[
           { label: "Subject Results", path: `/reports/subjects/${drill.key}/results` },
-          // a paper written on paper has one mark per candidate: no question breakdown
-          ...(drillData?.paper ? [] : [{ label: "Question Analysis", path: `/reports/subjects/${drill.key}/question-analysis` }]),
+          { label: "Question Analysis", path: `/reports/subjects/${drill.key}/question-analysis` },
         ]} />
         <SubjectAnalyticsView
           label={drill.label}
@@ -3290,12 +3234,6 @@ function SubjectAnalyticsView({ label, loading, data, onBack }) {
         <SmallStat label="Pass Rate" value={perf.pass_rate != null ? `${perf.pass_rate}%` : "Unavailable"} icon={<Target size={16} />} subtext={perf.pass_rate_note} />
       </div>
 
-      {data.paper ? (
-        <>
-          <SectionHeader title="Paper and pen" />
-          <NoteBanner text={data.paper_note} />
-        </>
-      ) : (<>
       <SectionHeader title="Topic / Competency Analytics" />
       <EmptyState icon={<ClipboardList size={22} />} text={topic_analytics_note} />
 
@@ -3410,7 +3348,6 @@ function SubjectAnalyticsView({ label, loading, data, onBack }) {
           </table>
         </div>
       )}
-      </>)}
     </div>
   );
 }
@@ -3492,7 +3429,6 @@ function SettingsTab({ id, examination, onChanged, showToast, navigate }) {
     description: examination.description || "",
     start_date: examination.start_date ? String(examination.start_date).slice(0, 10) : "",
     end_date: examination.end_date ? String(examination.end_date).slice(0, 10) : "",
-    delivery_mode: examination.delivery_mode === "paper" ? "paper" : "online",
   });
   const [saving, setSaving] = useState(false);
 
@@ -3552,17 +3488,6 @@ function SettingsTab({ id, examination, onChanged, showToast, navigate }) {
         <div><FieldLabel>Start Date</FieldLabel><ModalInput type="date" value={form.start_date} onChange={(v) => setForm((f) => ({ ...f, start_date: v }))} /></div>
         <div><FieldLabel>End Date</FieldLabel><ModalInput type="date" value={form.end_date} onChange={(v) => setForm((f) => ({ ...f, end_date: v }))} /></div>
       </div>
-
-      <FieldLabel>How students write it</FieldLabel>
-      <div role="group" aria-label="How students write it" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
-        <button type="button" aria-pressed={form.delivery_mode !== "paper"} className={`dc-btn dc-btn-sm ${form.delivery_mode !== "paper" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => setForm((f) => ({ ...f, delivery_mode: "online" }))}>Online</button>
-        <button type="button" aria-pressed={form.delivery_mode === "paper"} className={`dc-btn dc-btn-sm ${form.delivery_mode === "paper" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => setForm((f) => ({ ...f, delivery_mode: "paper" }))}>Paper and pen</button>
-      </div>
-      <p style={{ fontSize: 12, color: C.textMuted, margin: "0 0 14px" }}>
-        {form.delivery_mode === "paper"
-          ? "Students write on paper. Each paper is scheduled as usual and has a last day for marks; subject teachers enter the marks for the classes they teach under Enter marks, and you release them from Report card marks. A single paper can still be written online: use Use online assessment on its row in the Subjects tab. Switching an online exam to paper and pen keeps papers that already have an assessment online. Exam credits are only used if they were turned on when the exam was created."
-          : "Each paper is an online assessment attached on the Subjects tab. An exam created without exam credits cannot switch to online, and nor can one with marks already entered."}
-      </p>
 
       <FieldLabel>Description</FieldLabel>
       <ModalTextarea value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} />

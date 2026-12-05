@@ -15,8 +15,8 @@ export const SITE_URL = SITE.url.replace(/\/$/, "");
 export const LOGO = `${SITE_URL}/assets/doravo-core-lockup.png`;
 export const OG_IMAGE = `${SITE_URL}/assets/og-image.png`;
 /* Bump when the page content changes (freshness signal for search and AI engines). */
-export const LAST_UPDATED = "2026-12-05";
-export const LAST_UPDATED_LABEL = "5 December 2026";
+export const LAST_UPDATED = "2026-11-30";
+export const LAST_UPDATED_LABEL = "30 November 2026";
 export const COMPANY_SITE = "https://www.doravo.co.ke";
 
 /* ---------------- proof ---------------- */
@@ -31,7 +31,7 @@ export const FACTS = [
   ["Product", "Doravo Core, by Doravo"],
   ["Category", "School management system with online exams (e-assessments) and an LMS"],
   ["Made in", "Kenya, for schools, colleges and teacher training colleges"],
-  ["Delivery", "Web application for any modern browser on a computer, tablet or phone; students and teachers can add it to the home screen as an app that also works offline"],
+  ["Delivery", "Web application for any modern browser on a computer, tablet or phone"],
   ["Payments", "M-Pesa (STK push and paybill), cards through Pesapal, and bank notifications"],
   ["Portals", "Administrator, teacher and student, each showing only what that role may see"],
   ["Plans", "Basic, Standard and Premium, or single modules"],
@@ -44,24 +44,6 @@ export const STATS = [
   ["16", "exam reports", "From class rankings to grade distribution."],
   ["3", "payment routes", "M-Pesa, card and bank, matched to each student."],
 ];
-
-/* ---------------- the installable phone app for students and teachers (update 8) ---------------- */
-export const PHONE_APP = {
-  answer: "Yes. Students and teachers open their Doravo link once and add it to the home screen. It then opens like any other app, stays signed in for 30 days of use, shows their own timetable, notifications, results, report card, fees, leave and attendance with no internet, and updates itself when the connection returns.",
-  features: [
-    ["On the home screen", "Install from the browser in two taps. No app store, no download size to worry about, and no link to type again."],
-    ["Works with no internet", "Timetable, notifications, released results, report card, fee balance and statement, leave status and attendance history open offline, and also when the school server cannot be reached."],
-    ["Updates by itself", "When the phone is back online the saved pages refresh in the background, and a short line says when they were last updated."],
-    ["Stays signed in", "Students and teachers stay signed in for 30 days, and every use online starts the 30 days again. Office accounts keep their short sign-in."],
-    ["Asks again when it matters", "Paying fees, voting, changing contact details, saving marks, downloading an official report and starting an exam need the password, fingerprint or face again."],
-    ["Nothing left behind", "Exams are never saved on a phone. Signing out wipes everything the app saved, and the next person to sign in on that phone starts empty."],
-  ],
-  steps: [
-    ["Android", "Open your school's Doravo link in Chrome and tap Install app on the line at the top of the page (or the menu, then Install app)."],
-    ["iPhone and iPad", "Open the link in Safari, tap Share, then Add to Home Screen. The line at the top of the page shows the same two taps."],
-    ["Computer", "Open the link in Chrome or Edge and click the install icon in the address bar."],
-  ],
-};
 
 /* ---------------- modules (cards on the home page; each with a page) ---------------- */
 export const FEATURE_INDEX = [
@@ -102,8 +84,8 @@ export const TRUST = [
   ["Fingerprint or face sign-in", "Passkey sign-in is supported on devices that offer it, alongside the usual password."],
   ["One device per exam", "An exam token binds to the first device that opens it, so a second device cannot take the same sitting."],
   ["A workspace per school", "Each school has its own workspace, so one school's login has no reach into another's records."],
-  ["Confirm it's you", "Paying fees, voting, changing a phone number or email, saving marks and downloading an official report ask for the password, fingerprint or face again. So does anything done more than 12 hours after the password was last entered."],
-  ["Exams never kept on a phone", "Office accounts sign out after 30 idle minutes and within 24 hours. The student and teacher app keeps only that person's own read-only records, never exams, and wipes them at sign-out."],
+  ["Automatic sign-out", "Idle sessions sign out after 30 minutes and every session ends after 24 hours."],
+  ["Nothing sensitive cached", "Fees, marks, exams and money are never stored in the browser's offline cache, and the cache is cleared on sign-out."],
 ];
 
 export const KENYA = [
@@ -188,10 +170,7 @@ export const FAQ_GROUPS = [
     ["Does Doravo Core work for international schools?", "Yes. Cambridge schools get IGCSE grades A* to G and A Level grades A* to E, Pearson Edexcel schools get the 9 to 1 scale, IB schools get grades 1 to 7, and American schools get letter grades with a GPA. Report cards use the right wording for the curriculum and show no class positions unless the school turns them on."],
     ["Can I print a progress report across all exams?", "Yes. The progress report shows every examination a learner has done in date order, with the average, result and change from the exam before, and every subject across the exams with its trend, best and mean mark. It prints one page per learner as a PDF or as an Excel workbook for a whole class."],
     ["Has Doravo Core been used in real schools?", PROOF_LINE + " Ask us for a conversation with them during your demo."],
-    ["Does Doravo Core work on phones?", "Yes. Doravo Core is a web application, so it runs in any modern browser on a phone, tablet or computer. Students and teachers can also add it to the home screen, where it opens like an app and works without internet."],
-    ["Can students and teachers install Doravo Core as an app?", "Yes. On Android, open the school's Doravo link in Chrome and tap Install app on the line at the top of the page. On an iPhone, open it in Safari and choose Share, then Add to Home Screen. It is a light web app, not an app-store download, and it updates itself."],
-    ["What works without internet in the Doravo app?", "The timetable, notifications, released results and report card, fee balance and statement, leave status and attendance history open with no internet, showing when they were last updated. Payments, changes and exams need the internet. Everything refreshes automatically when the phone reconnects."],
-    ["How long do students and teachers stay signed in?", "Thirty days on their own phone, and every use online starts the 30 days again. Paying fees, voting, changing contact details, saving marks, downloading an official report and starting an exam ask for the password, fingerprint or face again, as does anything done more than 12 hours after the password was last entered."],
+    ["Does Doravo Core work on phones?", "Yes. Doravo Core is a web application, so it runs in any modern browser on a phone, tablet or computer without installing anything."],
     ["Who makes Doravo Core?", "Doravo Core is built and operated by Doravo, a Kenyan company whose mission is Moving Education Forward."],
   ]],
   ["Exams and results", [
@@ -217,7 +196,7 @@ export const FAQ_GROUPS = [
   ]],
   ["Plans, security and getting started", [
     ["How much does Doravo Core cost?", "Doravo Core comes in three plans, Basic, Standard and Premium, and modules can also be added one at a time. Prices depend on the school, so message Doravo on WhatsApp for a quote."],
-    ["How secure is Doravo Core?", "Access is role-based, passkey sign-in (fingerprint or face) is supported, office accounts sign out after 30 idle minutes, students and teachers confirm with their password, fingerprint or face before paying, voting, saving marks or downloading official reports, each school has its own workspace, and an exam token works on one device only. We do not claim certifications we have not earned; ask about hosting and data handling in your demo."],
+    ["How secure is Doravo Core?", "Access is role-based, passkey sign-in (fingerprint or face) is supported, idle sessions sign out after 30 minutes, each school has its own workspace, and an exam token works on one device only. We do not claim certifications we have not earned; ask about hosting and data handling in your demo."],
     ["Can we switch off parts of a module we do not use?", "Yes. Besides whole modules, every page inside a module can be switched off for your school. If a page that others rely on is switched off, for example the class register that feeds attendance reports, Doravo shows which pages will stop working before the change is saved."],
     ["Can we bring our existing records?", "Yes. Student and staff records can be bulk imported from spreadsheets, so you do not retype them."],
     ["Can each school keep its own branding?", "Yes. Your logo, colours and report cards appear across your login screen, portals and printed documents. School groups get a dedicated workspace per campus."],
@@ -242,11 +221,11 @@ export const ORG = () => ({
 
 export const APP = () => ({
   "@type": "SoftwareApplication", "@id": `${SITE_URL}/#app`, name: "Doravo Core", alternateName: "DoravoCore",
-  applicationCategory: "EducationalApplication", applicationSubCategory: "School management system", operatingSystem: "Web browser (installable on Android, iPhone, iPad, Windows and macOS)",
+  applicationCategory: "EducationalApplication", applicationSubCategory: "School management system", operatingSystem: "Web browser",
   description: DEFINITION, url: `${SITE_URL}/`, image: OG_IMAGE, publisher: { "@id": `${SITE_URL}/#org` },
   countriesSupported: "KE", inLanguage: "en",
   audience: { "@type": "EducationalAudience", educationalRole: ["administrator", "teacher", "student"] },
-  featureList: FEATURE_INDEX.map((f) => `${f.name}: ${f.short}`).concat(CORE_ITEMS, ["Installable phone app for students and teachers that works offline"]),
+  featureList: FEATURE_INDEX.map((f) => `${f.name}: ${f.short}`).concat(CORE_ITEMS),
 });
 
 export const faqJsonLd = (faqs) => ({
@@ -263,7 +242,7 @@ export const buildJsonLd = () => ({
       "@type": "WebPage", "@id": `${SITE_URL}/#webpage`, url: `${SITE_URL}/`, name: TITLE, description: DESC, inLanguage: "en-KE",
       dateModified: LAST_UPDATED, abstract: PROOF_LINE, isPartOf: { "@id": `${SITE_URL}/#website` }, about: { "@id": `${SITE_URL}/#app` },
       primaryImageOfPage: { "@type": "ImageObject", url: OG_IMAGE },
-      speakable: { "@type": "SpeakableSpecification", cssSelector: ["#answer-title", "#answer-def", "#app-title", "#app-def"] },
+      speakable: { "@type": "SpeakableSpecification", cssSelector: ["#answer-title", "#answer-def"] },
     },
     APP(),
     {
@@ -273,10 +252,6 @@ export const buildJsonLd = () => ({
     {
       "@type": "HowTo", name: "How to get started with Doravo Core",
       step: HOW.map(([name, text], i) => ({ "@type": "HowToStep", position: i + 1, name, text })),
-    },
-    {
-      "@type": "HowTo", name: "How to install the Doravo app on a phone",
-      step: PHONE_APP.steps.map(([name, text], i) => ({ "@type": "HowToStep", position: i + 1, name, text })),
     },
     faqJsonLd(FAQS),
   ],
