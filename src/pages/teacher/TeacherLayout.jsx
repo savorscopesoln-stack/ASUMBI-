@@ -2,7 +2,6 @@ import React, { Suspense, useEffect } from "react";
 import { useTheme } from "../../context/ThemeContext";
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import PageFallback from "../../components/PageFallback";
-import { prefetchRoute } from "../../utils/routePrefetch";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
 import {
   LayoutDashboard, UserRound, Bell, BarChart3, FileText, MonitorCheck,
@@ -10,7 +9,8 @@ import {
 } from "lucide-react";
 import useLmsLicence from "../../hooks/useLmsLicence";
 import NotInPlanPage from "../../components/NotInPlanPage";
-import { visibleHubs, hubForPath, firstTarget } from "../../moduleHubs";
+import { visibleHubs } from "../../moduleHubs";
+import useHubShell from "../../hooks/useHubShell";
 import useUnreadNotifications from "../../hooks/useUnreadNotifications";
 import { AppShell } from "../../components/dashboard/DashboardKit";
 
@@ -72,13 +72,15 @@ export default function TeacherLayout() {
     }
   }, [location.pathname, pagesLoaded, isPathDisabled, isPathNotInPlan, navigate]);
 
-  // Menu: one entry per module hub (moduleHubs.js, decision M8); the hub's pages show as tabs in the NavBar.
+  // Menu: one entry per module hub (moduleHubs.js, decision M8); the hub's pages open as a list under it.
   // Show nothing until the disabled-pages list is known, so hidden pages never flash in.
   const hubs = pagesLoaded
     ? visibleHubs("teacher", (tab) => isEnabled(tab.path) && (!LMS_PATHS.has(tab.path) || lmsLicence.enabled))
     : [];
-  const hubById = (id) => hubs.flatMap((g) => g.hubs).find((h) => h.id === id);
-  const activeHubId = hubForPath("teacher", location.pathname)?.id;
+  // A hub with several pages opens the list of its pages in the sidebar (no tabs in the top bar any more).
+  const shell = useHubShell("teacher", hubs, {
+    badgeFor: (hub, tab) => (tab ? (tab.path.endsWith("/notifications") ? unreadCount : 0) : (hub.badge === "notifications" ? unreadCount : 0)),
+  });
 
   // "/teacher/attendance" is a prefix of "/teacher/attendance-report", so match on
   // the full path or a following "/" rather than a bare startsWith.
@@ -90,16 +92,6 @@ export default function TeacherLayout() {
     navigate("/login");
   };
 
-  const groups = hubs.map((g) => ({
-    label: g.group,
-    items: g.hubs.map((h) => ({
-      key: h.id,
-      label: h.label,
-      Icon: h.Icon,
-      badge: h.badge === "notifications" ? unreadCount : 0,
-    })),
-  }));
-
   const currentName =
     NAV_GROUPS.flatMap((g) => g.items).find((m) => isActivePath(m.path))?.name || "Dashboard";
 
@@ -108,10 +100,10 @@ export default function TeacherLayout() {
       theme={theme}
       onToggleTheme={toggleTheme}
       brand={{ title: "Doravocore", subtitle: "Teacher portal" }}
-      groups={groups}
-      isActive={(item) => item.key === activeHubId}
-      onNavigate={(item) => { const h = hubById(item.key); if (h) navigate(firstTarget(h)); }}
-      onIntent={(item) => { const h = hubById(item.key); if (h) prefetchRoute(firstTarget(h)); }}
+      groups={shell.groups}
+      isActive={shell.isActive}
+      onNavigate={shell.onNavigate}
+      onIntent={shell.onIntent}
       user={{
         name: user.name || user.username || "Teacher",
         meta: user.subject || user.staffId || "Teacher",

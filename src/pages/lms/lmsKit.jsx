@@ -135,7 +135,7 @@ const CSS = `
 .lms-chip-link:hover { background: var(--hover); border-color: var(--primary-solid); color: var(--primary) !important; }
 .lms-course-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 .lms-course-actions:empty { display: none; }
-.lms-quiz-bar { position: sticky; top: var(--navbar-h, 0px); z-index: 2; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; padding: 10px 14px; margin: 0 0 12px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-sm); font-size: 13.5px; }
+.lms-quiz-bar { position: sticky; top: var(--sticky-top, var(--navbar-h, 0px)); z-index: 2; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; padding: 10px 14px; margin: 0 0 12px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-sm); font-size: 13.5px; }
 .lms-item-link { font-size: 14.5px; font-weight: 600; color: var(--text) !important; text-decoration: none; }
 a.lms-item-link:hover { color: var(--primary) !important; text-decoration: underline; }
 .lms-title-btn { display: inline; padding: 0; border: 0; background: none; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--text); text-align: left; cursor: pointer; }

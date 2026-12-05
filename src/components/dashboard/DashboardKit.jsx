@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  ChevronLeft, Menu, LogOut, Sun, Moon, GraduationCap, X, Inbox, Eye, EyeOff, ArrowLeft, AlertTriangle,
+  ChevronLeft, ChevronRight, Menu, LogOut, Sun, Moon, GraduationCap, X, Inbox, Eye, EyeOff, ArrowLeft, AlertTriangle,
 } from "lucide-react";
 
 /* Shared look for the admin, student and teacher dashboards.
@@ -157,16 +157,24 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 }
 .dc-sidebar[data-collapsed='true'] .dc-group-label::after { opacity: 1; }
 
-.dc-nav-indicator {
-  position: absolute; left: 12px; right: 12px; top: 0; z-index: 0;
-  border-radius: 9px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
-  transition: transform .42s var(--ease), height .42s var(--ease), opacity .2s ease;
-  pointer-events: none;
+/* Sliding pill (the current page). It is a maroon copy of the whole menu laid over the real one and cut to the
+   current row with clip-path, so the row's text turns white exactly where the pill is, even mid-slide.
+   AppShell moves the pill's edges separately: the leading edge arrives first and the trailing edge catches up,
+   so the pill stretches towards the new row and then settles. */
+.dc-nav-list { position: relative; }
+.dc-nav-pill {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none; user-select: none;
+  background: var(--primary-solid); color: #fff;
+  clip-path: inset(0 0 100% 0 round 9px);
+  opacity: 0;
+  transition: opacity .2s ease !important; /* never transition clip-path: it is written every frame */
 }
-.dc-app[data-theme='dark'] .dc-nav-indicator { background: var(--card-elevated); }
+.dc-nav-pill[data-on='true'] { opacity: 1; }
+.dc-nav-pill :is(.dc-nav-item, .dc-sub-item, .dc-nav-icon, .dc-nav-chev, .dc-nav-text) { color: #fff !important; }
+.dc-nav-pill .dc-group-label { color: rgba(255, 255, 255, .72) !important; }
+.dc-nav-pill .dc-group-label::after { background: rgba(255, 255, 255, .3) !important; }
+.dc-nav-pill .dc-nav-count { background: #fff !important; color: var(--primary-solid) !important; }
+.dc-nav-pill .dc-nav-dot { background: #fff !important; box-shadow: none !important; }
 
 .dc-nav-item {
   position: relative; z-index: 1;
@@ -179,6 +187,7 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 }
 .dc-nav-item:hover { background: var(--hover); color: var(--text); }
 .dc-nav-item.is-active { color: var(--text); background: transparent; }
+.dc-nav-item.has-current { color: var(--primary); font-weight: 600; }
 .dc-nav-item.is-active .dc-nav-icon { color: var(--primary); }
 .dc-nav-icon { position: relative; width: 20px; display: grid; place-items: center; flex-shrink: 0; transition: color .15s ease; }
 .dc-nav-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -194,6 +203,70 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
   opacity: 0; transform: scale(.4); transition: opacity .2s ease, transform .3s var(--ease);
 }
 .dc-sidebar[data-collapsed='true'] .dc-nav-dot { opacity: 1; transform: none; }
+
+/* A module with several pages opens a list of its pages under it (one open at a time). */
+.dc-nav-chev { flex-shrink: 0; display: grid; place-items: center; color: var(--text-muted); transition: transform .32s var(--ease), opacity .2s ease, color .15s ease; }
+.dc-nav-item[data-open='true'] .dc-nav-chev { transform: rotate(90deg); }
+.dc-sub { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .34s var(--ease); }
+.dc-sub[data-open='true'] { grid-template-rows: 1fr; }
+.dc-sub-inner { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0s linear .34s; }
+.dc-sub[data-open='true'] .dc-sub-inner { visibility: visible; transition-delay: 0s; }
+.dc-sub-list { padding: 2px 0 6px; }
+.dc-sub-item {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 8px;
+  width: calc(100% - 32px); height: 32px; margin: 1px 0 1px 32px; padding: 0 10px;
+  border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 500; text-align: left; white-space: nowrap;
+  color: var(--text-secondary);
+  transition: background-color .15s ease, color .15s ease;
+}
+.dc-sub-item:hover { background: var(--hover); color: var(--text); }
+.dc-sub-item > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dc-sub[data-open='true'] .dc-sub-item { animation: dcSubIn .42s var(--ease) both; animation-delay: calc(var(--i, 0) * 34ms + 60ms); }
+@keyframes dcSubIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@media (min-width: 961px) {
+  .dc-sidebar[data-collapsed='true'] .dc-sub { grid-template-rows: 0fr; }
+  .dc-sidebar[data-collapsed='true'] .dc-sub-inner { visibility: hidden; }
+}
+
+/* Icon-only sidebar: a name chip slides out beside the hovered icon (it is a label, not a popup). */
+.dc-tip {
+  position: absolute; left: calc(100% + 10px); z-index: 60; pointer-events: none;
+  height: 26px; padding: 0 10px; border-radius: 7px; display: inline-flex; align-items: center;
+  background: var(--primary-solid); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap;
+  box-shadow: var(--shadow); transform: translateY(-50%);
+  animation: dcTipIn .22s var(--ease) both;
+}
+@keyframes dcTipIn { from { opacity: 0; transform: translate(-6px, -50%); } to { opacity: 1; transform: translate(0, -50%); } }
+
+/* Icon-only sidebar: clicking a module with several pages lists its pages beside the bar (a menu, no backdrop). */
+.dc-fly {
+  position: absolute; left: calc(100% + 10px); z-index: 60; width: 220px;
+  padding: 6px; border-radius: 12px; background: var(--card); border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg); animation: dcFlyIn .26s var(--ease) both; transform-origin: left top;
+}
+@keyframes dcFlyIn { from { opacity: 0; transform: translateX(-8px) scale(.97); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+.dc-fly-head { padding: 6px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.dc-fly-item {
+  position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 10px;
+  border: 0; border-radius: 8px; background: transparent; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500;
+  color: var(--text-secondary); text-align: left; transition: background-color .15s ease, color .15s ease;
+  animation: dcSubIn .36s var(--ease) both; animation-delay: calc(var(--i, 0) * 35ms + 40ms);
+}
+.dc-fly-item:hover { background: var(--hover); color: var(--text); }
+.dc-fly-item > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-fly-item[aria-current='page'] { background: var(--primary-tint); color: var(--primary); font-weight: 600; }
+
+/* Click ripple: a ring that spreads from where you clicked. */
+.dc-ripples { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: visible; }
+.dc-ripple {
+  position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; pointer-events: none;
+  border: 1.5px solid color-mix(in srgb, var(--primary) 55%, #fff);
+  animation: dcRipple .55s cubic-bezier(.2, .7, .3, 1) forwards;
+}
+@keyframes dcRipple { from { opacity: .9; transform: scale(.25); } to { opacity: 0; transform: scale(1.35); } }
+.dc-tab .dc-ripple { border-color: color-mix(in srgb, var(--primary) 50%, transparent); }
 
 .dc-sidebar-foot { border-top: 1px solid var(--border); padding: 10px 12px; display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .dc-sidebar[data-collapsed='true'] .dc-sidebar-foot { flex-direction: column; }
@@ -246,9 +319,20 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .dc-date { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
 .dc-menu-btn { display: none !important; }
-.dc-content { flex: 1; padding: 12px 32px 64px; min-width: 0; }
+.dc-content { flex: 1; padding: 12px 32px 64px; min-width: 0; --sticky-top: calc(var(--navbar-h, 0px) + 64px); }
 /* fill "backwards": no transform is left behind after the entrance, so position:fixed children (exam lock screens, overlays) stay viewport-relative */
-.dc-route { animation: dcRise .5s var(--ease) backwards; }
+.dc-route { animation: dcPageIn .55s var(--ease) backwards; }
+/* Page change: the old page blurs and fades out, the new one rises in sharp, its blocks one after another.
+   Fill "backwards" only, so no transform/filter is left behind (position:fixed children stay viewport-relative). */
+@keyframes dcPageIn { from { opacity: 0; transform: translateY(12px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+.dc-route:has(> .dc-screen) { animation: none; }
+.dc-route > .dc-screen > * { animation: dcPageIn .55s var(--ease) backwards; }
+.dc-route > .dc-screen > :nth-child(2) { animation-delay: 60ms; }
+.dc-route > .dc-screen > :nth-child(3) { animation-delay: 120ms; }
+.dc-route > .dc-screen > :nth-child(4) { animation-delay: 180ms; }
+.dc-route > .dc-screen > :nth-child(5) { animation-delay: 240ms; }
+.dc-route > .dc-screen > :nth-child(n+6) { animation-delay: 300ms; }
+.dc-content.is-leaving > .dc-route { opacity: 0; filter: blur(6px); transform: translateY(-4px); transition: opacity .16s ease, filter .16s ease, transform .16s ease; pointer-events: none; }
 
 .dc-backdrop {
   position: fixed; top: var(--navbar-h, 0px); left: 0; right: 0; bottom: 0; z-index: 45;
@@ -724,8 +808,11 @@ export function MetricStrip({ items, loading, delay = 0 }) {
   );
 }
 
-export function ThemeToggle({ theme, onToggle }) {
+export function ThemeToggle({ theme, onToggle, inShell }) {
+  // Inside AppShell the top bar already has the switch, so a page's own copy is not drawn twice.
+  const shell = useContext(ShellHeaderCtx);
   const dark = theme === "dark";
+  if (shell && !inShell) return null;
   return (
     <button
       type="button"
@@ -784,6 +871,7 @@ export function Tabs({ tabs, value, onChange }) {
           role="tab"
           aria-selected={value === t.key}
           className={`dc-tab${value === t.key ? " is-active" : ""}`}
+          onPointerDown={(e) => spawnRipple(e.currentTarget, e)}
           onClick={() => onChange(t.key)}
         >
           {t.Icon && <t.Icon size={15} strokeWidth={2} />}{t.label}
@@ -847,10 +935,185 @@ export function PasswordField({ id, label, value, onChange, autoComplete = "curr
    groups:   [{ label, items: [{ key, label, Icon, badge }] }]
    isActive: (item) => boolean
 ══════════════════════════════════════════════ */
+/* Click ripple: a ring spreads from the click point inside `layer` (position: relative/absolute). */
+function spawnRipple(layer, e) {
+  if (!layer || !e || prefersReducedMotion() || e.button > 0) return;
+  const r = layer.getBoundingClientRect();
+  const dot = document.createElement("span");
+  dot.className = "dc-ripple";
+  dot.style.left = `${e.clientX - r.left}px`;
+  dot.style.top = `${e.clientY - r.top}px`;
+  dot.addEventListener("animationend", () => dot.remove(), { once: true });
+  layer.appendChild(dot);
+  setTimeout(() => dot.remove(), 900); // in case animations are off
+}
+
+/* ── Sidebar pill motion ────────────────────────────────────────────
+   The pill's top and bottom edges move on their own clocks: the edge in the direction of travel leads
+   (fast, ease-out) and the other trails (slower, ease-in-out), so the pill stretches towards the new row and
+   then settles. Left moves with the trailing edge (module rows start at 0, page rows are indented). */
+const easeOut3 = (t) => 1 - Math.pow(1 - t, 3);
+const easeInOut3 = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeOut5 = (t) => 1 - Math.pow(1 - t, 5); // close to --ease, used while a list opens or closes
+const LEAD_MS = 360, TRAIL_MS = 550, FOLLOW_MS = 340;
+
+function useNavPill(pillRef) {
+  const cur = useRef(null); // { t, b, l } in px, relative to the menu list
+  const anims = useRef({});
+  const raf = useRef(0);
+
+  const paint = useCallback(() => {
+    const el = pillRef.current, c = cur.current;
+    if (!el || !c) return;
+    el.style.clipPath = `inset(${c.t}px 0 calc(100% - ${c.b}px) ${c.l}px round 9px)`;
+  }, [pillRef]);
+
+  const tick = useCallback(function step(now) {
+    let running = false;
+    for (const edge of Object.keys(anims.current)) {
+      const a = anims.current[edge];
+      const p = Math.min(1, (now - a.start) / a.dur);
+      cur.current[edge] = a.from + (a.to - a.from) * a.ease(p);
+      if (p < 1) running = true; else delete anims.current[edge];
+    }
+    paint();
+    raf.current = running ? requestAnimationFrame(step) : 0;
+  }, [paint]);
+
+  const slide = useCallback((to, mode) => {
+    if (!cur.current || mode === "snap" || prefersReducedMotion()) {
+      cancelAnimationFrame(raf.current); raf.current = 0; anims.current = {};
+      cur.current = { ...to }; paint(); return;
+    }
+    const start = performance.now();
+    const plan = {};
+    if (mode === "goo") {
+      const down = to.t > cur.current.t;
+      const [lead, trail] = down ? ["b", "t"] : ["t", "b"];
+      plan[lead] = [LEAD_MS, easeOut3];
+      plan[trail] = [TRAIL_MS, easeInOut3];
+      plan.l = [TRAIL_MS, easeInOut3];
+    } else {
+      plan.t = plan.b = plan.l = [FOLLOW_MS, easeOut5];
+    }
+    for (const edge of ["t", "b", "l"]) {
+      if (Math.abs(to[edge] - cur.current[edge]) < 0.5) { delete anims.current[edge]; cur.current[edge] = to[edge]; continue; }
+      const [dur, ease] = plan[edge];
+      anims.current[edge] = { from: cur.current[edge], to: to[edge], start, dur, ease };
+    }
+    if (!raf.current) raf.current = requestAnimationFrame(tick);
+    paint();
+  }, [paint, tick]);
+
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  return slide;
+}
+
+const NARROW_QUERY = "(max-width: 960px)";
+function useNarrow() {
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(NARROW_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(NARROW_QUERY);
+    if (!mq) return undefined;
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  return narrow;
+}
+
+/* Lets a page put a small status in the shell's top bar (the admin Dashboard's "Updated 10:42" line). */
+const ShellHeaderCtx = createContext(null);
+export function useShellHeaderRight(node) {
+  const set = useContext(ShellHeaderCtx);
+  useEffect(() => { if (set) set(node); }, [set, node]);
+  useEffect(() => () => { if (set) set(null); }, [set]);
+}
+
+/* One menu, drawn twice: the real buttons, and an inert maroon copy used as the pill (see .dc-nav-pill). */
+function NavTree({ groups, copy, activeKey, currentKey, openKey, flyKey, collapsed, onItem, onChild, onIntent, onTip, onPress, refs }) {
+  const Tag = copy ? "div" : "button";
+  const btn = (extra) => (copy ? {} : { type: "button", ...extra });
+  return groups.map((group) => (
+    <div key={group.label || "_"} className="dc-group">
+      {group.label && <div className="dc-group-label"><span className="dc-fade-label">{group.label}</span></div>}
+      {group.items.map((item) => {
+        const { Icon } = item;
+        const kids = item.children && item.children.length > 1 ? item.children : null;
+        const open = !!kids && openKey === item.key;
+        const active = item.key === activeKey;
+        const childCurrent = open && kids.some((c) => c.key === currentKey);
+        const subId = `dc-sub-${item.key}`;
+        return (
+          <React.Fragment key={item.key}>
+            <Tag
+              {...btn({
+                onClick: (e) => onItem(item, kids, e),
+                onPointerDown: onPress,
+                onMouseEnter: (e) => { onIntent?.(item); onTip?.(item, e.currentTarget); },
+                onMouseLeave: () => onTip?.(null),
+                onFocus: (e) => { onIntent?.(item); onTip?.(item, e.currentTarget); },
+                onBlur: () => onTip?.(null),
+                "aria-current": !kids && active ? "page" : undefined,
+                "aria-expanded": kids ? (collapsed ? flyKey === item.key : open) : undefined,
+                "aria-controls": kids ? (collapsed ? "dc-fly" : subId) : undefined,
+                "aria-label": collapsed ? item.label : undefined,
+              })}
+              data-open={kids ? String(open) : undefined}
+              ref={copy ? undefined : (el) => { refs.current[item.key] = el; }}
+              className={`dc-nav-item${active ? " is-active" : ""}${childCurrent ? " has-current" : ""}`}
+            >
+              <span className="dc-nav-icon">
+                <Icon size={17} strokeWidth={active ? 2.2 : 1.9} />
+                {item.badge > 0 && <span className="dc-nav-dot" />}
+              </span>
+              <span className="dc-nav-text dc-fade-label">{item.label}</span>
+              {item.badge > 0 && !open && (
+                <span className="dc-nav-count dc-fade-label">{item.badge > 99 ? "99+" : item.badge}</span>
+              )}
+              {kids && <span className="dc-nav-chev dc-fade-label" aria-hidden="true"><ChevronRight size={14} strokeWidth={2.2} /></span>}
+            </Tag>
+            {kids && (
+              <div className="dc-sub" data-open={String(open)} id={copy ? undefined : subId}>
+                <div className="dc-sub-inner">
+                  <div className="dc-sub-list" role={copy ? undefined : "group"} aria-label={copy ? undefined : `${item.label} pages`}>
+                    {kids.map((c, i) => (
+                      <Tag
+                        key={c.key}
+                        {...btn({
+                          onClick: () => onChild(c),
+                          onPointerDown: onPress,
+                          onMouseEnter: () => onIntent?.(c), onFocus: () => onIntent?.(c),
+                          "aria-current": c.key === currentKey ? "page" : undefined,
+                          tabIndex: open ? undefined : -1,
+                        })}
+                        ref={copy ? undefined : (el) => { refs.current[c.key] = el; }}
+                        className="dc-sub-item"
+                        style={{ "--i": i }}
+                      >
+                        <span>{c.label}</span>
+                        {c.badge > 0 && <span className="dc-nav-count">{c.badge > 99 ? "99+" : c.badge}</span>}
+                      </Tag>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </React.Fragment>
+        );
+      })}
+    </div>
+  ));
+}
+
+/* App frame shared by the admin, student and teacher portals.
+   groups: [{ label, items: [{ key, label, Icon, badge, children?: [{ key, label, badge }] }] }]
+   A module with two or more pages opens the list of its pages under it when clicked (instead of tabs at the
+   top); a module with one page opens that page. isActive / onNavigate / onIntent receive the item or page. */
 export function AppShell({
   theme, onToggleTheme,
   brand = { title: "Doravocore", subtitle: "" },
-  groups = [], isActive, onNavigate,
+  groups = [], isActive, onNavigate, onIntent,
   user = {}, onLogout,
   title, headerRight, routeKey, children,
 }) {
@@ -859,12 +1122,43 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("dc-sidebar-collapsed") === "1");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const navRef = useRef(null);
+  const [slotRight, setSlotRight] = useState(null);
+  const narrow = useNarrow();
+  const iconOnly = collapsed && !narrow;
+  const listRef = useRef(null);
+  const pillRef = useRef(null);
+  const asideRef = useRef(null);
+  const flyRef = useRef(null);
+  const ripplesRef = useRef(null);
   const itemRefs = useRef({});
-  const [indicator, setIndicator] = useState({ top: 0, height: 0, visible: false });
+  const slide = useNavPill(pillRef);
+  const [tip, setTip] = useState(null);      // { label, top } name chip beside an icon (icon-only bar)
+  const [fly, setFly] = useState(null);      // { key, top } page list beside the icon-only bar
+  const [leaving, setLeaving] = useState(false); // old page blurring out while the next one loads
+  const leaveTimer = useRef(0);
 
-  const activeItem = groups.flatMap((g) => g.items).find((i) => isActive?.(i));
+  const items = groups.flatMap((g) => g.items);
+  const activeItem = items.find((i) => isActive?.(i));
   const activeKey = activeItem?.key;
+  const activeKids = activeItem?.children && activeItem.children.length > 1 ? activeItem.children : null;
+  const activeChild = activeKids?.find((c) => isActive?.(c));
+  const currentKey = activeChild?.key;
+
+  // The open list follows the page: moving to another module opens that module's pages (or closes the list).
+  const [openKey, setOpenKey] = useState(activeKids ? activeKey : null);
+  const [openFor, setOpenFor] = useState(activeKey);
+  if (openFor !== activeKey) {
+    setOpenFor(activeKey);
+    setOpenKey(activeKids ? activeKey : null);
+  }
+  // A new page has arrived: stop the leaving blur and close the page list beside the bar.
+  const [seenRoute, setSeenRoute] = useState(routeKey);
+  if (seenRoute !== routeKey) {
+    setSeenRoute(routeKey);
+    setLeaving(false);
+    setFly(null);
+  }
+  if (!iconOnly && fly) setFly(null);
 
   useEffect(() => { localStorage.setItem("dc-sidebar-collapsed", collapsed ? "1" : "0"); }, [collapsed]);
   useEffect(() => { setMobileOpen(false); }, [routeKey]);
@@ -883,23 +1177,114 @@ export function AppShell({
     return () => window.removeEventListener("keydown", onKey);
   }, [mobileOpen]);
 
-  const groupSig = groups.map((g) => g.items.map((i) => i.key).join(",")).join("|");
+  // The pill sits on the current page's row; on the module row when its list is closed (or the bar is icons only).
+  const pillKey = currentKey && openKey === activeKey && !iconOnly ? currentKey : activeKey;
+  const groupSig = groups.map((g) => g.items.map((i) => `${i.key}:${(i.children || []).length}`).join(",")).join("|");
+  const lastPill = useRef(null);
+
+  // Where the row will be once every opening/closing list has finished moving (so the pill heads straight there).
+  const measure = useCallback((key) => {
+    const list = listRef.current, el = key ? itemRefs.current[key] : null;
+    if (!list || !el || !el.isConnected) return null;
+    let top = 0, left = 0, node = el;
+    while (node && node !== list) { top += node.offsetTop; left += node.offsetLeft; node = node.offsetParent; }
+    if (node !== list) return null;
+    for (const sec of list.querySelectorAll(":scope > .dc-group .dc-sub")) { // the real menu only, not the pill copy
+      if (sec.contains(el)) continue;
+      if (sec.offsetTop >= top) continue;
+      const inner = sec.firstElementChild;
+      const open = sec.dataset.open === "true" && !iconOnly;
+      top += (open ? inner.scrollHeight : 0) - sec.offsetHeight;
+    }
+    return { t: top, b: top + el.offsetHeight, l: left };
+  }, [iconOnly]);
+
   useLayoutEffect(() => {
-    const measure = () => {
-      const el = activeKey ? itemRefs.current[activeKey] : null;
-      if (!el) { setIndicator((p) => ({ ...p, visible: false })); return; }
-      setIndicator({ top: el.offsetTop, height: el.offsetHeight, visible: true });
+    const pill = pillRef.current;
+    const to = measure(pillKey);
+    if (!to) { if (pill) pill.dataset.on = "false"; lastPill.current = null; return; }
+    const mode = lastPill.current == null ? "snap" : lastPill.current !== pillKey ? "goo" : "follow";
+    lastPill.current = pillKey;
+    slide(to, mode);
+    if (pill) pill.dataset.on = "true";
+  }, [pillKey, openKey, iconOnly, groupSig, measure, slide]);
+
+  useEffect(() => {
+    const again = () => { const to = measure(lastPill.current); if (to) slide(to, "snap"); };
+    window.addEventListener("resize", again);
+    document.fonts?.ready?.then(again).catch(() => {});
+    return () => window.removeEventListener("resize", again);
+  }, [measure, slide]);
+
+  useEffect(() => () => clearTimeout(leaveTimer.current), []);
+
+  // Go to a page: the current page blurs out for a moment, then the router moves on (instant with reduced motion).
+  const go = (node) => {
+    setMobileOpen(false);
+    setFly(null);
+    const same = node?.target && String(node.target).toLowerCase() === String(routeKey || "").toLowerCase();
+    if (!node?.target || same || prefersReducedMotion()) { onNavigate?.(node); return; }
+    setLeaving(true);
+    clearTimeout(leaveTimer.current);
+    leaveTimer.current = setTimeout(() => {
+      onNavigate?.(node);
+      leaveTimer.current = setTimeout(() => setLeaving(false), 700); // never stay blurred if the page did not change
+    }, 150);
+  };
+
+  const topIn = (el) => {
+    const a = asideRef.current;
+    if (!a || !el) return 0;
+    return el.getBoundingClientRect().top - a.getBoundingClientRect().top;
+  };
+  const onTip = (item, el) => {
+    if (!item || !iconOnly || fly) { setTip(null); return; }
+    setTip({ label: item.label, top: topIn(el) + el.offsetHeight / 2 });
+  };
+  const onPress = (e) => spawnRipple(ripplesRef.current, e);
+
+  const onItem = (item, kids, e) => {
+    if (!kids) { go(item); return; }
+    if (iconOnly) {
+      setTip(null);
+      if (fly?.key === item.key) { setFly(null); return; }
+      const el = itemRefs.current[item.key];
+      const asideH = asideRef.current?.offsetHeight || 800;
+      const est = 46 + kids.length * 35;
+      const top = Math.max(8, Math.min(topIn(el) - 6, asideH - est - 8));
+      setFly({ key: item.key, top, keyboard: e?.detail === 0 });
+      return;
+    }
+    setOpenKey((k) => (k === item.key ? null : item.key));
+  };
+  const onChild = (child) => go(child);
+
+  // The page list beside the bar closes on Esc or a click anywhere else.
+  useEffect(() => {
+    if (!fly) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setFly(null); };
+    const onDown = (e) => {
+      if (flyRef.current?.contains(e.target)) return;
+      if (e.target.closest?.(".dc-nav-item") && asideRef.current?.contains(e.target)) return; // the module button toggles it
+      setFly(null);
     };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [activeKey, groupSig, collapsed]);
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    if (fly.keyboard) flyRef.current?.querySelector("button")?.focus();
+    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown); };
+  }, [fly]);
+
+  const flyItem = fly ? items.find((i) => i.key === fly.key) : null;
+  const treeProps = { groups, activeKey, currentKey, openKey, flyKey: fly?.key, collapsed: iconOnly, onItem, onChild, onIntent, onTip, onPress, refs: itemRefs };
+  const activeLabel = activeChild?.label || activeItem?.label;
 
   return (
+    <ShellHeaderCtx.Provider value={setSlotRight}>
     <div className="dc-app" data-theme={theme}>
       <div className={`dc-backdrop${mobileOpen ? " is-open" : ""}`} onClick={() => setMobileOpen(false)} aria-hidden="true" />
 
       <aside
+        ref={asideRef}
         className={`dc-sidebar${mobileOpen ? " is-open" : ""}`}
         data-collapsed={String(collapsed)}
         aria-label="Sidebar"
@@ -907,7 +1292,9 @@ export function AppShell({
         <button
           type="button"
           className="dc-collapse"
-          onClick={() => setCollapsed((c) => !c)}
+          onClick={() => { setCollapsed((c) => !c); setTip(null); setFly(null); }}
+          onMouseEnter={() => setTip({ label: collapsed ? "Expand" : "Collapse", top: 32 })}
+          onMouseLeave={() => setTip(null)}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
           <ChevronLeft size={14} strokeWidth={2.2} />
@@ -931,44 +1318,14 @@ export function AppShell({
             </button>
           </div>
 
-          <nav ref={navRef} className="dc-nav" aria-label="Main navigation">
-            <div
-              className="dc-nav-indicator"
-              style={{
-                transform: `translateY(${indicator.top}px)`,
-                height: indicator.height,
-                opacity: indicator.visible ? 1 : 0,
-              }}
-            />
-            {groups.map((group) => (
-              <div key={group.label} className="dc-group">
-                <div className="dc-group-label"><span className="dc-fade-label">{group.label}</span></div>
-                {group.items.map((item) => {
-                  const active = item.key === activeKey;
-                  const { Icon } = item;
-                  return (
-                    <button
-                      key={item.key}
-                      ref={(el) => { itemRefs.current[item.key] = el; }}
-                      type="button"
-                      className={`dc-nav-item${active ? " is-active" : ""}`}
-                      onClick={() => { onNavigate?.(item); setMobileOpen(false); }}
-                      aria-current={active ? "page" : undefined}
-                      title={collapsed ? item.label : undefined}
-                    >
-                      <span className="dc-nav-icon">
-                        <Icon size={17} strokeWidth={active ? 2.2 : 1.9} />
-                        {item.badge > 0 && <span className="dc-nav-dot" />}
-                      </span>
-                      <span className="dc-nav-text dc-fade-label">{item.label}</span>
-                      {item.badge > 0 && (
-                        <span className="dc-nav-count dc-fade-label">{item.badge > 99 ? "99+" : item.badge}</span>
-                      )}
-                    </button>
-                  );
-                })}
+          <nav className="dc-nav" aria-label="Main navigation">
+            <div className="dc-nav-list" ref={listRef}>
+              <NavTree {...treeProps} />
+              <div className="dc-nav-pill" ref={pillRef} data-on="false" aria-hidden="true" inert>
+                <NavTree {...treeProps} copy />
               </div>
-            ))}
+              <div className="dc-ripples" ref={ripplesRef} aria-hidden="true" />
+            </div>
           </nav>
 
           <div className="dc-sidebar-foot">
@@ -996,6 +1353,28 @@ export function AppShell({
             </button>
           </div>
         </div>
+
+        {tip && <div key={tip.label} className="dc-tip" style={{ top: tip.top }} aria-hidden="true">{tip.label}</div>}
+        {flyItem && (
+          <div key={flyItem.key} id="dc-fly" ref={flyRef} className="dc-fly" style={{ top: fly.top }} role="group" aria-label={`${flyItem.label} pages`}>
+            <div className="dc-fly-head">{flyItem.label}</div>
+            {flyItem.children.map((c, i) => (
+              <button
+                key={c.key}
+                type="button"
+                className="dc-fly-item"
+                style={{ "--i": i }}
+                aria-current={c.key === currentKey ? "page" : undefined}
+                onMouseEnter={() => onIntent?.(c)}
+                onFocus={() => onIntent?.(c)}
+                onClick={() => go(c)}
+              >
+                <span>{c.label}</span>
+                {c.badge > 0 && <span className="dc-nav-count">{c.badge > 99 ? "99+" : c.badge}</span>}
+              </button>
+            ))}
+          </div>
+        )}
       </aside>
 
       <div className="dc-main">
@@ -1008,23 +1387,25 @@ export function AppShell({
           >
             <Menu size={18} />
           </button>
-          <span className="dc-topbar-crumb">{brand.subtitle || brand.title}</span>
+          <span className="dc-topbar-crumb">{activeChild ? activeItem.label : (brand.subtitle || brand.title)}</span>
           <span className="dc-topbar-crumb" aria-hidden="true">/</span>
-          <span className="dc-topbar-title">{title || activeItem?.label || "Dashboard"}</span>
+          <span className="dc-topbar-title">{title || activeLabel || "Dashboard"}</span>
           <div className="dc-topbar-right">
+            {slotRight}
             {headerRight}
             <span className="dc-date">
               {new Date().toLocaleDateString("en-KE", { weekday: "short", day: "numeric", month: "short" })}
             </span>
-            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} inShell />
           </div>
         </header>
 
-        <main className="dc-content">
+        <main className={`dc-content${leaving ? " is-leaving" : ""}`}>
           <div key={routeKey} className="dc-route">{children}</div>
         </main>
       </div>
     </div>
+    </ShellHeaderCtx.Provider>
   );
 }
 

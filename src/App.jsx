@@ -154,6 +154,7 @@ import StudentLayout from "./pages/Student/StudentLayout";
    TEACHER
 ========================================================= */
 import TeacherLayout from "./pages/teacher/TeacherLayout";
+import AdminLayout from "./components/dashboard/AdminLayout";
 import TrialBanner from "./components/TrialBanner";
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
@@ -524,6 +525,25 @@ export default function App() {
           ADMIN
       ===================================================== */}
 
+      {/* =====================================================
+          DORAVO FINANCE
+          Its own role, not layered on the admin/sub-admin page-
+          permission system above — see middleware/financeAuth.js
+          on the backend for why "finance" is checked strictly,
+          with no admin bypass.
+      ===================================================== */}
+      <Route
+        path="/finance"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.FINANCE]}>
+            <FinanceDashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Every admin page below keeps the admin sidebar (components/dashboard/AdminLayout.jsx).
+          A module with several pages opens the list of its pages there; each page keeps its own ProtectedRoute. */}
+      <Route element={<AdminLayout />}>
       <Route
         path="/dashboard"
         element={
@@ -580,22 +600,6 @@ export default function App() {
             page="Wallet"
           >
             <InstitutionWallet />
-          </ProtectedRoute>
-        }
-      />
-
-      {/* =====================================================
-          DORAVO FINANCE
-          Its own role, not layered on the admin/sub-admin page-
-          permission system above — see middleware/financeAuth.js
-          on the backend for why "finance" is checked strictly,
-          with no admin bypass.
-      ===================================================== */}
-      <Route
-        path="/finance"
-        element={
-          <ProtectedRoute allowedRoles={[ROLES.FINANCE]}>
-            <FinanceDashboard />
           </ProtectedRoute>
         }
       />
@@ -998,6 +1002,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      </Route>
      
 
       {/* =====================================================

@@ -7,8 +7,9 @@ import {
    MODULE HUBS  (decision M8: one menu entry per module, its pages become tabs)
 
    Every portal menu is built from this file:
-     - the sidebar shows one entry per hub (the hub opens its first page the user may see)
-     - the global NavBar shows the hub's pages as tabs while you are on one of them (components/HubTabs.jsx)
+     - the sidebar shows one entry per hub; a hub with one page opens it, a hub with several pages opens the
+       list of its pages under the entry (AppShell in components/dashboard/DashboardKit.jsx, hooks/useHubShell.js)
+     - the admin sidebar is on every admin page (components/dashboard/AdminLayout.jsx)
    A tab is hidden when the user may not open it (permissions / Portal Pages) or when its module is not in the
    school's plan (GET /tenant/pages -> unlicensed). A hub with no visible tab disappears.
    Routes did NOT change, so every old link and bookmark still works.

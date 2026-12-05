@@ -2018,7 +2018,7 @@ const letterStyles = {
 
 const PZ_CSS = `
 .pz-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
-.pz-rail { padding: 8px; position: sticky; top: calc(var(--navbar-h, 0px) + 16px); display: flex; flex-direction: column; gap: 2px; }
+.pz-rail { padding: 8px; position: sticky; top: calc(var(--sticky-top, var(--navbar-h, 0px)) + 16px); display: flex; flex-direction: column; gap: 2px; }
 .pz-rail-item { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; font-size: 13.5px; cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease); }
 .pz-rail-item svg { color: var(--text-muted); flex-shrink: 0; }
 .pz-rail-item span:not(.pz-rail-count) { flex: 1; }

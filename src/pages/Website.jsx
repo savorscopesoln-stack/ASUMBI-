@@ -852,11 +852,11 @@ function WebsiteInner() {
 const WS_CSS = `
   .ws-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; }
   @media (max-width: 900px) { .ws-layout { grid-template-columns: minmax(0, 1fr); } .ws-rail { position: static !important; max-height: 280px !important; } }
-  .ws-rail { padding: 10px; position: sticky; top: calc(var(--navbar-h, 0px) + 16px); max-height: calc(100vh - var(--navbar-h, 0px) - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .ws-rail { padding: 10px; position: sticky; top: calc(var(--sticky-top, var(--navbar-h, 0px)) + 16px); max-height: calc(100vh - var(--sticky-top, var(--navbar-h, 0px)) - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
   .ws-rail-item { text-align: left; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; font-size: 13.5px; cursor: pointer; }
   .ws-rail-item:hover { background: var(--hover); color: var(--text); }
   .ws-rail-item[aria-current='page'] { background: var(--primary-tint); color: var(--primary); font-weight: 500; }
-  .ws-sticky { position: sticky; top: var(--navbar-h, 0px); z-index: 2; background: var(--card); padding-bottom: 14px; border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
+  .ws-sticky { position: sticky; top: var(--sticky-top, var(--navbar-h, 0px)); z-index: 2; background: var(--card); padding-bottom: 14px; border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
   .ws-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   @media (max-width: 760px) { .ws-fields { grid-template-columns: minmax(0, 1fr); } }
   .ws-fields > .ws-wide { grid-column: 1 / -1; }

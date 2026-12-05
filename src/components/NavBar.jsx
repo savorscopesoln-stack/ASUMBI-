@@ -2,7 +2,6 @@ import React, { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, Home } from "lucide-react";
 import { getDefaultRoute } from "../permissions";
-import HubTabs from "./HubTabs";
 const readUser = () => { try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; } };
 const hasToken = () => !!localStorage.getItem("token");
 
@@ -57,9 +56,7 @@ export default function NavBar() {
       <style>{`
         body.has-navbar [style*="position: fixed"][style*="inset: 0px"] { top: var(--navbar-h) !important; }
         @media print { .app-navbar { display: none !important; } }
-        /* One row always: the module tabs scroll sideways instead of wrapping under the bar (mobile-fixes.css wraps flex rows). */
         .app-navbar > .app-navbar-btn { flex-shrink: 0; }
-        @media (max-width: 520px) { .app-navbar:has(.hub-tabs) .app-navbar-btn span { display: none; } }
         .app-navbar-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px;
           border: 1px solid var(--border, #E2E5EA); background: var(--card, #fff); color: var(--text, #0B0F19);
           font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1; cursor: pointer;
@@ -78,8 +75,6 @@ export default function NavBar() {
         <button type="button" className="app-navbar-btn" onClick={goHome} aria-label="Go to home" aria-current={atHome ? "page" : undefined} title="Home">
           <Home size={16} /> <span>Home</span>
         </button>
-        {/* The current module's pages as tabs (one menu entry per module, decision M8). */}
-        <HubTabs />
       </nav>
     </>
   );
@@ -89,7 +84,7 @@ const st = {
   bar: {
     position: "sticky", top: 0, zIndex: 900, height: NAVBAR_HEIGHT, boxSizing: "border-box",
     display: "flex", alignItems: "center", gap: 8, padding: "0 14px",
-    overflowX: "hidden", // keeps mobile-fixes.css from wrapping the bar (it skips overflow-x elements); module tabs scroll inside
+    overflowX: "hidden", // keeps mobile-fixes.css from wrapping the bar (it skips overflow-x elements)
     background: "var(--card, #fff)", borderBottom: "1px solid var(--border, #E2E5EA)",
   },
 };

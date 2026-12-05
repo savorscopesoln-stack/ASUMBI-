@@ -1,12 +1,8 @@
 import useTenantPageAccess from "../hooks/useTenantPageAccess";
-import useHubAccess from "../hooks/useHubAccess";
-import { visibleHubs, hubForPath, firstTarget } from "../moduleHubs";
-import { wipeOfflineDeviceData } from "../utils/lmsOfflineWipe";
-import React, { useEffect, useState, useCallback, useRef } from "react";
-import API, { clearApiCache } from "../api";
-import { prefetchRoute } from "../utils/routePrefetch";
+import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import API from "../api";
 import * as XLSX from "xlsx";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, ClipboardList, Users, UserRound, ShieldCheck,
   MonitorCheck, FolderOpen, DoorOpen, FlaskConical, Utensils,
@@ -15,16 +11,13 @@ import {
   Settings, Vote, SlidersHorizontal, UserRoundCog, Building2, Plus, Wallet, Receipt,
   BookOpen, Lock, Database, FileSpreadsheet, ScanLine,
 } from "lucide-react";
-import { useTheme } from "../context/ThemeContext";
 import { hasPage } from "../permissions";
-import useUnreadNotifications from "../hooks/useUnreadNotifications";
 import {
-  AppShell, MetricStrip, Panel, Button, Badge, ProgressBar, EmptyState,
+  useShellHeaderRight, MetricStrip, Panel, Button, Badge, ProgressBar, EmptyState,
   Skeleton, Toast, greeting, longDate,
 } from "../components/dashboard/DashboardKit";
 
-/* The sidebar is built from moduleHubs.js (one entry per module, its pages as tabs in the NavBar: M8).
-   Plan / Finance locks and sub-admin permissions decide which entries show (hooks/useHubAccess.js). */
+/* The sidebar and top bar come from components/dashboard/AdminLayout.jsx (shared by every admin page). */
 const ROUTES = {
   Dashboard:"/dashboard", Registration:"/registration", Students:"/students",
   Teachers:"/teachers", Marks:"/marks", Users:"/users",
@@ -66,17 +59,11 @@ export default function DashboardPage() {
 }
 
 function Dashboard() {
-  const { theme, toggleTheme } = useTheme();
-  const { count: unreadNotifCount } = useUnreadNotifications();
   const user    = JSON.parse(localStorage.getItem("user") || "{}");
   const navigate = useNavigate();
-  const location = useLocation();
 
   const { isAdminPageOff } = useTenantPageAccess();
-  const { canSee: canSeeTab } = useHubAccess("admin");
-  const adminHubs = visibleHubs("admin", canSeeTab);
   const canSee = (page) => hasPage(user, page) && !isAdminPageOff(page);
-  const activeHubId = hubForPath("admin", location.pathname)?.id || "dashboard";
 
   /* ─ data state ─ */
   const [stats, setStats]                     = useState({ users:0, students:0, teachers:0, activeStudents:0 });
@@ -409,13 +396,6 @@ function Dashboard() {
     } catch (err) { console.log(err); showToast(err?.response?.data?.message || "Promotion failed. Nothing was changed.", "error"); }
   };
 
-  const logout = () => {
-    wipeOfflineDeviceData();
-    clearApiCache();
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    window.location.href = "/login";
-  };
 
   const retryStats = () => { setStatsLoading(true); firstStatsLoad.current = true; loadStats(); };
   const retryGraduated = () => { setGraduatedLoading(true); firstGradLoad.current = true; fetchGraduated(); };
@@ -440,41 +420,21 @@ function Dashboard() {
   const sortedRoles = [...roles].sort((a, b) => b.value - a.value);
   const isCoreType = CORE_TYPES.includes(uploadType);
 
-  const shellGroups = adminHubs.map((g) => ({
-    label: g.group,
-    items: g.hubs.map((h) => ({
-      key: h.id,
-      label: h.label,
-      Icon: h.Icon,
-      badge: h.tabs.some((t) => t.page === "Notifications") ? unreadNotifCount : 0,
-    })),
-  }));
-  const hubById = (id) => adminHubs.flatMap((g) => g.hubs).find((h) => h.id === id);
-
   const updatedLabel = lastUpdated
     ? lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
     : null;
 
+  // The live status sits in the shared top bar (AdminLayout's AppShell).
+  const liveStatus = useMemo(() => (
+    <span className="dc-date" style={{ display: "inline-flex", alignItems: "center", gap: 7 }} title="Statistics refresh every 5 seconds">
+      <span className="dc-live" data-tone={statsError ? "muted" : undefined} />
+      {statsError ? "Offline" : updatedLabel ? `Updated ${updatedLabel}` : "Connecting…"}
+    </span>
+  ), [statsError, updatedLabel]);
+  useShellHeaderRight(liveStatus);
+
   return (
-    <AppShell
-      theme={theme}
-      onToggleTheme={toggleTheme}
-      brand={{ title: "Doravocore", subtitle: "Administration" }}
-      groups={shellGroups}
-      isActive={(item) => item.key === activeHubId}
-      onNavigate={(item) => { const h = hubById(item.key); navigate(h ? firstTarget(h) : "/dashboard"); }}
-      onIntent={(item) => { const h = hubById(item.key); if (h) prefetchRoute(firstTarget(h)); }}
-      user={{ name: user.username || "User", meta: formatRole(user.role || "sub_admin"), onClick: () => navigate("/profile") }}
-      onLogout={logout}
-      title="Dashboard"
-      routeKey={location.pathname}
-      headerRight={
-        <span className="dc-date" style={{ display: "inline-flex", alignItems: "center", gap: 7 }} title="Statistics refresh every 5 seconds">
-          <span className="dc-live" data-tone={statsError ? "muted" : undefined} />
-          {statsError ? "Offline" : updatedLabel ? `Updated ${updatedLabel}` : "Connecting…"}
-        </span>
-      }
-    >
+    <>
       <Toast toast={toast} />
 
       <div className="dc-page">
@@ -834,6 +794,6 @@ function Dashboard() {
           </Panel>
         )}
       </div>
-    </AppShell>
+    </>
   );
 }
