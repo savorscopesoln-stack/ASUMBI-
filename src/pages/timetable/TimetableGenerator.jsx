@@ -967,8 +967,8 @@ export default function TimetableGenerator() {
                 {vp.rooms.length > 0 && <Button size="sm" Icon={Download} variant="ghost" loading={printing === "all-room"} disabled={!!printing} aria-label="Every room timetable (PDF)" onClick={() => printPdf("all-room")}>Rooms</Button>}
                 <span className="tg-dl-sep" aria-hidden="true" />
                 <span className="tg-dl-g">Master:</span>
-                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-class"} disabled={!vp.classes.length || !!printing} aria-label="Master timetable of all classes (PDF)" onClick={() => printPdf("master-class")}>Classes</Button>
-                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-teacher"} disabled={!vp.teachers.length || !!printing} aria-label="Master timetable of all teachers (PDF)" onClick={() => printPdf("master-teacher")}>Teachers</Button>
+                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-class"} disabled={!vp.classes.length || !!printing} aria-label="Master timetable of all classes (PDF), one page each" title="Contents page, then one full page per class" onClick={() => printPdf("master-class")}>Classes</Button>
+                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-teacher"} disabled={!vp.teachers.length || !!printing} aria-label="Master timetable of all teachers (PDF), one page each" title="Contents page, then one full page per teacher" onClick={() => printPdf("master-teacher")}>Teachers</Button>
               </div>
             </Panel>
 

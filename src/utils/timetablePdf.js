@@ -18,10 +18,15 @@ import { slotMap, lookups, gridFor, entityList, departmentSubjects } from "./tim
                 A double lesson is one wide card. Free periods are dashed.
        legend   every colour on the sheet with its full name, who teaches it
                 and how many periods a week
-     Master sheet (all classes / all teachers / all rooms)
-       one row per class (teacher, room); the week runs across as days x
-       lesson periods; small coloured cards with the code (vertical text when
-       the row is tall enough). Long lists continue on more pages.
+     Master timetable (all classes / all teachers / all rooms), update 15
+       page 1 (more for long lists): contents — every class (teacher, room)
+       with its page number and periods a week, and the colour key of the
+       whole school. Then ONE FULL PAGE PER CLASS (teacher, room): the same
+       large grid as a single sheet, so nothing is squeezed or cut off.
+       (It used to fit every class into one page as tiny cells.)
+     Department timetable
+       one row per teacher of the department; the week runs across as days x
+       lesson periods (few rows, so they fit one page with room to spare).
 
    Colours (like aSc): each subject, class and teacher has its own colour from
    a 20-colour palette, the same on every sheet. "Automatic" colours a class
@@ -33,6 +38,8 @@ import { slotMap, lookups, gridFor, entityList, departmentSubjects } from "./tim
    API
      downloadTimetablePdf({ project, placements, sheets: [{ kind, id }], versionName, colourBy, filename })
      downloadMasterPdf({ project, placements, rows: "class"|"teacher"|"room", versionName, colourBy, filename })
+       -> contents page(s) + one page per class / teacher / room
+     downloadMasterPdf({ project, placements, department: { id, name }, ... }) -> the department sheet
    Pure helpers (sheetModel, masterModel, colourMap, resolveColourBy) are
    exported for the tests.
 ========================================================================= */
@@ -317,8 +324,17 @@ function drawCard(doc, e, x, y, w, h, { parts }) {
   doc.setFillColor(...e.colour.fill); doc.roundedRect(x, y, w, h, 3.5, 3.5, "F");
   doc.setTextColor(...e.colour.ink);
   const small = h < 44;
-  // a small part of a shared period: the group goes with the code ("CHEM · A"), the corner labels only where they fit
-  const main = small && e.tl ? `${e.main} · ${e.tl}` : e.main;
+  // a small part of a shared period: the group goes with the code ("CHEM · A"); the teacher (and room) follow on the same
+  // line when they fit at a readable size, so a shared period never loses who teaches it
+  let main = small && e.tl ? `${e.main} · ${e.tl}` : e.main;
+  let inlined = false;
+  if (small && parts > 1 && e.bl) {
+    const full = [main, e.bl, e.tr].filter(Boolean).join(" · ");
+    const withBl = `${main} · ${e.bl}`;
+    doc.setFont("helvetica", "bold");
+    if (fit(doc, full, w - 10, Math.min(13, h * 0.42), 6) > 6 || doc.getTextWidth(pdfText(full)) <= w - 10) { main = full; inlined = "all"; }
+    else if (fit(doc, withBl, w - 10, Math.min(13, h * 0.42), 6) > 6 || doc.getTextWidth(pdfText(withBl)) <= w - 10) { main = withBl; inlined = "bl"; }
+  }
   doc.setFont("helvetica", "bold");
   const maxSize = parts > 1 ? Math.min(13, h * 0.42) : Math.min(18, h * 0.3);
   const size = fit(doc, main, w - 10, maxSize, 6);
@@ -326,12 +342,12 @@ function drawCard(doc, e, x, y, w, h, { parts }) {
   // corners
   doc.setFont("helvetica", "bold"); doc.setFontSize(small ? 5.6 : 6.6);
   if (e.tl && !small) doc.text(clip(doc, e.tl, e.tr ? w * 0.45 : w - 10), x + 5, y + 9);
-  if (e.tr && (!small || parts === 1 || doc.getTextWidth(e.tr) * 2 + mainW + 14 < w)) doc.text(clip(doc, e.tr, e.tl && !small ? w * 0.45 : w - 10), x + w - 5, y + (small ? 7 : 9), { align: "right" });
-  if (e.bl && (!small || parts === 1)) doc.text(clip(doc, e.bl, e.tr && small ? w * 0.55 : w - 10), x + 5, y + h - (small ? 4 : 5.5));
+  if (e.tr && inlined !== "all" && (!small || parts === 1 || doc.getTextWidth(e.tr) * 2 + mainW + 14 < w)) doc.text(clip(doc, e.tr, e.tl && !small ? w * 0.45 : w - 10), x + w - 5, y + (small ? 7 : 9), { align: "right" });
+  if (e.bl && !inlined && (!small || parts === 1)) doc.text(clip(doc, e.bl, e.tr && small ? w * 0.55 : w - 10), x + 5, y + h - (small ? 4 : 5.5));
   // main code
   doc.setFont("helvetica", "bold");
   doc.setFontSize(size);
-  const cy = y + h / 2 + size * 0.33 - (e.double && !small ? 3 : 0) - (small && e.bl ? 2 : 0);
+  const cy = y + h / 2 + size * 0.33 - (e.double && !small ? 3 : 0) - (small && e.bl && !inlined && parts === 1 ? 2 : 0);
   doc.text(clip(doc, main, w - 10), x + w / 2, cy, { align: "center" });
   if (e.double && !small) {
     doc.setFont("helvetica", "normal"); doc.setFontSize(5.8);
@@ -503,6 +519,61 @@ function drawMasterPages(doc, school, model, versionName) {
   }
 }
 
+/* ---------------------------------------------------------------- master contents
+   The rows of the contents list: [{ name, periods, page }] laid out in columns, then the school's colour key.
+   Returns how many pages the contents take, so the class pages can be numbered before anything is drawn. */
+const CONTENTS = { top: 104, rowH: 17, cols: 3 };
+export function contentsLayout(doc, entries, legend) {
+  const H = doc.internal.pageSize.getHeight();
+  const bottom = H - 40;
+  const perCol = Math.max(1, Math.floor((bottom - CONTENTS.top - 18) / CONTENTS.rowH));
+  const perPage = perCol * CONTENTS.cols;
+  const listPages = Math.max(1, Math.ceil(entries.length / perPage));
+  const lastRows = Math.min(perCol, Math.ceil((entries.length - (listPages - 1) * perPage) / CONTENTS.cols));
+  const legendH = 26 + Math.ceil(legend.length / 4) * 15;
+  const lastY = CONTENTS.top + 18 + lastRows * CONTENTS.rowH + 14;
+  const legendOwnPage = legend.length > 0 && lastY + legendH > bottom;
+  return { perCol, perPage, listPages, pages: listPages + (legendOwnPage ? 1 : 0), legendOwnPage, lastY };
+}
+
+function drawContents(doc, school, { title, kindWord, entries, legend, periodsTotal, colourBy, versionName, layout }) {
+  const W = doc.internal.pageSize.getWidth();
+  const colW = (W - 2 * M) / CONTENTS.cols;
+  const meta = [`${entries.length} ${kindWord} · ${periodsTotal} periods a week`, `Colour by ${colourBy}`];
+  if (versionName) meta.push(`Version: ${versionName}`);
+  const head = (sub) => drawHeader(doc, school, { title, subtitle: sub, meta, versionName });
+  for (let pg = 0; pg < layout.listPages; pg++) {
+    if (pg > 0) doc.addPage();
+    head(layout.listPages > 1 ? `Contents · part ${pg + 1} of ${layout.listPages}` : "Contents · one page each");
+    const y0 = CONTENTS.top;
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...MUTED);
+    doc.text(pdfText(`Each ${kindWord.replace(/es$|s$/, "")} has its own full page after this one, so no lesson is squeezed or cut off.`), M, y0);
+    const slice = entries.slice(pg * layout.perPage, (pg + 1) * layout.perPage);
+    const rows = Math.min(layout.perCol, Math.ceil(slice.length / CONTENTS.cols)); // balanced columns, as contentsLayout counts them
+    slice.forEach((en, i) => {
+      const c = Math.floor(i / rows), r = i % rows;
+      const x = M + c * colW, y = y0 + 18 + r * CONTENTS.rowH;
+      if (r % 2 === 0) { doc.setFillColor(249, 250, 251); doc.rect(x, y - 11, colW - 12, CONTENTS.rowH, "F"); }
+      doc.setFont("helvetica", "bold"); doc.setFontSize(8.6); doc.setTextColor(...INK);
+      const pageTxt = `page ${en.page}`;
+      const pw = doc.getTextWidth(pageTxt);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.4); doc.setTextColor(...MUTED);
+      const perTxt = `${en.periods} periods`;
+      const perW = doc.getTextWidth(perTxt);
+      doc.text(perTxt, x + colW - 12 - pw - 14 - perW, y);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(8.6); doc.setTextColor(...INK);
+      doc.text(pageTxt, x + colW - 16, y, { align: "right" });
+      doc.text(clip(doc, en.name, colW - 12 - pw - perW - 40), x + 4, y);
+    });
+  }
+  if (!legend.length) return;
+  let y = layout.lastY;
+  if (layout.legendOwnPage) { doc.addPage(); head("Colour key"); y = CONTENTS.top; }
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...INK);
+  doc.text("Colour key", M, y);
+  drawLegend(doc, legend, y + 10, { cols: 4, withCount: false });
+}
+
 async function newDoc() {
   return new jsPDF({ orientation: "landscape", unit: "pt", format: "a4", compress: true });
 }
@@ -534,16 +605,28 @@ export function departmentSlice(project, placements, departmentId) {
 export async function buildMasterDoc({ project, placements, rows = "class", versionName = "", colourBy = "auto", school, department }) {
   const info = school || (await getSchoolInfo().catch(() => ({}))) || {};
   const doc = await newDoc();
-  let model;
   if (department) { // department: one row per teacher of it, coloured by class, only its lessons
     const slice = departmentSlice(project, placements, department.id);
-    model = masterModel(slice.project, slice.placements, "teacher", colourBy === "auto" ? "class" : colourBy);
+    const model = masterModel(slice.project, slice.placements, "teacher", colourBy === "auto" ? "class" : colourBy);
     model.title = department.name;
     model.subtitle = "Department timetable · who is where";
-  } else model = masterModel(project, placements, rows, colourBy);
-  drawMasterPages(doc, info, model, versionName);
+    drawMasterPages(doc, info, model, versionName);
+    drawFooters(doc);
+    return { doc, model };
+  }
+  // master: contents, then one full page per class / teacher / room (never squeezed into one page)
+  const ents = entityList(project, rows);
+  if (!ents.length) throw new Error("Nothing to print.");
+  const overview = masterModel(project, placements, rows, colourBy);
+  const sheets = ents.map((e) => sheetModel(project, placements, rows, e.id, colourBy));
+  const layout = contentsLayout(doc, sheets, overview.legend);
+  const entries = sheets.map((m, i) => ({ name: m.title, periods: m.periodsPerWeek, page: layout.pages + i + 1 }));
+  const kindWord = rows === "class" ? "classes" : rows === "teacher" ? "teachers" : "rooms";
+  drawContents(doc, info, { title: `Master timetable · ${MASTER_LABEL[rows] || rows}`, kindWord, entries, legend: overview.legend,
+    periodsTotal: overview.periodsTotal, colourBy: overview.colourBy, versionName, layout });
+  sheets.forEach((m) => { doc.addPage(); drawSheet(doc, info, m, versionName); });
   drawFooters(doc);
-  return { doc, model };
+  return { doc, model: { ...overview, sheets, entries, contentsPages: layout.pages } };
 }
 
 export async function downloadTimetablePdf({ filename, ...opts }) {

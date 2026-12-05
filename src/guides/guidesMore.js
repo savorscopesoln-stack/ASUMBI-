@@ -146,7 +146,7 @@ export const MORE_GUIDES = [
       { to: [{ button: "Reshuffle" }, { heading: "Timetables", hint: true }], act: "look", title: "Reshuffle",
         body: "Reshuffle keeps the same lessons but finds new periods for the ones that are not locked. Undo reshuffle goes back." },
       { to: [{ button: "Download" }, { button: "This class" }, { heading: "Timetables", hint: true }], act: "look", title: "Print",
-        body: "Download makes a PDF of one class, every class, every teacher or the master timetable, or a CSV file." },
+        body: "Download makes a PDF of one class, every class, every teacher or the master timetable (a contents page, then one full page per class or teacher), or a CSV file." },
       { to: [{ button: "Publish" }, { heading: "Timetables", hint: true }], act: "click", final: true, title: "Publish",
         body: "Press Publish when the timetable is right. Teachers and students then see it under My timetable. Unpublish takes it back." },
     ] },
