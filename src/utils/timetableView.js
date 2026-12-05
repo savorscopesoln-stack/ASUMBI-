@@ -70,6 +70,11 @@ export function gridFor(project, placements, kind, id) {
 }
 
 const names = (map, ids) => ids.map((i) => (map.get(String(i)) || {}).name || i).join(", ");
+/* A teacher's short label on a card: the code set on the Teachers tab (a staff number or initials), else the name. */
+export const teacherLabel = (L, id) => { const t = L.teachers.get(String(id)) || {}; return t.code || t.name || String(id); };
+export const teacherLabels = (L, ids) => (ids || []).map((i) => teacherLabel(L, i)).join(", ");
+/* The label of a break column. */
+export const breakLabel = (p) => (p.kind === "lunch" ? "LUNCH" : p.kind === "games" ? "GAMES" : "BREAK");
 export const subjectLabel = (L, card) => { const s = L.subjects.get(String(card.subjectId)) || {}; const base = s.short || s.name || card.subjectId; const g = String(card.group || "").trim(); return g && ![s.name, s.short].some((x) => String(x || "").toLowerCase() === g.toLowerCase()) ? `${base} (${g})` : base; };
 
 /* Do the cards sharing one period clash? Only the groups of one "run together" block may share a
@@ -145,7 +150,7 @@ export function cellDetail(L, card, kind) {
   if (kind === "department") return [names(L.classes, card.classIds), ((L.subjects.get(String(card.subjectId)) || {}).short || (L.subjects.get(String(card.subjectId)) || {}).name || "")].filter(Boolean).join(" · ");
   const parts = [];
   if (kind !== "class") parts.push(names(L.classes, card.classIds));
-  if (kind !== "teacher" && card.teacherIds.length) parts.push(names(L.teachers, card.teacherIds));
+  if (kind !== "teacher" && card.teacherIds.length) parts.push(teacherLabels(L, card.teacherIds));
   if (kind !== "room" && card.roomId) parts.push((L.rooms.get(String(card.roomId)) || {}).name || card.roomId);
   return parts.filter(Boolean).join(" · ");
 }
@@ -157,7 +162,7 @@ export function tableData(project, placements, kind, id) {
   const grid = gridFor(project, placements, kind, id);
   const head = ["Day", ...project.periods.map((p) => `${p.label}${p.start ? ` ${p.start}-${p.end}` : ""}`)];
   const body = project.days.map((d, di) => [d, ...project.periods.map((p, pi) => {
-    if (p.kind !== "lesson") return p.kind === "lunch" ? "LUNCH" : "BREAK";
+    if (p.kind !== "lesson") return breakLabel(p);
     const cell = grid[di][slotOfPeriod.get(pi)] || [];
     return cell.map((x) => [subjectLabel(L, x.card), cellDetail(L, x.card, kind)].filter(Boolean).join(" - ")).join(" / ");
   })]);

@@ -1,6 +1,6 @@
 import React from "react";
 import { Lock } from "lucide-react";
-import { gridFor, lookups, slotMap, subjectLabel, cellDetail, cellClash, sameCards, byDay, periodCounts } from "../../utils/timetableView";
+import { gridFor, lookups, slotMap, subjectLabel, cellDetail, cellClash, sameCards, byDay, periodCounts, teacherLabels } from "../../utils/timetableView";
 
 /* =========================================================================
    TimetableGrid — one class / teacher / room week, rows = days, columns =
@@ -35,7 +35,6 @@ button.tt-card { cursor: pointer; }
 .tt-free { display: block; height: 100%; }
 .tt-card.is-compact { min-height: 0; padding: 3px 7px; }
 .tt-card.is-compact + .tt-card.is-compact { margin-top: -1px; }
-.tt-card.is-compact span { -webkit-line-clamp: 1; }
 .tt-counts { margin-top: 12px; }
 .tt-counts h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text); }
 .tt-counts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -103,15 +102,18 @@ export default function TimetableGrid({ project, placements, kind, id, selectedC
                   {here.length === 0 ? <span className="tt-free" /> : here.map((x) => {
                     const cls = `tt-card${kind === "department" ? " is-compact" : ""}${x.card.id === selectedCardId ? " is-selected" : ""}${clash.has(x.card.id) || cellClash(here, kind) ? " is-clash" : ""}${x.placement.locked ? " is-locked" : ""}`;
                     const dept = kind === "department";
+                    const full = (L.subjects.get(String(x.card.subjectId)) || {}).name || "";
+                    const who = x.card.teacherIds.map((t) => (L.teachers.get(String(t)) || {}).name || t).join(", ");
+                    const tip = [full, who].filter(Boolean).join(" · ");
                     const inner = (
                       <>
-                        <b>{x.placement.locked && <Lock size={11} aria-label="Locked" />}{dept ? (x.card.teacherIds.map((t) => (L.teachers.get(String(t)) || {}).name || t).join(", ") || "No teacher") : subjectLabel(L, x.card)}</b>
+                        <b>{x.placement.locked && <Lock size={11} aria-label="Locked" />}{dept ? (teacherLabels(L, x.card.teacherIds) || "No teacher") : subjectLabel(L, x.card)}</b>
                         <span>{cellDetail(L, x.card, kind)}</span>
                       </>
                     );
                     return onCardClick
-                      ? <button key={x.card.id + x.part} type="button" className={cls} onClick={(e) => { e.stopPropagation(); onCardClick(x.card, x.placement); }} aria-pressed={x.card.id === selectedCardId}>{inner}</button>
-                      : <div key={x.card.id + x.part} className={cls}>{inner}</div>;
+                      ? <button key={x.card.id + x.part} type="button" className={cls} title={tip} onClick={(e) => { e.stopPropagation(); onCardClick(x.card, x.placement); }} aria-pressed={x.card.id === selectedCardId}>{inner}</button>
+                      : <div key={x.card.id + x.part} className={cls} title={tip}>{inner}</div>;
                   })}
                 </td>
               );

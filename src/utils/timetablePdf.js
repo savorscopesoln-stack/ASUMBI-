@@ -77,6 +77,8 @@ const colourKey = (card, by) => (by === "class" ? `class:${card.classIds[0]}` : 
 
 const nameOf = (map, id) => (map.get(String(id)) || {}).name || String(id);
 const namesOf = (map, ids) => (ids || []).map((i) => nameOf(map, i)).join(", ");
+/* Teachers on a card: their code (staff number / initials set on the Teachers tab) when there is one; the legend keeps full names. */
+const teacherCodes = (L, ids) => (ids || []).map((i) => (L.teachers.get(String(i)) || {}).code || nameOf(L.teachers, i)).join(", ");
 const subShort = (L, card) => { const s = L.subjects.get(String(card.subjectId)) || {}; return s.short || s.name || String(card.subjectId); };
 /* A short code for a class in small cells: "Form 1W" -> "F1W", "Grade 7 East" -> "G7E", "PP2" -> "PP2". */
 export const classCode = (name) => {
@@ -93,8 +95,8 @@ function cardText(L, card, kind) {
   const g = String(card.group || "").trim();
   const tl = g && ![sub.name, sub.short].some((x) => String(x || "").toLowerCase() === g.toLowerCase()) ? g : ""; // split class: the group, top-left
   if (kind === "teacher") return { main: namesOf(L.classes, card.classIds), bl: subShort(L, card), tr: room, tl };
-  if (kind === "room") return { main: subShort(L, card), bl: namesOf(L.classes, card.classIds), tr: namesOf(L.teachers, card.teacherIds), tl };
-  return { main: subShort(L, card), bl: namesOf(L.teachers, card.teacherIds), tr: room, tl };
+  if (kind === "room") return { main: subShort(L, card), bl: namesOf(L.classes, card.classIds), tr: teacherCodes(L, card.teacherIds), tl };
+  return { main: subShort(L, card), bl: teacherCodes(L, card.teacherIds), tr: room, tl };
 }
 
 /* ---------------------------------------------------------------- sheet model
@@ -118,7 +120,7 @@ export function sheetModel(project, placements, kind, id, colourBy = "auto") {
     const cells = [];
     for (let pi = 0; pi < periods.length; pi++) {
       const p = periods[pi];
-      if (p.kind !== "lesson") { cells.push({ type: "break", span: 1, label: p.kind === "lunch" ? "LUNCH" : String(p.label || "BREAK").toUpperCase() }); continue; }
+      if (p.kind !== "lesson") { cells.push({ type: "break", span: 1, label: p.kind === "lunch" ? "LUNCH" : p.kind === "games" ? "GAMES" : String(p.label || "BREAK").toUpperCase() }); continue; }
       const here = grid[di]?.[slotOfPeriod.get(pi)] || [];
       if (!here.length) { cells.push({ type: "empty", span: 1 }); continue; }
       // one card alone in this period: stretch it over the next periods it also fills (a double = one wide card)
@@ -147,7 +149,7 @@ export function sheetModel(project, placements, kind, id, colourBy = "auto") {
       const s = seen.get(key);
       s.periods += 1;
       const other = by === "subject"
-        ? (kind === "class" ? namesOf(L.teachers, card.teacherIds) : namesOf(L.classes, card.classIds))
+        ? (kind === "class" ? (card.teacherIds || []).map((i) => { const t = L.teachers.get(String(i)) || {}; return t.code ? `${t.name || i} (${t.code})` : nameOf(L.teachers, i); }).join(", ") : namesOf(L.classes, card.classIds))
         : (L.subjects.get(String(card.subjectId)) || {}).name || subShort(L, card);
       if (other) s.others.add(other);
     });
@@ -157,7 +159,7 @@ export function sheetModel(project, placements, kind, id, colourBy = "auto") {
     const c = colours.get(key) || GREY;
     if (k === "subject") { const sub = L.subjects.get(String(kid)) || {}; return { code: sub.short || sub.name || kid, name: sub.name || kid, extra: [...s.others].join(", "), periods: s.periods, colour: c }; }
     if (k === "class") return { code: classCode(nameOf(L.classes, kid)), name: nameOf(L.classes, kid), extra: [...s.others].join(", "), periods: s.periods, colour: c };
-    return { code: initials(nameOf(L.teachers, kid)), name: nameOf(L.teachers, kid), extra: [...s.others].join(", "), periods: s.periods, colour: c };
+    return { code: (L.teachers.get(String(kid)) || {}).code || initials(nameOf(L.teachers, kid)), name: nameOf(L.teachers, kid), extra: [...s.others].join(", "), periods: s.periods, colour: c };
   }).sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
   return {
@@ -200,7 +202,7 @@ export function masterModel(project, placements, rowsKind = "class", colourBy = 
             const key = colourKey(card, by);
             used.set(key, true);
             const code = rowsKind === "class" ? subShort(L, card) : rowsKind === "teacher" ? namesOf(L.classes, card.classIds) : subShort(L, card);
-            const sub = rowsKind === "class" ? namesOf(L.teachers, card.teacherIds) : rowsKind === "teacher" ? subShort(L, card) : namesOf(L.classes, card.classIds);
+            const sub = rowsKind === "class" ? teacherCodes(L, card.teacherIds) : rowsKind === "teacher" ? subShort(L, card) : namesOf(L.classes, card.classIds);
             const short = rowsKind === "teacher" ? card.classIds.map((c) => classCode(nameOf(L.classes, c))).join(",") : code;
             if (card.group && rowsKind === "class" && cardText(L, card, "class").tl) return { code: `${code} ${card.group}`, short: code, sub, colour: colours.get(key) || GREY };
             return { code, short, sub, colour: colours.get(key) || GREY };
@@ -217,7 +219,7 @@ export function masterModel(project, placements, rowsKind = "class", colourBy = 
     const c = colours.get(key) || GREY;
     if (k === "subject") { const sub = L.subjects.get(String(kid)) || {}; return { code: sub.short || sub.name || kid, name: sub.name || kid, colour: c }; }
     if (k === "class") return { code: classCode(nameOf(L.classes, kid)), name: nameOf(L.classes, kid), colour: c };
-    return { code: initials(nameOf(L.teachers, kid)), name: nameOf(L.teachers, kid), colour: c };
+    return { code: (L.teachers.get(String(kid)) || {}).code || initials(nameOf(L.teachers, kid)), name: nameOf(L.teachers, kid), colour: c };
   }).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const periodsTotal = (placements || []).reduce((n, p) => n + (Number(p.len) || 1), 0);
   return { rowsKind, colourBy: by, rows, days: project.days || [], slotLabels: lessonIdx.map((pi) => project.periods[pi].label), legend, periodsTotal };
@@ -406,7 +408,7 @@ function drawSheet(doc, school, model, versionName) {
     if (p.kind === "lesson") return;
     doc.setFillColor(...SOFT); doc.roundedRect(colX[i], gridTop, breakW, gridH, 3.5, 3.5, "F");
     doc.setFont("helvetica", "bold"); doc.setFontSize(6.4); doc.setTextColor(...FAINT);
-    const label = p.kind === "lunch" ? "LUNCH" : String(p.label || "BREAK").toUpperCase();
+    const label = p.kind === "lunch" ? "LUNCH" : p.kind === "games" ? "GAMES" : String(p.label || "BREAK").toUpperCase();
     const tw = doc.getTextWidth(label) + label.length * 1.6;
     doc.text(pdfText(label), colX[i] + breakW / 2 + 2.2, gridTop + gridH / 2 + tw / 2, { angle: 90, charSpace: 1.6 });
   });
