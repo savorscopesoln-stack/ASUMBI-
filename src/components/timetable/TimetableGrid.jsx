@@ -1,0 +1,138 @@
+import React from "react";
+import { Lock } from "lucide-react";
+import { gridFor, lookups, slotMap, subjectLabel, cellDetail, byDay } from "../../utils/timetableView";
+
+/* =========================================================================
+   TimetableGrid — one class / teacher / room week, rows = days, columns =
+   the day's periods (breaks and lunch as narrow shaded columns).
+   Read-only for teachers and students; on the admin editor a click on a
+   card selects it and a click on a period moves (or swaps) the selection.
+   WeekAgenda — course meetings (registration) as day columns.
+========================================================================= */
+
+export const TT_CSS = `
+.tt-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.tt-grid { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: 760px; }
+.tt-grid th, .tt-grid td { border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); padding: 0; vertical-align: top; }
+.tt-grid tr > *:last-child { border-right: 0; }
+.tt-grid tbody tr:last-child > * { border-bottom: 0; }
+.tt-grid thead th { background: var(--hover); font-size: 11.5px; font-weight: 600; color: var(--text-secondary); padding: 6px 4px; text-align: center; line-height: 1.3; }
+.tt-grid thead th small { display: block; font-weight: 500; color: var(--text-muted); font-size: 10.5px; }
+.tt-grid th.tt-day { width: 96px; text-align: left; padding: 8px 10px; font-size: 12.5px; color: var(--text); background: var(--hover); vertical-align: middle; }
+.tt-grid .tt-gap { width: 30px; background: color-mix(in srgb, var(--hover) 70%, var(--border)); }
+.tt-grid td.tt-gap { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font-size: 10px; letter-spacing: .08em; color: var(--text-muted); text-transform: uppercase; vertical-align: middle; padding: 4px 0; }
+.tt-cell { height: 58px; position: relative; }
+.tt-cell.is-target { cursor: pointer; }
+.tt-cell.is-target:hover { background: color-mix(in srgb, var(--primary) 6%, transparent); }
+.tt-card { display: flex; flex-direction: column; gap: 1px; margin: 3px; padding: 5px 7px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border)); background: color-mix(in srgb, var(--primary) 8%, var(--card)); min-height: 50px; box-sizing: border-box; text-align: left; font: inherit; color: var(--text); width: calc(100% - 6px); }
+button.tt-card { cursor: pointer; }
+.tt-card b { font-size: 12.5px; font-weight: 600; line-height: 1.25; display: flex; align-items: center; gap: 4px; }
+.tt-card span { font-size: 11px; color: var(--text-muted); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tt-card.is-selected { border-color: var(--primary); background: var(--primary-tint); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent); }
+.tt-card.is-clash { border-color: var(--destructive); background: var(--destructive-tint); }
+.tt-card.is-locked { border-style: dashed; }
+.tt-free { display: block; height: 100%; }
+.tt-agenda { display: grid; grid-template-columns: repeat(var(--tt-days, 5), minmax(150px, 1fr)); gap: 10px; overflow-x: auto; }
+.tt-agenda-col { border: 1px solid var(--border); border-radius: 10px; background: var(--card); min-height: 120px; display: flex; flex-direction: column; }
+.tt-agenda-col h3 { margin: 0; padding: 8px 12px; font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--border); background: var(--hover); border-radius: 10px 10px 0 0; }
+.tt-agenda-list { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.tt-agenda-item { border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border)); background: color-mix(in srgb, var(--primary) 7%, var(--card)); border-radius: 8px; padding: 7px 9px; font-size: 12px; line-height: 1.4; }
+.tt-agenda-item b { display: block; font-size: 12.5px; }
+.tt-agenda-item small { color: var(--text-muted); display: block; }
+.tt-agenda-empty { color: var(--text-muted); font-size: 12px; padding: 10px 12px; }
+`;
+
+export default function TimetableGrid({ project, placements, kind, id, selectedCardId, clashCardIds, onCardClick, onCellClick, label }) {
+  if (!project) return null;
+  const L = lookups(project);
+  const { slotOfPeriod } = slotMap(project.periods);
+  const grid = gridFor(project, placements, kind, id);
+  const editable = !!onCellClick;
+  const clash = new Set(clashCardIds || []);
+
+  return (
+    <div className="tt-wrap">
+      <table className="tt-grid" data-no-export aria-label={label || "Timetable"}>
+        <thead>
+          <tr>
+            <th className="tt-day" scope="col">Day</th>
+            {project.periods.map((p, pi) => (p.kind === "lesson"
+              ? <th key={pi} scope="col">{p.label}{p.start && <small>{p.start}–{p.end}</small>}</th>
+              : <th key={pi} className="tt-gap" scope="col" aria-label={p.label} />))}
+          </tr>
+        </thead>
+        <tbody>
+          {project.days.map((d, di) => {
+            const cells = [];
+            let skip = 0;
+            project.periods.forEach((p, pi) => {
+              if (skip > 0) { skip--; return; }
+              if (p.kind !== "lesson") {
+                cells.push(<td key={pi} className="tt-gap">{di === 0 ? p.label : ""}</td>);
+                return;
+              }
+              const slot = slotOfPeriod.get(pi);
+              const here = grid[di][slot] || [];
+              // a double whose next period is the very next column spans both columns
+              const first = here.length === 1 && here[0].part === 0 ? here[0] : null;
+              let span = 1;
+              if (first && first.card.len > 1) {
+                for (let k = 1; k < first.card.len; k++) {
+                  const nextP = pi + k;
+                  if (project.periods[nextP] && project.periods[nextP].kind === "lesson" && (grid[di][slot + k] || []).length === 1 && grid[di][slot + k][0].card.id === first.card.id) span++;
+                  else break;
+                }
+              }
+              skip = span - 1;
+              const target = editable ? () => onCellClick(di, slot, here) : undefined;
+              cells.push(
+                <td key={pi} colSpan={span} className={`tt-cell${editable ? " is-target" : ""}`} onClick={target}>
+                  {here.length === 0 ? <span className="tt-free" /> : here.map((x) => {
+                    const cls = `tt-card${x.card.id === selectedCardId ? " is-selected" : ""}${clash.has(x.card.id) || here.length > 1 ? " is-clash" : ""}${x.placement.locked ? " is-locked" : ""}`;
+                    const inner = (
+                      <>
+                        <b>{x.placement.locked && <Lock size={11} aria-label="Locked" />}{subjectLabel(L, x.card)}</b>
+                        <span>{cellDetail(L, x.card, kind)}</span>
+                      </>
+                    );
+                    return onCardClick
+                      ? <button key={x.card.id + x.part} type="button" className={cls} onClick={(e) => { e.stopPropagation(); onCardClick(x.card, x.placement); }} aria-pressed={x.card.id === selectedCardId}>{inner}</button>
+                      : <div key={x.card.id + x.part} className={cls}>{inner}</div>;
+                  })}
+                </td>
+              );
+            });
+            return <tr key={d}><th scope="row" className="tt-day">{d}</th>{cells}</tr>;
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* Course meetings as day columns. rows = [{ day, start, end, code, title, venue, kind }] */
+export function WeekAgenda({ rows, days, extra }) {
+  const groups = byDay(rows, days);
+  const shown = groups.filter((g, i) => i < 5 || g.items.length);
+  return (
+    <div className="tt-agenda" style={{ "--tt-days": shown.length }}>
+      {shown.map((g) => (
+        <div key={g.day} className="tt-agenda-col">
+          <h3>{g.day}</h3>
+          {g.items.length ? (
+            <div className="tt-agenda-list">
+              {g.items.map((m, i) => (
+                <div key={i} className="tt-agenda-item">
+                  <small>{m.start}–{m.end}</small>
+                  <b>{m.code} {m.title}</b>
+                  <small>{[m.kind, m.venue].filter(Boolean).join(" · ")}</small>
+                  {extra && extra(m)}
+                </div>
+              ))}
+            </div>
+          ) : <p className="tt-agenda-empty">Nothing</p>}
+        </div>
+      ))}
+    </div>
+  );
+}

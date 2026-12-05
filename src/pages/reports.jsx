@@ -8,7 +8,9 @@ import useSchoolSettings from "../hooks/useSchoolSettings";
 import useGradingSystem from "../hooks/useGradingSystem";
 import useReportTheme from "../hooks/useReportTheme";
 import OfficialAuthorisation from "../components/OfficialAuthorisation";
-import { getGradeForScore, getOverallResultForScore, getOverallResult, getRemarkForScore, getPassMark, getTotalMarksPossible } from "../utils/grading";
+import { getGradeForScore, getOverallResultForScore, getOverallResult, getRemarkForScore, getPassMark, getTotalMarksPossible, scaleHasPoints } from "../utils/grading";
+import useInstitutionProfile from "../hooks/useInstitutionProfile";
+import { reportColumns, reportCells, scaleLegend } from "../utils/institutionProfile";
 import { downloadCsv } from "../utils/tableExport";
 import ExamAnalysis from "../components/reports/ExamAnalysis";
 import {
@@ -196,6 +198,13 @@ const addElementToPdf = async (pdf, el, isFirst) => {
 export default function Reports() {
   const { settings: school, getOfficial, signatory, signatories, getClassTeachers } = useSchoolSettings();
   const { gradingSystem } = useGradingSystem();
+  // Institution type (Finance). TTC = the original card; CBE/CBET change headings, cells and hide positions.
+  const profile = useInstitutionProfile();
+  const legacy = profile.layout === "knec_legacy";
+  const hasPoints = scaleHasPoints(gradingSystem);
+  const cols = reportColumns(profile, hasPoints);
+  const legend = legacy ? "" : scaleLegend(profile, gradingSystem, hasPoints);
+  const cellsFor = (score) => reportCells(profile, hasPoints, getGradeForScore(score, gradingSystem));
   const passMark = getPassMark(gradingSystem);
   const dean = getOfficial("dean");
   const principal = getOfficial("principal");
@@ -444,14 +453,18 @@ export default function Reports() {
   }, [marks, subjects, studentMap, gradingSystem, reportForm, view, activeCombined, passMark]);
 
   /* ================= MERIT LIST ================= */
+  // Highest average first (analytics); the printed list is ranked only when the
+  // institution shows positions — otherwise it is an alphabetical results list with no Pos column.
+  const byAverage = useMemo(() => [...reports].sort((a, b) => b.avg - a.avg), [reports]);
   const meritList = useMemo(() => {
-    return [...reports]
-      .sort((a, b) => b.avg - a.avg)
-      .map((r, i) => ({
-        ...r,
-        position: i + 1,
-      }));
-  }, [reports]);
+    if (!profile.showPositions) {
+      return [...reports]
+        .sort((a, b) => String(a.student?.name || "").localeCompare(String(b.student?.name || "")))
+        .map((r) => ({ ...r, position: null }));
+    }
+    return byAverage.map((r, i) => ({ ...r, position: i + 1 }));
+  }, [reports, byAverage, profile.showPositions]);
+  const meritTitle = profile.showPositions ? "Merit list" : "Results list";
 
   /* ================= ANALYTICS ================= */
   const analytics = useMemo(() => {
@@ -577,13 +590,13 @@ export default function Reports() {
 
   const printMeritList = async () => {
     if (!meritList.length) {
-      notify("There is no merit list for this assessment yet.", "error");
+      notify(`There is no ${meritTitle.toLowerCase()} for this assessment yet.`, "error");
       return;
     }
     setBusy("MERIT");
     try {
       await showTab("merit");
-      await printPDF(meritRef, "MERIT.pdf");
+      await printPDF(meritRef, profile.showPositions ? "MERIT.pdf" : "RESULTS-LIST.pdf");
     } catch {
       notify("The PDF could not be generated.", "error");
     } finally {
@@ -605,11 +618,11 @@ export default function Reports() {
   const exportMeritCsv = async () => {
     try {
       await downloadCsv({
-        title: "Merit list",
-        subtitle: `${assessmentName} · ${meritList.length} student(s)`,
-        head: ["Position", "Name", "Class", "Average", "Result"],
-        body: meritList.map((r) => [r.position, r.student?.name || "", r.student?.studentClass || "", fmt2(r.avg), r.result]),
-        filename: "merit-list",
+        title: meritTitle,
+        subtitle: `${assessmentName} · ${meritList.length} ${profile.terms.learners.toLowerCase()}`,
+        head: profile.showPositions ? ["Position", "Name", "Class", "Average", "Result"] : ["Name", "Class", "Average", "Result"],
+        body: meritList.map((r) => [...(profile.showPositions ? [r.position] : []), r.student?.name || "", r.student?.studentClass || "", fmt2(r.avg), r.result]),
+        filename: profile.showPositions ? "merit-list" : "results-list",
       });
     } catch {
       notify("The CSV could not be generated.", "error");
@@ -653,8 +666,8 @@ export default function Reports() {
     { label: "Students", value: analytics.total ?? "—", Icon: UserRound, foot: assessmentName || (view === "exam" ? "No examination selected" : "No assessment selected") },
     { label: "Average", value: analytics.avg != null ? fmt2(analytics.avg) : "—", suffix: analytics.avg != null ? "%" : "", Icon: BarChart3, foot: "Mean of student averages" },
     { label: "Pass rate", value: analytics.passRate ?? "—", suffix: analytics.passRate != null ? "%" : "", Icon: Award, foot: `Pass mark ${passMark}%` },
-    { label: "Highest", value: analytics.highest != null ? fmt2(analytics.highest) : "—", Icon: TrendingUp, foot: meritList[0]?.student?.name || "—" },
-    { label: "Lowest", value: analytics.lowest != null ? fmt2(analytics.lowest) : "—", Icon: AlertTriangle, foot: meritList[meritList.length - 1]?.student?.name || "—" },
+    { label: "Highest", value: analytics.highest != null ? fmt2(analytics.highest) : "—", Icon: TrendingUp, foot: byAverage[0]?.student?.name || "—" },
+    { label: "Lowest", value: analytics.lowest != null ? fmt2(analytics.lowest) : "—", Icon: AlertTriangle, foot: byAverage[byAverage.length - 1]?.student?.name || "—" },
   ];
 
   const hasData = selected && !loadingMarks && reports.length > 0;
@@ -710,7 +723,7 @@ export default function Reports() {
       />
 
       <Tabs
-        tabs={TABS.map((t) => ({ ...t, count: t.key === "reports" && reports.length ? filteredReports.length : undefined }))}
+        tabs={TABS.map((t) => ({ ...t, label: t.key === "merit" ? meritTitle : t.label, count: t.key === "reports" && reports.length ? filteredReports.length : undefined }))}
         value={tab}
         onChange={setTab}
       />
@@ -853,7 +866,7 @@ export default function Reports() {
                 <div style={{ display: "grid", gap: 14 }}>
                   {classSelect}
                   <div className="rp-print-actions">
-                    <Button Icon={Trophy} onClick={printMeritList} loading={busy === "MERIT"} disabled={!hasData || !!busy}>Merit list</Button>
+                    <Button Icon={Trophy} onClick={printMeritList} loading={busy === "MERIT"} disabled={!hasData || !!busy}>{meritTitle}</Button>
                     <Button Icon={FileText} onClick={printAllTranscripts} loading={busy === "TRANSCRIPTS"} disabled={!hasData || !!busy}>Transcripts</Button>
                     <Button Icon={UserRound} onClick={() => setTab("reports")} disabled={!hasData}>Report cards</Button>
                     <Button Icon={Printer} variant="primary" onClick={() => printAllReports()} loading={busy === "REPORTS"} disabled={!hasData || !!busy}>Print class</Button>
@@ -878,7 +891,7 @@ export default function Reports() {
                 )}
               </Panel>
 
-              <Panel title="Top students" Icon={Trophy}>
+              {profile.showPositions && <Panel title="Top students" Icon={Trophy}>
                 {!hasData ? <p className="dc-muted" style={{ margin: 0 }}>No ranking yet.</p> : (
                   <div className="rp-list">
                     {meritList.slice(0, 5).map((s) => (
@@ -892,7 +905,7 @@ export default function Reports() {
                     ))}
                   </div>
                 )}
-              </Panel>
+              </Panel>}
 
               <Panel title="Needs support" Icon={AlertTriangle} desc="Students averaging below 40%.">
                 {!hasData ? <p className="dc-muted" style={{ margin: 0 }}>No results yet.</p> : atRisk.length === 0 ? (
@@ -937,9 +950,11 @@ export default function Reports() {
       {/* ================= MERIT ================= */}
       {tab === "merit" && (
         <Panel
-          title="Merit list"
+          title={meritTitle}
           Icon={Trophy}
-          desc={assessmentName ? `${assessmentName} · ${meritList.length} student(s), ranked by average.` : "Ranked by average score."}
+          desc={profile.showPositions
+            ? (assessmentName ? `${assessmentName} · ${meritList.length} student(s), ranked by average.` : "Ranked by average score.")
+            : `${assessmentName ? `${assessmentName} · ` : ""}${meritList.length} ${profile.terms.learners.toLowerCase()} in alphabetical order. ${profile.terms.learners} are not ranked.`}
           actions={hasData && (
             <>
               <Button size="sm" Icon={Download} onClick={exportMeritCsv}>CSV</Button>
@@ -951,13 +966,13 @@ export default function Reports() {
             <div className="rp-sheet" ref={meritRef} data-no-export>
               <LetterHead
                 school={school}
-                docName={`Merit list${assessmentName ? ` — ${assessmentName}` : ""}`}
+                docName={`${meritTitle}${assessmentName ? ` — ${assessmentName}` : ""}`}
                 meta={[["Date of issue", today]]}
               />
               <table className="rp-doc-table">
                 <thead>
                   <tr>
-                    <th className="rp-c" style={{ width: 60 }}>Pos</th>
+                    {profile.showPositions && <th className="rp-c" style={{ width: 60 }}>Pos</th>}
                     <th>Name</th>
                     <th>Class</th>
                     <th className="rp-c">Average</th>
@@ -967,7 +982,7 @@ export default function Reports() {
                 <tbody>
                   {meritList.map((r) => (
                     <tr key={r.studentId}>
-                      <td className="rp-c">{r.position}</td>
+                      {profile.showPositions && <td className="rp-c">{r.position}</td>}
                       <td>{r.student?.name}</td>
                       <td>{r.student?.studentClass || "—"}</td>
                       <td className="rp-c">{fmt2(r.avg)}</td>
@@ -1053,7 +1068,7 @@ export default function Reports() {
                   <div className="rp-card-bar">
                     <span className="rp-card-bar-title">
                       {r.student?.name || "Unknown student"}
-                      <span className="dc-muted" style={{ fontWeight: 400 }}> · {r.student?.studentClass || "—"} · position {index + 1}</span>
+                      <span className="dc-muted" style={{ fontWeight: 400 }}> · {r.student?.studentClass || "—"}{profile.showPositions ? ` · position ${index + 1}` : ""}</span>
                     </span>
                     <Button size="sm" Icon={Download} onClick={() => downloadTranscript(r)} loading={busy === `T-${r.studentId}`} disabled={!!busy}>
                       Download transcript
@@ -1079,7 +1094,7 @@ export default function Reports() {
                       )}
                       <div className="rp-facts">
                         {[
-                          ["Student name", r.student?.name],
+                          [`${profile.terms.learner} name`, r.student?.name],
                           ["Admission number", r.student?.admissionNo || r.student?.id],
                           ["Class", r.student?.studentClass],
                         ].map(([label, value]) => (
@@ -1104,24 +1119,31 @@ export default function Reports() {
                         <div className="rp-sum-label">Result</div>
                         <div className="rp-sum-value">{r.result}</div>
                       </div>
-                      <div className="rp-sum">
-                        <div className="rp-sum-label">Class position</div>
-                        <div className="rp-sum-value">{index + 1}</div>
-                      </div>
+                      {profile.showPositions ? (
+                        <div className="rp-sum">
+                          <div className="rp-sum-label">Class position</div>
+                          <div className="rp-sum-value">{index + 1}</div>
+                        </div>
+                      ) : (
+                        <div className="rp-sum">
+                          <div className="rp-sum-label">{profile.isCbet ? "Mean rating" : hasPoints ? "Mean level" : "Mean grade"}</div>
+                          <div className="rp-sum-value">{(profile.isCbet ? r.grade?.label : r.grade?.grade || r.grade?.label) || "—"}</div>
+                        </div>
+                      )}
                     </div>
 
                     <div className="rp-table-title">
-                      <h3>Subject performance</h3>
+                      <h3>{legacy ? "Subject performance" : `${profile.terms.subject} performance`}</h3>
                       <span>Official examination record</span>
                     </div>
                     <table className="rp-doc-table">
                       <thead>
                         <tr>
-                          <th>Subject</th>
+                          <th>{legacy ? "Subject" : cols.subject}</th>
                           <th className="rp-c">Score</th>
-                          <th className="rp-c">Points</th>
-                          <th>Result</th>
-                          <th>Remark</th>
+                          <th className="rp-c">{legacy ? "Points" : cols.c3}</th>
+                          <th>{legacy ? "Result" : cols.c4}</th>
+                          <th>{legacy ? "Remark" : cols.c5}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1132,9 +1154,19 @@ export default function Reports() {
                               {s.optional && <span className="rp-optional">Optional</span>}
                             </td>
                             <td className="rp-c" style={{ fontWeight: 600 }}>{s.display ?? (s.optional && !s.marked ? "—" : `${s.score}%`)}</td>
-                            <td className="rp-c">{s.points}</td>
-                            <td>{s.result}</td>
-                            <td>{s.remark}</td>
+                            {legacy || !s.points ? (
+                              <>
+                                <td className="rp-c">{s.points}</td>
+                                <td>{s.result}</td>
+                                <td>{s.remark}</td>
+                              </>
+                            ) : (
+                              <>
+                                <td className="rp-c">{cellsFor(s.score).c3}</td>
+                                <td>{cellsFor(s.score).c4}</td>
+                                <td>{cellsFor(s.score).c5}</td>
+                              </>
+                            )}
                           </tr>
                         ))}
                         <tr className="rp-total">
@@ -1147,7 +1179,7 @@ export default function Reports() {
                         <tr className="rp-total">
                           <td>Overall average</td>
                           <td className="rp-c">{fmt2(r.avg)}%</td>
-                          <td className="rp-c">{r.grade?.label}</td>
+                          <td className="rp-c">{legacy || profile.isCbet ? r.grade?.label : (r.grade?.grade || r.grade?.label)}</td>
                           <td>{r.result}</td>
                           <td />
                         </tr>
@@ -1157,6 +1189,9 @@ export default function Reports() {
                       <p className="rp-note">
                         Combined result of every released paper in this examination. AB: registered but did not sit (counts as 0). Pending: marks not released yet (not counted). A dash on a split subject means the other paper was the one sat.
                       </p>
+                    )}
+                    {legend && (
+                      <p className="rp-note">Key: {legend}{profile.showPositions ? "" : ` ${profile.terms.learners} are not ranked.`}</p>
                     )}
                     {r.subjects.some((x) => x.optional) && (
                       <p className="rp-note">

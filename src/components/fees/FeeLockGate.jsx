@@ -82,7 +82,11 @@ export default function FeeLockGate({ path, children }) {
       <>
         <div className="dc-inline" data-tone="warning" style={{ marginTop: 0, marginBottom: 16 }}>
           <Lock size={15} />
-          <span className="dc-inline-text">New {name.toLowerCase()} are paused because your fees are overdue ({kes(access.overdue)}).</span>
+          <span className="dc-inline-text">{rule.feature === "registration"
+            ? (access.registration && access.registration.toPay > 0
+              ? `Course registration opens once ${access.registration.minPercent}% of your fees is paid. You have paid ${access.registration.paidPercent}%; pay ${kes(access.registration.toPay)} more to register.`
+              : `Course registration is paused because your fees are overdue (${kes(access.overdue)}).`)
+            : `New ${name.toLowerCase()} are paused because your fees are overdue (${kes(access.overdue)}).`}</span>
           <Button size="sm" Icon={ArrowRight} onClick={() => navigate("/student/fees")}>Pay fees</Button>
         </div>
         {children}

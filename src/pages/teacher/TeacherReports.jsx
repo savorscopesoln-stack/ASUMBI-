@@ -7,6 +7,7 @@ import QRCode from "../../utils/QRCode";
 import jsPDF from "jspdf";
 import useSchoolSettings from "../../hooks/useSchoolSettings";
 import useGradingSystem from "../../hooks/useGradingSystem";
+import useInstitutionProfile from "../../hooks/useInstitutionProfile";
 import { getGradeForScore, getPassMark } from "../../utils/grading";
 import { ResponsiveContainer, BarChart, XAxis, YAxis, Tooltip, Bar, CartesianGrid } from "recharts";
 import { FileBarChart2, Download, Gauge, Percent, TrendingUp, TrendingDown, Lightbulb, BarChart3, Trophy, AlertTriangle, CheckCircle2, Info, FileText, ClipboardList } from "lucide-react";
@@ -54,11 +55,12 @@ const TR_CSS = `
 .trp-qr { display: flex; justify-content: center; margin-top: 28px; }
 `;
 
-const RankList = ({ rows, danger }) => (
+/* numbered = a ranking (only when the institution shows positions); otherwise a plain list. */
+const RankList = ({ rows, danger, numbered = true }) => (
   <ol className="trp-list">
     {rows.map((r, i) => (
       <li key={r.student?.id ?? i}>
-        <span className="trp-rank">{i + 1}</span>
+        {numbered && <span className="trp-rank">{i + 1}</span>}
         <span>{r.student?.name || "Unknown student"}</span>
         <b style={danger ? { color: "var(--destructive)" } : undefined}>{fmt2(r.avg)}</b>
       </li>
@@ -71,6 +73,8 @@ export default function TeacherReports() {
   const { settings: school, getOfficial, signatory, signatories } = useSchoolSettings();
   const { gradingSystem } = useGradingSystem();
   const passMark = getPassMark(gradingSystem);
+  const profile = useInstitutionProfile();
+  const showPositions = profile.showPositions;
   const getGrade = (score) => getGradeForScore(score, gradingSystem).label;
   const principal = getOfficial("principal") || signatory;
   const [assessmentId, setAssessmentId] = useState("");
@@ -284,7 +288,10 @@ const insights = useMemo(() => {
   }, [reports, gradingSystem]);
 
   const ranked = useMemo(() => [...reports].sort((a, b) => b.avg - a.avg), [reports]);
-  const atRisk = useMemo(() => ranked.filter((r) => r.avg < passMark).reverse(), [ranked, passMark]);
+  const byName = (a, b) => String(a.student?.name || "").localeCompare(String(b.student?.name || ""));
+  // No positions (CBE, CBET, international): nobody is ranked, lists run alphabetically.
+  const atRisk = useMemo(() => (showPositions ? ranked.filter((r) => r.avg < passMark).reverse() : ranked.filter((r) => r.avg < passMark).sort(byName)), [ranked, passMark, showPositions]);
+  const sheetRows = useMemo(() => (showPositions ? reports : [...reports].sort(byName)), [reports, showPositions]);
   const assessmentName = view === "exam"
     ? (exams.find((e) => String(e.id) === String(examId))?.name || activeCombined?.exam?.name)
     : assessments.find((a) => String(a.id) === String(assessmentId))?.name;
@@ -397,11 +404,13 @@ const insights = useMemo(() => {
           </div>
 
           <div className="dc-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", marginBottom: 20 }}>
-            <Panel title="Top performers" Icon={Trophy}>
-              <RankList rows={ranked.slice(0, 5)} />
-            </Panel>
-            <Panel title="Below pass mark" desc={`Average under ${passMark}`} Icon={AlertTriangle}>
-              {atRisk.length ? <RankList rows={atRisk} danger /> : <EmptyState Icon={CheckCircle2} title="No one below the pass mark" />}
+            {showPositions && (
+              <Panel title="Top performers" Icon={Trophy}>
+                <RankList rows={ranked.slice(0, 5)} />
+              </Panel>
+            )}
+            <Panel title={showPositions ? "Below pass mark" : `${profile.terms.learners} needing support`} desc={`Average under ${passMark}`} Icon={AlertTriangle}>
+              {atRisk.length ? <RankList rows={atRisk} danger numbered={showPositions} /> : <EmptyState Icon={CheckCircle2} title="No one below the pass mark" />}
             </Panel>
           </div>
         </>
@@ -440,9 +449,9 @@ const insights = useMemo(() => {
               </div>
 
               <table className="trp-tbl">
-                <thead><tr><th className="n" style={{ width: 40 }}>#</th><th>Student name</th><th className="n">Score</th><th>Grade</th></tr></thead>
+                <thead><tr><th className="n" style={{ width: 40 }}>{showPositions ? "#" : "No."}</th><th>{profile.isTtc ? "Student" : profile.terms.learner} name</th><th className="n">Score</th><th>{profile.isTtc ? "Grade" : (profile.gradeHeader || (profile.isCbet ? "Rating" : "Level"))}</th></tr></thead>
                 <tbody>
-                  {reports.length ? reports.map((r, i) => (
+                  {sheetRows.length ? sheetRows.map((r, i) => (
                     <tr key={i}><td className="n">{i + 1}</td><td>{r.student?.name}</td><td className="n">{fmt2(r.avg)}</td><td>{r.grade}</td></tr>
                   )) : <tr><td colSpan={4} style={{ textAlign: "center", color: "#666" }}>No marks recorded</td></tr>}
                 </tbody>

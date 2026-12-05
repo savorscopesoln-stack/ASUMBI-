@@ -58,6 +58,9 @@ import {
   ProfileChangeRequests,
   Reports,
   ReportCentre,
+  ProgressReports,
+  CompetencyRatings,
+  CbetMarkSheet,
   Graduation,
   Ranks,
   RegistrationPage,
@@ -65,6 +68,10 @@ import {
   LeaveOut,
   PortalPages,
   Practicum,
+  TimetableGenerator,
+  CourseBulletin,
+  ExamTimetable,
+  CurriculumSetup,
   Fees,
   StudentFees,
   Meals,
@@ -95,6 +102,8 @@ import {
   GuardianLinks,
   TranscriptLink,
   StudentMainExamTimetable,
+  StudentTimetable,
+  CourseRegistration,
   StudentNotifications,
   StudentMealCard,
   StudentCouncilPortal,
@@ -116,6 +125,7 @@ import {
   Marking,
   AllQuestionsMarking,
   TeacherPracticum,
+  TeacherTimetable,
   TeacherMarkingLeaderboard,
   ExamRoom,
   Invigilation,
@@ -734,6 +744,32 @@ export default function App() {
         }
       />
 
+      {/* Learner progress report across every examination (with comparison); CBE competencies + values; CBET mark sheet. */}
+      <Route
+        path="/progress-reports"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]} page="Reports">
+            <ProgressReports />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/competencies"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]} page="Reports">
+            <CompetencyRatings />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/cbet-marks"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]} page="Reports">
+            <CbetMarkSheet />
+          </ProtectedRoute>
+        }
+      />
+
       {/* Report centre: every downloadable report; each card checks its own page, so any page that owns reports opens it. */}
       <Route
         path="/report-centre"
@@ -813,7 +849,42 @@ export default function App() {
             <Practicum />
           </ProtectedRoute>
         }
-      /> <Route
+      />
+      {/* Timetabling (module "timetable"): class timetable generator, course bulletin, paper exam timetable. */}
+      <Route
+        path="/timetable"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]} page="Timetable">
+            <TimetableGenerator />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/course-bulletin"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]} page="Timetable">
+            <CourseBulletin />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/exam-timetable"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]} page="Timetable">
+            <ExamTimetable />
+          </ProtectedRoute>
+        }
+      />
+      {/* Curriculum setup: the choices each school makes inside its institution type. */}
+      <Route
+        path="/curriculum-setup"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]} page="School Settings">
+            <CurriculumSetup />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/leave-out"
         element={
           <ProtectedRoute
@@ -1151,6 +1222,9 @@ export default function App() {
           element={<TeacherReports />}
         />
 
+        <Route path="competencies" element={<CompetencyRatings />} />
+        <Route path="cbet-marks" element={<CbetMarkSheet />} />
+
         <Route
           path="profile"
           element={<TeacherProfile />}
@@ -1210,6 +1284,7 @@ export default function App() {
           path="practicum"
           element={<TeacherPracticum />}
         />
+        <Route path="timetable" element={<TeacherTimetable />} />
         <Route
           path="marking-leaderboard"
           element={<ExamThemeScope><TeacherMarkingLeaderboard /></ExamThemeScope>}
@@ -1422,6 +1497,8 @@ export default function App() {
           path="timetable"
           element={<ExamThemeScope><StudentMainExamTimetable /></ExamThemeScope>}
         />
+        <Route path="my-timetable" element={<StudentTimetable />} />
+        <Route path="course-registration" element={<CourseRegistration />} />
       </Route>
 
       {/* =====================================================

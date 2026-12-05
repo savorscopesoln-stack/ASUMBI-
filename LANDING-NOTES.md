@@ -25,4 +25,4 @@ Organization, SoftwareApplication, WebPage with speakable selectors (the questio
 - App routes (/login, dashboards, exams) get `noindex` from `index.html`, so they never show in results.
 
 ## Claims
-Only shipped features are described. Not claimed: live classes, SCORM, plagiarism checks, CBC/CBE, class positions on report cards, voting per post.
+Only shipped features are described. Not claimed: live classes, SCORM, plagiarism checks, voting per post. CBC/CBE and CBET report cards are claimed since the institution-type feature shipped; class positions are a per-institution option (on for TTC, off for CBE/CBET).

@@ -198,7 +198,7 @@ export default function AdminNotificationSettings() {
         desc="Credentials for the email, SMS and WhatsApp services that broadcast notifications send through."
         actions={
           <>
-            <Button Icon={ArrowLeft} onClick={() => navigate("/notifications/compose")}>Notifications</Button>
+            <Button Icon={ArrowLeft} onClick={() => navigate("/notifications")}>Notifications</Button>
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
           </>
         }

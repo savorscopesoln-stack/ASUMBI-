@@ -11,4 +11,6 @@ export const SCREENSHOTS = {
   fees: null,
   reports: null,
   admin: null,
+  timetable: "/assets/screenshots/timetable.webp",
+  registration: "/assets/screenshots/course-registration.webp",
 };

@@ -67,6 +67,7 @@ export default function FeesLocks({ notify }) {
     setError("");
     if (s.lock_enabled && s.lock_features.length === 0) return setError("Pick at least one feature to pause, or switch locks off.");
     if (s.lock_mode === "percent" && Number(s.lock_threshold) > 100) return setError("The percentage must be 100 or less.");
+    if (Number(s.registration_min_percent) > 100) return setError("The course registration percentage must be 100 or less.");
     setSaving(true);
     try {
       const r = await API.put(`${FEES_BASE}/admin/settings`, s);
@@ -141,6 +142,21 @@ export default function FeesLocks({ notify }) {
           </label>
         </div>
         <div className="fl-rule" style={{ marginTop: 12 }}><Info size={15} /><span>{ruleText}</span></div>
+
+        {s.lock_features.includes("registration") && (
+          <>
+            <p className="fl-sec">Course registration</p>
+            <div className="dc-form-2">
+              <label className="dc-field">
+                <span className="dc-field-label">Opens once this share of all charged fees is paid (%)</span>
+                <input className="dc-input" inputMode="decimal" value={s.registration_min_percent ?? 0} onChange={(e) => set({ registration_min_percent: e.target.value.replace(/[^\d.]/g, "").slice(0, 5) })} />
+              </label>
+            </div>
+            <div className="fl-rule" style={{ marginTop: 12 }}><Info size={15} /><span>{Number(s.registration_min_percent) > 0
+              ? `A student can register for courses once they have paid at least ${Number(s.registration_min_percent)}% of all fees charged to them, whatever the rule above says. An unlock override on the student still lets them register.`
+              : "0: course registration follows the rule above, like the other features."}</span></div>
+          </>
+        )}
 
         <p className="fl-sec">Message students see</p>
         <textarea className="dc-input dc-textarea" rows={3} value={s.lock_message || ""} maxLength={500} onChange={(e) => set({ lock_message: e.target.value })} placeholder="Some features are paused because your fees balance is overdue. Pay on the Fees page; access returns as soon as the payment is confirmed." style={{ width: "100%", resize: "vertical" }} />

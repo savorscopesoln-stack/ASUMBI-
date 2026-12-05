@@ -20,7 +20,10 @@ import { FileText, Download, AlertTriangle, RefreshCw, Camera, FileX2 } from "lu
 import useSchoolSettings from "../../hooks/useSchoolSettings";
 import useReportTheme from "../../hooks/useReportTheme";
 import useGradingSystem from "../../hooks/useGradingSystem";
-import { getGradeForScore, getOverallResultForScore, getOverallResult, countFailedSubjects, getRemarkForScore, getTotalMarksPossible } from "../../utils/grading";
+import { getGradeForScore, getOverallResultForScore, getOverallResult, countFailedSubjects, getRemarkForScore, getTotalMarksPossible, scaleHasPoints, maxPointsPerSubject } from "../../utils/grading";
+import useInstitutionProfile from "../../hooks/useInstitutionProfile";
+import { floorMark } from "../../utils/cbetMarks";
+import { reportColumns, reportCells, scaleLegend, CBE_CATALOG } from "../../utils/institutionProfile";
 import { buildGeneralRemarks } from "../../utils/generalRemarks";
 
 /* ================= GRADING =================
@@ -237,6 +240,12 @@ export default function StudentReport() {
   useTheme();
   const { settings: school, getOfficial, signatory, signatories } = useSchoolSettings();
   const { gradingSystem } = useGradingSystem();
+  // Institution type (Finance): TTC keeps this report exactly as it was (layout "knec_legacy");
+  // CBE schools get levels + points and no positions, TVET (CBET) gets competence ratings.
+  const profile = useInstitutionProfile();
+  const T = profile.terms;
+  const legacy = profile.layout === "knec_legacy";
+  const hasPoints = scaleHasPoints(gradingSystem);
   const dean = getOfficial("dean");
   const principal = getOfficial("principal");
 
@@ -302,6 +311,39 @@ export default function StudentReport() {
   }, [admissionNo, reloadToken]);
 
   const retry = () => setReloadToken((n) => n + 1);
+
+  /* CBE: core competencies + values for the latest rated term; TVET: theory / practical per unit.
+     Loaded separately so a missing table never blocks the report card. */
+  const [competencies, setCompetencies] = useState(null);
+  const [cbetUnits, setCbetUnits] = useState(null);
+  useEffect(() => {
+    let off = false;
+    setCompetencies(null); setCbetUnits(null);
+    if (profile.competencies) {
+      API.get("/student/competencies", { params: { studentId: admissionNo } })
+        .then((r) => { if (!off) setCompetencies(r.data || null); }).catch(() => {});
+    }
+    if (profile.cbetComponents) {
+      API.get("/student/cbet-units", { params: { studentId: admissionNo } })
+        .then((r) => { if (!off) setCbetUnits(r.data || null); }).catch(() => {});
+    }
+    return () => { off = true; };
+  }, [admissionNo, reloadToken, profile.competencies, profile.cbetComponents]);
+  const ratedItems = useMemo(() => {
+    if (!competencies?.ratings || !Object.keys(competencies.ratings).length) return null;
+    const cat = competencies.catalog || CBE_CATALOG;
+    // The server sends {code, label}; the bundled catalogue is [code, label]. Accept both.
+    const item = (x) => { const [code, label] = Array.isArray(x) ? x : [x.code, x.label]; return { code, label, level: competencies.ratings[code] || null }; };
+    return {
+      competencies: (cat.competencies || []).map(item),
+      values: (cat.values || []).map(item),
+      // PCIs only when the school rates them (Curriculum setup); listed only if at least one is rated.
+      pcis: (cat.pcis || []).map(item).filter((x, _i, all) => all.some((y) => y.level)),
+    };
+  }, [competencies]);
+  const compNotes = competencies?.notes || {};
+  const showCompetencies = !!(ratedItems || compNotes.co_curricular || compNotes.teacher_remark || compNotes.pci_note);
+  const showCbet = !!(cbetUnits?.units?.length);
 
   /* ================= SCREEN SCALE =================
      Displays the A4 sheet at ~95% of the viewport on screen.
@@ -465,7 +507,13 @@ export default function StudentReport() {
       });
     const scores = plain.concat([...bestOfGroup.values()]);
     const avg = scores.length > 0 ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+    const pm = Number(gradingSystem?.passMark ?? 40);
     return {
+      // Points (CBE 8-level, KCSE 12-point): sum of each counted subject's band points, out of subjects x top points.
+      totalPoints: scores.reduce((a, n) => a + (getGradeForScore(n, gradingSystem).points || 0), 0),
+      maxPoints: scores.length * maxPointsPerSubject(gradingSystem),
+      // Competence (CBET): units at or above the pass mark are competent.
+      competentCount: scores.filter((n) => n >= pm).length,
       avg: round2(avg),
       totalMarks: scores.reduce((a, b) => a + b, 0),
       // "Total Marks That Can Be Achieved" from the Grading System (blank → subjects × 100)
@@ -534,6 +582,13 @@ export default function StudentReport() {
   // configured pass mark, driven entirely by the admin's own grading
   // configuration — never a hard-coded threshold.
   const passMark = Number(gradingSystem?.passMark ?? 40);
+
+  /* Column wording and cells per institution layout (TTC "knec_legacy" keeps its original cells). */
+  const subjL = T.subject.toLowerCase();
+  const subjsL = T.subjects.toLowerCase();
+  const cols = reportColumns(profile, hasPoints);
+  const cellFor = (score) => reportCells(profile, hasPoints, getGradeForScore(score, gradingSystem));
+  const scaleKey = useMemo(() => scaleLegend(profile, gradingSystem, hasPoints), [profile, gradingSystem, hasPoints]);
   const attentionSubjects = useMemo(
     () => subjectMap.filter((s) => s.score !== null && s.score < passMark),
     [subjectMap, passMark]
@@ -616,7 +671,7 @@ export default function StudentReport() {
      page). Short reports are left at full size. */
   const contentRef = useRef(null);
   const [fit, setFit] = useState(1);
-  const fitKey = [subjectMap.length, signatories.length, generalRemarks, optionalNames.size, loading, hasResults, !!studentPhotoSrc].join("|");
+  const fitKey = [subjectMap.length, signatories.length, generalRemarks, optionalNames.size, loading, hasResults, !!studentPhotoSrc, profile.key, profile.showPositions, hasPoints, showCompetencies, !!compNotes.teacher_remark, !!compNotes.co_curricular, !!compNotes.pci_note, ratedItems?.pcis?.length || 0, cbetUnits?.units?.length || 0].join("|");
   useLayoutEffect(() => { setFit(1); }, [fitKey]);
   useLayoutEffect(() => {
     const el = contentRef.current;
@@ -893,15 +948,16 @@ export default function StudentReport() {
 
               <div className="srx-titlebar">
                 <div>
-                  <p className="srx-doc-title">Student Academic Report Card</p>
+                  <p className="srx-doc-title">{T.reportTitle}</p>
                   <p className="srx-doc-sub">{examName}</p>
                 </div>
                 <dl className="srx-meta">
                   <div><dt>Date</dt><dd>{new Date().toLocaleDateString("en-KE", { day: "2-digit", month: "short", year: "numeric" })}</dd></div>
                   <div><dt>Class</dt><dd>{studentClass}</dd></div>
                   <div><dt>Year</dt><dd>{yearOfStudy || "—"}</dd></div>
-                  <div className="srx-pos"><dt>Class Position</dt><dd>#{classPosition}</dd></div>
-                  <div className="srx-pos"><dt>Overall Position</dt><dd>#{overallPosition}</dd></div>
+                  {profile.showPositions && <div className="srx-pos"><dt>Class Position</dt><dd>#{classPosition}</dd></div>}
+                  {profile.showPositions && <div className="srx-pos"><dt>Overall Position</dt><dd>#{overallPosition}</dd></div>}
+                  {!profile.showPositions && <div className="srx-pos"><dt>Curriculum</dt><dd>{profile.short}</dd></div>}
                 </dl>
               </div>
 
@@ -917,7 +973,7 @@ export default function StudentReport() {
 
               {/* ══ STUDENT INFORMATION ══ */}
               <section className="srx-sec">
-                <h2 className="srx-h"><span>Student Information</span></h2>
+                <h2 className="srx-h"><span>{T.learner} Information</span></h2>
                 <div className="srx-student">
                   {studentPhotoSrc && (
                     <img
@@ -929,8 +985,8 @@ export default function StudentReport() {
                     />
                   )}
                   <div className="srx-info">
-                    <InfoItem label="Student Name" value={user.name} />
-                    <InfoItem label="Assessment Number" value={student?.username || user.username || student?.assessmentNumber} />
+                    <InfoItem label={`${T.learner} Name`} value={user.name} />
+                    <InfoItem label={T.idLabel} value={student?.username || user.username || student?.assessmentNumber} />
                     <InfoItem label="Class / Stream" value={studentClass} />
                     <InfoItem label="Year of Study" value={yearOfStudy || null} />
                     <InfoItem label="Gender" value={user.gender || student?.gender} />
@@ -947,15 +1003,29 @@ export default function StudentReport() {
                     { label: "Total Marks", value: `${Math.floor(Number(analytics.totalMarks) + 1e-9)}/${analytics.maximumMarks}` },
                     { label: "Average Score", value: `${Math.floor(Number(analytics.avg) + 1e-9)}%` },
                     { label: "Overall Result", value: analytics.result || "—" },
-                    { label: "Class Position", value: `#${classPosition}` },
-                    { label: "Overall Position", value: `#${overallPosition}` },
-                    { label: "Learning Areas", value: analytics.assessedCount },
+                    ...(profile.showPositions ? [
+                      { label: "Class Position", value: `#${classPosition}` },
+                      { label: "Overall Position", value: `#${overallPosition}` },
+                    ] : hasPoints && profile.totals === "gpa" ? [
+                      { label: "GPA", value: reportBlank || !analytics.assessedCount ? "—" : (analytics.totalPoints / analytics.assessedCount).toFixed(2) },
+                      { label: `Mean ${profile.gradeHeader || "Grade"}`, value: analytics.grade.grade || analytics.grade.label || "—" },
+                    ] : hasPoints ? [
+                      { label: profile.pointsHeader ? `Total ${profile.pointsHeader}` : "Total Points", value: reportBlank ? "—" : `${analytics.totalPoints}/${analytics.maxPoints}` },
+                      { label: profile.isInternational ? `Mean ${profile.gradeHeader || "Grade"}` : "Mean Level", value: analytics.grade.grade || analytics.grade.label || "—" },
+                    ] : profile.isCbet ? [
+                      { label: "Competent", value: reportBlank ? "—" : `${analytics.competentCount}/${analytics.assessedCount}` },
+                      { label: "Not Yet Competent", value: reportBlank ? "—" : analytics.assessedCount - analytics.competentCount },
+                    ] : [
+                      { label: "Mean Grade", value: analytics.grade.grade || analytics.grade.label || "—" },
+                      { label: "Below Pass Mark", value: reportBlank ? "—" : analytics.failedCount },
+                    ]),
+                    { label: legacy ? "Learning Areas" : T.subjects, value: analytics.assessedCount },
                     { label: "Highest Score", value: analytics.highest != null ? `${Math.floor(Number(analytics.highest) + 1e-9)}%` : "—" },
                     { label: "Lowest Score", value: analytics.lowest != null ? `${Math.floor(Number(analytics.lowest) + 1e-9)}%` : "—" },
                   ].map((m) => (
                     <div key={m.label} className="srx-sum">
                       <p className="srx-sum-l">{m.label}</p>
-                      <p className="srx-sum-v">{m.value}</p>
+                      <p className={`srx-sum-v${String(m.value).length > 12 ? " srx-sum-v-long" : ""}`}>{m.value}</p>
                     </div>
                   ))}
                 </div>
@@ -974,11 +1044,11 @@ export default function StudentReport() {
                   </colgroup>
                   <thead>
                     <tr>
-                      <th className="l">Learning Area / Subject</th>
+                      <th className="l">{cols.subject}</th>
                       <th>Score</th>
-                      <th>Points</th>
-                      <th>Description</th>
-                      <th className="l">Remarks</th>
+                      <th>{cols.c3}</th>
+                      <th>{cols.c4}</th>
+                      <th className="l">{cols.c5}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1012,20 +1082,20 @@ export default function StudentReport() {
                             )}
                             {s.optional && <span className="srx-tag">OPTIONAL</span>}
                           </td>
-                          <td className={`srx-num${valid && s.score < 50 ? " srx-bad" : ""}`}>
+                          <td className={`srx-num${valid && s.score < (legacy ? 50 : passMark) ? " srx-bad" : ""}`}>
                             {valid ? `${Math.floor(Number(s.score) + 1e-9)}%`
                               : isAbsent ? <span className="srx-bad">AB</span>
                               : notRequired ? dash : <span className="srx-crnm">CRNM</span>}
                           </td>
                           <td>
-                            {valid ? <span className="srx-band">{badge.text}</span>
+                            {valid ? <span className="srx-band">{legacy ? badge.text : cellFor(s.score).c3}</span>
                               : isAbsent ? <span className="srx-bad">ABSENT</span> : crnmOrDash}
                           </td>
                           <td className="srx-strong">
-                            {valid ? (resultLabel || "—") : isAbsent ? <span className="srx-crnm">CRNM</span> : crnmOrDash}
+                            {valid ? ((legacy ? resultLabel : cellFor(s.score).c4) || "—") : isAbsent ? <span className="srx-crnm">CRNM</span> : crnmOrDash}
                           </td>
                           <td className={`l ${isAbsent ? "srx-bad" : "srx-muted"}`}>
-                            {isAbsent ? "DID NOT ATTEMPT THIS ASSESSMENT" : (remark || "—")}
+                            {isAbsent ? "DID NOT ATTEMPT THIS ASSESSMENT" : ((legacy ? remark : cellFor(s.score).c5) || "—")}
                           </td>
                         </tr>
                       );
@@ -1037,14 +1107,14 @@ export default function StudentReport() {
                       <td className="l">Total Marks</td>
                       <td className="srx-num">{Math.floor(analytics.totalMarks + 1e-9)} / {analytics.maximumMarks}</td>
                       <td></td>
-                      <td></td>
+                      <td>{!legacy && hasPoints && !reportBlank ? (profile.totals === "gpa" ? (analytics.assessedCount ? `GPA ${(analytics.totalPoints / analytics.assessedCount).toFixed(2)}` : "") : `${analytics.totalPoints} / ${analytics.maxPoints} pts`) : ""}</td>
                       <td></td>
                     </tr>
                     {/* AVERAGE — a mean of percentages. */}
                     <tr className="srx-total srx-avg">
                       <td className="l">Average</td>
                       <td className="srx-num">{Math.floor(Number(analytics.avg) + 1e-9)}%</td>
-                      <td><span className="srx-band">{analytics.grade.label || "—"}</span></td>
+                      <td><span className="srx-band">{(legacy ? analytics.grade.label : (profile.isCbet ? analytics.grade.label : analytics.grade.grade || analytics.grade.label)) || "—"}</span></td>
                       <td>{analytics.result || "—"}</td>
                       <td></td>
                     </tr>
@@ -1052,6 +1122,8 @@ export default function StudentReport() {
                 </table>
                 <p className="srx-key">
                   <b>Key:</b> CRNM = Course Requirement Not Met; AB = Absent.
+                  {!legacy && scaleKey && <> {scaleKey}</>}
+                  {!profile.showPositions && <> {T.learners} are not ranked.</>}
                   {optionalNames.size > 0 && (
                     <em> Optional subjects count toward the total, average, grade and position only for students who took them; a dash (—) means the student did not take that subject.</em>
                   )}
@@ -1072,12 +1144,86 @@ export default function StudentReport() {
                       <p className="srx-val">{lowestSubject ? `${lowestSubject.subject} — ${lowestSubject.score}%` : <span className="srx-muted">Not enough data</span>}</p>
                     </div>
                     <p className="srx-analysis-note">
-                      {analytics.assessedCount} learning area{analytics.assessedCount === 1 ? "" : "s"} assessed, average {Math.floor(Number(analytics.avg) + 1e-9)}%.
+                      {analytics.assessedCount} {analytics.assessedCount === 1 ? subjL : subjsL} assessed, average {Math.floor(Number(analytics.avg) + 1e-9)}%.
                       {attentionSubjects.length > 0
-                        ? ` ${attentionSubjects.length} learning area${attentionSubjects.length === 1 ? "" : "s"} fell below the ${passMark}% pass mark.`
-                        : " All assessed learning areas met the configured pass mark."}
+                        ? ` ${attentionSubjects.length} ${attentionSubjects.length === 1 ? subjL : subjsL} fell below the ${passMark}% ${profile.isCbet ? "competence mark" : "pass mark"}.`
+                        : ` All assessed ${subjsL} met the configured ${profile.isCbet ? "competence mark" : "pass mark"}.`}
                     </p>
                   </div>
+                </section>
+              )}
+
+              {/* ══ CBET: THEORY AND PRACTICAL PER UNIT (TVET) ══ */}
+              {showCbet && (
+                <section className="srx-sec">
+                  <h2 className="srx-h"><span>Theory and Practical Assessment{cbetUnits.period ? ` · ${cbetUnits.period.term} ${cbetUnits.period.year}` : ""}</span></h2>
+                  <table className="srx-table srx-cbet" data-no-export>
+                    <thead>
+                      <tr>
+                        <th className="l" style={{ width: "34%" }}>{T.subject}</th>
+                        <th>Theory</th><th>Practical</th><th>Weight T:P</th><th>Overall</th><th>Decision</th><th style={{ width: "18%" }}>Rating</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cbetUnits.units.map((u) => (
+                        <tr key={u.subjectId}>
+                          <td className="l srx-subj">{u.subjectCode ? `${u.subjectCode} ` : ""}{u.subjectName}</td>
+                          <td className={`srx-num${u.theory != null && u.theory < (cbetUnits.config?.theoryPass ?? 40) && u.theoryWeight > 0 ? " srx-bad" : ""}`}>{u.theoryWeight > 0 ? floorMark(u.theory) : "n/a"}</td>
+                          <td className={`srx-num${u.practical != null && u.practical < (cbetUnits.config?.practicalPass ?? 50) && u.theoryWeight < 100 ? " srx-bad" : ""}`}>{u.theoryWeight < 100 ? floorMark(u.practical) : "n/a"}</td>
+                          <td>{u.theoryWeight}:{100 - u.theoryWeight}</td>
+                          <td className="srx-num">{floorMark(u.overall)}</td>
+                          <td className={u.status === "NYC" ? "srx-bad" : "srx-band"}>{u.status === "INCOMPLETE" ? "Incomplete" : u.status}</td>
+                          <td>{u.rating || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="srx-key">Theory and practical: formative {cbetUnits.config?.formativeWeight ?? 60}% + summative {cbetUnits.config?.summativeWeight ?? 40}%. C (Competent) needs theory {cbetUnits.config?.theoryPass ?? 40}+, practical {cbetUnits.config?.practicalPass ?? 50}+ and overall {cbetUnits.config?.overallPass ?? 50}+; NYC = Not Yet Competent.</p>
+                </section>
+              )}
+
+              {/* ══ CBE: CORE COMPETENCIES AND VALUES ══ */}
+              {showCompetencies && (
+                <section className="srx-sec">
+                  <h2 className="srx-h"><span>Core Competencies and Values{competencies?.period ? ` · ${competencies.period.term} ${competencies.period.year}` : ""}</span></h2>
+                  {ratedItems && (
+                    <div className="srx-comp">
+                      {[["Core competencies", ratedItems.competencies], ["Values", ratedItems.values]].map(([title, list]) => (
+                        <div key={title} className="srx-comp-col">
+                          <p className="srx-label">{title}</p>
+                          <div className="srx-comp-grid">
+                            {list.map((it) => (
+                              <div key={it.code} className="srx-comp-item">
+                                <span className="srx-comp-name">{it.label}</span>
+                                <span className="srx-comp-lv" data-l={it.level || undefined}>{it.level || "—"}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                      {ratedItems.pcis.length > 0 && (
+                        <div className="srx-comp-col srx-comp-wide">
+                          <p className="srx-label">Pertinent and contemporary issues</p>
+                          <div className="srx-comp-grid srx-comp-grid4">
+                            {ratedItems.pcis.map((it) => (
+                              <div key={it.code} className="srx-comp-item">
+                                <span className="srx-comp-name">{it.label}</span>
+                                <span className="srx-comp-lv" data-l={it.level || undefined}>{it.level || "—"}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {(compNotes.co_curricular || compNotes.teacher_remark || compNotes.pci_note) && (
+                    <div className="srx-comp-notes">
+                      {compNotes.co_curricular && <p><span className="srx-label">Co-curricular activities</span>{compNotes.co_curricular}</p>}
+                      {compNotes.teacher_remark && <p><span className="srx-label">Class {T.teacher.toLowerCase()}'s remark</span>{compNotes.teacher_remark}</p>}
+                      {compNotes.pci_note && <p><span className="srx-label">Pertinent and contemporary issues</span>{compNotes.pci_note}</p>}
+                    </div>
+                  )}
+                  {ratedItems && <p className="srx-key">EE Exceeding Expectation · ME Meeting Expectation · AE Approaching Expectation · BE Below Expectation (KICD).</p>}
                 </section>
               )}
 
@@ -1335,6 +1481,7 @@ const SR_SHEET_CSS = `
 .srx-sum:first-child { border-left: 0; }
 .srx-sum-l { font-size: 6.3px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #64748b; line-height: 1.25; min-height: 16px; display: flex; align-items: center; justify-content: center; }
 .srx-sum-v { font-size: 12px; font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; margin-top: 2px !important; }
+.srx-sum-v-long { font-size: 8.5px; line-height: 1.25; overflow-wrap: anywhere; }
 
 /* Table */
 .srx-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9px; }
@@ -1359,6 +1506,20 @@ const SR_SHEET_CSS = `
 .srx-analysis > :first-child { border-left: 0; }
 .srx-val { font-size: 10px; font-weight: 600; color: #0f172a; margin-top: 2px !important; }
 .srx-analysis-note { font-size: 8px; color: #475569; display: flex; align-items: center; line-height: 1.45; }
+
+/* Core competencies and values (CBE) */
+.srx-comp { display: grid; grid-template-columns: 7fr 8fr; gap: 8px; }
+.srx-comp-col { border: 1px solid #e2e8f0; border-radius: 4px; padding: 5px 8px 6px; }
+.srx-comp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin-top: 3px; }
+.srx-comp-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 7.6px; color: #1e293b; padding: 1.5px 0; border-bottom: 1px solid #f1f5f9; }
+.srx-comp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srx-comp-lv { flex: none; min-width: 20px; text-align: center; font-size: 7px; font-weight: 700; color: #64748b; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0 4px; }
+.srx-comp-lv[data-l] { color: var(--sr-primary); border-color: color-mix(in srgb, var(--sr-primary) 35%, #fff); background: var(--sr-primary-soft); }
+.srx-comp-wide { grid-column: 1 / -1; }
+.srx-comp-grid4 { grid-template-columns: repeat(4, 1fr); }
+.srx-comp-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.srx-comp-notes p { border: 1px solid #e2e8f0; border-radius: 4px; padding: 4px 8px; font-size: 8px; color: #334155; line-height: 1.4; }
+.srx-cbet td { padding: 3px 6px; }
 
 /* Authorisation */
 .srx-auth { display: grid; gap: 8px; }

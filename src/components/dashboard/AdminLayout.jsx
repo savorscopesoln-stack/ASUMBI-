@@ -7,6 +7,8 @@ import useHubAccess from "../../hooks/useHubAccess";
 import useHubShell from "../../hooks/useHubShell";
 import useUnreadNotifications from "../../hooks/useUnreadNotifications";
 import { visibleHubs } from "../../moduleHubs";
+import useInstitutionProfile from "../../hooks/useInstitutionProfile";
+import { profileAllowsTab } from "../../utils/institutionProfile";
 import { clearApiCache } from "../../api";
 import { wipeOfflineDeviceData } from "../../utils/lmsOfflineWipe";
 
@@ -33,7 +35,8 @@ function AdminShell({ user }) {
   const { pathname } = useLocation();
   const { count: unread } = useUnreadNotifications();
   const { canSee } = useHubAccess("admin");
-  const hubs = visibleHubs("admin", canSee);
+  const profile = useInstitutionProfile();
+  const hubs = visibleHubs("admin", (tab) => canSee(tab) && profileAllowsTab(tab, profile));
 
   const { groups, isActive, onNavigate, onIntent } = useHubShell("admin", hubs, {
     badgeFor: (hub, tab) => (tab

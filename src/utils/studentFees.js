@@ -104,6 +104,7 @@ export const FEATURE_ROUTES = [
   { feature: "leave", prefixes: ["/student/leave"], readOnlyOpen: true },
   { feature: "council", prefixes: ["/student/council"], readOnlyOpen: true },
   { feature: "practicum", prefixes: ["/student/practicum"] },
+  { feature: "registration", prefixes: ["/student/course-registration"], readOnlyOpen: true },
 ];
 export const featureForPath = (path = "") => FEATURE_ROUTES.find((f) => f.prefixes.some((p) => path === p || path.startsWith(p + "/"))) || null;
 
@@ -116,6 +117,7 @@ export const FEATURE_LABELS = {
   leave: "Leave-out requests",
   council: "Voting",
   practicum: "Practicum",
+  registration: "Course registration",
 };
 
 let accessCache = { at: 0, value: null, promise: null };

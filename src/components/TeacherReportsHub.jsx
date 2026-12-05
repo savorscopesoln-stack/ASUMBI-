@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { BarChart3, ListOrdered, Trophy, FileText, FileSpreadsheet, AlertTriangle, CalendarRange, FileBarChart } from "lucide-react";
 import API from "../api";
+import useInstitutionProfile from "../hooks/useInstitutionProfile";
 import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton } from "./dashboard/DashboardKit";
 
 /* =========================================================================
@@ -27,6 +28,13 @@ import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton } from "./dashb
 
    Props (unchanged): onExpired.
 ========================================================================= */
+/* Without positions (CBE, CBET, international) the server lists candidates alphabetically with no
+   rank column (utils/profileWording.js), so the cards say so. */
+const reportsFor = (profile) => (profile.showPositions ? REPORTS : REPORTS.map((r) => (
+  r.key === "subject-analysis" ? { ...r, title: `${profile.terms.subject} Analysis`, desc: `Every ${profile.terms.subject.toLowerCase()} by mean, with the result, highest and lowest marks and the ${profile.isCbet ? "competence" : "pass"} rate.` }
+    : r.key === "overall-performance" ? { ...r, title: "Candidate Results", Icon: ListOrdered, desc: "Every candidate across the whole examination in alphabetical order, with marks, mean and result. No positions." }
+      : { ...r, title: "Class Results", Icon: ListOrdered, desc: "Every candidate within their own class in alphabetical order, with marks, mean and result. No positions." })));
+
 const REPORTS = [
   { key: "subject-analysis", title: "Subject Analysis", Icon: BarChart3, desc: "Every subject ranked by mean, with the Result, highest and lowest candidate and pass rate." },
   { key: "overall-performance", title: "Overall Performance", Icon: ListOrdered, desc: "Every candidate ranked across the whole examination, with marks per subject, mean and Result." },
@@ -47,6 +55,8 @@ const CSS = `
 `;
 
 export default function TeacherReportsHub({ onExpired }) {
+  const profile = useInstitutionProfile();
+  const reports = reportsFor(profile);
   const [exams, setExams] = useState(null); // null = loading
   const [examId, setExamId] = useState("");
   const [busyKey, setBusyKey] = useState("");
@@ -114,7 +124,7 @@ export default function TeacherReportsHub({ onExpired }) {
         <>
           <Panel><Skeleton w={120} h={12} /><Skeleton h={40} style={{ marginTop: 10 }} /></Panel>
           <div className="trh-grid" aria-hidden="true">
-            {REPORTS.map((r) => (
+            {reports.map((r) => (
               <div key={r.key} className="trh-card">
                 <Skeleton w={36} h={36} r={10} /><Skeleton w="50%" h={14} /><Skeleton h={12} /><Skeleton w="80%" h={12} /><Skeleton h={36} style={{ marginTop: 6 }} />
               </div>
@@ -140,7 +150,7 @@ export default function TeacherReportsHub({ onExpired }) {
           </Panel>
 
           <div className="trh-grid">
-            {REPORTS.map((r) => {
+            {reports.map((r) => {
               const pdfBusy = busyKey === `${r.key}:pdf`;
               const xlsBusy = busyKey === `${r.key}:excel`;
               const off = !!busyKey || !examId;

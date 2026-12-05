@@ -6,7 +6,7 @@ import API from "../api";
    While unknown, has() answers `whileLoading` (default false) so a paid-only panel never flashes in.
    A failed request is retried on the next mount and, until then, reports the defaults of a school with no
    licence rows: every module except LMS on (M5). The server enforces the licence on every request anyway. */
-const DEFAULT_ON = ["core", "exams", "attendance", "fees", "boarding", "council", "practicum", "website"];
+const DEFAULT_ON = ["core", "exams", "attendance", "fees", "boarding", "council", "practicum", "website", "timetable"];
 let state = { loaded: false, modules: {} };
 let started = false;
 const listeners = new Set();

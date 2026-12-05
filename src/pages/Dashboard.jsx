@@ -511,7 +511,7 @@ function Dashboard() {
                 ))}
               </div>
             ) : sortedRoles.length === 0 ? (
-              <EmptyState Icon={ShieldCheck} title="No role data" hint="Role counts come from the /stats endpoint." />
+              <EmptyState Icon={ShieldCheck} title="No accounts yet" hint="Staff accounts appear here by role once they are added in Staff & Users." />
             ) : (
               <table className="dc-table dc-role-table" aria-label="Accounts by role">
                 <thead>

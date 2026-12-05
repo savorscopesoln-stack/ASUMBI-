@@ -42,6 +42,8 @@ export const NAV_GROUPS = [
       { name: "E-Assessments",    path: "/student/e-assessments",  Icon: MonitorCheck },
       { name: "Results Summary",  path: "/student/results",        Icon: Trophy },
       { name: "Class Timetable",  path: "/student/timetable",      Icon: CalendarDays },
+      { name: "My Timetable",     path: "/student/my-timetable",   Icon: CalendarDays },
+      { name: "Course Registration", path: "/student/course-registration", Icon: BookOpen },
     ],
   },
   {

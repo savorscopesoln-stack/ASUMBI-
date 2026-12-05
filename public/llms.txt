@@ -1,6 +1,6 @@
 # Doravo Core
 
-> Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS) and parent and staff notifications in one branded workspace for each school or college.
+> Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, timetables and course registration, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS) and parent and staff notifications in one branded workspace for each school or college.
 
 Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked successfully.
 
@@ -27,6 +27,7 @@ Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked
 - [Attendance](https://www.doravocore.co.ke/features/attendance): Class registers and QR check-in with a rotating 4-digit passcode, with an optional location check.
 - [Boarding & welfare](https://www.doravocore.co.ke/features/boarding): Leave-out requests, gate passes scanned out and back in, single-use meal codes and kitchen records.
 - [Student elections](https://www.doravocore.co.ke/features/student-elections): Online student council elections: applications, voter conditions, live turnout and results.
+- [Timetabling](https://www.doravocore.co.ke/features/timetabling): A class timetable generated without clashes, a course bulletin where students register for units, and the paper exam timetable.
 - [Practicum](https://www.doravocore.co.ke/features/practicum): Teaching practice and attachment for colleges: placements, assessments and records in one place.
 - [Plans](https://www.doravocore.co.ke/plans): Basic, Standard and Premium compared module by module
 

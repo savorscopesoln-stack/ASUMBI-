@@ -400,7 +400,36 @@ export function AdminPreview() {
   );
 }
 
+export function TimetablePreview() {
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const subj = [["ENG", "MAT", "KIS", "BIO"], ["PHY", "PHY", "MAT", "ENG"], ["MAT", "ENG", "CHEM", "GEO"], ["BIO", "KIS", "HIS", "MAT"], ["CHEM", "MAT", "ENG", "CRE"]];
+  return (
+    <div className="pv">
+      <Side active="Timetabling" />
+      <div className="pv-main">
+        <div className="pv-in" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ flex: 1 }}><div className="pv-h">Class timetable</div><div className="pv-sub">Form 1 West · Term 1 draft</div></div>
+          <span className="pv-tag ok">All lessons placed</span>
+        </div>
+        <div className="pv-card pv-in" style={d(120)}>
+          <table>
+            <thead><tr><th>Day</th>{[1, 2, 3, 4].map((n) => <th key={n}>{n}</th>)}</tr></thead>
+            <tbody>
+              {days.map((dy, i) => (
+                <tr key={dy}><td>{dy}</td>{subj[i].map((x, j) => <td key={j}><span className="pv-tag pv-pop" style={d(260 + (i * 4 + j) * 50)}>{x}</span></td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="pv-sub pv-in" style={d(1300)}>No teacher, class or room is double-booked.</div>
+      </div>
+    </div>
+  );
+}
+
 const MAP = {
+  timetable: [TimetablePreview, "Doravo Core · Timetabling"],
+  registration: [TimetablePreview, "Doravo Core · Course registration"],
   dashboard: [DashboardPreview, "Doravo Core · Dashboard"],
   exam: [ExamPreview, "Doravo Core · E-assessment"],
   marking: [MarkingPreview, "Doravo Core · Marking"],

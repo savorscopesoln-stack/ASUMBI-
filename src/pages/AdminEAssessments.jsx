@@ -26,6 +26,8 @@ import ExportButtons from "../components/ExportButtons";
 import { getSchoolInfo, drawSchoolHeader } from "../utils/schoolInfo";
 import EvidenceGallery from "../components/eassessment/EvidenceGallery";
 import { getGradeForScore, getPassMark, DEFAULT_GRADING_SYSTEM } from "../utils/grading";
+import useInstitutionProfile from "../hooks/useInstitutionProfile";
+import { gradingPresetList, gradingPresetForForm } from "../utils/institutionProfile";
 import { fmt2 } from "../utils/format";
 import { answerToSafeHtml } from "../utils/safeHtml";
 import {
@@ -1367,6 +1369,8 @@ function AdminEAssessmentsPage() {
     if (!gradingDraft) return;
     const gradeBands = (gradingDraft.gradeBands || []).map((b) => ({
       minScore: Number(b.minScore), grade: b.grade, label: b.label, remark: b.remark,
+      // optional points (CBE 8-level, KCSE 12-point); blank = none, as on the original KNEC scale
+      ...(b.points !== undefined && b.points !== null && String(b.points).trim() !== "" ? { points: Number(b.points) } : {}),
     }));
     const overallBands = (gradingDraft.overallBands || []).map((b) => ({
       minScore: Number(b.minScore), label: b.label,
@@ -3584,10 +3588,20 @@ function GradingSystemTab({
   onReset, onSave,
 }) {
   const C = useC();
+  const profile = useInstitutionProfile();
+  const [presetKey, setPresetKey] = useState("");
 
   if (!draft) {
     return <EmptyState icon={<IconGraduationCap size={26} />} text="Loading grading system…" />;
   }
+  // Presets for this institution type first (Finance sets the type), then every other scale.
+  const ownPresets = gradingPresetList(profile.gradingPresets);
+  const otherPresets = gradingPresetList().filter((p) => !profile.gradingPresets.includes(p.key));
+  const chosenPreset = [...ownPresets, ...otherPresets].find((p) => p.key === presetKey);
+  const loadPreset = () => {
+    const p = gradingPresetForForm(presetKey, profile.curriculum); // the school's own boundaries (Curriculum setup)
+    if (p) setDraft((d) => ({ ...d, ...p }));
+  };
 
   const cellInput = {
     width: "100%", padding: "7px 9px", borderRadius: 6,
@@ -3616,6 +3630,29 @@ function GradingSystemTab({
           </ActionButton>
         </div>
       </div>
+
+      {/* Ready-made scales (Kenyan bodies) — fills the form; nothing is saved until Save. */}
+      <section aria-label="Ready-made grading scales" className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 18, marginBottom: 20 }}>
+        <h3 style={{ margin: "0 0 4px", fontSize: 14, fontWeight: 600, color: C.textPri }}>Start from a ready-made scale</h3>
+        <p style={{ margin: "0 0 10px", fontSize: 12, color: C.textMuted }}>
+          Institution type: <b style={{ color: C.textPri }}>{profile.label}</b>. Loading a scale replaces the bands below in this form only; check them, then press Save Grading System.
+        </p>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <select aria-label="Ready-made grading scale" value={presetKey} onChange={(e) => setPresetKey(e.target.value)} style={{ ...cellInput, width: "auto", flex: "1 1 320px" }}>
+            <option value="">Choose a scale</option>
+            <optgroup label={`For ${profile.short}`}>
+              {ownPresets.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+            </optgroup>
+            {otherPresets.length > 0 && (
+              <optgroup label="Other scales">
+                {otherPresets.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+              </optgroup>
+            )}
+          </select>
+          <MiniBtn onClick={loadPreset} disabled={!presetKey || saving}>Load into the form</MiniBtn>
+        </div>
+        {chosenPreset && <p style={{ margin: "8px 0 0", fontSize: 12, color: C.textMuted }}>{chosenPreset.desc}</p>}
+      </section>
 
       {/* System name + pass mark */}
       <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 18, marginBottom: 20, display: "flex", gap: 20, flexWrap: "wrap" }}>
@@ -3666,6 +3703,7 @@ function GradingSystemTab({
       </div>
       <p style={{ margin: "0 0 10px", fontSize: 12, color: C.textMuted }}>
         A score is matched to the highest band whose minimum it meets or exceeds. List from highest to lowest — order doesn't have to be exact, it's re-sorted on save.
+        Points are optional (e.g. CBE EE1 = 8, KCSE A = 12); when every band has points, report cards show points and a points total.
       </p>
       <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, overflowX: "auto", marginBottom: 24 }}>
         <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 640 }}>
@@ -3673,6 +3711,7 @@ function GradingSystemTab({
             <tr>
               <Th>Min Score (%)</Th>
               <Th>Grade</Th>
+              <Th>Points</Th>
               <Th>Label</Th>
               <Th>Remark</Th>
               <Th></Th>
@@ -3688,6 +3727,10 @@ function GradingSystemTab({
                 <Td style={{ width: 90 }}>
                   <input value={band.grade || ""} placeholder="1" style={cellInput}
                     onChange={(e) => onUpdateGradeBand(idx, "grade", e.target.value)} />
+                </Td>
+                <Td style={{ width: 90 }}>
+                  <input type="number" min="0" step="1" value={band.points ?? ""} placeholder="—" style={cellInput} aria-label="Points (optional)"
+                    onChange={(e) => onUpdateGradeBand(idx, "points", e.target.value)} />
                 </Td>
                 <Td>
                   <input value={band.label || ""} placeholder="Distinction" style={cellInput}
@@ -3705,7 +3748,7 @@ function GradingSystemTab({
               </tr>
             ))}
             {gradeBands.length === 0 && (
-              <tr><Td style={{ color: C.textMuted, textAlign: "center" }} colSpan={5}>No grade bands yet — add one above.</Td></tr>
+              <tr><Td style={{ color: C.textMuted, textAlign: "center" }} colSpan={6}>No grade bands yet — add one above.</Td></tr>
             )}
           </tbody>
         </table>

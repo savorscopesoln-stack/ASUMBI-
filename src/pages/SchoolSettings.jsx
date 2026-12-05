@@ -3,9 +3,10 @@ import API, { resolvePhotoUrl } from "../api";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import {
   Save, CheckCircle2, Building2, Plus, Trash2,
-  Star, Upload, FileCheck2, Stamp, X,
+  Star, Upload, FileCheck2, Stamp, X, SlidersHorizontal,
 } from "lucide-react";
-import { Screen, PageHeader, Toast, ConfirmProvider, useConfirm } from "../components/dashboard/DashboardKit";
+import { useNavigate } from "react-router-dom";
+import { Screen, PageHeader, Toast, ConfirmProvider, useConfirm, Button } from "../components/dashboard/DashboardKit";
 
 /* ═══════════════════════════════════════════════════════════
    SCHOOL SETTINGS — this school's own identity (name, address,
@@ -64,6 +65,7 @@ export default function SchoolSettings() {
 
 function SchoolSettingsInner() {
   const askConfirm = useConfirm();
+  const navigate = useNavigate();
   const { settings, officials, classTeachers, loading, refresh } = useSchoolSettings();
 
   const [form, setForm] = useState(emptyForm);
@@ -533,6 +535,7 @@ function SchoolSettingsInner() {
         title="School settings"
         Icon={Building2}
         desc="Your school's identity. Every report, result slip and certificate downloaded from Doravo Core uses these details."
+        actions={<Button Icon={SlidersHorizontal} onClick={() => navigate("/curriculum-setup")}>Curriculum setup</Button>}
       />
 
       <div style={sx.grid} className="ss-grid">

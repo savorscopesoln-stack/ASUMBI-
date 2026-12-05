@@ -381,6 +381,7 @@ export const LANDING_CSS = `
 
     /* module cards that link to their page */
     § .feat-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; }
+    § .feat[data-wide]{ grid-column:span 2; }
     § .feat{ position:relative; display:flex; flex-direction:column; padding:26px; background:#fff; border:1px solid var(--line); border-radius:18px; text-decoration:none; color:inherit; transition:transform .45s var(--ease), box-shadow .45s var(--ease), border-color .3s; }
     § .feat:hover{ transform:translateY(-6px); box-shadow:0 28px 50px -28px rgba(74,14,34,.45); border-color:rgba(139,30,45,.35); }
     § .feat:hover .ico{ transform:rotate(-8deg) scale(1.08); }
@@ -391,7 +392,7 @@ export const LANDING_CSS = `
     § .feat .more{ display:inline-flex; align-items:center; gap:6px; margin-top:auto; padding-top:18px; font-weight:800; font-size:15px; color:var(--maroon); }
     § .feat .more svg{ transition:transform .35s var(--ease); } § .feat:hover .more svg{ transform:translateX(4px); }
     @media (max-width:980px){ § .feat-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
-    @media (max-width:640px){ § .feat-grid{ grid-template-columns:minmax(0,1fr); } }
+    @media (max-width:640px){ § .feat-grid{ grid-template-columns:minmax(0,1fr); } § .feat[data-wide]{ grid-column:auto; } }
     § .core-strip{ margin-top:22px; padding:22px 26px; border:1px solid var(--line); border-radius:18px; background:#fff; display:flex; gap:12px 26px; align-items:center; flex-wrap:wrap; }
     § .core-strip h3{ font-size:15px; letter-spacing:.1em; text-transform:uppercase; color:var(--brass); }
     § .core-strip ul{ display:flex; flex-wrap:wrap; gap:8px 18px; }

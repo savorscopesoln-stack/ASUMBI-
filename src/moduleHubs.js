@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserRound, MonitorCheck, FolderOpen, DoorOpen, FlaskConical,
-  CalendarCheck, Settings, Vote, Receipt, BookOpen, Globe, BarChart3, Wallet, Utensils, PenSquare,
+  CalendarCheck, Settings, Vote, Receipt, BookOpen, Globe, BarChart3, Wallet, Utensils, PenSquare, CalendarClock,
 } from "lucide-react";
 
 /* =========================================================================
@@ -46,6 +46,10 @@ export const ADMIN_HUBS = [
     { id: "academics", label: "Academics", Icon: FolderOpen, module: "core", tabs: [
       { label: "Reports", page: "Reports", route: "/reports" },
       { label: "Report centre", page: "Reports", route: "/report-centre" },
+      { label: "Progress reports", page: "Reports", route: "/progress-reports" },
+      // needs: shown only for institution types that use it (utils/institutionProfile.js profileAllowsTab).
+      { label: "Competencies & values", page: "Reports", route: "/competencies", needs: "competencies" },
+      { label: "CBET mark sheet", page: "Reports", route: "/cbet-marks", needs: "cbet" },
     ] },
     { id: "exams", label: "Examinations", Icon: MonitorCheck, module: "exams", tabs: [
       { label: "E-Assessments", page: "E-Assessments", route: "/e-assessments" },
@@ -74,6 +78,12 @@ export const ADMIN_HUBS = [
     { id: "council", label: "Voting", Icon: Vote, module: "council", tabs: [
       { label: "Voting", page: "Student Council", route: "/student-council" },
     ] },
+    { id: "timetable", label: "Timetabling", Icon: CalendarClock, module: "timetable", tabs: [
+      // tt_fixed / tt_registration: Curriculum setup -> timetableMode (utils/institutionProfile.js profileAllowsTab).
+      { label: "Class timetable", page: "Timetable", route: "/timetable", needs: "tt_fixed" },
+      { label: "Course bulletin", page: "Timetable", route: "/course-bulletin", needs: "tt_registration" },
+      { label: "Exam timetable", page: "Timetable", route: "/exam-timetable", needs: "tt_registration" },
+    ] },
     { id: "practicum", label: "Practicum", Icon: FlaskConical, module: "practicum", tabs: [
       { label: "Practicum", page: "Practicum", route: "/practicum" },
     ] },
@@ -84,6 +94,7 @@ export const ADMIN_HUBS = [
   { group: "Settings", hubs: [
     { id: "settings", label: "Settings", Icon: Settings, module: "core", tabs: [
       { label: "School settings", page: "School Settings", route: "/school-settings" },
+      { label: "Curriculum setup", page: "School Settings", route: "/curriculum-setup" },
       { label: "Notifications", page: "Notifications", route: "/notifications" },
       { label: "Notification settings", fullAdmin: true, route: "/notification-settings" },
       { label: "Portal pages", fullAdmin: true, route: "/portal-pages" },
@@ -109,6 +120,10 @@ export const STUDENT_HUBS = [
       { label: "E-Assessments", path: "/student/e-assessments" },
       { label: "Timetable", path: "/student/timetable" },
     ] },
+    { id: "s-timetable", label: "Timetable", Icon: CalendarClock, module: "timetable", tabs: [
+      { label: "My timetable", path: "/student/my-timetable" },
+      { label: "Course registration", path: "/student/course-registration", needs: "tt_registration" },
+    ] },
     { id: "s-attendance", label: "Attendance", Icon: CalendarCheck, module: "attendance", tabs: [{ label: "Attendance", path: "/student/attendance" }] },
     { id: "s-fees", label: "Fees & Finance", Icon: Wallet, module: "fees", tabs: [{ label: "Fees & Finance", path: "/student/fees" }] },
     { id: "s-boarding", label: "Boarding", Icon: Utensils, module: "boarding", tabs: [
@@ -130,6 +145,8 @@ export const TEACHER_HUBS = [
       { label: "Marks entry", path: "/teacher/marks" },
       { label: "Assessments", path: "/teacher/assessments" },
       { label: "Reports", path: "/teacher/reports" },
+      { label: "Competencies & values", path: "/teacher/competencies", needs: "competencies" },
+      { label: "CBET mark sheet", path: "/teacher/cbet-marks", needs: "cbet" },
     ] },
     { id: "t-exams", label: "Examinations", Icon: MonitorCheck, module: "exams", tabs: [
       { label: "E-Assessments", path: "/teacher/e-assessments" },
@@ -142,6 +159,7 @@ export const TEACHER_HUBS = [
       { label: "Attendance report", path: "/teacher/attendance-report" },
       { label: "Check-in", path: "/teacher/attendance-checkin" },
     ] },
+    { id: "t-timetable", label: "Timetable", Icon: CalendarClock, module: "timetable", tabs: [{ label: "My timetable", path: "/teacher/timetable" }] },
     { id: "t-practicum", label: "Practicum", Icon: FlaskConical, module: "practicum", tabs: [{ label: "Practicum", path: "/teacher/practicum" }] },
     { id: "t-students", label: "Students", Icon: Users, module: "core", tabs: [{ label: "Students", path: "/teacher/students" }] },
     { id: "t-profile", label: "Profile", Icon: UserRound, module: "core", badge: "notifications", tabs: [

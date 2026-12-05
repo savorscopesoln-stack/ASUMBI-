@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { MODULE_DEPENDENCIES } from "../../config/componentAccess";
 
 /* =========================================================================
    Finance -> "Modules & plan" (was "LMS licence")
@@ -143,6 +144,8 @@ function ModuleRow({ moduleKey, reg, status, busy, onSave }) {
   const multiTier = reg.tiers.length > 1;
   const body = (enabled) => ({ enabled, ...(multiTier ? { tier } : {}), addons });
   const toggle = (a) => setAddons((cur) => (cur.includes(a) ? cur.filter((x) => x !== a) : [...cur, a]));
+  const [askOff, setAskOff] = useState(false); // inline dependency notice before switching a module off
+  const knockOn = MODULE_DEPENDENCIES[moduleKey];
   return (
     <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 14, background: "var(--card-elevated)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
@@ -157,10 +160,20 @@ function ModuleRow({ moduleKey, reg, status, busy, onSave }) {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           {on
-            ? <button type="button" style={btn("ghost")} disabled={busy} onClick={() => onSave(moduleKey, body(false), `${reg.label} is OFF. Nothing was deleted.`)}>Switch off</button>
+            ? (askOff
+              ? <>
+                <button type="button" style={btn("danger")} disabled={busy} onClick={() => { setAskOff(false); onSave(moduleKey, body(false), `${reg.label} is OFF. Nothing was deleted.`); }}>Switch off anyway</button>
+                <button type="button" style={btn("ghost")} disabled={busy} onClick={() => setAskOff(false)}>Keep on</button>
+              </>
+              : <button type="button" style={btn("ghost")} disabled={busy} onClick={() => (knockOn ? setAskOff(true) : onSave(moduleKey, body(false), `${reg.label} is OFF. Nothing was deleted.`))}>Switch off</button>)
             : <button type="button" style={btn()} disabled={busy} onClick={() => onSave(moduleKey, body(true), `${reg.label} is ON.`)}>Switch on</button>}
         </div>
       </div>
+      {askOff && knockOn && (
+        <div role="status" style={{ marginTop: 12, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--warning-tint)", fontSize: 13, lineHeight: 1.5 }}>
+          <b style={{ color: "var(--warning)" }}>If you switch off {reg.label}:</b> {knockOn} Every page of this module is hidden in all portals. Data is kept and comes back when it is switched on again.
+        </div>
+      )}
       {(multiTier || reg.addons.length > 0) && (
         <div style={{ marginTop: 12, display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
           {multiTier && (

@@ -5,6 +5,8 @@ import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
 import { errText, isModuleNotLicensed } from "./lmsUtil";
 import { C, LmsPage, Notice, Pager, Skeleton, useAsk, withConfirm } from "./lmsKit";
+import useInstitutionProfile from "../../hooks/useInstitutionProfile";
+import { rubricTemplateDraft, rubricTemplateList } from "../../utils/institutionProfile";
 
 /* Teacher rubrics screen /teacher/courses/:courseId/rubrics (L5.3b, S78). Frontend only. Backend (course staff; writes need `lms.course.manage`):
      GET  /lms/courses/:id/rubrics?page&pageSize          GET /lms/courses/:id/rubrics/:rid      -> { rubric }
@@ -137,6 +139,10 @@ function CourseRubrics() {
   const [busy, setBusy] = useState(false);
   const [emsg, setEmsg] = useState(null);
   const [lib, setLib] = useState(null); // null = closed, array = school library
+  const [tpl, setTpl] = useState(null); // null = closed, "" | template key = ready-made templates open
+  const profile = useInstitutionProfile();
+  const ownTemplates = rubricTemplateList(profile.rubricTemplates);
+  const otherTemplates = rubricTemplateList().filter((t) => !profile.rubricTemplates.includes(t.key));
   const [libPick, setLibPick] = useState("");
   const [tick, setTick] = useState(0);
 
@@ -201,7 +207,28 @@ function CourseRubrics() {
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
             <button type="button" className="dc-btn dc-btn-primary" onClick={() => { setEmsg(null); setDraft({ id: null, title: "", description: "", criteria: [newCriterion()] }); }}>New rubric</button>
             <button type="button" className="dc-btn dc-btn-secondary" onClick={openLib}>Copy from school library</button>
+            <button type="button" className="dc-btn dc-btn-secondary" onClick={() => { setMsg(null); setTpl(tpl === null ? "" : null); }}>Start from a template</button>
           </div>
+          {tpl !== null && (
+            <section aria-label="Rubric templates" className="lms-box" style={{ marginBottom: 12 }}>
+              <label className="lms-label" style={{ marginTop: 0 }} htmlFor="tpl-pick">Template ({profile.short})</label>
+              <select id="tpl-pick" className="dc-select" value={tpl} onChange={(e) => setTpl(e.target.value)}>
+                <option value="">Choose a template</option>
+                <optgroup label={`For ${profile.short}`}>
+                  {ownTemplates.map((t) => <option key={t.key} value={t.key}>{t.title}</option>)}
+                </optgroup>
+                {otherTemplates.length > 0 && (
+                  <optgroup label="Other templates">
+                    {otherTemplates.map((t) => <option key={t.key} value={t.key}>{t.title}</option>)}
+                  </optgroup>
+                )}
+              </select>
+              <button type="button" className="dc-btn dc-btn-primary" style={{ marginLeft: 8 }} disabled={!tpl}
+                onClick={() => { const d = rubricTemplateDraft(tpl); if (d) { setEmsg(null); setDraft(d); setTpl(null); } }}>Use this template</button>
+              <button type="button" className="dc-btn dc-btn-secondary" style={{ marginLeft: 8 }} onClick={() => setTpl(null)}>Close</button>
+              {tpl && <p style={{ margin: "8px 0 0", fontSize: 13, color: C.muted }}>{[...ownTemplates, ...otherTemplates].find((t) => t.key === tpl)?.description} It opens in the editor; nothing is saved until you press Save.</p>}
+            </section>
+          )}
           {lib && (
             <section aria-label="School library" className="lms-box" style={{ marginBottom: 12 }}>
               {lib.length === 0 ? <p style={{ margin: 0, fontSize: 14, color: C.muted }}>The school library has no rubrics yet.</p> : (

@@ -68,9 +68,23 @@ export function getGradeForScore(score, gradingSystem) {
     ? gradingSystem.gradeBands
     : DEFAULT_GRADING_SYSTEM.gradeBands;
   const band = matchBand(score, bands);
+  // points: optional per band (CBE EE1 = 8, KCSE A = 12); null on scales without points (the original KNEC scale).
+  const pts = band && Number.isFinite(num(band.points)) ? num(band.points) : null;
   return band
-    ? { grade: band.grade, label: band.label, remark: band.remark || "" }
-    : { grade: "", label: "", remark: "" };
+    ? { grade: band.grade, label: band.label, remark: band.remark || "", points: pts }
+    : { grade: "", label: "", remark: "", points: null };
+}
+
+/** True when the configured scale gives points per band (CBE 8-level, KCSE 12-point...). */
+export function scaleHasPoints(gradingSystem) {
+  const bands = gradingSystem?.gradeBands?.length ? gradingSystem.gradeBands : [];
+  return bands.length > 0 && bands.every((b) => Number.isFinite(num(b.points)));
+}
+
+/** Highest points one subject can earn on this scale (0 when the scale has no points). */
+export function maxPointsPerSubject(gradingSystem) {
+  if (!scaleHasPoints(gradingSystem)) return 0;
+  return Math.max(...gradingSystem.gradeBands.map((b) => num(b.points)));
 }
 
 /** Just the remark text for a score, e.g. old getRemark(). */

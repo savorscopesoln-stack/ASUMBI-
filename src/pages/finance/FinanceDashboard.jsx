@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Landmark, Building2, Search, BarChart3, Coins, Lock, ShoppingCart, CheckCircle2, AlertTriangle, RefreshCw,
-  LayoutGrid, FileText, BadgeCheck, Receipt, Undo2, History, ScrollText, Hourglass, GraduationCap, KeyRound,
+  LayoutGrid, FileText, BadgeCheck, Receipt, Undo2, History, ScrollText, Hourglass, GraduationCap, KeyRound, School,
   Wallet, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban, FileType2, Settings2,
 } from "lucide-react";
 import API from "../../api";
@@ -10,6 +10,7 @@ import AiFinanceAnalyticsPanel from "../../components/aiMarking/AiFinanceAnalyti
 import TrialPanel from "../../components/finance/TrialPanel";
 import PageAccessPanel from "../../components/finance/PageAccessPanel";
 import ModulesPanel from "../../components/finance/ModulesPanel";
+import InstitutionTypePanel from "../../components/finance/InstitutionTypePanel";
 import IssuerProfileSettings from "../../components/finance/IssuerProfileSettings";
 import {
   Screen, PageHeader, Panel, Button, Badge, EmptyState, Skeleton, Tabs, MetricStrip, Toast,
@@ -86,7 +87,7 @@ const FIN_CSS = `
 .fin-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 `;
 
-const TABS = ["Overview", "Invoices", "Verify Payment", "Receipts", "Issue Credits", "Reverse Credits", "Ledger", "Audit Log", "Trial Period", "LMS Licence", "Page Access", "AI Marking Wallet", "AI Marking Analytics"];
+const TABS = ["Overview", "Invoices", "Verify Payment", "Receipts", "Issue Credits", "Reverse Credits", "Ledger", "Audit Log", "Trial Period", "Institution Type", "LMS Licence", "Page Access", "AI Marking Wallet", "AI Marking Analytics"];
 
 const EMPTY_ITEM = { description: "", quantity: "1", unitPrice: "" };
 const EMPTY_INVOICE_FORM = {
@@ -126,17 +127,17 @@ function saveBlob(data, filename, type) {
 
 const TAB_GROUPS = [
   { key: "billing", label: "Credits & billing", tabs: ["Overview", "Invoices", "Verify Payment", "Receipts", "Issue Credits", "Reverse Credits", "Ledger", "Audit Log"] },
-  { key: "access", label: "Access & licensing", tabs: ["Trial Period", "LMS Licence", "Page Access"] },
+  { key: "access", label: "Access & licensing", tabs: ["Trial Period", "Institution Type", "LMS Licence", "Page Access"] },
   { key: "ai", label: "AI marking", tabs: ["AI Marking Wallet", "AI Marking Analytics"] },
 ];
 const TAB_LABELS = {
   "Verify Payment": "Verify payment", "Issue Credits": "Issue credits", "Reverse Credits": "Reverse credits", "Audit Log": "Audit log",
-  "Trial Period": "Trial period", "LMS Licence": "Modules & plan", "Page Access": "Page access",
+  "Trial Period": "Trial period", "Institution Type": "Institution type", "LMS Licence": "Modules & plan", "Page Access": "Page access",
   "AI Marking Wallet": "AI marking wallet", "AI Marking Analytics": "AI marking analytics",
 };
 const TAB_ICONS = {
   Overview: LayoutGrid, Invoices: FileText, "Verify Payment": BadgeCheck, Receipts: Receipt, "Issue Credits": Coins,
-  "Reverse Credits": Undo2, Ledger: History, "Audit Log": ScrollText, "Trial Period": Hourglass, "LMS Licence": GraduationCap,
+  "Reverse Credits": Undo2, Ledger: History, "Audit Log": ScrollText, "Trial Period": Hourglass, "Institution Type": School, "LMS Licence": GraduationCap,
   "Page Access": KeyRound, "AI Marking Wallet": Wallet, "AI Marking Analytics": LineChart,
 };
 const statusTone = (st) => (st === "paid" ? "success" : st === "void" ? "danger" : "warning");
@@ -710,6 +711,7 @@ function FinanceDashboardPage() {
 
                 <div key={tab} className="dc-route">
                   {tab === "Trial Period" && <TrialPanel key={selected} api={API} tenantKey={selected} onChanged={refreshInstitutions} />}
+                  {tab === "Institution Type" && <InstitutionTypePanel key={selected} api={API} tenantKey={selected} />}
                   {tab === "LMS Licence" && <ModulesPanel key={selected} api={API} tenantKey={selected} />}
                   {tab === "Page Access" && <PageAccessPanel key={selected} api={API} tenantKey={selected} />}
                   {tab === "AI Marking Wallet" && <AiFinanceWalletPanel key={selected} api={API} tenantKey={selected} />}

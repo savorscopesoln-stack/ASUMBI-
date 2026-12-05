@@ -10,6 +10,8 @@ import {
 import useLmsLicence from "../../hooks/useLmsLicence";
 import NotInPlanPage from "../../components/NotInPlanPage";
 import { visibleHubs } from "../../moduleHubs";
+import useInstitutionProfile from "../../hooks/useInstitutionProfile";
+import { profileAllowsTab } from "../../utils/institutionProfile";
 import useHubShell from "../../hooks/useHubShell";
 import useUnreadNotifications from "../../hooks/useUnreadNotifications";
 import { AppShell } from "../../components/dashboard/DashboardKit";
@@ -46,6 +48,9 @@ export const NAV_GROUPS = [
       { name: "Check-in",           path: "/teacher/attendance-checkin", Icon: ScanLine },
       { name: "Students",           path: "/teacher/students",          Icon: GraduationCap },
       { name: "Reports",            path: "/teacher/reports",           Icon: BarChart3 },
+      { name: "Competencies & Values", path: "/teacher/competencies",    Icon: ClipboardCheck },
+      { name: "CBET Mark Sheet",    path: "/teacher/cbet-marks",        Icon: PenSquare },
+      { name: "My Timetable",       path: "/teacher/timetable",         Icon: CalendarCheck },
     ],
   },
 ];
@@ -63,6 +68,7 @@ export default function TeacherLayout() {
   // Pages an admin switched off are hidden here, and direct visits bounce to the dashboard.
   const { loaded: pagesLoaded, isEnabled, isPathDisabled, isPathNotInPlan } = usePortalPageAccess("teacher");
   const lmsLicence = useLmsLicence();
+  const profile = useInstitutionProfile();
 
   useEffect(() => {
     if (!pagesLoaded) return;
@@ -75,7 +81,7 @@ export default function TeacherLayout() {
   // Menu: one entry per module hub (moduleHubs.js, decision M8); the hub's pages open as a list under it.
   // Show nothing until the disabled-pages list is known, so hidden pages never flash in.
   const hubs = pagesLoaded
-    ? visibleHubs("teacher", (tab) => isEnabled(tab.path) && (!LMS_PATHS.has(tab.path) || lmsLicence.enabled))
+    ? visibleHubs("teacher", (tab) => isEnabled(tab.path) && (!LMS_PATHS.has(tab.path) || lmsLicence.enabled) && profileAllowsTab(tab, profile))
     : [];
   // A hub with several pages opens the list of its pages in the sidebar (no tabs in the top bar any more).
   const shell = useHubShell("teacher", hubs, {

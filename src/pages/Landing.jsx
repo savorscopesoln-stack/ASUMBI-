@@ -138,11 +138,11 @@ export default function Landing() {
             <div className="sec-head" data-reveal="">
               <p className="kicker">Features</p>
               <h2 id="mod-title">What can Doravo Core do?</h2>
-              <p>Nine modules cover the work of a school or college. Switch on the ones you need; each one has its own page with the details.</p>
+              <p>Ten modules cover the work of a school or college. Switch on the ones you need; each one has its own page with the details.</p>
             </div>
             <div className="feat-grid">
               {FEATURE_INDEX.map((f, i) => (
-                <Link className="feat" key={f.slug} to={`/features/${f.slug}`} data-reveal="" style={{ "--d": `${(i % 3) * 0.08}s` }}>
+                <Link className="feat" key={f.slug} to={`/features/${f.slug}`} data-wide={i === 0 || (i === FEATURE_INDEX.length - 1 && FEATURE_INDEX.length % 3 === 1) ? "" : undefined} data-reveal="" style={{ "--d": `${(i % 3) * 0.08}s` }}>
                   <span className="ico sm" aria-hidden="true"><Icon name={f.icon} size={20} /></span>
                   <h3>{f.name}</h3>
                   <p>{f.short}</p>
