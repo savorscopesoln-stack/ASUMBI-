@@ -89,7 +89,7 @@ test("Show me never saves: final buttons are not 'safe', and only clicks are 'sa
 
 test("buttons that save, send, delete or reset are marked final (never pressed by Show me)", () => {
   // opening a form (New assessment, Create election, Record payment) is fine; saving is not
-  const risky = /^(save|send|submit|admit|register|delete|remove|reset|publish|verify|assign|add charges|add period|match|update|use this key|upload|print|download|log out|switch (on|off)|create (assessment|examination|ceremony))/i;
+  const risky = /^(save|send|submit|admit|register|delete|remove|reset|publish|verify|assign(?!ments)|add charges|add period|match|update|use this key|upload|print|download|log out|switch (on|off)|create (assessment|examination|ceremony))/i;
   for (const g of GUIDES) g.steps.forEach((s, i) => {
     if (!s.safe) return;
     const specs = Array.isArray(s.to) ? s.to : [s.to];
@@ -113,6 +113,26 @@ test("plain words, like the manual: 'press' not 'click', no 'please'", () => {
     const t = `${s.title || ""} ${s.body || ""}`;
     assert.ok(!/\bclick(ing|ed)?\b/i.test(t), `${g.id}: "${s.title}" says click (use press)`);
     assert.ok(!/\bplease\b/i.test(t.replace(/Parents, please/g, "")), `${g.id}: "${s.title}" says please`);
+  }
+});
+
+test("update 14: LMS, timetabling, teaching practice and the other pages each have a guide", () => {
+  const need = {
+    admin: ["/lms", "/timetable", "/course-bulletin", "/exam-timetable", "/practicum", "/teachers", "/progress-reports", "/competencies", "/cbet-marks",
+      "/curriculum-setup", "/notification-settings", "/invigilation", "/wallet", "/attendance-checkin", "/kitchen", "/website"],
+    teacher: ["/teacher/courses", "/teacher/timetable", "/teacher/practicum", "/teacher/attendance-checkin", "/teacher/attendance-report", "/teacher/competencies",
+      "/teacher/cbet-marks", "/teacher/assessments", "/teacher/marking-leaderboard", "/teacher/students", "/teacher/notifications"],
+    student: ["/student/learning", "/student/planner", "/student/announcements", "/student/courses", "/student/my-timetable", "/student/course-registration",
+      "/student/attendance", "/student/results", "/student/notifications"],
+  };
+  for (const [p, routes] of Object.entries(need)) for (const r of routes) {
+    assert.ok(GUIDES.some((g) => g.portal === p && g.route === r), `${p}: no guide for ${r}`);
+  }
+  // course pages are not menu pages: the guides reach them through the course card / course bar links
+  const lmsT = GUIDES.filter((g) => g.portal === "teacher" && g.cat === "Courses (LMS)");
+  assert.ok(lmsT.length >= 12, `only ${lmsT.length} teacher LMS guides`);
+  for (const k of ["lessons", "enrolments", "assignments", "marking", "quizzes", "questions", "rubrics", "gradebook", "announcements", "discussions", "groups", "peer-review", "paths", "reports", "attention", "help"]) {
+    assert.ok(lmsT.some((g) => g.steps.some((s) => [].concat(s.to || []).some((x) => x.css === `.lms-chip-link[href$="/${k}"]`))), `no teacher guide opens the ${k} chip`);
   }
 });
 

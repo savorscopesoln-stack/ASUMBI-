@@ -24,6 +24,8 @@
    scripts/test-guides.mjs checks every guide (ids, pages, steps) on every build.
 ========================================================================= */
 
+import { MORE_GUIDES } from "./guidesMore.js"; // update 14: LMS, timetabling, practicum and the other pages
+
 /* ------------------------------------------------------------------ shared tour steps */
 const tour = (portal) => [
   { to: [{ css: ".dc-sidebar .dc-nav" }, { button: "Open menu" }], act: "look",
@@ -45,7 +47,7 @@ const tour = (portal) => [
     body: "Log out when you finish, especially on a shared computer. Sign-in also ends by itself after a few minutes without use." },
 ];
 
-export const GUIDES = [
+const FIRST_GUIDES = [
   /* ================================================================ ADMIN */
   { id: "admin-tour", portal: "admin", cat: "Getting started", icon: "Compass", route: "/dashboard",
     title: "Find your way around", summary: "The menu, Back and Home, Guides, dark mode and your profile.",
@@ -521,12 +523,14 @@ export const GUIDES = [
     ] },
 ];
 
+export const GUIDES = [...FIRST_GUIDES, ...MORE_GUIDES];
+
 export const GUIDE_BY_ID = Object.fromEntries(GUIDES.map((g) => [g.id, g]));
 
 export const CATEGORY_ORDER = {
-  admin: ["Getting started", "Students", "Staff & users", "Exams & results", "Attendance & boarding", "Fees", "Messages", "Settings"],
-  teacher: ["Getting started", "Marks & reports", "Attendance", "Exams", "My account"],
-  student: ["Getting started", "Results", "Exams", "Fees", "Boarding", "Voting", "My account"],
+  admin: ["Getting started", "Students", "Staff & users", "Exams & results", "Learning (LMS)", "Timetables", "Teaching practice", "Attendance & boarding", "Fees", "Messages", "Settings"],
+  teacher: ["Getting started", "Courses (LMS)", "Marks & reports", "Attendance", "Exams", "Timetable", "My account"],
+  student: ["Getting started", "Learning (LMS)", "Results", "Exams", "Timetable", "Attendance", "Fees", "Boarding", "Voting", "My account"],
 };
 
 /* rough time to watch a guide in Show me */
