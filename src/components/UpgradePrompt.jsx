@@ -25,6 +25,7 @@ export const isModuleNotLicensed = (err) =>
 const MODULE_NAMES = {
   lms: "The Learning Management System", exams: "Examinations", attendance: "Attendance", fees: "Fees & Finance",
   boarding: "Boarding & Welfare", council: "Voting (student elections)", practicum: "Practicum", website: "The School Website",
+  guides: "Interactive guides",
 };
 const FLAG_NAMES = { exams_ai: "AI Marking", exams_offline: "Secure Offline Exams and Invigilation" };
 

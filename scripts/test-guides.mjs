@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { GUIDES, GUIDE_BY_ID, CATEGORY_ORDER, guideMinutes } from "../src/guides/guides.js";
 import { HUBS_BY_PORTAL, tabTarget } from "../src/moduleHubs.js";
 
@@ -129,6 +130,24 @@ test("the player follows UI_RULES: no full-screen backdrop, docked bar, nothing 
   assert.ok(!/inset:\s*0/.test(css), "no inset: 0 overlay");
   assert.match(css, /\.guide-dock \{ position: fixed; left: 0; right: 0; bottom: 0;/);
   assert.ok(!/max-width:\s*\d/.test(css.split(".guide-dock")[1].split("}")[0]), "the bar is full width");
+});
+
+test("Finance switch (update 12): the guides module hides the menu entries, the NavBar button, the page and the player", () => {
+  const req = createRequire(import.meta.url);
+  const R = req("../../backend/utils/moduleRegistry.js");
+  assert.ok(R.MODULE_DEFS.guides?.defaultOn, "backend registry has the guides module, on by default");
+  for (const [k, p] of Object.entries(R.PLANS)) assert.ok(p.modules.guides, `plan ${k} includes guides`);
+  for (const [portal, route] of [["admin", "/guides"], ["teacher", "/teacher/guides"], ["student", "/student/guides"]]) {
+    assert.equal(tabFor(portal, route).hub.module, "guides", `${portal} hub belongs to the guides module`);
+  }
+  assert.equal(tabFor("admin", "/guides").tab.module, "guides", "the admin tab has no page key, so it carries the module");
+  assert.match(src("hooks/useHubAccess.js"), /tab\.module && !mods\.has\(tab\.module\)/);
+  assert.match(src("hooks/useModules.js"), /"guides"\]/, "guides is in the fail-open defaults");
+  assert.match(src("components/NavBar.jsx"), /useGuidesEnabled\(portal\)/);
+  assert.match(src("components/GuideHost.jsx"), /if \(loaded && !on\) guideState\.stop\(\)/);
+  assert.match(src("pages/Guides.jsx"), /Guides are switched off for your school/);
+  assert.match(src("guides/useGuidesEnabled.js"), /has\("guides"\)/);
+  assert.match(src("config/componentAccess.js"), /\{ module: "guides", title: "Interactive guides"/);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

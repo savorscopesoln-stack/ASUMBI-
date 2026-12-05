@@ -163,6 +163,7 @@ export const PLAN_MATRIX = {
     ["Core (students, staff, report cards, notifications)", 1, 1, 1],
     ["Attendance", 1, 1, 1],
     ["Fees & Finance", 1, 1, 1],
+    ["Interactive guides (Show me and Guide me)", 1, 1, 1],
     ["Online exams and main examinations", 0, 1, 1],
     ["Learning (LMS) base", 0, 1, 1],
     ["Boarding & Welfare", 0, 1, 1],

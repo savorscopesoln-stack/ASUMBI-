@@ -102,6 +102,12 @@ export const COMPONENT_GROUPS = [
   { module: "website", title: "School Website", items: [
     ["admin", "Website", "Website editor"],
   ] },
+  // Update 12: the admin Guides page is open to every staff account (not a page key); switch the whole
+  // module off in Modules & plan, or only the student / teacher Guides here.
+  { module: "guides", title: "Interactive guides", items: [
+    ["student", "/student/guides", "Student: Guides"],
+    ["teacher", "/teacher/guides", "Teacher: Guides"],
+  ] },
 ].map((g) => ({ ...g, items: g.items.map(([portal, key, label]) => ({ portal, key, label, id: ref(portal, key) })) }));
 
 /* Landing pages are always on (the backend refuses to switch them off too). */
@@ -154,6 +160,7 @@ export const MODULE_DEPENDENCIES = {
   council: "Open elections close for students.",
   practicum: "Teachers lose their practicum assessments.",
   website: "The school's public website can no longer be edited (it stays online).",
+  guides: "The Guides button, the Guides pages and every Show me / Guide me walk-through disappear for staff, teachers and students. The printed user manual is not affected.",
 };
 
 const ALL = COMPONENT_GROUPS.flatMap((g) => g.items);

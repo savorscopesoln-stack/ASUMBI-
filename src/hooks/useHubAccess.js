@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { getStoredUser, hasPage } from "../permissions";
 import useTenantPageAccess from "./useTenantPageAccess";
+import useModules from "./useModules";
 import { usePortalPageAccess } from "./usePortalPageAccess";
 
 /* May the signed-in user see this hub tab (moduleHubs.js)?
@@ -12,10 +13,13 @@ const FULL_ADMIN = ["admin", "module_admin"];
 export default function useHubAccess(portal) {
   const admin = useTenantPageAccess();
   const portalAccess = usePortalPageAccess(portal === "admin" ? null : portal);
+  const mods = useModules();
   const user = getStoredUser();
   const role = String(user?.role || "").toLowerCase();
 
   const canSee = useCallback((tab) => {
+    // tab.module: a tab with no page key that still belongs to a module Finance can switch off (Guides, update 12)
+    if (tab.module && !mods.has(tab.module)) return false;
     if (portal === "admin") {
       if (tab.fullAdmin) return FULL_ADMIN.includes(role);
       if (tab.anyStaff) return !admin.isAdminPageOff(tab.page) && !admin.isAdminPageNotInPlan?.(tab.page);
@@ -23,8 +27,8 @@ export default function useHubAccess(portal) {
       return [tab.page, tab.alsoPage].filter(Boolean).some((k) => hasPage(user, k) && !admin.isAdminPageOff(k));
     }
     return portalAccess.isEnabled(tab.path);
-  }, [portal, role, user, admin, portalAccess]);
+  }, [portal, role, user, admin, portalAccess, mods]);
 
-  const loaded = portal === "admin" ? admin.loaded : portalAccess.loaded;
+  const loaded = (portal === "admin" ? admin.loaded : portalAccess.loaded) && mods.loaded;
   return { loaded, canSee };
 }

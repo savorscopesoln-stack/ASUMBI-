@@ -17,6 +17,7 @@ import {
    module: the licensed module the hub belongs to (backend utils/moduleRegistry.js); "core" = always included.
    Admin tabs: page = permission key (utils/pages.js), fullAdmin = admin / module_admin only,
      anyStaff = every admin-portal account (page is then only used for the Finance / plan locks).
+   module (on a tab) = also hide the tab when that module is switched off; for tabs with no page key (Guides).
      alsoPage = a second permission key that also shows the tab (either one is enough).
    Student / teacher tabs: path = the portal route (also the Portal Pages key).
 ========================================================================= */
@@ -104,8 +105,8 @@ export const ADMIN_HUBS = [
   ] },
   // update 11: interactive guides (pages/Guides.jsx); every admin-portal account, like the NavBar's Guides button
   { group: "Help", hubs: [
-    { id: "guides", label: "Guides", Icon: LifeBuoy, module: "core", tabs: [
-      { label: "Guides", anyStaff: true, route: "/guides" },
+    { id: "guides", label: "Guides", Icon: LifeBuoy, module: "guides", tabs: [
+      { label: "Guides", anyStaff: true, module: "guides", route: "/guides" },
     ] },
   ] },
 ];
@@ -143,7 +144,7 @@ export const STUDENT_HUBS = [
       { label: "Profile", path: "/student/profile" },
       { label: "Notifications", path: "/student/notifications" },
     ] },
-    { id: "s-guides", label: "Guides", Icon: LifeBuoy, module: "core", tabs: [{ label: "Guides", path: "/student/guides" }] }, // update 11
+    { id: "s-guides", label: "Guides", Icon: LifeBuoy, module: "guides", tabs: [{ label: "Guides", path: "/student/guides" }] }, // update 11
   ] },
 ];
 
@@ -175,7 +176,7 @@ export const TEACHER_HUBS = [
       { label: "Profile", path: "/teacher/profile" },
       { label: "Notifications", path: "/teacher/notifications" },
     ] },
-    { id: "t-guides", label: "Guides", Icon: LifeBuoy, module: "core", tabs: [{ label: "Guides", path: "/teacher/guides" }] }, // update 11
+    { id: "t-guides", label: "Guides", Icon: LifeBuoy, module: "guides", tabs: [{ label: "Guides", path: "/teacher/guides" }] }, // update 11
   ] },
 ];
 

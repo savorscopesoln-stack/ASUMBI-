@@ -20,6 +20,7 @@ import { guideState, useGuideState, portalForRole } from "../guides/guideState";
 import { navPlan, norm } from "../guides/guideEngine";
 import { HUBS_BY_PORTAL, tabTarget } from "../moduleHubs";
 import useHubAccess from "../hooks/useHubAccess";
+import useGuidesEnabled from "../guides/useGuidesEnabled";
 import useInstitutionProfile from "../hooks/useInstitutionProfile";
 import { profileAllowsTab } from "../utils/institutionProfile";
 
@@ -48,28 +49,40 @@ export default function Guides() {
   const from = params.get("from") || "";
   const running = useGuideState();
   const { canSee } = useHubAccess(portal);
+  const switched = useGuidesEnabled(portal); // Finance can switch the guides off per school (update 12)
   const profile = useInstitutionProfile();
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("All");
   const [open, setOpen] = useState(null);
 
   const mine = useMemo(() => GUIDES.filter((g) => {
-    if (g.portal !== portal) return false;
+    if (!switched.on || g.portal !== portal) return false;
     const tab = tabFor(portal, g.route);
     return !!tab && canSee(tab) && profileAllowsTab(tab, profile);
-  }), [portal, canSee, profile]);
+  }), [portal, canSee, profile, switched.on]);
 
   const start = (g, mode) => guideState.start(g.id, mode, g.portal);
 
   // ?play=<id>&mode=auto|guide starts a guide straight away (once)
   useEffect(() => {
     const id = params.get("play");
-    if (!id) return;
+    if (!id || !switched.loaded) return; // wait until we know guides are on (and which ones this account has)
     const g = GUIDE_BY_ID[id];
     if (g && mine.some((m) => m.id === id)) start(g, params.get("mode") === "auto" ? "auto" : "guide");
     const next = new URLSearchParams(params); next.delete("play"); next.delete("mode");
     setParams(next, { replace: true });
-  }, [params, mine]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params, mine, switched.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!switched.on) {
+    return (
+      <Screen>
+        <PageHeader title="Guides" Icon={LifeBuoy} />
+        {switched.loaded
+          ? <EmptyState Icon={LifeBuoy} title="Guides are switched off for your school" hint="The interactive guides are not switched on for your school. The Doravo Core user manual still explains every task step by step." />
+          : <p role="status" style={{ color: "var(--text-muted)", fontSize: 14 }}>Loading…</p>}
+      </Screen>
+    );
+  }
 
   const cats = ["All", ...(CATEGORY_ORDER[portal] || []).filter((c) => mine.some((g) => g.cat === c))];
   const words = norm(q).split(" ").filter(Boolean);

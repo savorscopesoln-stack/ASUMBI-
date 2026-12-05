@@ -4,6 +4,7 @@ import { ArrowLeft, Home, LifeBuoy } from "lucide-react";
 import { getDefaultRoute } from "../permissions";
 import { isHiddenRoute } from "../utils/navbarRoutes";
 import { portalForRole, GUIDES_ROUTE } from "../guides/guideState";
+import useGuidesEnabled from "../guides/useGuidesEnabled";
 const readUser = () => { try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; } };
 const hasToken = () => !!localStorage.getItem("token");
 
@@ -50,9 +51,7 @@ export default function NavBar() {
 
   const goBack = () => { if (canGoBack) navigate(-1); else if (!atHome) navigate(home); };
   const goHome = () => { if (!atHome) navigate(home); else window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const guidesRoute = GUIDES_ROUTE[portalForRole(user.role)];
-  const onGuides = !!guidesRoute && pathname.toLowerCase() === guidesRoute;
-  const openGuides = () => { if (!onGuides) navigate(`${guidesRoute}?from=${encodeURIComponent(pathname)}`); };
+  const portal = portalForRole(user.role);
 
   return (
     <>
@@ -79,11 +78,7 @@ export default function NavBar() {
         <button type="button" className="app-navbar-btn" onClick={goHome} aria-label="Go to home" aria-current={atHome ? "page" : undefined} title="Home">
           <Home size={16} /> <span>Home</span>
         </button>
-        {guidesRoute && (
-          <button type="button" className="app-navbar-btn app-navbar-guides" data-guide="navbar-guides" onClick={openGuides} aria-label="Guides: see how to do things" aria-current={onGuides ? "page" : undefined} title="Guides: see how to do things">
-            <LifeBuoy size={16} /> <span>Guides</span>
-          </button>
-        )}
+        {GUIDES_ROUTE[portal] && <GuidesButton portal={portal} />}
       </nav>
     </>
   );
@@ -97,3 +92,20 @@ const st = {
     background: "var(--card, #fff)", borderBottom: "1px solid var(--border, #E2E5EA)",
   },
 };
+
+/* Shown only once we know Finance has the interactive guides switched on for this school (update 12).
+   Its own component so the module lookup only runs for a signed-in user on a page with the NavBar. */
+function GuidesButton({ portal }) {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { on } = useGuidesEnabled(portal);
+  if (!on) return null;
+  const route = GUIDES_ROUTE[portal];
+  const here = pathname.toLowerCase() === route;
+  const open = () => { if (!here) navigate(`${route}?from=${encodeURIComponent(pathname)}`); };
+  return (
+    <button type="button" className="app-navbar-btn app-navbar-guides" data-guide="navbar-guides" onClick={open} aria-label="Guides: see how to do things" aria-current={here ? "page" : undefined} title="Guides: see how to do things">
+      <LifeBuoy size={16} /> <span>Guides</span>
+    </button>
+  );
+}

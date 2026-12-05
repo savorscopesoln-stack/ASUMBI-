@@ -6,7 +6,7 @@ import API from "../api";
    While unknown, has() answers `whileLoading` (default false) so a paid-only panel never flashes in.
    A failed request is retried on the next mount and, until then, reports the defaults of a school with no
    licence rows: every module except LMS on (M5). The server enforces the licence on every request anyway. */
-const DEFAULT_ON = ["core", "exams", "attendance", "fees", "boarding", "council", "practicum", "website", "timetable"];
+const DEFAULT_ON = ["core", "exams", "attendance", "fees", "boarding", "council", "practicum", "website", "timetable", "guides"];
 let state = { loaded: false, modules: {} };
 let started = false;
 const listeners = new Set();
@@ -30,7 +30,10 @@ export default function useModules() {
   const has = (key, flag = null, whileLoading = false) => {
     if (!s.loaded) return whileLoading;
     const m = s.modules[key];
-    return !!(m && m.enabled && (!flag || (Array.isArray(m.flags) && m.flags.includes(flag))));
+    // A default-on module missing from the answer (an older server, before that module existed) is on, as the
+    // backend treats a school with no row (M5). The server always lists every module it knows.
+    if (!m) return !flag && DEFAULT_ON.includes(key);
+    return !!(m.enabled && (!flag || (Array.isArray(m.flags) && m.flags.includes(flag))));
   };
   return { loaded: s.loaded, modules: s.modules, has };
 }
