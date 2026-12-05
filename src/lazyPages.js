@@ -14,6 +14,8 @@ import { lazyPage } from "./utils/lazyPage";
 
 export const Dashboard = lazyPage(() => import("./pages/Dashboard"));
 export const ExamRoom = lazyPage(() => import("./pages/ExamRoom"));
+export const OfflineSchool = lazyPage(() => import("./pages/OfflineSchool")); // update 10: Settings > Offline mode
+export const Guides = lazyPage(() => import("./pages/Guides")); // update 11: interactive guides (/guides, /teacher/guides, /student/guides)
 export const Invigilation = lazyPage(() => import("./pages/Invigilation"));
 export const InstitutionWallet = lazyPage(() => import("./pages/InstitutionWallet"));
 export const LmsAdmin = lazyPage(() => import("./pages/LmsAdmin"));

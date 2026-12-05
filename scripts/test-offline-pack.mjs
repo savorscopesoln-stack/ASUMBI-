@@ -145,7 +145,7 @@ await test("update 9: a sleeping / broken backend counts as unreachable; real re
   assert.equal(looksLikePage({ a: 1 }), false);
 });
 
-await test("update 9: install banner on phones (Android one tap, iPhone steps, in-app viewers, hidden when installed)", () => {
+await test("update 10: one Install now button everywhere (Android: browser install box; iPhone, in-app, Android before the box: steps under the button)", () => {
   const AND = "Mozilla/5.0 (Linux; Android 14; SM-A146P) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36";
   const IOS = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1";
   const IOS_CHROME = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 CriOS/131.0 Mobile/15E148 Safari/604.1";
@@ -153,7 +153,7 @@ await test("update 9: install banner on phones (Android one tap, iPhone steps, i
   const PC = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36";
   const student = { role: "student" };
   assert.deepEqual(installBannerState({ ua: AND, path: "/login" }), { platform: "android", mode: "steps" });
-  assert.deepEqual(installBannerState({ ua: AND, path: "/", canPrompt: true }), { platform: "android", mode: "button" });
+  assert.deepEqual(installBannerState({ ua: AND, path: "/", canPrompt: true }), { platform: "android", mode: "prompt" });
   assert.deepEqual(installBannerState({ ua: IOS, path: "/student/timetable", user: student, longSession: true }), { platform: "ios-safari", mode: "steps" });
   assert.deepEqual(installBannerState({ ua: IOS_CHROME, path: "/teacher", user: { role: "teacher" }, longSession: true }), { platform: "ios-other", mode: "steps" });
   assert.deepEqual(installBannerState({ ua: WA, path: "/login" }), { platform: "in-app", mode: "steps" });
@@ -165,7 +165,7 @@ await test("update 9: install banner on phones (Android one tap, iPhone steps, i
   assert.equal(installBannerState({ ua: AND, path: "/r/abc" }), null); // report link
   assert.equal(installBannerState({ ua: AND, path: "/student" }), null); // signed out on an inner page
   assert.equal(installBannerState({ ua: PC, path: "/login" }), null); // computers: only where the browser offers it
-  assert.deepEqual(installBannerState({ ua: PC, path: "/login", canPrompt: true }), { platform: "desktop", mode: "button" });
+  assert.deepEqual(installBannerState({ ua: PC, path: "/login", canPrompt: true }), { platform: "desktop", mode: "prompt" });
   assert.equal(installPlatform(WA), "in-app");
 });
 

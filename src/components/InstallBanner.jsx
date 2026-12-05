@@ -7,18 +7,20 @@ import {
 } from "../utils/pwaInstall";
 import { isStandalone, isLongSessionUser } from "../utils/appSession";
 import { saveAppFilesForOffline } from "../utils/lmsOfflineShell";
+import { readExamMode, examModeActive } from "../utils/examMode";
 
 /* =========================================================
-   INSTALL BANNER (update 9)
+   INSTALL BANNER (update 9; one "Install now" button since update 10)
    One line in the page flow, directly under the NavBar (never a popup,
    UI rule §2). Shown on phones on the landing and sign-in pages and on
    every student / teacher page, until the app is installed or "Not now"
-   (hidden for BANNER_HIDE_DAYS).
-     Android Chrome / Edge / Samsung: "Install app" opens the browser's own
-       install sheet; until the browser offers it, the two menu steps.
-     iPhone / iPad: Safari has no install button for websites, so the
-       banner shows Share -> Add to Home Screen.
-     WhatsApp / Facebook viewer: "open in your browser" first.
+   (hidden for BANNER_HIDE_DAYS). Every platform has the same button:
+     Android Chrome / Edge / Samsung: "Install now" opens the phone's own
+       install box (one tap). Before the browser offers that box, the tap
+       shows the two menu steps right under the button.
+     iPhone / iPad: Safari lets no website install itself, so the tap shows
+       Share -> Add to Home Screen right under the button.
+     WhatsApp / Facebook viewer: the tap shows "open in your browser" first.
    It also asks the app-file cache (public/lms-sw.js) to save every screen
    for offline use whenever a student or teacher is signed in.
 ========================================================= */
@@ -37,8 +39,11 @@ const CSS = `
 .ibn-primary { background: var(--primary, #8B1E2D); color: #fff; }
 .ibn-ghost { background: transparent; color: var(--text-secondary, #5b524c); border-color: var(--border, #e7e2dc); }
 .ibn-close { width: 36px; justify-content: center; padding: 0; }
+.ibn-how { flex: 1 1 100%; margin: 0 0 0 48px; padding: 10px 12px; border: 1px solid var(--border, #e7e2dc); border-radius: 10px; background: var(--hover, #faf7f4); }
+.ibn-how-title { margin: 0; font-weight: 600; }
+.ibn-how .ibn-steps { margin-top: 6px; }
 .ibn-ok { color: var(--success, #15803d); }
-@media (max-width: 520px) { .ibn { padding: 10px 14px; gap: 10px; } .ibn-actions { width: 100%; margin-left: 46px; } }
+@media (max-width: 520px) { .ibn { padding: 10px 14px; gap: 10px; } .ibn-actions { width: 100%; margin-left: 46px; } .ibn-how { margin-left: 0; } }
 `;
 
 const readHidden = () => { try { return Number(localStorage.getItem(BANNER_HIDE_KEY) || 0); } catch { return 0; } };
@@ -66,12 +71,19 @@ const STEPS = {
   desktop: [],
 };
 
+const HOW_TITLE = {
+  "ios-safari": "Safari installs it in two taps:",
+  "ios-other": "Two taps:",
+  android: "Your browser has not offered its install box yet. Two taps:",
+  "in-app": "First open this page in your browser:",
+};
+
 export default function InstallBanner() {
   const { pathname } = useLocation();
   const [, force] = useState(0);
   const [hiddenUntil, setHiddenUntil] = useState(readHidden);
   const [done, setDone] = useState("");
-  const [open, setOpen] = useState(false); // public pages: steps behind "How to install" so the sign-in form stays in view
+  const [open, setOpen] = useState(false); // the steps under "Install now" (platforms whose browser has no install box)
 
   useEffect(() => onInstallChange(() => force((n) => n + 1)), []);
   const boxRef = useRef(null);
@@ -99,6 +111,7 @@ export default function InstallBanner() {
     path: pathname, user, longSession: !!user && isLongSessionUser(user), canPrompt: canPromptInstall(), hiddenUntil,
   });
   if (!state && !done) return null;
+  if (examModeActive(readExamMode())) return null; // exam mode: nothing but the exam (and the staff sign-in)
 
   const notNow = () => {
     const until = Date.now() + BANNER_HIDE_DAYS * 864e5;
@@ -106,8 +119,12 @@ export default function InstallBanner() {
     setHiddenUntil(until); setDone("");
   };
   const install = async () => {
-    const r = await promptInstall();
-    if (r === "accepted" || wasInstalled()) setDone("Installed. From now on, open Doravo from your home screen.");
+    if (canPromptInstall()) {
+      const r = await promptInstall();
+      if (r === "accepted" || wasInstalled()) { setDone("Installed. From now on, open Doravo from your home screen."); return; }
+      if (r === "dismissed") return; // they closed the phone's box: leave the button for later
+    }
+    setOpen(true); // no install box on this browser (yet): the two steps appear under the button
   };
 
   if (done) {
@@ -121,26 +138,30 @@ export default function InstallBanner() {
     );
   }
 
-  const steps = state.mode === "steps" ? STEPS[state.platform] || [] : [];
-  const compact = !user && !open && steps.length > 0;
+  const steps = STEPS[state.platform] || [];
+  const showSteps = open && steps.length > 0;
   return (
     <section className="ibn" aria-label="Install the Doravo app" ref={boxRef}>
       <style>{CSS}</style>
       <span className="ibn-ico" aria-hidden="true"><Smartphone size={18} strokeWidth={2} /></span>
       <div className="ibn-body">
         <p className="ibn-title">Install the Doravo app on this phone</p>
-        <p className="ibn-sub">{compact ? "Opens from your home screen, also with no internet. No app store needed." : "Timetable, notifications, results, fees and leave on your home screen, also with no internet. No app store needed."}</p>
-        {steps.length > 0 && !compact && (
+        <p className="ibn-sub">{user ? "Timetable, notifications, results, fees and leave on your home screen, also with no internet. No app store needed." : "Opens from your home screen, also with no internet. No app store needed."}</p>
+      </div>
+      <div className="ibn-actions">
+        <button type="button" className="ibn-btn ibn-primary" onClick={install} aria-expanded={state.mode === "steps" ? showSteps : undefined} aria-controls={state.mode === "steps" ? "ibn-steps" : undefined}>
+          <Download size={16} aria-hidden="true" />Install now
+        </button>
+        <button type="button" className="ibn-btn ibn-ghost" onClick={notNow}>Not now</button>
+      </div>
+      {showSteps && (
+        <div className="ibn-how" id="ibn-steps">
+          <p className="ibn-how-title">{HOW_TITLE[state.platform] || "Two taps:"}</p>
           <ol className="ibn-steps" aria-label="How to install">
             {steps.map((s, i) => <li key={i}><span className="ibn-n" aria-hidden="true">{i + 1}</span><span>{s}</span></li>)}
           </ol>
-        )}
-      </div>
-      <div className="ibn-actions">
-        {compact && <button type="button" className="ibn-btn ibn-primary" onClick={() => setOpen(true)}><Download size={16} aria-hidden="true" />How to install</button>}
-        {state.mode === "button" && <button type="button" className="ibn-btn ibn-primary" onClick={install}><Download size={16} aria-hidden="true" />Install app</button>}
-        <button type="button" className="ibn-btn ibn-ghost" onClick={notNow}>{state.mode === "button" || compact ? "Not now" : <><X size={15} aria-hidden="true" />Not now</>}</button>
-      </div>
+        </div>
+      )}
     </section>
   );
 }

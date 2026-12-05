@@ -16,6 +16,7 @@ import MarkingLeaderboard from "../components/eassessment/MarkingLeaderboard";
 import MarksTableView from "../components/eassessment/MarksTableView";
 import PastExamsPanel from "../components/eassessment/PastExamsPanel";
 import SebSettingsPanel from "../components/eassessment/SebSettingsPanel";
+import ExamModePanel from "../components/eassessment/ExamModePanel";
 import SuggestedRemarksPanel from "../components/eassessment/SuggestedRemarksPanel";
 import MarkingDeadlinePanel from "../components/eassessment/MarkingDeadlinePanel";
 import { LmsShareCreateFields, LmsSharePanel } from "../components/eassessment/LmsShare";
@@ -184,6 +185,7 @@ const TABS = [
   { label: "Students",        icon: IconUserPlus },
   { label: "Past exams",      icon: IconAward },
   { label: "Safe Exam Browser", icon: ShieldCheck },
+  { label: "Exam mode", icon: IconLock },
 ];
 
 /* ═══════════════════════════════════════════════════════════
@@ -2222,13 +2224,14 @@ function AdminEAssessmentsPage() {
       {activeTab === 7 && <ActivityLogTab assessments={list} />}
       {activeTab === 8 && <StudentActivationPanel showToast={showToast} />}
       {activeTab === 10 && <SebSettingsPanel showToast={showToast} />}
+      {activeTab === 11 && <ExamModePanel showToast={showToast} />}
 
       {activeTab === 9 && (
         <>
           <div style={sx.tabTopRow}>
             <div>
               <h2 style={sx.tabTitle}>Past Exams</h2>
-              <p style={sx.tabSub}>Finished exams whose marks are all released, filed in one folder per exam — papers, submissions and results kept together.</p>
+              <p style={sx.tabSub}>One folder per main exam, grouped as Paper and pen or Online exams, with its papers and marks kept together. Finished exams whose marks are all released can be filed under Past Exams.</p>
             </div>
           </div>
           <PastExamsPanel showToast={showToast} onChanged={loadAll} />

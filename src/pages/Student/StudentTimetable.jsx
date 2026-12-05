@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { CalendarClock, AlertTriangle, ClipboardList, BookMarked } from "lucide-react";
+import { CalendarClock, AlertTriangle, ClipboardList, BookMarked, Download } from "lucide-react";
 import { Link } from "react-router-dom";
 import API from "../../api";
-import { Screen, PageHeader, Panel, EmptyState, Skeleton } from "../../components/dashboard/DashboardKit";
-import TimetableGrid, { TT_CSS, WeekAgenda } from "../../components/timetable/TimetableGrid";
+import { Screen, PageHeader, Panel, EmptyState, Skeleton, Button } from "../../components/dashboard/DashboardKit";
+import { downloadTimetablePdf } from "../../utils/timetablePdf";
+import TimetableGrid, { TT_CSS, WeekAgenda, PeriodCounts } from "../../components/timetable/TimetableGrid";
 
 /* =========================================================================
    MY TIMETABLE  (/student/my-timetable)
@@ -23,12 +24,19 @@ ${TT_CSS}
 export default function StudentTimetable() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [printing, setPrinting] = useState(false);
 
   useEffect(() => {
     API.get("/timetable/student/me").then((r) => setData(r.data)).catch((e) => setError(e.response?.data?.message || "Could not load your timetable."));
   }, []);
 
   const ct = data?.classTimetable;
+  const download = async () => {
+    setPrinting(true);
+    try { await downloadTimetablePdf({ project: ct.project, placements: ct.placements, versionName: ct.name, sheets: [{ kind: "class", id: ct.classId }], filename: "my-class-timetable.pdf" }); }
+    catch (e) { setError(e?.message || "Could not create the PDF."); }
+    setPrinting(false);
+  };
   const usesRegistration = data && (data.mode === "registration" || data.mode === "both");
   const usesFixed = data && (data.mode === "fixed" || data.mode === "both");
 
@@ -40,8 +48,8 @@ export default function StudentTimetable() {
       {!data && !error && <Panel><Skeleton h={220} /></Panel>}
 
       {data && (usesFixed || ct) && (
-        <Panel title="Class timetable" desc={ct ? ct.name : undefined}>
-          {ct ? <TimetableGrid project={ct.project} placements={ct.placements} kind="class" id={ct.classId} label={`Class timetable for ${data.className}`} />
+        <Panel title="Class timetable" desc={ct ? ct.name : undefined} actions={ct ? <Button size="sm" Icon={Download} loading={printing} onClick={download}>Download PDF</Button> : null}>
+          {ct ? <><TimetableGrid project={ct.project} placements={ct.placements} kind="class" id={ct.classId} label={`Class timetable for ${data.className}`} /><PeriodCounts project={ct.project} placements={ct.placements} kind="class" id={ct.classId} title="Lessons a week per subject" /></>
             : <EmptyState Icon={CalendarClock} title="No class timetable yet" hint="Your class timetable appears here once the school publishes it." />}
         </Panel>
       )}

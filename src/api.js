@@ -1,5 +1,10 @@
 import axios from "axios";
 import { apiCache, makeKey, isNever, persistableRequest } from "./utils/apiCache";
+import { createOfflinePack, packable, packKey, ownerOf, OFFLINE_WAIT_MS, unreachableError, looksLikePage } from "./utils/offlinePack";
+export { unreachableError, looksLikePage };
+import { requestReauth, REAUTH_CODE } from "./utils/reauth";
+import { createOfflineSchool, onlineOnly as offlineOnlineOnly, serverDown, OFFLINE_WAIT_MS as SCHOOL_WAIT_MS } from "./utils/offlineSchool";
+import { idbBackend } from "./utils/lmsOfflinePacks";
 
 // ================================
 // BASE URL
@@ -108,6 +113,18 @@ API.interceptors.request.use(
       if (dev) req.headers["X-Client-Device"] = dev;
     }
 
+    // Update 10, offline school: a change made on an approved computer carries an id, so if it has to wait and is
+    // sent again later the server never saves it twice. With no network at all it goes straight to the outbox.
+    if (!onReportLink && isWrite(req) && !req._offlineReplay && typeof req.url === "string" && !/^https?:/i.test(req.url)) {
+      const who = readStoredUser();
+      if (offlineSchool.activeFor(who) && !offlineOnlineOnly(req.url)) {
+        req._offlineOp = true;
+        req.headers["X-Offline-Op"] = newOfflineOpId();
+        req.headers["X-Offline-Computer"] = offlineSchool.header();
+        if (offlineNow()) req.adapter = (cfg) => queueOfflineChange(cfg, who);
+      }
+    }
+
     return req;
   },
   (error) => Promise.reject(error)
@@ -118,13 +135,31 @@ API.interceptors.request.use(
 // ================================
 const isWrite = (cfg) => !["get", "head", "options"].includes(String(cfg?.method || "get").toLowerCase());
 
+/* The installed app's sliding sign-in (utils/appSession.js) counts 30 days from the last time the
+   server answered; throttled so it is one small write per minute at most. */
+let lastOnlineWrite = 0;
+const markOnline = () => {
+  const t = Date.now();
+  if (t - lastOnlineWrite < 60000) return;
+  lastOnlineWrite = t;
+  try { if (localStorage.getItem("token")) localStorage.setItem("lastOnlineAt", String(t)); } catch { /* ignore */ }
+};
+
 API.interceptors.response.use(
   (res) => {
     // A successful write may have changed data other screens cached — drop what could be stale.
     if (isWrite(res.config)) apiCache.invalidateAfterWrite(res.config?.url || "");
+    if (res.offlineQueued) return res; // waiting in this computer's outbox: the server has not answered
+    markOnline();
+    offlineSchool.markServerSeen();
     return res;
   },
   (error) => {
+    // Update 10, offline school: the server can't be reached, so a change made on an approved computer waits
+    // in its outbox (sent when the internet is back) instead of failing.
+    if (error.config?._offlineOp && !error.config._offlineReplay && isWrite(error.config) && serverDown(error)) {
+      return queueOfflineChange(error.config, readStoredUser());
+    }
     // A failed write may still have partly applied (timeouts, dropped connections) — be safe.
     if (isWrite(error.config)) apiCache.invalidateAfterWrite(error.config?.url || "");
     // A background prefetch that is refused (403 for a page this user can't open, 401, …) must
@@ -132,6 +167,26 @@ API.interceptors.response.use(
     if (error.config?.prefetch) return Promise.reject(error);
 
     const status = error.response?.status;
+    if (status && status < 500) markOnline(); // a 502/503/504 page from the host is not the school server answering
+
+    // ============================
+    // CONFIRM IT'S YOU (update 8)
+    // Not a dead session: the student / teacher must type their password (or use fingerprint / face)
+    // again before this action (utils/reauth.js, components/ReauthPanel.jsx). Wait for that, then send
+    // the same request once more. Cancelled -> the page gets the error and shows its message.
+    // ============================
+    if (status === 401 && error.response?.data?.code === REAUTH_CODE) {
+      const cfg = error.config || {};
+      if (cfg._reauthRetried) return Promise.reject(error);
+      return requestReauth(error.response.data).then(
+        () => API.request({ ...cfg, _reauthRetried: true }),
+        () => {
+          error.reauthCancelled = true;
+          error.response.data = { ...error.response.data, message: "Not confirmed, so nothing was changed." };
+          return Promise.reject(error);
+        }
+      );
+    }
 
     // A report link has its own throw-away session: never wipe the normal login
     // (localStorage) or redirect to /login because of it — the page shows its own message.
@@ -224,6 +279,7 @@ API.interceptors.response.use(
       localStorage.removeItem("token");
       localStorage.removeItem("user");
       apiCache.clear(); // the session is over: drop the last-seen copies on this computer too
+      offlinePack.wipe(); // and everything the installed app saved for offline viewing
 
       // A student on the standalone exam flow never went through the
       // normal /login screen — if their exam-scoped session expires or
@@ -290,7 +346,7 @@ const onShareLink = () => { try { return typeof window !== "undefined" && isRepo
 
 const rawGet = API.get.bind(API);
 
-API.get = (url, config = {}) => {
+const cachedGet = (url, config = {}) => {
   if (
     typeof url !== "string" ||
     /^https?:\/\//i.test(url) ||
@@ -308,6 +364,134 @@ API.get = (url, config = {}) => {
   return apiCache.request({ key, url, persist, prefetch: !!config.prefetch, fetcher: () => rawGet(url, config) });
 };
 
+/* ================================
+   SAVED ON THIS PHONE (update 8, utils/offlinePack.js)
+   Students and teachers: the answers of an allowlist of read-only screens are kept on the device and
+   shown only when the server can't be reached (offline, or no answer within OFFLINE_WAIT_MS). Exams,
+   money movement and marks entry are never saved. The page gets `fromDevice: true` + `savedAt`, and
+   "doravo:device-copy" tells components/OfflineStatus.jsx to show the "last updated" line.
+   ================================ */
+const browserStorage = () => { try { return typeof localStorage !== "undefined" ? localStorage : null; } catch { return null; } };
+export const offlinePack = createOfflinePack({ storage: browserStorage() });
+const readStoredUser = () => { try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; } };
+export const packOwner = () => (onShareLink() ? null : ownerOf(readStoredUser()));
+const offlineNow = () => typeof navigator !== "undefined" && navigator.onLine === false;
+const announceDeviceCopy = (savedAt) => {
+  try { window.dispatchEvent(new CustomEvent("doravo:device-copy", { detail: { savedAt } })); } catch { /* ignore */ }
+};
+const savableData = (data) => data !== undefined && data !== null && !looksLikePage(data) && typeof data === "object";
+const fromPack = (owner, key, config) => {
+  const hit = offlinePack.read(owner, key);
+  if (!hit) return null;
+  announceDeviceCopy(hit.t);
+  return { data: hit.data, status: 200, statusText: "OK", headers: {}, config, fromDevice: true, savedAt: hit.t };
+};
+
+API.get = (url, config = {}) => {
+  const owner = typeof url === "string" && !config.noPack ? packOwner() : null;
+  const role = owner ? owner.split(":")[1] : null;
+  const key = owner && packable(url, role) ? packKey(url, config.params) : null;
+  if (!key) return cachedGet(url, config);
+
+  if (offlineNow()) {
+    const hit = fromPack(owner, key, config);
+    if (hit) return Promise.resolve(hit);
+  }
+  const net = cachedGet(url, config).then((res) => {
+    // A captive Wi-Fi page or host error page that came back as "200 OK": not data. Use the saved copy instead.
+    if (res && looksLikePage(res.data) && !res.fromDevice) {
+      const err = new Error("The server sent a web page instead of data");
+      err.response = { status: 0, data: res.data };
+      throw err;
+    }
+    if (res && res.status === 200 && savableData(res.data) && !res.stale && !res.fromDevice) {
+      offlinePack.save(owner, key, res.data, { url: url.split("?")[0], params: { ...Object.fromEntries(new URLSearchParams(url.split("?")[1] || "")), ...(config.params || {}) } });
+    }
+    return res;
+  });
+  if (config.prefetch) return net; // background refresh: never answer from the device copy
+  // "Online" but the server is silent (weak signal): after OFFLINE_WAIT_MS show the saved copy; the
+  // request keeps going and refreshes the saved copy when it lands.
+  let timer;
+  const slow = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(fromPack(owner, key, config)), OFFLINE_WAIT_MS);
+  });
+  return Promise.race([
+    net.then((r) => { clearTimeout(timer); return r; }, (err) => {
+      clearTimeout(timer);
+      if (unreachableError(err)) { const hit = fromPack(owner, key, config); if (hit) return hit; }
+      throw err;
+    }),
+    slow.then((hit) => (hit ? hit : net)),
+  ]);
+};
+
+/* ================================
+   THIS COMPUTER'S OFFLINE COPY (update 10, utils/offlineSchool.js)
+   Only on a computer the admin approved with a key, and only for staff. Every screen opened online is
+   kept for that person; with no internet, or when the server is too slow, the screen opens from it.
+   Writes: see the request interceptor and queueOfflineChange below.
+   ================================ */
+export const offlineSchool = createOfflineSchool({
+  backend: (() => { try { return typeof indexedDB !== "undefined" ? idbBackend("doravo-offline-school") : null; } catch { return null; } })(),
+  storage: browserStorage(),
+});
+const newOfflineOpId = () => {
+  try { if (crypto.randomUUID) return `op-${crypto.randomUUID()}`; } catch { /* ignore */ }
+  return `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+};
+/* Resolves like a saved request, so the page carries on; `offlineQueued` keeps markOnline() quiet. */
+async function queueOfflineChange(cfg, user) {
+  await offlineSchool.queue(cfg, user);
+  return {
+    data: { queued: true, offline: true, success: true, message: "Saved on this computer. It will be sent when the internet is back." },
+    status: 200, statusText: "OK", headers: {}, config: cfg, offlineQueued: true,
+  };
+}
+const schoolOwner = () => {
+  if (onShareLink()) return null;
+  const u = readStoredUser();
+  return offlineSchool.activeFor(u) ? `${u.tenant || "default"}:${String(u.role).toLowerCase()}:${u.id}` : null;
+};
+const fromSchoolCopy = async (owner, url, config) => {
+  const hit = await offlineSchool.readCopy(owner, url, config.params);
+  if (!hit) return null;
+  announceDeviceCopy(hit.savedAt);
+  return { data: hit.data, status: 200, statusText: "OK", headers: {}, config, fromDevice: true, savedAt: hit.savedAt };
+};
+const packedGet = API.get;
+API.get = (url, config = {}) => {
+  const owner = typeof url === "string" && !/^https?:\/\//i.test(url) && (!config.responseType || config.responseType === "json") ? schoolOwner() : null;
+  if (!owner) return packedGet(url, config);
+  if (offlineNow()) {
+    return fromSchoolCopy(owner, url, config).then((hit) => hit || packedGet(url, config));
+  }
+  const net = packedGet(url, config).then((res) => {
+    if (res && res.status === 200 && !res.fromDevice && !res.stale && savableData(res.data)) offlineSchool.saveCopy(owner, url, config.params, res.data);
+    return res;
+  });
+  if (config.prefetch) return net;
+  let timer;
+  const slow = new Promise((resolve) => { timer = setTimeout(() => resolve(fromSchoolCopy(owner, url, config)), SCHOOL_WAIT_MS); });
+  return Promise.race([
+    net.then((r) => { clearTimeout(timer); return r; }, async (err) => {
+      clearTimeout(timer);
+      if (unreachableError(err)) { const hit = await fromSchoolCopy(owner, url, config); if (hit) return hit; }
+      throw err;
+    }),
+    slow.then((hit) => (hit ? hit : net)),
+  ]);
+};
+
+/* Send what waits in this computer's outbox (OfflineSchoolBar runs it when the internet is back). */
+const rawSchoolHttp = axios.create({ baseURL: BASE_URL, headers: { "Content-Type": "application/json" }, timeout: 30000 });
+export const syncOfflineSchool = () => offlineSchool.sync({
+  http: (cfg) => rawSchoolHttp.request(cfg),
+  currentUser: () => (localStorage.getItem("token") ? readStoredUser() : null),
+  sendAsCurrent: (cfg) => API.request(cfg),
+  online: () => !offlineNow(),
+});
+
 /* Fire a GET ahead of time. Never throws, never shows an error; the result is simply waiting
    in the cache when the page asks for it. */
 export const prefetchGet = (url, config = {}) => API.get(url, { ...config, prefetch: true }).catch(() => null);
@@ -315,6 +499,7 @@ export const prefetchGet = (url, config = {}) => API.get(url, { ...config, prefe
 /* Drop every cached read, in memory and on this computer. Call at sign-out. */
 export const clearApiCache = () => {
   apiCache.clear();
+  offlinePack.wipe(); // the installed app's offline copy goes too (sign-out, idle sign-out, exam submit)
   try { localStorage.removeItem(OWNER_KEY); } catch { /* ignore */ }
   lastScope = null;
 };

@@ -51,9 +51,13 @@ export function installPlatform(ua = typeof navigator !== "undefined" ? navigato
 }
 
 /* ---------------------------------------------------------------------------
-   Update 9: the install banner (components/InstallBanner.jsx). A line in the page
-   flow under the NavBar, never a popup (UI rule §2). Pure so it is unit-tested.
-   Returns null (no banner) or { platform, mode: "button" | "steps" }.
+   The install banner (components/InstallBanner.jsx). A line in the page flow
+   under the NavBar, never a popup (UI rule §2). Pure so it is unit-tested.
+   Update 10: every platform gets the same "Install now" button. Returns null (no
+   banner) or { platform, mode }:
+     mode "prompt"  the browser can open its own install box: one tap installs
+     mode "steps"   iPhone / iPad, in-app viewers, Android before Chrome offers the
+                    box: the tap shows the two short steps right under the button
 --------------------------------------------------------------------------- */
 export const BANNER_HIDE_KEY = "doravo_install_banner_hidden_until";
 export const BANNER_HIDE_DAYS = 3;
@@ -67,8 +71,8 @@ export function installBannerState({ ua = "", touchPoints = 0, standalone = fals
     if (!longSession) return null; // admin / finance / exam-only sign-ins: the app is for students and teachers
   } else if (!PUBLIC_PAGES.test(path)) return null; // signed out: landing and sign-in pages only
   const platform = installPlatform(ua, touchPoints);
-  if (platform === "desktop") return canPrompt ? { platform, mode: "button" } : null; // computers: only where Chrome/Edge offer it
-  if (platform === "android" && canPrompt) return { platform, mode: "button" };
+  if (platform === "desktop") return canPrompt ? { platform, mode: "prompt" } : null; // computers: only where Chrome/Edge offer it
+  if (platform === "android" && canPrompt) return { platform, mode: "prompt" };
   return { platform, mode: "steps" };
 }
 

@@ -1,7 +1,9 @@
 import React, { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Home } from "lucide-react";
+import { ArrowLeft, Home, LifeBuoy } from "lucide-react";
 import { getDefaultRoute } from "../permissions";
+import { isHiddenRoute } from "../utils/navbarRoutes";
+import { portalForRole, GUIDES_ROUTE } from "../guides/guideState";
 const readUser = () => { try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; } };
 const hasToken = () => !!localStorage.getItem("token");
 
@@ -11,6 +13,9 @@ const hasToken = () => !!localStorage.getItem("token");
 
      Back  one step back in history (goes Home when there is nothing to go back to)
      Home  the signed-in user's own home screen (same rule as the login redirect)
+     Guides  (update 11, right-hand end) the interactive guides for this portal: Doravo shows, on the real
+           screens, how to do each task. Opens the Guides page with ?from= so guides for the page you were
+           on are listed first.
 
    Not shown on: public / signed-out pages, shared report & transcript links,
    the exam-taking page (students must not wander off mid-exam), and exam-only
@@ -22,11 +27,6 @@ const hasToken = () => !!localStorage.getItem("token");
    with a tinted chip instead of a coloured border.
 ========================================================================= */
 export const NAVBAR_HEIGHT = 46;
-
-const HIDDEN_EXACT = new Set(["/", "/login", "/register", "/unauthorized", "/report-download", "/force-password-change", "/complete-profile"]);
-const HIDDEN_PREFIX = ["/features/", "/plans", "/take-assessment", "/r/", "/t/", "/g/", "/verify/", "/f/"];
-
-const isHiddenRoute = (path) => HIDDEN_EXACT.has(path) || HIDDEN_PREFIX.some((p) => path.startsWith(p));
 
 export default function NavBar() {
   const { pathname } = useLocation();
@@ -50,6 +50,9 @@ export default function NavBar() {
 
   const goBack = () => { if (canGoBack) navigate(-1); else if (!atHome) navigate(home); };
   const goHome = () => { if (!atHome) navigate(home); else window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const guidesRoute = GUIDES_ROUTE[portalForRole(user.role)];
+  const onGuides = !!guidesRoute && pathname.toLowerCase() === guidesRoute;
+  const openGuides = () => { if (!onGuides) navigate(`${guidesRoute}?from=${encodeURIComponent(pathname)}`); };
 
   return (
     <>
@@ -57,6 +60,7 @@ export default function NavBar() {
         body.has-navbar [style*="position: fixed"][style*="inset: 0px"] { top: var(--navbar-h) !important; }
         @media print { .app-navbar { display: none !important; } }
         .app-navbar > .app-navbar-btn { flex-shrink: 0; }
+        .app-navbar > .app-navbar-guides { margin-left: auto; }
         .app-navbar-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px;
           border: 1px solid var(--border, #E2E5EA); background: var(--card, #fff); color: var(--text, #0B0F19);
           font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1; cursor: pointer;
@@ -75,6 +79,11 @@ export default function NavBar() {
         <button type="button" className="app-navbar-btn" onClick={goHome} aria-label="Go to home" aria-current={atHome ? "page" : undefined} title="Home">
           <Home size={16} /> <span>Home</span>
         </button>
+        {guidesRoute && (
+          <button type="button" className="app-navbar-btn app-navbar-guides" data-guide="navbar-guides" onClick={openGuides} aria-label="Guides: see how to do things" aria-current={onGuides ? "page" : undefined} title="Guides: see how to do things">
+            <LifeBuoy size={16} /> <span>Guides</span>
+          </button>
+        )}
       </nav>
     </>
   );

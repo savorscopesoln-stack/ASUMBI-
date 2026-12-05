@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { sortSubjectsByCode } from "../../utils/subjectOrder";
 import API, { resolveFileUrl, isReportLinkPath } from "../../api";
+import { confirmOfficialDownload } from "../../utils/officialDownload";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import QRCode from "../../utils/QRCode";
@@ -353,6 +354,7 @@ export default function StudentReport() {
   const [screenScale, setScreenScale] = useState(1);
   const [isExporting, setIsExporting] = useState(false);
   const [photoNotice, setPhotoNotice] = useState(false);
+  const [downloadNote, setDownloadNote] = useState(""); // update 8: "confirm it's you" / offline message
 
   useEffect(() => {
     const computeScale = () => {
@@ -704,6 +706,9 @@ export default function StudentReport() {
   const downloadPDF = async () => {
     // A report form needs the student's photo on file — ask them to upload one first.
     if (photoMissing) { setPhotoNotice(true); return; }
+    // Official report: a student on the 30-day app sign-in confirms it's them first (update 8).
+    setDownloadNote("");
+    if (!(await confirmOfficialDownload(setDownloadNote))) return;
     setIsExporting(true);
 
     if (document.fonts && document.fonts.ready) {
@@ -848,6 +853,12 @@ export default function StudentReport() {
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <Button variant="primary" Icon={Download} loading={isExporting} disabled={isExporting} onClick={downloadPDF}>Download PDF</Button>
             {onReportLink && <ThemeToggle />}
+          </div>
+        )}
+
+        {downloadNote && (
+          <div role="alert" className="dc-inline" data-tone="warning" style={{ marginTop: 0, marginBottom: 16 }}>
+            <span className="dc-inline-text">{downloadNote}</span>
           </div>
         )}
 

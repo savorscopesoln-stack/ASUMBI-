@@ -4,6 +4,7 @@ import API from "../api";
 import { getDefaultRoute } from "../permissions";
 import { AlertTriangle, KeyRound, LogOut } from "lucide-react";
 import { AuthScreen, PasswordField, Button } from "../components/dashboard/DashboardKit";
+import { clearSignedInData } from "../utils/deviceKeep";
 
 /* =========================================================
    FORCE PASSWORD CHANGE
@@ -89,7 +90,7 @@ export default function ForcePasswordChange() {
   };
 
   const logout = () => {
-    localStorage.clear();
+    clearSignedInData(); // keeps the device's exam-mode schedule and offline key (utils/deviceKeep.js)
     navigate("/login", { replace: true });
   };
 

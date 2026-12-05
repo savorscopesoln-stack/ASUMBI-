@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import API from "../api";
+import API, { offlineSchool } from "../api";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Fingerprint, ArrowLeft, LogIn, GraduationCap } from "lucide-react";
 import useSchoolSettings from "../hooks/useSchoolSettings";
@@ -9,6 +9,7 @@ import { prefetchAfterLogin } from "../utils/routePrefetch";
 import { passkeysAvailable, signInWithPasskey } from "../utils/passkey";
 import { PasswordField, Button, ThemeToggle, useDashboardStyles } from "../components/dashboard/DashboardKit";
 import LoginShowcase from "../components/auth/LoginShowcase";
+import { clearSignedInData } from "../utils/deviceKeep";
 
 /*
   Hero photo: a PUBLIC path (not a static import) so a missing file
@@ -112,7 +113,7 @@ export default function Login() {
 
   /* ================= LOGOUT (unchanged) ================= */
   const logout = () => {
-    localStorage.clear();
+    clearSignedInData(); // keeps the device's exam-mode schedule and offline key (utils/deviceKeep.js)
     navigate("/login", { replace: true });
   };
 
@@ -154,11 +155,35 @@ export default function Login() {
     }
   };
 
+  /* Update 10, offline school: on a computer the admin approved, staff who signed in here online before can sign in
+     with no internet (password checked against the copy kept on this computer). Returns true when signed in. */
+  const signInFromComputer = async () => {
+    if (!offlineSchool.readComputer()) return false;
+    let hit = null;
+    try { hit = await offlineSchool.checkSignIn(username, password); } catch { hit = null; }
+    if (!hit) return false;
+    localStorage.setItem("token", hit.token);
+    localStorage.setItem("user", JSON.stringify({ ...hit.user, signedInOffline: true }));
+    const now = String(Date.now());
+    localStorage.setItem("loginAt", now);
+    localStorage.setItem("lastActivityAt", now);
+    const role = (hit.user.role || "").toLowerCase();
+    navigate(routes[role] || getDefaultRoute(hit.user), { replace: true });
+    return true;
+  };
+
   const login = async (e) => {
     e.preventDefault();
 
     setLoading(true);
     setError("");
+
+    if (typeof navigator !== "undefined" && navigator.onLine === false && offlineSchool.readComputer()) {
+      const ok = await signInFromComputer();
+      setLoading(false);
+      if (!ok) setError("No internet. On this computer you can sign in offline only after signing in here once while online, with the same password.");
+      return;
+    }
 
     const deadline = Date.now() + LOGIN_RETRY_WINDOW_MS;
     let attempt = 0;
@@ -201,6 +226,9 @@ export default function Login() {
           localStorage.setItem("loginAt", now);
           localStorage.setItem("lastActivityAt", now);
 
+          // Approved offline computer: remember this sign-in so it also works with no internet (staff only).
+          offlineSchool.rememberSignIn({ username, password, user, token }).catch(() => {});
+
           if (user.mustChangePassword) {
             navigate("/force-password-change", { replace: true });
             return;
@@ -236,6 +264,9 @@ export default function Login() {
             setError(err.response?.data?.message || "Login failed. Try again.");
             return;
           }
+
+          // The server can't be reached: an approved offline computer signs staff in from its own copy.
+          if (attempt === 1 && (!err.response || err.response.status >= 502) && (await signInFromComputer())) return;
 
           const remaining = deadline - Date.now();
           if (remaining <= 0) {

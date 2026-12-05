@@ -1,14 +1,18 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarClock, AlertTriangle, CheckCircle2, Save, Plus, Trash2, ArrowUp, ArrowDown, Wand2, Download,
-  Lock, Unlock, Eye, Send, Undo2, Import, X, Info,
+  Lock, Unlock, Eye, Send, Undo2, Redo2, Import, X, Info, Shuffle, Split, RotateCcw,
 } from "lucide-react";
 import API from "../../api";
 import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs } from "../../components/dashboard/DashboardKit";
-import TimetableGrid, { TT_CSS } from "../../components/timetable/TimetableGrid";
-import { DAY_NAMES, slotMap, lessonPeriods, cardLengths, lookups, entityList, tableData, subjectLabel } from "../../utils/timetableView";
+import TimetableGrid, { TT_CSS, PeriodCounts } from "../../components/timetable/TimetableGrid";
+import { DAY_NAMES, slotMap, lessonPeriods, cardLengths, lookups, entityList, tableData, subjectLabel, classNeed } from "../../utils/timetableView";
 import { downloadCsv } from "../../utils/tableExport";
-import { downloadTablesPdf } from "../../utils/pdfExport";
+import { downloadTimetablePdf, downloadMasterPdf, COLOUR_BY } from "../../utils/timetablePdf";
+import {
+  PERIOD_KINDS, BREAK_KINDS, dayFromPeriods, buildDay, fillTeacherCodes, duplicateCodes, nameInitials,
+  lessonRows, replaceRow, rowLessons, rowProblems, newRowKey, nextId, groupIntoRows,
+} from "../../utils/timetableSetup";
 
 /* =========================================================================
    CLASS TIMETABLE GENERATOR  (/timetable, page "Timetable")
@@ -40,6 +44,43 @@ ${TT_CSS}
 .dc-table td.tg-wrap { white-space: normal; min-width: 180px; }
 .tg-in { width: 100%; min-width: 64px; }
 .tg-in-xs { width: 74px; }
+.tg-in-sm { width: 132px; }
+.tg-narrow select#tg-kind { min-width: 140px; }
+.tg-sel-md { min-width: 150px; }
+.tg-lrows { display: flex; flex-direction: column; gap: 10px; }
+.tg-lrow { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--card); }
+.tg-lrow[data-bad="true"] { border-color: color-mix(in srgb, var(--warning) 45%, var(--border)); }
+.tg-lrow-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.tg-lrow-head b { font-size: 13.5px; }
+.tg-lrow-head span { font-size: 12px; color: var(--text-muted); }
+.tg-lgrid { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(220px, 2fr) minmax(220px, 2fr) minmax(170px, 1fr); gap: 10px 14px; align-items: start; }
+.tg-lgrid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px 14px; align-items: end; margin-top: 10px; }
+.tg-lrow .dc-field { margin: 0; }
+.tg-lrow .dc-field-label { font-size: 12px; }
+.tg-assign { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.tg-assign-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px 12px; margin-top: 6px; }
+.tg-assign-item { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.tg-assign-item > span { flex: 0 0 auto; min-width: 64px; color: var(--text); font-weight: 500; }
+.tg-assign-item select { flex: 1; min-width: 0; height: 32px; }
+.tg-rowprob { margin: 8px 0 0; font-size: 12.5px; color: var(--warning); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tg-build { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; align-items: end; }
+.tg-preview { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 12px; }
+.tg-preview span { font-size: 11.5px; padding: 3px 7px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-secondary); background: var(--card); }
+.tg-preview span[data-k="lesson"] { color: var(--text); }
+.tg-preview span[data-k="break"], .tg-preview span[data-k="lunch"], .tg-preview span[data-k="games"] { background: var(--hover); }
+.tg-preview b { font-weight: 600; margin-right: 4px; }
+@media (max-width: 1100px) { .tg-lgrid { grid-template-columns: 1fr 1fr; } }
+.tg-help { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 0 0 14px; }
+.tg-help div { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; background: var(--card); }
+.tg-help b { display: block; color: var(--text); font-size: 13px; margin-bottom: 2px; }
+.tg-teach-none { font-size: 12px; color: var(--text-muted); }
+.tg-joint { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.tg-joint-chip { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); background: var(--warning-tint); color: var(--text); }
+.tg-warn { display: flex; gap: 10px; align-items: flex-start; border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); background: var(--warning-tint); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; font-size: 13px; color: var(--text); line-height: 1.45; }
+.tg-warn > svg { flex: none; margin-top: 2px; color: var(--warning); }
+.tg-warn ul { margin: 4px 0 8px; padding-left: 18px; }
+.tg-warn .tg-picks { margin-top: 2px; }
+.tg-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border: 1px solid var(--border); background: var(--hover); border-radius: 10px; padding: 8px 12px; margin-top: 12px; font-size: 13px; }
 .tg-picks { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .tg-pick { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 4px 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--hover); color: var(--text); }
 .tg-pick button { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; padding: 0 2px; display: inline-flex; }
@@ -66,6 +107,14 @@ ${TT_CSS}
 .tg-uncard[aria-pressed="true"] { border-style: solid; border-color: var(--primary); background: var(--primary-tint); }
 .tg-sel { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--info-tint); color: var(--info); font-size: 13px; }
 .tg-sel b { color: var(--text); }
+.tg-dl { display: flex; gap: 4px 6px; align-items: center; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-secondary); }
+.tg-dl .tg-dl-l { font-weight: 600; color: var(--text); }
+.tg-dl select { width: auto; min-width: 0; height: 32px; margin-right: 4px; }
+.tg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tg-dl .dc-btn.dc-btn-ghost { padding-left: 8px; padding-right: 8px; }
+.tg-dl .tg-dl-l { margin-right: 6px; }
+.tg-dl .tg-dl-g { color: var(--text-muted); font-size: 12.5px; }
+.tg-dl .tg-dl-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
 .tg-stat { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); }
 .tg-stat b { color: var(--text); font-size: 15px; margin-right: 4px; }
 `;
@@ -79,9 +128,9 @@ const newId = (prefix, list) => {
 const WEIGHTS = [["0", "Off"], ["2", "Low"], ["4", "Normal"], ["8", "High"]];
 
 /* Chips of chosen ids + a select to add one more. */
-function ChipPicker({ options, value, onChange, label, placeholder = "Add…" }) {
+function ChipPicker({ options, offer, value, onChange, label, placeholder = "Add…" }) {
   const byId = new Map(options.map((o) => [String(o.id), o]));
-  const rest = options.filter((o) => !value.includes(String(o.id)));
+  const rest = (offer || options).filter((o) => !value.includes(String(o.id)));
   return (
     <div className="tg-picks">
       {value.map((id) => (
@@ -137,8 +186,12 @@ export default function TimetableGenerator() {
   const [generating, setGenerating] = useState(false);
   const [version, setVersion] = useState(null);
   const [view, setView] = useState({ kind: "class", id: "" });
+  const [confirmShuffle, setConfirmShuffle] = useState(false);
   const [selected, setSelected] = useState("");
+  const [colourBy, setColourBy] = useState("auto");
+  const [printing, setPrinting] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dayB, setDayB] = useState(null); // week builder settings while being edited (null = read from the periods)
 
   const dirty = project && JSON.stringify(project) !== savedJson;
   const flash = (m) => { setNotice(m); setError(""); };
@@ -149,15 +202,111 @@ export default function TimetableGenerator() {
       setProject(r.data.project);
       setSavedJson(JSON.stringify(r.data.project));
       setCatalog(r.data.catalog || { classes: [], teachers: [], subjects: [] });
+      past.current = []; future.current = [];
+      const filled = (r.data.filledFromAssignments || []).length;
+      if (filled) flash(`Classes and subjects for ${filled} teacher${filled === 1 ? "" : "s"} were taken from their teaching assignments. Check them on the Teachers tab, then save.`);
     }).catch((e) => fail(e, "Could not load the timetable setup."));
   }, []);
 
   const loadVersions = useCallback(() => API.get("/timetable/versions").then((r) => setVersions(r.data.versions || [])).catch((e) => fail(e, "Could not load the timetables.")), []);
   useEffect(() => { if (tab === "generate" || tab === "timetables") loadVersions(); }, [tab, loadVersions]);
 
-  const up = (patch) => { setNotice(""); setProject((p) => ({ ...p, ...patch })); };
-  const upList = (key, i, patch) => up({ [key]: project[key].map((x, j) => (j === i ? { ...x, ...patch } : x)) });
-  const removeAt = (key, i) => up({ [key]: project[key].filter((_, j) => j !== i) });
+  /* ---- undo / redo: every change to the setup can be taken back (buttons, Ctrl+Z, Ctrl+Y) ----
+     Typing in one field counts as one step; nothing reaches the server until Save. */
+  const past = useRef([]);
+  const future = useRef([]);
+  const lastEdit = useRef({ key: "", at: 0 });
+  const commit = (make, key = "") => {
+    setNotice("");
+    setProject((p) => {
+      const next = typeof make === "function" ? make(p) : make;
+      if (!p || next === p) return next;
+      const now = Date.now();
+      const typing = !!key && key === lastEdit.current.key && now - lastEdit.current.at < 1500;
+      lastEdit.current = { key, at: now };
+      if (!typing && past.current[past.current.length - 1] !== p) past.current = [...past.current.slice(-99), p];
+      future.current = [];
+      return next;
+    });
+  };
+  const undo = () => {
+    if (!past.current.length || !project) return;
+    const prev = past.current[past.current.length - 1];
+    past.current = past.current.slice(0, -1);
+    future.current = [project, ...future.current].slice(0, 100);
+    lastEdit.current = { key: "", at: 0 };
+    setProject(prev); setNotice("Undone.");
+  };
+  const redo = () => {
+    if (!future.current.length || !project) return;
+    const next = future.current[0];
+    future.current = future.current.slice(1);
+    past.current = [...past.current, project].slice(-100);
+    lastEdit.current = { key: "", at: 0 };
+    setProject(next); setNotice("Redone.");
+  };
+  const keys = useRef({});
+  keys.current = { undo, redo, tab };
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = String(e.key || "").toLowerCase();
+      if (k !== "z" && k !== "y") return;
+      if (["generate", "timetables"].includes(keys.current.tab)) return;
+      e.preventDefault();
+      if (k === "y" || e.shiftKey) keys.current.redo(); else keys.current.undo();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const up = (patch, key = "") => commit((p) => ({ ...p, ...patch }), key);
+  const upList = (key, i, patch) => up({ [key]: project[key].map((x, j) => (j === i ? { ...x, ...patch } : x)) }, `${key}:${i}:${Object.keys(patch).join(",")}`);
+  const removed = (what) => flash(`Removed ${what}. Press Undo (Ctrl+Z) to bring it back.`);
+  const removeAt = (key, i, what) => { up({ [key]: project[key].filter((_, j) => j !== i) }); if (what) removed(what); };
+
+  const fillTeachesFromLessons = () => {
+    let changed = 0;
+    const teachers = project.teachers.map((t) => {
+      const mine = project.lessons.filter((l) => (l.teacherIds || []).includes(t.id));
+      const classIds = [...new Set([...(t.classIds || []), ...mine.flatMap((l) => l.classIds || [])])];
+      const subjectIds = [...new Set([...(t.subjectIds || []), ...mine.map((l) => l.subjectId)])];
+      if (classIds.length !== (t.classIds || []).length || subjectIds.length !== (t.subjectIds || []).length) changed++;
+      return { ...t, classIds, subjectIds };
+    });
+    up({ teachers });
+    flash(changed ? `Classes and subjects filled in for ${changed} teacher${changed === 1 ? "" : "s"} from the lessons they already have. Save to keep it.` : "Every teacher already lists the classes and subjects of their lessons.");
+  };
+  /* One joint lesson for several classes -> one lesson per class (same subject, teacher, periods). */
+  const separateLessons = (ids) => {
+    const want = new Set(ids);
+    let made = 0, cleared = 0;
+    const lessons = [];
+    const used = [...project.lessons];
+    const rowKeys = new Set(project.lessons.map((l) => l.row || `L:${l.id}`));
+    for (const l of project.lessons) {
+      if (!want.has(l.id) || (l.classIds || []).length < 2) { lessons.push(l); continue; }
+      if (l.together) cleared++;
+      const row = l.row || nextId("W", rowKeys); // the separate lessons stay one row on the Lessons tab
+      l.classIds.forEach((c, k) => {
+        const id = k === 0 ? l.id : newId("L", used);
+        const copy = { ...l, id, classIds: [c], together: "", combined: false, row, rowTeachers: [...new Set([...(l.rowTeachers || []), ...(l.teacherIds || [])])] };
+        used.push(copy); lessons.push(copy); made++;
+      });
+    }
+    up({ lessons });
+    flash(`${made} separate lessons made, one per class, each with the same periods a week. Check each teacher's periods a week on the Teachers tab, then save.${cleared ? " Their Run together names were cleared." : ""}`);
+  };
+  // joint lessons that look accidental: several classes, no group and no Run together (options across streams are meant to be joint)
+  const jointLessons = project ? project.lessons.filter((l) => (l.classIds || []).length > 1 && !l.group && !l.together && !l.combined) : [];
+  const duplicateTeachers = (() => {
+    if (!project) return [];
+    const m = new Map();
+    for (const t of project.teachers) { const k = String(t.name || "").trim().toLowerCase().replace(/\s+/g, " "); if (!m.has(k)) m.set(k, []); m.get(k).push(t); }
+    return [...m.values()].filter((x) => x.length > 1);
+  })();
+  const nameOf = (list, id) => (list.find((x) => String(x.id) === String(id)) || {}).name || id;
+  const togetherNames = [...new Set(project ? project.lessons.map((l) => l.together).filter(Boolean) : [])].sort();
+  const groupNames = [...new Set(["Group A", "Group B", "Boys", "Girls", ...(project ? project.lessons.map((l) => l.group).filter(Boolean) : [])])];
 
   const save = async () => {
     setSaving(true);
@@ -178,16 +327,19 @@ export default function TimetableGenerator() {
   const classLoad = useMemo(() => {
     if (!project) return [];
     return project.classes.map((c) => {
-      const need = project.lessons.filter((l) => (l.classIds || []).includes(c.id)).reduce((a, l) => a + lessonPeriods(l), 0);
+      const need = classNeed(project.lessons, c.id); // parallel groups and "run together" blocks count once
       return { c, need, avail: weekSlots - (c.unavailable || []).length };
     });
   }, [project, weekSlots]);
 
+  // Subject initials are typed in the Subjects table (data manager); the timetable only reads them.
+  const schoolInitials = useMemo(() => new Map((catalog.subjects || []).map((x) => [String(x.id), x.short || ""])), [catalog]);
+
   const addFromCatalog = (key, items) => {
     const have = new Set(project[key].map((x) => String(x.id)));
     const extra = items.filter((x) => !have.has(String(x.id))).map((x) => (key === "classes" ? { id: x.id, name: x.name, unavailable: [] }
-      : key === "teachers" ? { id: x.id, name: x.name, unavailable: [], maxPerDay: null, maxGapsPerDay: null }
-        : { id: x.id, name: x.name, short: "", difficult: false, doubleOverBreak: false, maxPerDay: null }));
+      : key === "teachers" ? { id: x.id, name: x.name, unavailable: [], maxPerDay: null, maxGapsPerDay: null, classIds: [], subjectIds: [] }
+        : { id: x.id, name: x.name, short: x.short || "", difficult: false, doubleOverBreak: false, maxPerDay: null }));
     up({ [key]: [...project[key], ...extra] });
     flash(extra.length ? `${extra.length} added.` : "Everything is already in the list.");
   };
@@ -202,12 +354,19 @@ export default function TimetableGenerator() {
       let added = 0;
       for (const a of list) {
         ensure("classes", a.classId, a.className, { unavailable: [] });
-        ensure("teachers", a.teacherId, a.teacher, { unavailable: [], maxPerDay: null, maxGapsPerDay: null });
-        ensure("subjects", a.subjectId, a.subject, { short: "", difficult: false, doubleOverBreak: false, maxPerDay: null });
+        ensure("teachers", a.teacherId, a.teacher, { unavailable: [], maxPerDay: null, maxGapsPerDay: null, classIds: [], subjectIds: [] });
+        const tch = next.teachers.find((x) => String(x.id) === a.teacherId);
+        tch.classIds = [...new Set([...(tch.classIds || []), a.classId])];
+        tch.subjectIds = [...new Set([...(tch.subjectIds || []), a.subjectId])];
+        ensure("subjects", a.subjectId, a.subject, { short: schoolInitials.get(String(a.subjectId)) || "", difficult: false, doubleOverBreak: false, maxPerDay: null });
         const exists = next.lessons.some((l) => String(l.subjectId) === a.subjectId && (l.classIds || []).includes(a.classId));
-        if (!exists) { next.lessons.push({ id: newId("L", next.lessons), subjectId: a.subjectId, classIds: [a.classId], teacherIds: [a.teacherId], roomId: null, perWeek: 4, doubles: 0, pattern: "" }); added++; }
+        // one row per subject: every class of it, each with its own teacher
+        if (!exists) { next.lessons.push({ id: newId("L", next.lessons), subjectId: a.subjectId, classIds: [a.classId], teacherIds: [a.teacherId], roomId: null, perWeek: 4, doubles: 0, pattern: "", row: `A${a.subjectId}` }); added++; }
       }
-      setProject(next);
+      const pools = new Map();
+      next.lessons.forEach((l) => { if (l.row) pools.set(l.row, [...new Set([...(pools.get(l.row) || []), ...(l.teacherIds || [])])]); });
+      next.lessons = next.lessons.map((l) => (l.row && l.row.startsWith("A") ? { ...l, rowTeachers: pools.get(l.row) } : l));
+      commit(next);
       flash(`${added} lesson${added === 1 ? "" : "s"} added from teaching assignments, at 4 periods a week. Set the real periods and doubles, then save.`);
     } catch (e) { fail(e, "Could not load the teaching assignments."); }
   };
@@ -253,27 +412,72 @@ export default function TimetableGenerator() {
   const placedSel = version?.result?.placements.find((p) => p.cardId === selected);
   const selCard = selected && L && version ? lookups(version.project).cards.get(selected) : null;
 
-  const exportView = async (fmt) => {
-    const list = entityList(version.project, view.kind);
-    const ent = list.find((x) => x.id === view.id);
+  /* Downloads. CSV = the plain grid; PDFs = the printed colour timetables (utils/timetablePdf). */
+  const exportCsv = async () => {
+    const ent = entityList(version.project, view.kind).find((x) => x.id === view.id);
     const { head, body } = tableData(version.project, version.result.placements, view.kind, view.id);
-    const title = `Timetable: ${ent ? ent.name : ""}`;
-    if (fmt === "csv") await downloadCsv({ title, subtitle: version.name, head, body });
-    else await downloadTablesPdf({ title, subtitle: version.name, sections: [{ head, body }], orientation: "landscape" });
+    await downloadCsv({ title: `Timetable: ${ent ? ent.name : ""}`, subtitle: version.name, head, body });
   };
-  const exportAll = async (kind) => {
-    const list = entityList(version.project, kind);
-    const sections = list.map((e) => ({ heading: e.name, ...tableData(version.project, version.result.placements, kind, e.id) }));
-    await downloadTablesPdf({ title: `Timetables by ${kind}`, subtitle: version.name, sections, orientation: "landscape" });
+  const printPdf = async (what) => {
+    setPrinting(what);
+    try {
+      const base = { project: version.project, placements: version.result.placements, versionName: version.name, colourBy };
+      if (what === "view" && view.kind === "department") {
+        const dep = entityList(version.project, "department").find((x) => x.id === view.id);
+        await downloadMasterPdf({ ...base, department: { id: view.id, name: dep ? dep.name : "Department" } });
+      } else if (what === "view") await downloadTimetablePdf({ ...base, sheets: [{ kind: view.kind, id: view.id }] });
+      else if (what.startsWith("all-")) {
+        const kind = what.slice(4);
+        await downloadTimetablePdf({ ...base, sheets: entityList(version.project, kind).map((e) => ({ kind, id: e.id })) });
+      } else await downloadMasterPdf({ ...base, rows: what.slice(7) }); // "master-class" | "master-teacher" | "master-room"
+    } catch (e) { fail(e, "Could not create the PDF."); }
+    setPrinting("");
+  };
+
+  /* Reshuffle: the same lessons, new places (locked cards stay). One step back with undo. */
+  const reshuffle = async (undo = false) => {
+    setConfirmShuffle(false);
+    const r = await act(() => API.post(`/timetable/versions/${version.id}/reshuffle`, undo ? { undo: true } : {}),
+      (res) => (undo ? "Back to the arrangement before the reshuffle." : `Reshuffled: ${res.data.stats?.placed ?? ""} of ${res.data.stats?.cards ?? ""} cards placed in new periods${res.data.locked ? `; ${res.data.locked} locked card${res.data.locked === 1 ? "" : "s"} kept in place` : ""}${res.data.unplaced ? `; ${res.data.unplaced} left over` : ""}.`));
+    if (r) { setSelected(""); await openVersion(version.id); }
   };
 
   if (!project) {
     return <Screen><style>{CSS}</style><PageHeader title="Class timetable" Icon={CalendarClock} />{error ? <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div> : <Panel><Skeleton h={200} /></Panel>}</Screen>;
   }
 
+  /* ---- week builder ---- */
+  const dayNow = dayB || dayFromPeriods(project.periods);
+  const dayBuilt = buildDay(dayNow);
+  const applyDay = () => {
+    if (dayBuilt.error) return;
+    up({ periods: dayBuilt.periods });
+    setDayB(null);
+    flash(`Periods built: ${dayBuilt.periods.filter((p) => p.kind === "lesson").length} lessons a day, ${dayBuilt.periods[0].start} to ${dayBuilt.ends}. Press Undo to go back, or Save setup to keep them.`);
+  };
+
+  /* ---- Lessons rows: one subject for one or more classes ---- */
+  const rows = lessonRows(project.lessons);
+  const setRow = (row, change, key = "") => {
+    const st = { key: row.key, first: row.first, members: row.members, together: row.together, classIds: row.classIds, pool: row.pool, assigned: new Map(row.assigned), ...change };
+    commit((p) => ({ ...p, lessons: replaceRow(p.lessons, row.key, rowLessons(st, p.lessons, p.teachers)) }), key ? `row:${row.key}:${key}` : "");
+  };
+  const rowField = (row, patch, key) => setRow(row, { first: { ...row.first, ...patch } }, key);
+  const addRow = () => commit((p) => ({
+    ...p,
+    lessons: [...p.lessons, { id: newId("L", p.lessons), subjectId: p.subjects[0].id, classIds: [], teacherIds: [], roomId: null, perWeek: 4, doubles: 0, pattern: "", group: "", together: "", row: newRowKey(p.lessons), rowTeachers: [], combined: false }],
+  }));
+  const removeRow = (row) => {
+    commit((p) => ({ ...p, lessons: p.lessons.filter((l) => (l.row || `L:${l.id}`) !== row.key) }));
+    removed(`the ${nameOf(project.subjects, row.first.subjectId)} row`);
+  };
+  const subjectTeachers = (sid) => project.teachers.filter((t) => !(t.subjectIds || []).length || (t.subjectIds || []).includes(String(sid)));
+  const codeDupes = duplicateCodes(project.teachers);
+  const canGroup = rows.length - lessonRows(groupIntoRows(project.lessons).lessons).length;
+
   const TABS = [
     { key: "week", label: "Week" }, { key: "classes", label: `Classes & rooms (${project.classes.length})` }, { key: "teachers", label: `Teachers (${project.teachers.length})` },
-    { key: "subjects", label: `Subjects (${project.subjects.length})` }, { key: "lessons", label: `Lessons (${project.lessons.length})` }, { key: "generate", label: "Generate" }, { key: "timetables", label: "Timetables" },
+    { key: "subjects", label: `Subjects (${project.subjects.length})` }, { key: "lessons", label: `Lessons (${rows.length})` }, { key: "generate", label: "Generate" }, { key: "timetables", label: "Timetables" },
   ];
   const setupTab = !["generate", "timetables"].includes(tab);
 
@@ -284,7 +488,13 @@ export default function TimetableGenerator() {
         title="Class timetable"
         desc="Describe the week, classes, teachers and lessons; the generator places every lesson without clashes. Edit by hand, then publish to teachers and students."
         Icon={CalendarClock}
-        actions={setupTab ? <Button variant="primary" Icon={Save} loading={saving} disabled={!dirty || saving} onClick={save}>{dirty ? "Save setup" : "Saved"}</Button> : null}
+        actions={setupTab ? (
+          <div className="tg-picks">
+            <Button variant="ghost" Icon={Undo2} disabled={!past.current.length} onClick={undo} title="Undo the last change (Ctrl+Z)">Undo</Button>
+            <Button variant="ghost" Icon={Redo2} disabled={!future.current.length} onClick={redo} title="Redo (Ctrl+Y)">Redo</Button>
+            <Button variant="primary" Icon={Save} loading={saving} disabled={!dirty || saving} onClick={save}>{dirty ? "Save setup" : "Saved"}</Button>
+          </div>
+        ) : null}
       />
       {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
       {notice && <div className="tg-ok" role="status" style={{ marginBottom: 12 }}><CheckCircle2 size={15} />{notice}</div>}
@@ -303,7 +513,54 @@ export default function TimetableGenerator() {
             </div>
             <p className="tg-note">Changing the days or periods clears availability marks that no longer exist when you save.</p>
           </Panel>
-          <Panel title="Periods of the day" desc={`${S} lesson periods a day, ${weekSlots} a week. Breaks and lunch separate them; a double lesson never runs across lunch, and across a break only if the subject allows it.`}>
+          <Panel title="Build the day" desc="Set when lessons start, how long a lesson is, how many lessons a day, and the breaks, lunch and games. The periods and their times are worked out for you; adjust any of them by hand below."
+            actions={<Button variant="primary" Icon={Wand2} disabled={!!dayBuilt.error} onClick={applyDay}>Use these periods</Button>}>
+            <div className="tg-build">
+              <label className="dc-field" htmlFor="tg-b-start"><span className="dc-field-label">First lesson starts</span><input id="tg-b-start" type="time" className="dc-input" value={dayNow.start} onChange={(e) => setDayB({ ...dayNow, start: e.target.value })} /></label>
+              <label className="dc-field" htmlFor="tg-b-len"><span className="dc-field-label">Lesson length (minutes)</span><input id="tg-b-len" type="number" min="10" max="180" className="dc-input" value={dayNow.length} onChange={(e) => setDayB({ ...dayNow, length: e.target.value })} /></label>
+              <label className="dc-field" htmlFor="tg-b-n"><span className="dc-field-label">Lessons a day</span><input id="tg-b-n" type="number" min="1" max="16" className="dc-input" value={dayNow.lessons} onChange={(e) => setDayB({ ...dayNow, lessons: e.target.value })} /></label>
+            </div>
+            <div className="tg-tablewrap" style={{ marginTop: 12 }}>
+              <table className="dc-table" data-no-export aria-label="Breaks, lunch and games">
+                <thead><tr><th>Name</th><th>Type</th><th>Comes</th><th>Minutes</th><th /></tr></thead>
+                <tbody>
+                  {dayNow.breaks.length === 0 && <tr><td colSpan={5} className="tg-note">No breaks. Add a break, lunch or games below.</td></tr>}
+                  {dayNow.breaks.map((x, i) => {
+                    const setX = (patch) => setDayB({ ...dayNow, breaks: dayNow.breaks.map((y, j) => (j === i ? { ...y, ...patch } : y)) });
+                    const n = Math.max(1, Math.min(16, Math.round(Number(dayNow.lessons)) || 1));
+                    return (
+                      <tr key={i}>
+                        <td><input className="dc-cell-input tg-in" maxLength={20} aria-label={`Name of break ${i + 1}`} value={x.name} onChange={(e) => setX({ name: e.target.value })} /></td>
+                        <td><select className="dc-select" aria-label={`Type of ${x.name || "break"}`} value={x.kind} onChange={(e) => setX({ kind: e.target.value })}>{BREAK_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></td>
+                        <td><select className="dc-select" aria-label={`When ${x.name || "the break"} comes`} value={String(x.after)} onChange={(e) => setX({ after: Number(e.target.value) })}>
+                          <option value="0">Before lesson 1</option>
+                          {Array.from({ length: n }, (_, k) => <option key={k + 1} value={String(k + 1)}>After lesson {k + 1}</option>)}
+                          {Number(x.after) > n && <option value={String(x.after)}>After lesson {x.after} (no such lesson)</option>}
+                        </select></td>
+                        <td><input className="dc-cell-input tg-in-xs" type="number" min="5" max="240" aria-label={`Minutes of ${x.name || "the break"}`} value={x.minutes} onChange={(e) => setX({ minutes: e.target.value })} /></td>
+                        <td><Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove ${x.name || "break"}`} onClick={() => setDayB({ ...dayNow, breaks: dayNow.breaks.filter((_, j) => j !== i) })} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="tg-picks" style={{ marginTop: 10 }}>
+              {[["break", "Break", 2, 20], ["lunch", "Lunch", 6, 60], ["games", "Games", 99, 60]].map(([k, name, after, minutes]) => (
+                <Button key={k} size="sm" variant="ghost" Icon={Plus} disabled={dayNow.breaks.length >= 6} onClick={() => setDayB({ ...dayNow, breaks: [...dayNow.breaks, { name, kind: k, after: Math.min(after, Math.max(1, Math.round(Number(dayNow.lessons)) || 1)), minutes }] })}>Add {name.toLowerCase()}</Button>
+              ))}
+              {dayB && <Button size="sm" variant="ghost" Icon={RotateCcw} onClick={() => setDayB(null)}>Discard these changes</Button>}
+            </div>
+            {dayBuilt.error
+              ? <p className="tg-rowprob"><AlertTriangle size={14} />{dayBuilt.error}</p>
+              : (
+                <div className="tg-preview" aria-label="Preview of the day">
+                  {dayBuilt.periods.map((p, i) => <span key={i} data-k={p.kind}><b>{p.label}</b>{p.start}–{p.end}</span>)}
+                  <span>Day ends {dayBuilt.ends}</span>
+                </div>
+              )}
+          </Panel>
+          <Panel title="Periods of the day" desc={`${S} lesson periods a day, ${weekSlots} a week. Built above, or edit them here. Breaks, lunch and games separate the lessons; a double lesson never runs across lunch or games, and across a break only if the subject allows it.`}>
             <div className="tg-tablewrap">
               <table className="dc-table" data-no-export aria-label="Periods of the day">
                 <thead><tr><th>Label</th><th>Starts</th><th>Ends</th><th>Type</th><th /></tr></thead>
@@ -315,14 +572,14 @@ export default function TimetableGenerator() {
                       <td><input className="dc-cell-input tg-in" type="time" aria-label={`End of ${p.label}`} value={p.end} onChange={(e) => upList("periods", i, { end: e.target.value })} /></td>
                       <td>
                         <select className="dc-select" aria-label={`Type of ${p.label}`} value={p.kind} onChange={(e) => upList("periods", i, { kind: e.target.value })}>
-                          <option value="lesson">Lesson</option><option value="break">Break</option><option value="lunch">Lunch</option>
+                          {PERIOD_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                         </select>
                       </td>
                       <td>
                         <div className="tg-picks">
                           <Button size="sm" variant="ghost" Icon={ArrowUp} aria-label="Move up" disabled={i === 0} onClick={() => { const a = [...project.periods]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; up({ periods: a }); }} />
                           <Button size="sm" variant="ghost" Icon={ArrowDown} aria-label="Move down" disabled={i === project.periods.length - 1} onClick={() => { const a = [...project.periods]; [a[i + 1], a[i]] = [a[i], a[i + 1]]; up({ periods: a }); }} />
-                          <Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove ${p.label}`} onClick={() => removeAt("periods", i)} />
+                          <Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove ${p.label}`} onClick={() => removeAt("periods", i, `period ${p.label}`)} />
                         </div>
                       </td>
                     </tr>
@@ -337,10 +594,10 @@ export default function TimetableGenerator() {
           </Panel>
           <Panel title="Priorities" desc="How hard the generator tries to keep these. Clashes are never allowed whatever you choose.">
             <div className="tg-row">
-              {[["classGapWeight", "No free periods in the middle of a class's day"], ["teacherGapWeight", "Few gaps in teachers' days"], ["spreadWeight", "A subject spread over the week"], ["difficultWeight", "Difficult subjects early"]].map(([k, label]) => (
+              {[["daySpreadWeight", "Lessons spread through the day"], ["classGapWeight", "No free periods in the middle of a class's day"], ["teacherGapWeight", "Few gaps in teachers' days"], ["spreadWeight", "A subject spread over the week"], ["difficultWeight", "Difficult subjects early"]].map(([k, label]) => (
                 <label key={k} className="dc-field" htmlFor={`tg-${k}`}>
                   <span className="dc-field-label">{label}</span>
-                  <select id={`tg-${k}`} className="dc-select" value={String(project.options?.[k] ?? ({ classGapWeight: 6, teacherGapWeight: 3, spreadWeight: 3, difficultWeight: 2 })[k])} onChange={(e) => up({ options: { ...(project.options || {}), [k]: Number(e.target.value) } })}>
+                  <select id={`tg-${k}`} className="dc-select" value={String(project.options?.[k] ?? ({ daySpreadWeight: 4, classGapWeight: 6, teacherGapWeight: 3, spreadWeight: 3, difficultWeight: 2 })[k])} onChange={(e) => up({ options: { ...(project.options || {}), [k]: Number(e.target.value) } })}>
                     {WEIGHTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     {!WEIGHTS.some(([v]) => v === String(project.options?.[k] ?? "")) && project.options?.[k] != null && <option value={String(project.options[k])}>Custom ({project.options[k]})</option>}
                   </select>
@@ -376,7 +633,7 @@ export default function TimetableGenerator() {
                             <td>{(c.unavailable || []).length || "None"}</td>
                             <td><div className="tg-picks">
                               <Button size="sm" variant="ghost" onClick={() => setOpenAvail(openAvail === `c${c.id}` ? "" : `c${c.id}`)}>{openAvail === `c${c.id}` ? "Close" : "Availability"}</Button>
-                              <Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove ${c.name}`} onClick={() => up({ classes: project.classes.filter((_, j) => j !== i), lessons: project.lessons.map((l) => ({ ...l, classIds: (l.classIds || []).filter((x) => x !== c.id) })).filter((l) => l.classIds.length) })} />
+                              <Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove ${c.name}`} onClick={() => { up({ classes: project.classes.filter((_, j) => j !== i), teachers: project.teachers.map((t) => ({ ...t, classIds: (t.classIds || []).filter((x) => x !== c.id) })), lessons: project.lessons.map((l) => ({ ...l, classIds: (l.classIds || []).filter((x) => x !== c.id) })).filter((l) => l.classIds.length) }); removed(c.name || "the class"); }} />
                             </div></td>
                           </tr>
                           {openAvail === `c${c.id}` && <tr><td colSpan={4}><Availability project={project} who={c.name} value={c.unavailable} onChange={(v) => upList("classes", i, { unavailable: v })} /><p className="tg-note">Red = not available.</p></td></tr>}
@@ -399,7 +656,7 @@ export default function TimetableGenerator() {
                   <tr key={r.id}>
                     <td><input className="dc-cell-input tg-in" aria-label="Room name" placeholder="e.g. Chemistry lab" value={r.name} onChange={(e) => upList("rooms", i, { name: e.target.value })} /></td>
                     <td><input className="dc-cell-input tg-in-xs" type="number" min="1" aria-label="Seats" value={r.capacity ?? ""} onChange={(e) => upList("rooms", i, { capacity: e.target.value === "" ? null : Number(e.target.value) })} /></td>
-                    <td><Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove ${r.name}`} onClick={() => up({ rooms: project.rooms.filter((_, j) => j !== i), lessons: project.lessons.map((l) => (l.roomId === r.id ? { ...l, roomId: null } : l)) })} /></td>
+                    <td><Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove ${r.name}`} onClick={() => { up({ rooms: project.rooms.filter((_, j) => j !== i), lessons: project.lessons.map((l) => (l.roomId === r.id ? { ...l, roomId: null } : l)) }); removed(r.name || "the room"); }} /></td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -409,11 +666,17 @@ export default function TimetableGenerator() {
       )}
 
       {tab === "teachers" && (
-        <Panel title="Teachers" desc="Periods a teacher cannot teach (part-time days, duties), the most periods a day, and gaps allowed a day." actions={<Button Icon={Plus} onClick={() => addFromCatalog("teachers", catalog.teachers)}>Add all teachers</Button>}>
+        <Panel title="Teachers" desc="A short code for each teacher (a staff number or initials) shows on the timetable cards instead of the long name. Also the classes and subjects each teacher teaches, periods they cannot teach, the most periods a day, and gaps allowed a day." actions={<div className="tg-picks"><select className="dc-select tg-pick-add" aria-label="Fill empty teacher codes" value="" disabled={!project.teachers.length} onChange={(e) => { if (!e.target.value) return; const how = e.target.value; const before = project.teachers.filter((t) => String(t.code || "").trim()).length; up({ teachers: fillTeacherCodes(project.teachers, how) }); flash(`${project.teachers.length - before} code${project.teachers.length - before === 1 ? "" : "s"} filled ${how === "numbers" ? "with numbers" : "with initials"}. Change any of them, then save.`); }}><option value="">Fill empty codes…</option><option value="initials">With initials (OJ)</option><option value="numbers">With numbers (1, 2, 3)</option></select><Button onClick={fillTeachesFromLessons} disabled={!project.lessons.length}>Fill classes from lessons</Button><Button Icon={Plus} onClick={() => addFromCatalog("teachers", catalog.teachers)}>Add all teachers</Button></div>}>
+          {duplicateTeachers.length > 0 && (
+            <div className="tg-warn" role="alert"><AlertTriangle size={16} /><div>
+              <b>The same name is listed more than once.</b> The generator treats each entry as a different person, so it can put that teacher in two classes at the same time. Keep one entry, move its lessons to it, and remove the other.
+              <ul>{duplicateTeachers.map((list) => <li key={list[0].id}>{list[0].name}: {list.length} entries ({list.map((t) => { const n = project.lessons.filter((l) => (l.teacherIds || []).includes(t.id)).length; return `${n} lesson${n === 1 ? "" : "s"}`; }).join(", ")})</li>)}</ul>
+            </div></div>
+          )}
           {project.teachers.length === 0 ? <EmptyState Icon={CalendarClock} title="No teachers yet" hint="Add teachers here or import lessons from teaching assignments." /> : (
             <div className="tg-tablewrap">
               <table className="dc-table" data-no-export aria-label="Teachers in the timetable">
-                <thead><tr><th>Teacher</th><th>Periods a week</th><th>Most a day</th><th>Gaps a day</th><th>Not available</th><th /></tr></thead>
+                <thead><tr><th>Teacher</th><th>Code</th><th>Teaches classes</th><th>Subjects</th><th>Periods a week</th><th>Most a day</th><th>Gaps a day</th><th>Not available</th><th /></tr></thead>
                 <tbody>
                   {project.teachers.map((t, i) => {
                     const load = project.lessons.filter((l) => (l.teacherIds || []).includes(t.id)).reduce((a, l) => a + lessonPeriods(l), 0);
@@ -421,16 +684,25 @@ export default function TimetableGenerator() {
                       <React.Fragment key={t.id}>
                         <tr>
                           <td>{t.name}</td>
+                          <td><input className="dc-cell-input tg-in-xs" maxLength={12} aria-label={`Code for ${t.name}`} placeholder={nameInitials(t.name)} value={t.code || ""} onChange={(e) => upList("teachers", i, { code: e.target.value.replace(/\s+/g, "") })} />{codeDupes.includes(String(t.code || "").toUpperCase()) && <span className="tg-note" style={{ color: "var(--destructive)", display: "block", margin: "2px 0 0" }}>used twice</span>}</td>
+                          <td className="tg-wrap">
+                            <ChipPicker label={`Add a class ${t.name} teaches`} placeholder="Add class…" options={project.classes} value={t.classIds || []} onChange={(v) => upList("teachers", i, { classIds: v })} />
+                            {!(t.classIds || []).length && <span className="tg-teach-none">Not set: offered for every class</span>}
+                          </td>
+                          <td className="tg-wrap">
+                            <ChipPicker label={`Add a subject ${t.name} teaches`} placeholder="Add subject…" options={project.subjects} value={t.subjectIds || []} onChange={(v) => upList("teachers", i, { subjectIds: v })} />
+                            {!(t.subjectIds || []).length && <span className="tg-teach-none">Any subject</span>}
+                          </td>
                           <td>{load}</td>
                           <td><input className="dc-cell-input tg-in-xs" type="number" min="1" max={S} aria-label={`Most periods a day for ${t.name}`} placeholder="Any" value={t.maxPerDay ?? ""} onChange={(e) => upList("teachers", i, { maxPerDay: e.target.value === "" ? null : Number(e.target.value) })} /></td>
                           <td><input className="dc-cell-input tg-in-xs" type="number" min="0" max={S} aria-label={`Gaps a day for ${t.name}`} placeholder="1" value={t.maxGapsPerDay ?? ""} onChange={(e) => upList("teachers", i, { maxGapsPerDay: e.target.value === "" ? null : Number(e.target.value) })} /></td>
                           <td>{(t.unavailable || []).length || "None"}</td>
                           <td><div className="tg-picks">
                             <Button size="sm" variant="ghost" onClick={() => setOpenAvail(openAvail === `t${t.id}` ? "" : `t${t.id}`)}>{openAvail === `t${t.id}` ? "Close" : "Availability"}</Button>
-                            <Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove ${t.name}`} onClick={() => up({ teachers: project.teachers.filter((_, j) => j !== i), lessons: project.lessons.map((l) => ({ ...l, teacherIds: (l.teacherIds || []).filter((x) => x !== t.id) })) })} />
+                            <Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove ${t.name}`} onClick={() => { up({ teachers: project.teachers.filter((_, j) => j !== i), lessons: project.lessons.map((l) => ({ ...l, teacherIds: (l.teacherIds || []).filter((x) => x !== t.id), rowTeachers: (l.rowTeachers || []).filter((x) => x !== t.id) })) }); removed(t.name); }} />
                           </div></td>
                         </tr>
-                        {openAvail === `t${t.id}` && <tr><td colSpan={6}><Availability project={project} who={t.name} value={t.unavailable} onChange={(v) => upList("teachers", i, { unavailable: v })} /><p className="tg-note">Red = cannot teach.</p></td></tr>}
+                        {openAvail === `t${t.id}` && <tr><td colSpan={9}><Availability project={project} who={t.name} value={t.unavailable} onChange={(v) => upList("teachers", i, { unavailable: v })} /><p className="tg-note">Red = cannot teach.</p></td></tr>}
                       </React.Fragment>
                     );
                   })}
@@ -442,19 +714,41 @@ export default function TimetableGenerator() {
       )}
 
       {tab === "subjects" && (
-        <Panel title="Subjects" desc="Short names show on the grid. Difficult subjects go early in the day. A subject is at most once a day per class unless you allow more." actions={<Button Icon={Plus} onClick={() => addFromCatalog("subjects", catalog.subjects)}>Add all subjects</Button>}>
+        <Panel title="Subjects" desc="Initials (MAT, ENG, CHEM) show on the timetable cards and PDFs. They are typed in the Subjects table (Dashboard, data manager, Subjects, Initials column) and only the timetable uses them; a subject without initials shows its full name. Difficult subjects go early in the day. A subject is at most once a day per class unless you allow more."
+          actions={<div className="tg-picks"><Button Icon={Plus} onClick={() => addFromCatalog("subjects", catalog.subjects)}>Add all subjects</Button></div>}>
           {project.subjects.length === 0 ? <EmptyState Icon={CalendarClock} title="No subjects yet" hint="Add subjects here or import lessons from teaching assignments." /> : (
             <div className="tg-tablewrap">
               <table className="dc-table" data-no-export aria-label="Subjects in the timetable">
-                <thead><tr><th>Subject</th><th>Short</th><th>Difficult</th><th>Double over a break</th><th>Times a day</th><th /></tr></thead>
+                <thead><tr><th>Subject</th><th>Initials</th><th>Difficult</th><th>Double over a break</th><th>Times a day</th><th /></tr></thead>
                 <tbody>{project.subjects.map((s, i) => (
                   <tr key={s.id}>
                     <td>{s.name}</td>
-                    <td><input className="dc-cell-input tg-in-xs" maxLength={8} aria-label={`Short name for ${s.name}`} placeholder={s.name.slice(0, 4)} value={s.short || ""} onChange={(e) => upList("subjects", i, { short: e.target.value })} /></td>
+                    <td>{schoolInitials.has(String(s.id))
+                      ? (s.short ? <span className="dc-num" style={{ fontWeight: 600 }}>{s.short}</span> : <span className="dc-muted">Not set</span>)
+                      : <input className="dc-cell-input tg-in-xs" maxLength={8} aria-label={`Initials for ${s.name}`} value={s.short || ""} onChange={(e) => upList("subjects", i, { short: e.target.value })} />}</td>
                     <td><input type="checkbox" aria-label={`${s.name} is difficult`} checked={!!s.difficult} onChange={(e) => upList("subjects", i, { difficult: e.target.checked })} /></td>
                     <td><input type="checkbox" aria-label={`${s.name} doubles may run over a break`} checked={!!s.doubleOverBreak} onChange={(e) => upList("subjects", i, { doubleOverBreak: e.target.checked })} /></td>
                     <td><input className="dc-cell-input tg-in-xs" type="number" min="1" max="4" aria-label={`Times a day for ${s.name}`} placeholder="1" value={s.maxPerDay ?? ""} onChange={(e) => upList("subjects", i, { maxPerDay: e.target.value === "" ? null : Number(e.target.value) })} /></td>
-                    <td><Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove ${s.name}`} onClick={() => up({ subjects: project.subjects.filter((_, j) => j !== i), lessons: project.lessons.filter((l) => l.subjectId !== s.id) })} /></td>
+                    <td><Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove ${s.name}`} onClick={() => { up({ subjects: project.subjects.filter((_, j) => j !== i), teachers: project.teachers.map((t) => ({ ...t, subjectIds: (t.subjectIds || []).filter((x) => x !== s.id) })), departments: (project.departments || []).map((d) => ({ ...d, subjectIds: (d.subjectIds || []).filter((x) => x !== s.id) })), lessons: project.lessons.filter((l) => l.subjectId !== s.id) }); removed(s.name); }} /></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      )}
+      {tab === "subjects" && (
+        <Panel title="Departments" desc="Group subjects into departments (for example Sciences: Biology, Chemistry, Physics) to view and print a department timetable showing where each of its teachers is. Every subject can also be viewed on its own without this."
+          actions={<Button Icon={Plus} disabled={!project.subjects.length} onClick={() => up({ departments: [...(project.departments || []), { id: newId("D", project.departments || []), name: "", subjectIds: [] }] })}>Add department</Button>}>
+          {!(project.departments || []).length ? <p className="tg-note" style={{ margin: 0 }}>No departments yet. A timetable can still be viewed by subject.</p> : (
+            <div className="tg-tablewrap">
+              <table className="dc-table" data-no-export aria-label="Departments">
+                <thead><tr><th>Department</th><th>Subjects</th><th /></tr></thead>
+                <tbody>{project.departments.map((d, i) => (
+                  <tr key={d.id}>
+                    <td><input className="dc-cell-input" maxLength={80} aria-label="Department name" placeholder="Sciences" value={d.name} onChange={(e) => upList("departments", i, { name: e.target.value })} /></td>
+                    <td className="tg-wrap"><ChipPicker label={`Add a subject to ${d.name || "the department"}`} placeholder="Add subject…" options={project.subjects} value={d.subjectIds || []} onChange={(v) => upList("departments", i, { subjectIds: v })} /></td>
+                    <td><Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove ${d.name || "department"}`} onClick={() => removeAt("departments", i, d.name || "the department")} /></td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -464,27 +758,102 @@ export default function TimetableGenerator() {
       )}
 
       {tab === "lessons" && (
-        <Panel title="Lessons" desc="One row per subject taught to a class (or joint classes): who teaches, periods a week, and how many of them are double lessons. A pattern such as 2111 (one double and three singles) overrides the two numbers." actions={<div className="tg-picks"><Button Icon={Import} onClick={importAssignments}>Import teaching assignments</Button><Button Icon={Plus} variant="primary" disabled={!project.subjects.length || !project.classes.length} onClick={() => up({ lessons: [...project.lessons, { id: newId("L", project.lessons), subjectId: project.subjects[0].id, classIds: [project.classes[0].id], teacherIds: [], roomId: null, perWeek: 4, doubles: 0, pattern: "" }] })}>Add lesson</Button></div>}>
-          {project.lessons.length === 0 ? <EmptyState Icon={CalendarClock} title="No lessons yet" hint={project.subjects.length && project.classes.length ? "Add lessons, or import them from teaching assignments." : "Add classes and subjects first, or import teaching assignments."} /> : (
-            <div className="tg-tablewrap">
-              <table className="dc-table" data-no-export aria-label="Lessons">
-                <thead><tr><th>Subject</th><th>Class(es)</th><th>Teacher(s)</th><th>Room</th><th>Periods / week</th><th>Doubles</th><th>Pattern</th><th /></tr></thead>
-                <tbody>{project.lessons.map((l, i) => {
-                  const okLen = !!cardLengths(l);
-                  return (
-                    <tr key={l.id}>
-                      <td><select className="dc-select" aria-label="Subject" value={l.subjectId} onChange={(e) => upList("lessons", i, { subjectId: e.target.value })}>{project.subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></td>
-                      <td className="tg-wrap"><ChipPicker label="Add a class" options={project.classes} value={l.classIds || []} onChange={(v) => upList("lessons", i, { classIds: v })} /></td>
-                      <td className="tg-wrap"><ChipPicker label="Add a teacher" options={project.teachers} value={l.teacherIds || []} onChange={(v) => upList("lessons", i, { teacherIds: v })} /></td>
-                      <td><select className="dc-select" aria-label="Room" value={l.roomId || ""} onChange={(e) => upList("lessons", i, { roomId: e.target.value || null })}><option value="">Class room</option>{project.rooms.map((r) => <option key={r.id} value={r.id}>{r.name || r.id}</option>)}</select></td>
-                      <td><input className="dc-cell-input tg-in-xs" type="number" min="1" max="40" aria-label="Periods a week" disabled={!!l.pattern} value={l.pattern ? lessonPeriods(l) : l.perWeek} onChange={(e) => upList("lessons", i, { perWeek: Number(e.target.value) })} /></td>
-                      <td><input className="dc-cell-input tg-in-xs" type="number" min="0" max="20" aria-label="Double lessons a week" disabled={!!l.pattern} value={l.pattern ? (cardLengths(l) || []).filter((n) => n === 2).length : l.doubles} onChange={(e) => upList("lessons", i, { doubles: Number(e.target.value) })} /></td>
-                      <td><input className="dc-cell-input tg-in-xs" aria-label="Lesson pattern" placeholder="2111" value={l.pattern || ""} onChange={(e) => upList("lessons", i, { pattern: e.target.value.replace(/[^1-4]/g, "").slice(0, 20) })} />{!okLen && <span className="tg-note" style={{ color: "var(--destructive)" }}> check</span>}</td>
-                      <td><Button size="sm" variant="ghost" Icon={Trash2} aria-label="Remove lesson" onClick={() => removeAt("lessons", i)} /></td>
-                    </tr>
-                  );
-                })}</tbody>
-              </table>
+        <Panel title="Lessons" desc="One row per subject: choose the subject, the classes and the teachers, then who teaches which class. Then the periods a week and how many of them are double lessons. A pattern such as 2111 (one double and three singles) overrides the two numbers; leave it empty for none."
+          actions={<div className="tg-picks">{canGroup > 0 && <Button onClick={() => { const g = groupIntoRows(project.lessons); up({ lessons: g.lessons }); flash(`${g.rows} subject row${g.rows === 1 ? "" : "s"} made from lessons of one class each. Nothing about the lessons changed; press Undo to go back.`); }}>Group into subject rows</Button>}<Button Icon={Import} onClick={importAssignments}>Import teaching assignments</Button><Button Icon={Plus} variant="primary" disabled={!project.subjects.length || !project.classes.length} onClick={addRow}>Add subject row</Button></div>}>
+          <div className="tg-help">
+            <div><b>Several classes, own lessons</b>Choose the classes and the teachers, then who teaches which class. Taught separately: each class gets its own lessons, so a teacher is never in two classes at once.</div>
+            <div><b>Combined classes</b>Taught together: one lesson for all the classes chosen, at the same time, for example PE for Form 1W and Form 1E.</div>
+            <div><b>Split a class, options</b>One row per part with a Group (Group A / B, Boys / Girls, History / Geography) and the same Run together name, so the parts are taught at the same time.</div>
+          </div>
+          {jointLessons.length > 0 && (
+            <div className="tg-warn" role="alert"><AlertTriangle size={16} /><div>
+              <b>{jointLessons.length} joint lesson{jointLessons.length === 1 ? "" : "s"}: several classes on one lesson are taught together, at the same time.</b> That is right for a combined class (for example PE for two streams). If each class has its own lessons with the teacher, separate them, or the teacher will be in all those classes at once.
+              <ul>{jointLessons.slice(0, 8).map((l) => <li key={l.id}>{nameOf(project.subjects, l.subjectId)}: {(l.classIds || []).map((c) => nameOf(project.classes, c)).join(", ")}{(l.teacherIds || []).length ? ` · ${(l.teacherIds || []).map((t) => nameOf(project.teachers, t)).join(", ")}` : ""}</li>)}{jointLessons.length > 8 && <li>and {jointLessons.length - 8} more</li>}</ul>
+              <div className="tg-picks"><Button size="sm" Icon={Split} onClick={() => separateLessons(jointLessons.map((l) => l.id))}>Separate all into one lesson per class</Button></div>
+            </div></div>
+          )}
+          <datalist id="tg-groups">{groupNames.map((g) => <option key={g} value={g} />)}</datalist>
+          <datalist id="tg-together">{togetherNames.map((g) => <option key={g} value={g} />)}</datalist>
+          {rows.length === 0 ? <EmptyState Icon={CalendarClock} title="No lessons yet" hint={project.subjects.length && project.classes.length ? "Add a subject row, or import the rows from teaching assignments." : "Add classes and subjects first, or import teaching assignments."} /> : (
+            <div className="tg-lrows">
+              {rows.map((row, ri) => {
+                const l = row.first;
+                const subj = nameOf(project.subjects, l.subjectId);
+                const lens = cardLengths(l);
+                const per = l.pattern ? lessonPeriods(l) : Number(l.perWeek) || 0;
+                const dbl = l.pattern ? (lens || []).filter((n) => n === 2).length : Number(l.doubles) || 0;
+                const probs = rowProblems(row, project);
+                if (!lens) probs.push(l.pattern ? "The pattern is not like 2111." : "The double lessons do not fit in the periods a week.");
+                if (l.together && project.lessons.some((o) => o.together === l.together && !row.members.includes(o) && (cardLengths(o) || []).join("") !== (lens || []).join(""))) probs.push(`Rows run together as "${l.together}" need the same periods and doubles.`);
+                const legacyJoint = row.together && row.classIds.length > 1 && !l.combined && !l.group && !l.together;
+                const offer = subjectTeachers(l.subjectId);
+                return (
+                  <div key={row.key} className="tg-lrow" data-bad={probs.length > 0} role="group" aria-label={`Row ${ri + 1}: ${subj}`}>
+                    <div className="tg-lrow-head">
+                      <div><b>{subj}</b> <span>· {row.classIds.length} class{row.classIds.length === 1 ? "" : "es"} · {per} period{per === 1 ? "" : "s"} a week{row.together ? " · taught together" : row.classIds.length > 1 ? ` each (${per * row.classIds.length} in all)` : ""}</span></div>
+                      <Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Remove the ${subj} row`} onClick={() => removeRow(row)}>Remove row</Button>
+                    </div>
+                    <div className="tg-lgrid">
+                      <label className="dc-field"><span className="dc-field-label">1. Subject</span>
+                        <select className="dc-select" aria-label={`Subject of row ${ri + 1}`} value={l.subjectId} onChange={(e) => rowField(row, { subjectId: e.target.value })}>{project.subjects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+                      </label>
+                      <div className="dc-field"><span className="dc-field-label">2. Classes</span>
+                        <ChipPicker label={`Add a class to the ${subj} row`} placeholder="Add class…" options={project.classes} value={row.classIds} onChange={(v) => setRow(row, { classIds: v })} />
+                      </div>
+                      <div className="dc-field"><span className="dc-field-label">3. Teachers</span>
+                        <ChipPicker label={`Add a teacher to the ${subj} row`} placeholder="Add teacher…" options={project.teachers} offer={offer} value={row.pool} onChange={(v) => setRow(row, { pool: v, assigned: new Map([...row.assigned].filter(([, t]) => t.length)) })} />
+                        {!offer.some((t) => !row.pool.includes(t.id)) && !row.pool.length && <span className="tg-teach-none">No teacher is set to teach {subj}. Set it on the Teachers tab.</span>}
+                      </div>
+                      <label className="dc-field"><span className="dc-field-label">Taught</span>
+                        <select className="dc-select" aria-label={`How the classes of the ${subj} row are taught`} value={row.together ? "together" : "separate"} onChange={(e) => setRow(row, { together: e.target.value === "together", assigned: new Map() })}>
+                          <option value="separate">Separately</option>
+                          <option value="together">Together</option>
+                        </select>
+                      </label>
+                    </div>
+                    {!row.together && row.classIds.length > 0 && row.pool.length > 0 && (
+                      <div className="tg-assign">
+                        <span className="dc-field-label">4. Who teaches which class</span>
+                        <div className="tg-assign-grid">
+                          {row.classIds.map((c) => {
+                            const cur = row.assigned.get(c) || [];
+                            return (
+                              <label key={c} className="tg-assign-item"><span>{nameOf(project.classes, c)}</span>
+                                <select className="dc-select" aria-label={`Teacher of ${subj} for ${nameOf(project.classes, c)}`} value={cur.length > 1 ? "__many" : cur[0] || ""} onChange={(e) => { if (e.target.value === "__many") return; const m = new Map(row.assigned); m.set(c, e.target.value ? [e.target.value] : []); setRow(row, { assigned: m }); }}>
+                                  <option value="">No teacher</option>
+                                  {cur.length > 1 && <option value="__many">{cur.map((t) => nameOf(project.teachers, t)).join(" + ")}</option>}
+                                  {row.pool.map((t) => <option key={t} value={t}>{nameOf(project.teachers, t)}</option>)}
+                                </select>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {row.together && row.classIds.length > 1 && (
+                      <p className="tg-note" style={{ margin: "8px 0 0" }}>
+                        {legacyJoint && <span className="tg-joint-chip" style={{ marginRight: 6 }}>Joint: taught together</span>}
+                        {row.classIds.map((c) => nameOf(project.classes, c)).join(", ")} are taught together at the same time{row.pool.length ? ` by ${row.pool.map((t) => nameOf(project.teachers, t)).join(" and ")}` : ""}.{legacyJoint ? " If each class has its own lessons, choose Taught: Separately." : ""}
+                      </p>
+                    )}
+                    <div className="tg-lgrid2">
+                      <label className="dc-field"><span className="dc-field-label">Periods a week</span><input className="dc-input" type="number" min="1" max="40" aria-label={`Periods a week of the ${subj} row`} disabled={!!l.pattern} value={per} onChange={(e) => rowField(row, { perWeek: Number(e.target.value) }, "perWeek")} /></label>
+                      <label className="dc-field"><span className="dc-field-label">Double lessons</span>
+                        <select className="dc-select" aria-label={`Double lessons of the ${subj} row`} disabled={!!l.pattern} value={String(dbl)} onChange={(e) => rowField(row, { doubles: Number(e.target.value) })}>
+                          {Array.from({ length: Math.max(Math.floor(per / 2), dbl) + 1 }, (_, k) => <option key={k} value={String(k)}>{k === 0 ? "None" : k}</option>)}
+                        </select>
+                      </label>
+                      <label className="dc-field"><span className="dc-field-label">Pattern (optional)</span><input className="dc-input" aria-label={`Lesson pattern of the ${subj} row`} placeholder="None" value={l.pattern || ""} onChange={(e) => rowField(row, { pattern: e.target.value.replace(/[^1-4]/g, "").slice(0, 20) }, "pattern")} /></label>
+                      <label className="dc-field"><span className="dc-field-label">Room</span>
+                        <select className="dc-select" aria-label={`Room of the ${subj} row`} value={l.roomId || ""} onChange={(e) => rowField(row, { roomId: e.target.value || null })}><option value="">Class room</option>{project.rooms.map((r) => <option key={r.id} value={r.id}>{r.name || r.id}</option>)}</select>
+                      </label>
+                      <label className="dc-field"><span className="dc-field-label">Group</span><input className="dc-input" list="tg-groups" maxLength={40} aria-label={`Group of the ${subj} row (empty = whole class)`} placeholder="Whole class" value={l.group || ""} onChange={(e) => rowField(row, { group: e.target.value }, "group")} /></label>
+                      <label className="dc-field"><span className="dc-field-label">Run together</span><input className="dc-input" list="tg-together" maxLength={40} aria-label={`Run together name of the ${subj} row`} placeholder="No" value={l.together || ""} onChange={(e) => rowField(row, { together: e.target.value }, "together")} /></label>
+                    </div>
+                    {probs.length > 0 && <p className="tg-rowprob"><AlertTriangle size={14} />{probs.join(" ")}</p>}
+                  </div>
+                );
+              })}
             </div>
           )}
           {classLoad.length > 0 && (
@@ -497,7 +866,7 @@ export default function TimetableGenerator() {
 
       {tab === "generate" && (
         <>
-          <Panel title="Check the data" desc="Finds classes or teachers with more periods than the week allows, and lessons that cannot be spread one a day.">
+          <Panel title="Check the data" desc="Finds classes or teachers with more periods than the week allows, lessons that cannot be spread one a day, joint lessons that may be a mistake, a teacher entered twice, and lessons without a teacher.">
             <div className="tg-bar">
               <div className="tg-bar-l">{dirty ? "You have unsaved changes; they are saved before generating." : "Setup saved."}</div>
               <Button Icon={Eye} onClick={runCheck}>Check</Button>
@@ -563,13 +932,18 @@ export default function TimetableGenerator() {
                   <span>{isPub ? "Published to teachers and students" : "Draft"}</span>
                 </div>
                 <div className="tg-bar-l">
-                  <Button size="sm" Icon={Download} onClick={() => exportView("pdf")}>PDF</Button>
-                  <Button size="sm" Icon={Download} variant="ghost" onClick={() => exportView("csv")}>CSV</Button>
-                  <Button size="sm" Icon={Download} variant="ghost" onClick={() => exportAll("class")}>All classes PDF</Button>
-                  <Button size="sm" Icon={Download} variant="ghost" onClick={() => exportAll("teacher")}>All teachers PDF</Button>
+                  {res.canUndoReshuffle && <Button size="sm" variant="ghost" Icon={RotateCcw} loading={busy} onClick={() => reshuffle(true)} title="Go back to the arrangement before the last reshuffle">Undo reshuffle</Button>}
+                  <Button size="sm" Icon={Shuffle} loading={busy} onClick={() => (isPub ? setConfirmShuffle(true) : reshuffle())} title="Same lessons, new periods. Locked cards stay where they are.">Reshuffle</Button>
                   <Button size="sm" variant={isPub ? "secondary" : "primary"} Icon={Send} loading={busy} onClick={async () => { const r = await act(() => API.post(`/timetable/versions/${version.id}/publish`, { published: !isPub }), isPub ? "Unpublished." : "Published. Teachers and students now see this timetable."); if (r) setVersion((v) => ({ ...v, published: !isPub })); }}>{isPub ? "Unpublish" : "Publish"}</Button>
                 </div>
               </div>
+              {confirmShuffle && (
+                <div className="tg-confirm" role="alert">
+                  <span>This timetable is published: teachers and students will see the new periods straight away. Locked cards stay where they are.</span>
+                  <Button size="sm" variant="primary" Icon={Shuffle} onClick={() => reshuffle()}>Reshuffle anyway</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setConfirmShuffle(false)}>Cancel</Button>
+                </div>
+              )}
               <div className="tg-stat" style={{ marginTop: 12 }}>
                 <span><b>{res.placements.length}</b>of {res.stats?.cards ?? res.placements.length} cards placed</span>
                 <span><b>{(res.unplaced || []).length}</b>left over</span>
@@ -578,6 +952,24 @@ export default function TimetableGenerator() {
               </div>
               {(res.relaxed || []).length > 0 && <p className="tg-note"><Info size={13} /> Rules relaxed to fit everything: {res.relaxed.join("; ")}.</p>}
               {(res.lockProblems || []).length > 0 && <p className="tg-note">Locked cards that could not be kept: {res.lockProblems.map((x) => `${x.cardId} (${x.reason})`).join(", ")}.</p>}
+              <div className="tg-dl" role="group" aria-label="Download timetables">
+                <span className="tg-dl-l">Download</span>
+                <label htmlFor="tg-colour" className="tg-sr">Colour by</label>
+                <select id="tg-colour" className="dc-select" value={colourBy} onChange={(e) => setColourBy(e.target.value)} title="What decides each card's colour in the PDF">
+                  {COLOUR_BY.map((o) => <option key={o.value} value={o.value}>{o.value === "auto" ? "Colours: automatic" : `Colour by ${o.label.toLowerCase()}`}</option>)}
+                </select>
+                <Button size="sm" Icon={Download} loading={printing === "view"} disabled={!view.id || !!printing} aria-label="This timetable (PDF)" onClick={() => printPdf("view")}>{view.kind === "class" ? "This class" : view.kind === "teacher" ? "This teacher" : view.kind === "department" ? "This department" : "This room"}</Button>
+                <Button size="sm" Icon={Download} variant="ghost" disabled={!view.id} onClick={exportCsv}>CSV</Button>
+                <span className="tg-dl-sep" aria-hidden="true" />
+                <span className="tg-dl-g">Each:</span>
+                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "all-class"} disabled={!vp.classes.length || !!printing} aria-label="Every class timetable (PDF)" onClick={() => printPdf("all-class")}>Classes</Button>
+                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "all-teacher"} disabled={!vp.teachers.length || !!printing} aria-label="Every teacher timetable (PDF)" onClick={() => printPdf("all-teacher")}>Teachers</Button>
+                {vp.rooms.length > 0 && <Button size="sm" Icon={Download} variant="ghost" loading={printing === "all-room"} disabled={!!printing} aria-label="Every room timetable (PDF)" onClick={() => printPdf("all-room")}>Rooms</Button>}
+                <span className="tg-dl-sep" aria-hidden="true" />
+                <span className="tg-dl-g">Master:</span>
+                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-class"} disabled={!vp.classes.length || !!printing} aria-label="Master timetable of all classes (PDF)" onClick={() => printPdf("master-class")}>Classes</Button>
+                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-teacher"} disabled={!vp.teachers.length || !!printing} aria-label="Master timetable of all teachers (PDF)" onClick={() => printPdf("master-teacher")}>Teachers</Button>
+              </div>
             </Panel>
 
             <Panel>
@@ -585,11 +977,11 @@ export default function TimetableGenerator() {
                 <label className="dc-field tg-narrow" htmlFor="tg-kind">
                   <span className="dc-field-label">View by</span>
                   <select id="tg-kind" className="dc-select" value={view.kind} onChange={(e) => { const k = e.target.value; const l = entityList(vp, k); setView({ kind: k, id: l[0] ? l[0].id : "" }); }}>
-                    <option value="class">Class</option><option value="teacher">Teacher</option><option value="room" disabled={!vp.rooms.length}>Room</option>
+                    <option value="class">Class</option><option value="teacher">Teacher</option><option value="department">Department</option><option value="room" disabled={!vp.rooms.length}>Room</option>
                   </select>
                 </label>
                 <label className="dc-field" htmlFor="tg-ent">
-                  <span className="dc-field-label">{view.kind === "class" ? "Class" : view.kind === "teacher" ? "Teacher" : "Room"}</span>
+                  <span className="dc-field-label">{view.kind === "class" ? "Class" : view.kind === "teacher" ? "Teacher" : view.kind === "department" ? "Department or subject" : "Room"}</span>
                   <select id="tg-ent" className="dc-select" value={view.id} onChange={(e) => setView({ ...view, id: e.target.value })}>
                     {list.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                   </select>
@@ -602,10 +994,12 @@ export default function TimetableGenerator() {
                   {placedSel && !placedSel.locked && <Button size="sm" variant="ghost" Icon={X} loading={busy} onClick={async () => { const r = await act(() => API.put(`/timetable/versions/${version.id}/unplace`, { cardId: selected }), "Taken off. It is in the left-over list."); if (r) setSelected(""); }}>Take off</Button>}
                   <Button size="sm" variant="ghost" onClick={() => setSelected("")}>Cancel</Button>
                 </div>
-              ) : <p className="tg-note" style={{ margin: "0 0 12px" }}>Click a card to select it, then click a period to move it. Dashed cards are locked.</p>}
+              ) : <p className="tg-note" style={{ margin: "0 0 12px" }}>{view.kind === "department" ? "Where each teacher of the department is, period by period. Click a card to select it, then click a period to move it." : "Click a card to select it, then click a period to move it. Dashed cards are locked."}</p>}
               <TimetableGrid project={vp} placements={res.placements} kind={view.kind} id={view.id} selectedCardId={selected}
                 onCardClick={(card) => setSelected(selected === card.id ? "" : card.id)} onCellClick={moveTo}
                 label={`Timetable for ${(list.find((x) => x.id === view.id) || {}).name || ""}`} />
+              <PeriodCounts project={vp} placements={res.placements} kind={view.kind} id={view.id}
+                title={view.kind === "class" ? "Periods a week per subject" : view.kind === "teacher" ? "Periods a week per class" : view.kind === "department" ? "Periods a week per class and subject" : "Periods a week in this room"} />
             </Panel>
 
             {(res.unplaced || []).length > 0 && (

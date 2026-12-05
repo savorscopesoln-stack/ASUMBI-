@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { isLoggedIn } from "../utils/auth";
 import { clearApiCache } from "../api";
+import { isLongSessionUser, isStandalone, sessionLapsed } from "../utils/appSession";
 
 /* =========================================================
    SESSION TIMEOUT
@@ -13,6 +14,12 @@ import { clearApiCache } from "../api";
    2. ABSOLUTE    — 24 hours since the user actually logged in,
       no matter how active they've been. Login.jsx stamps
       "loginAt" in localStorage the moment a login succeeds.
+
+   STUDENTS AND TEACHERS (update 8, utils/appSession.js): their sign-in
+   lasts 30 days from the last time the server answered (sliding), so
+   rule 2 becomes "30 days without using Doravo online". Rule 1 still
+   applies in a normal browser tab (shared computers), but not in the
+   installed home-screen app, which is a personal phone.
 
    The exam-taking flow (/take-assessment...) is a standalone,
    self-timed gate with its own short-lived token — it's
@@ -71,6 +78,15 @@ export default function useSessionTimeout() {
       if (!isLoggedIn()) return;
 
       const now = Date.now();
+
+      if (isLongSessionUser()) {
+        const last = localStorage.getItem("lastOnlineAt") || localStorage.getItem("loginAt");
+        if (sessionLapsed(last, now)) { forceLogout("session"); return; }
+        if (isStandalone()) return; // the installed app: no idle sign-out
+        const lastActivity = Number(localStorage.getItem("lastActivityAt") || now);
+        if (now - lastActivity > INACTIVITY_LIMIT_MS) forceLogout("idle");
+        return;
+      }
 
       const loginAtRaw = localStorage.getItem("loginAt");
       const loginAt = loginAtRaw ? Number(loginAtRaw) : now;

@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserRound, MonitorCheck, FolderOpen, DoorOpen, FlaskConical,
-  CalendarCheck, Settings, Vote, Receipt, BookOpen, Globe, BarChart3, Wallet, Utensils, PenSquare, CalendarClock,
+  CalendarCheck, Settings, Vote, Receipt, BookOpen, Globe, BarChart3, Wallet, Utensils, PenSquare, CalendarClock, LifeBuoy,
 } from "lucide-react";
 
 /* =========================================================================
@@ -98,6 +98,14 @@ export const ADMIN_HUBS = [
       { label: "Notifications", page: "Notifications", route: "/notifications" },
       { label: "Notification settings", fullAdmin: true, route: "/notification-settings" },
       { label: "Portal pages", fullAdmin: true, route: "/portal-pages" },
+      // update 10: every office account (to enter this computer's key); computers + clashes tabs are admin only
+      { label: "Offline mode", page: "School Settings", anyStaff: true, route: "/offline-school" },
+    ] },
+  ] },
+  // update 11: interactive guides (pages/Guides.jsx); every admin-portal account, like the NavBar's Guides button
+  { group: "Help", hubs: [
+    { id: "guides", label: "Guides", Icon: LifeBuoy, module: "core", tabs: [
+      { label: "Guides", anyStaff: true, route: "/guides" },
     ] },
   ] },
 ];
@@ -135,6 +143,7 @@ export const STUDENT_HUBS = [
       { label: "Profile", path: "/student/profile" },
       { label: "Notifications", path: "/student/notifications" },
     ] },
+    { id: "s-guides", label: "Guides", Icon: LifeBuoy, module: "core", tabs: [{ label: "Guides", path: "/student/guides" }] }, // update 11
   ] },
 ];
 
@@ -166,6 +175,7 @@ export const TEACHER_HUBS = [
       { label: "Profile", path: "/teacher/profile" },
       { label: "Notifications", path: "/teacher/notifications" },
     ] },
+    { id: "t-guides", label: "Guides", Icon: LifeBuoy, module: "core", tabs: [{ label: "Guides", path: "/teacher/guides" }] }, // update 11
   ] },
 ];
 

@@ -21,6 +21,9 @@ const isChunkError = (e) =>
 function recoverFromStaleChunk(err) {
   try {
     const last = Number(sessionStorage.getItem(RELOAD_FLAG) || 0);
+    // With no internet the file is missing because the network is, not because of a deploy:
+    // reloading then would swap the working app for the browser's "no internet" page.
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
     if (isChunkError(err) && Date.now() - last > 30000) {
       sessionStorage.setItem(RELOAD_FLAG, String(Date.now()));
       window.location.reload();
@@ -43,6 +46,12 @@ export function lazyPage(loader) {
     return promise;
   };
   const Component = lazy(load);
-  Component.preload = () => { load().catch(() => {}); };
+  // A background preload never reloads the page; only opening the page itself can.
+  Component.preload = () => {
+    if (promise) return;
+    const p = loader().catch((err) => { if (promise === p) promise = null; throw err; });
+    promise = p;
+    p.catch(() => {}); // a failed preload is retried when the page is opened
+  };
   return Component;
 }

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
 import { Clock, Lock, LogOut } from "lucide-react";
 import API from "../api";
+import { clearSignedInData } from "../utils/deviceKeep";
 
 /* Trial-period countdown for the institution's own staff.
 
@@ -157,7 +158,7 @@ export default function TrialBanner() {
   const urgent = !expired && msLeft < 3 * 86400 * 1000;
 
   const signOut = () => {
-    try { localStorage.clear(); } catch { /* ignore */ }
+    try { clearSignedInData(); /* keeps the device's exam-mode schedule and offline key (utils/deviceKeep.js) */ } catch { /* ignore */ }
     window.location.href = "/login";
   };
 

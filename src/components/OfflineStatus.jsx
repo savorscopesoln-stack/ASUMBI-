@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { WifiOff, RefreshCw, CheckCircle2 } from "lucide-react";
-import { offlinePack, packOwner } from "../api";
+import { offlinePack, packOwner, offlineSchool } from "../api";
 import { syncOfflinePack } from "../utils/appSession";
 
 /* =========================================================
@@ -53,6 +53,8 @@ export default function OfflineStatus() {
   }, []);
 
   if (!owner) return null;
+  // Update 10: a teacher on an approved offline computer gets that computer's line instead (components/OfflineSchoolBar.jsx).
+  if (offlineSchool.activeFor((() => { try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; } })())) return null;
 
   if (offline || deviceCopyAt) {
     const last = offlinePack.lastUpdated(owner);

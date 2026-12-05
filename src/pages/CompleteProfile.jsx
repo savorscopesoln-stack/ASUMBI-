@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import API from "../api";
 import { AlertTriangle, UserCheck, LogOut } from "lucide-react";
 import { AuthScreen, Button } from "../components/dashboard/DashboardKit";
+import { clearSignedInData } from "../utils/deviceKeep";
 
 /* =========================================================
    COMPLETE PROFILE (STUDENTS)
@@ -101,7 +102,7 @@ export default function CompleteProfile() {
   };
 
   const logout = () => {
-    localStorage.clear();
+    clearSignedInData(); // keeps the device's exam-mode schedule and offline key (utils/deviceKeep.js)
     navigate("/login", { replace: true });
   };
 

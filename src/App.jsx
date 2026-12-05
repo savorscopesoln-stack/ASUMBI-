@@ -129,6 +129,8 @@ import {
   TeacherMarkingLeaderboard,
   ExamRoom,
   Invigilation,
+  OfflineSchool,
+  Guides,
 } from "./lazyPages";
 import PageFallback from "./components/PageFallback";
 import PrefetchManager from "./components/PrefetchManager";
@@ -140,6 +142,7 @@ import useTenantPageAccess from "./hooks/useTenantPageAccess";
 import NotInPlanPage from "./components/NotInPlanPage";
 import LmsErrorBoundary from "./components/LmsErrorBoundary";
 import NavBar from "./components/NavBar";
+import GuideHost from "./components/GuideHost";
 import AutoTableExport from "./components/AutoTableExport";
 
 import { ExamThemeScope } from "./context/ThemeContext";
@@ -152,6 +155,11 @@ import Landing from "./pages/Landing";
 import FeaturePage, { PlansPage } from "./pages/FeaturePage";
 import ForcePasswordChange from "./pages/ForcePasswordChange";
 import BiometricPrompt from "./components/BiometricPrompt";
+import ReauthPanel from "./components/ReauthPanel";
+import OfflineStatus from "./components/OfflineStatus";
+import ExamModeGate from "./components/ExamModeGate";
+import OfflineSchoolBar from "./components/OfflineSchoolBar";
+import InstallBanner from "./components/InstallBanner";
 
 /* =========================================================
    STUDENT
@@ -167,6 +175,7 @@ import StudentLayout from "./pages/Student/StudentLayout";
 import TeacherLayout from "./pages/teacher/TeacherLayout";
 import AdminLayout from "./components/dashboard/AdminLayout";
 import TrialBanner from "./components/TrialBanner";
+import { clearSignedInData } from "./utils/deviceKeep";
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
 const AttendanceCheckin = React.lazy(() => import("./pages/AttendanceCheckin"));
@@ -383,7 +392,7 @@ const Unauthorized = () => {
         <button
           style={styles.logoutBtn}
           onClick={() => {
-            localStorage.clear();
+            clearSignedInData(); // keeps the device's exam-mode schedule and offline key (utils/deviceKeep.js)
 
             navigate("/login");
           }}
@@ -418,11 +427,22 @@ export default function App() {
   return (
     <>
     <NavBar />
+    {/* update 11: the interactive guide player (ring + pointer + step bar docked at the bottom) while a guide runs */}
+    <GuideHost />
+    {/* update 8: offline line + "Confirm it's you" panel (in the page flow, never a popup) */}
+    <OfflineStatus />
+    {/* update 10: approved offline computer: working from its copy, changes waiting, clashes */}
+    <OfflineSchoolBar />
+    {/* "Install the Doravo app" line on phones: one "Install now" button; Android installs, iPhone/iPad shows the two Safari taps (update 10) */}
+    <InstallBanner />
+    <ReauthPanel />
     <AutoTableExport />
     <TrialBanner />
     <BiometricPrompt />
     <PrefetchManager />
     <Suspense fallback={<PageFallback />}>
+    {/* update 10: exam mode sends students and signed-out visitors to the Take exam page (staff pass) */}
+    <ExamModeGate>
     <Routes key={freshKey}>
 
       {/* ROOT — the marketing landing page for anyone not logged in yet.
@@ -936,6 +956,25 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      {/* Update 10, Offline mode: every office account may open it to enter this computer's key; the Computers
+          and Clashes tabs are for admins (the API checks too). */}
+      <Route
+        path="/offline-school"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}>
+            <OfflineSchool />
+          </ProtectedRoute>
+        }
+      />
+      {/* Update 11, Guides: interactive walk-throughs of the user manual; every admin-portal account. */}
+      <Route
+        path="/guides"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}>
+            <Guides />
+          </ProtectedRoute>
+        }
+      />
       {/* Exam room: every staff account may open it; the API shows only the rooms the person invigilates. */}
       <Route
         path="/exam-room"
@@ -1230,6 +1269,9 @@ export default function App() {
           element={<TeacherProfile />}
         />
 
+        {/* update 11: interactive guides */}
+        <Route path="guides" element={<Guides />} />
+
         <Route
           path="notifications"
           element={<TeacherNotifications />}
@@ -1404,6 +1446,8 @@ export default function App() {
           path="profile"
           element={<StudentProfile />}
         />
+        {/* update 11: interactive guides */}
+        <Route path="guides" element={<Guides />} />
         {/* The student menu's "Settings" link had no page and fell through to the public landing page.
             Password, fingerprint/face sign-in and photo all live on the Profile page. */}
         <Route path="settings" element={<Navigate to="/student/profile" replace />} />
@@ -1515,6 +1559,7 @@ export default function App() {
         }
       />
     </Routes>
+    </ExamModeGate>
     </Suspense>
     </>
   );
