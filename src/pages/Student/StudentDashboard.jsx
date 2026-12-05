@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import API from "../../api";
 import QRCode from "../../utils/QRCode";
-import InstallAppCard from "../../components/InstallAppCard";
 import {
   BarChart3, DoorOpen, Utensils, Percent, Award, TrendingUp, TrendingDown,
   CheckCircle2, Clock, AlertTriangle, ArrowRight, CalendarClock, MapPin,
@@ -202,7 +201,7 @@ export default function StudentDashboard() {
 
       <MetricStrip items={metrics} loading={loading} delay={2} />
 
-      <div style={{ marginBottom: 20 }}><InstallAppCard portal="student" delay={2} /></div>
+      {/* update 9: the install prompt is the InstallBanner line under the NavBar (App.jsx) */}
 
       <div className="dc-grid dc-grid-main">
         {/* Performance by subject */}

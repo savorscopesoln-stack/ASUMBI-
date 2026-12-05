@@ -27,3 +27,32 @@ export async function unregisterOfflineShell(env = {}) {
     started = false; return { ok: true, removed: n };
   } catch { return { ok: false, removed: 0 }; }
 }
+
+/* Update 9: ask the worker to save EVERY app file of this release (list: /sw-precache.json), so screens that were never
+   opened online still open with no internet. Called for signed-in students and teachers only (components/InstallBanner.jsx);
+   once per page load unless `force`. Resolves the worker's answer ({ ok, total, added }) or { ok:false }. */
+let appFilesJob = null;
+export function saveAppFilesForOffline({ force = false, timeoutMs = 120000 } = {}) {
+  if (appFilesJob && !force) return appFilesJob;
+  appFilesJob = (async () => {
+    try {
+      if (!offlineShellSupported()) return { ok: false, reason: "unsupported" };
+      await registerOfflineShell();
+      const reg = await navigator.serviceWorker.ready;
+      const worker = reg.active;
+      if (!worker) return { ok: false, reason: "no-worker" };
+      return await new Promise((resolve) => {
+        const ch = new MessageChannel();
+        const t = setTimeout(() => resolve({ ok: false, reason: "timeout" }), timeoutMs);
+        ch.port1.onmessage = (e) => { clearTimeout(t); resolve(e.data || { ok: false }); };
+        worker.postMessage({ type: "precache-all" }, [ch.port2]);
+      });
+    } catch { return { ok: false, reason: "error" }; }
+  })();
+  const job = appFilesJob;
+  job.then((r) => {
+    if (!r || !r.ok) appFilesJob = null; // try again on the next screen
+    else { try { localStorage.setItem("doravo_app_files_at", String(Date.now())); } catch { /* ignore */ } }
+  });
+  return job;
+}

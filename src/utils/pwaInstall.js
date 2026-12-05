@@ -42,15 +42,40 @@ export async function promptInstall() {
 
 /* Which instructions to show when the browser can't open its own install sheet. */
 export function installPlatform(ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "", touchPoints = typeof navigator !== "undefined" ? navigator.maxTouchPoints || 0 : 0) {
+  // Links opened inside WhatsApp, Facebook, Instagram, etc. load in a built-in viewer that can't install anything.
+  if (/FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Snapchat|TikTok|musical_ly|; wv\)/i.test(ua)) return "in-app";
   const iOS = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && touchPoints > 1); // iPadOS reports a Mac
-  if (iOS) return /crios|fxios|edgios/i.test(ua) ? "ios-other" : "ios-safari";
+  if (iOS) return /crios|fxios|edgios|opios|opt\//i.test(ua) ? "ios-other" : "ios-safari";
   if (/android/i.test(ua)) return "android";
   return "desktop";
 }
 
+/* ---------------------------------------------------------------------------
+   Update 9: the install banner (components/InstallBanner.jsx). A line in the page
+   flow under the NavBar, never a popup (UI rule §2). Pure so it is unit-tested.
+   Returns null (no banner) or { platform, mode: "button" | "steps" }.
+--------------------------------------------------------------------------- */
+export const BANNER_HIDE_KEY = "doravo_install_banner_hidden_until";
+export const BANNER_HIDE_DAYS = 3;
+const NO_BANNER = /^\/(take-assessment|offline-exams|invigilator|exam|seb|r\/|t\/|force-password-change|reset-password)/i;
+const PUBLIC_PAGES = /^\/(login|signin|about|features|pricing|contact|faq)?\/?$/i;
+export function installBannerState({ ua = "", touchPoints = 0, standalone = false, path = "/", user = null, canPrompt = false, hiddenUntil = 0, now = Date.now(), longSession = false } = {}) {
+  if (standalone) return null; // already opened from the home screen
+  if (Number(hiddenUntil) > now) return null; // "Not now"
+  if (NO_BANNER.test(path)) return null; // exams, report links, password pages
+  if (user) {
+    if (!longSession) return null; // admin / finance / exam-only sign-ins: the app is for students and teachers
+  } else if (!PUBLIC_PAGES.test(path)) return null; // signed out: landing and sign-in pages only
+  const platform = installPlatform(ua, touchPoints);
+  if (platform === "desktop") return canPrompt ? { platform, mode: "button" } : null; // computers: only where Chrome/Edge offer it
+  if (platform === "android" && canPrompt) return { platform, mode: "button" };
+  return { platform, mode: "steps" };
+}
+
 export const INSTALL_STEPS = {
   "ios-safari": ["Tap the Share button at the bottom of Safari (the square with an arrow).", "Choose Add to Home Screen, then Add."],
-  "ios-other": ["Open this page in Safari: on iPhone and iPad only Safari can add apps to the Home Screen.", "In Safari, tap Share, then Add to Home Screen."],
+  "ios-other": ["Tap the Share button (in the address bar, or in the browser menu).", "Choose Add to Home Screen, then Add. Can't see it? Open this page in Safari and do the same there."],
+  "in-app": ["This page is open inside another app (WhatsApp, Facebook…), which can't install apps.", "Tap the menu (three dots) and choose Open in browser, Open in Chrome or Open in Safari, then install from there."],
   android: ["Open the browser menu (the three dots at the top right).", "Choose Install app or Add to Home screen, then Install."],
   desktop: ["In Chrome or Edge, click the install icon at the right end of the address bar.", "Or open the browser menu and choose Install Doravo."],
 };

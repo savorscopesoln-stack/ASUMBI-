@@ -50,15 +50,15 @@ export const PHONE_APP = {
   answer: "Yes. Students and teachers open their Doravo link once and add it to the home screen. It then opens like any other app, stays signed in for 30 days of use, shows their own timetable, notifications, results, report card, fees, leave and attendance with no internet, and updates itself when the connection returns.",
   features: [
     ["On the home screen", "Install from the browser in two taps. No app store, no download size to worry about, and no link to type again."],
-    ["Works with no internet", "Timetable, notifications, released results, report card, fee balance and statement, leave status and attendance history open offline."],
+    ["Works with no internet", "Timetable, notifications, released results, report card, fee balance and statement, leave status and attendance history open offline, and also when the school server cannot be reached."],
     ["Updates by itself", "When the phone is back online the saved pages refresh in the background, and a short line says when they were last updated."],
     ["Stays signed in", "Students and teachers stay signed in for 30 days, and every use online starts the 30 days again. Office accounts keep their short sign-in."],
     ["Asks again when it matters", "Paying fees, voting, changing contact details, saving marks, downloading an official report and starting an exam need the password, fingerprint or face again."],
     ["Nothing left behind", "Exams are never saved on a phone. Signing out wipes everything the app saved, and the next person to sign in on that phone starts empty."],
   ],
   steps: [
-    ["Android", "Open your school's Doravo link in Chrome, tap Install on the dashboard card (or the menu, then Install app)."],
-    ["iPhone and iPad", "Open the link in Safari, tap Share, then Add to Home Screen."],
+    ["Android", "Open your school's Doravo link in Chrome and tap Install app on the line at the top of the page (or the menu, then Install app)."],
+    ["iPhone and iPad", "Open the link in Safari, tap Share, then Add to Home Screen. The line at the top of the page shows the same two taps."],
     ["Computer", "Open the link in Chrome or Edge and click the install icon in the address bar."],
   ],
 };
@@ -189,7 +189,7 @@ export const FAQ_GROUPS = [
     ["Can I print a progress report across all exams?", "Yes. The progress report shows every examination a learner has done in date order, with the average, result and change from the exam before, and every subject across the exams with its trend, best and mean mark. It prints one page per learner as a PDF or as an Excel workbook for a whole class."],
     ["Has Doravo Core been used in real schools?", PROOF_LINE + " Ask us for a conversation with them during your demo."],
     ["Does Doravo Core work on phones?", "Yes. Doravo Core is a web application, so it runs in any modern browser on a phone, tablet or computer. Students and teachers can also add it to the home screen, where it opens like an app and works without internet."],
-    ["Can students and teachers install Doravo Core as an app?", "Yes. On Android, open the school's Doravo link in Chrome and tap Install on the dashboard card. On an iPhone, open it in Safari and choose Share, then Add to Home Screen. It is a light web app, not an app-store download, and it updates itself."],
+    ["Can students and teachers install Doravo Core as an app?", "Yes. On Android, open the school's Doravo link in Chrome and tap Install app on the line at the top of the page. On an iPhone, open it in Safari and choose Share, then Add to Home Screen. It is a light web app, not an app-store download, and it updates itself."],
     ["What works without internet in the Doravo app?", "The timetable, notifications, released results and report card, fee balance and statement, leave status and attendance history open with no internet, showing when they were last updated. Payments, changes and exams need the internet. Everything refreshes automatically when the phone reconnects."],
     ["How long do students and teachers stay signed in?", "Thirty days on their own phone, and every use online starts the 30 days again. Paying fees, voting, changing contact details, saving marks, downloading an official report and starting an exam ask for the password, fingerprint or face again, as does anything done more than 12 hours after the password was last entered."],
     ["Who makes Doravo Core?", "Doravo Core is built and operated by Doravo, a Kenyan company whose mission is Moving Education Forward."],

@@ -1,6 +1,7 @@
 import axios from "axios";
 import { apiCache, makeKey, isNever, persistableRequest } from "./utils/apiCache";
-import { createOfflinePack, packable, packKey, ownerOf, OFFLINE_WAIT_MS } from "./utils/offlinePack";
+import { createOfflinePack, packable, packKey, ownerOf, OFFLINE_WAIT_MS, unreachableError, looksLikePage } from "./utils/offlinePack";
+export { unreachableError, looksLikePage };
 import { requestReauth, REAUTH_CODE } from "./utils/reauth";
 
 // ================================
@@ -145,7 +146,7 @@ API.interceptors.response.use(
     if (error.config?.prefetch) return Promise.reject(error);
 
     const status = error.response?.status;
-    if (error.response) markOnline();
+    if (status && status < 500) markOnline(); // a 502/503/504 page from the host is not the school server answering
 
     // ============================
     // CONFIRM IT'S YOU (update 8)
@@ -357,6 +358,7 @@ const offlineNow = () => typeof navigator !== "undefined" && navigator.onLine ==
 const announceDeviceCopy = (savedAt) => {
   try { window.dispatchEvent(new CustomEvent("doravo:device-copy", { detail: { savedAt } })); } catch { /* ignore */ }
 };
+const savableData = (data) => data !== undefined && data !== null && !looksLikePage(data) && typeof data === "object";
 const fromPack = (owner, key, config) => {
   const hit = offlinePack.read(owner, key);
   if (!hit) return null;
@@ -375,7 +377,13 @@ API.get = (url, config = {}) => {
     if (hit) return Promise.resolve(hit);
   }
   const net = cachedGet(url, config).then((res) => {
-    if (res && res.status === 200 && res.data !== undefined && !res.stale && !res.fromDevice) {
+    // A captive Wi-Fi page or host error page that came back as "200 OK": not data. Use the saved copy instead.
+    if (res && looksLikePage(res.data) && !res.fromDevice) {
+      const err = new Error("The server sent a web page instead of data");
+      err.response = { status: 0, data: res.data };
+      throw err;
+    }
+    if (res && res.status === 200 && savableData(res.data) && !res.stale && !res.fromDevice) {
       offlinePack.save(owner, key, res.data, { url: url.split("?")[0], params: { ...Object.fromEntries(new URLSearchParams(url.split("?")[1] || "")), ...(config.params || {}) } });
     }
     return res;
@@ -390,7 +398,7 @@ API.get = (url, config = {}) => {
   return Promise.race([
     net.then((r) => { clearTimeout(timer); return r; }, (err) => {
       clearTimeout(timer);
-      if (!err?.response) { const hit = fromPack(owner, key, config); if (hit) return hit; }
+      if (unreachableError(err)) { const hit = fromPack(owner, key, config); if (hit) return hit; }
       throw err;
     }),
     slow.then((hit) => (hit ? hit : net)),

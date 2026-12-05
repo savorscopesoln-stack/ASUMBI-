@@ -154,6 +154,7 @@ import ForcePasswordChange from "./pages/ForcePasswordChange";
 import BiometricPrompt from "./components/BiometricPrompt";
 import ReauthPanel from "./components/ReauthPanel";
 import OfflineStatus from "./components/OfflineStatus";
+import InstallBanner from "./components/InstallBanner";
 
 /* =========================================================
    STUDENT
@@ -422,6 +423,8 @@ export default function App() {
     <NavBar />
     {/* update 8: offline line + "Confirm it's you" panel (in the page flow, never a popup) */}
     <OfflineStatus />
+    {/* update 9: "Install the Doravo app" line on phones (Android one tap, iPhone Share -> Add to Home Screen) */}
+    <InstallBanner />
     <ReauthPanel />
     <AutoTableExport />
     <TrialBanner />

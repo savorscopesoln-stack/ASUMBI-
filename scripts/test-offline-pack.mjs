@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { createOfflinePack, packable, packKey, ownerOf, scrub, PACK_PREFIX, PACK_INDEX, PACK_MAX_AGE_MS } from "../src/utils/offlinePack.js";
+import { createOfflinePack, packable, packKey, ownerOf, scrub, PACK_PREFIX, PACK_INDEX, PACK_MAX_AGE_MS, unreachableError, looksLikePage } from "../src/utils/offlinePack.js";
 import { createReauthController, reauthMessage, isReauthError } from "../src/utils/reauth.js";
-import { installPlatform, INSTALL_STEPS } from "../src/utils/pwaInstall.js";
+import { installPlatform, INSTALL_STEPS, installBannerState } from "../src/utils/pwaInstall.js";
 
 let n = 0, failed = 0;
 const test = async (name, fn) => {
@@ -118,16 +118,65 @@ await test("install steps per platform (iPhone Safari / other iPhone browsers / 
   for (const k of Object.keys(INSTALL_STEPS)) assert.equal(INSTALL_STEPS[k].length, 2);
 });
 
-await test("service worker v3: the manifest and app icons are cached, school data still never", () => {
+await test("service worker v4: the manifest and app icons are cached, school data still never", () => {
   const mod = { exports: {} };
   vm.runInNewContext(fs.readFileSync(new URL("../public/lms-sw.js", import.meta.url), "utf8"), { module: mod, URL });
   const sw = mod.exports;
   const req = (path, mode = "no-cors") => ({ method: "GET", url: "https://x.test" + path, mode, headers: { get: () => null } });
-  assert.equal(sw.CACHE, "doravo-lms-shell-v3");
+  assert.equal(sw.CACHE, "doravo-lms-shell-v4");
+  assert.equal(sw.LIST_URL, "/sw-precache.json");
   assert.equal(sw.classify(req("/manifest.webmanifest"), "https://x.test"), "static");
   assert.equal(sw.classify(req("/assets/app-icon-512.png"), "https://x.test"), "static");
   assert.equal(sw.classify(req("/api/student/marks"), "https://x.test"), null);
   assert.equal(sw.classify(req("/student", "navigate"), "https://x.test"), "shell");
+});
+
+await test("update 9: a sleeping / broken backend counts as unreachable; real refusals do not", () => {
+  assert.equal(unreachableError({ code: "ERR_NETWORK" }), true);
+  assert.equal(unreachableError({ code: "ECONNABORTED", response: undefined }), true);
+  assert.equal(unreachableError({ message: "x" }), true); // no answer at all
+  for (const st of [0, 408, 500, 502, 503, 504]) assert.equal(unreachableError({ response: { status: st, data: {} } }), true, String(st));
+  assert.equal(unreachableError({ response: { status: 404, data: "<!DOCTYPE html><html>Not Found</html>" } }), true); // host page
+  assert.equal(unreachableError({ response: { status: 200, data: "<html><body>Wi-Fi login</body></html>" } }), true); // captive portal
+  for (const st of [400, 401, 403, 404, 409, 422, 429]) assert.equal(unreachableError({ response: { status: st, data: { message: "no" } } }), false, String(st));
+  assert.equal(unreachableError({ response: { status: 401, data: "<html>" } }), false); // sign-in problems keep their handling
+  assert.equal(looksLikePage("  <!doctype html>"), true);
+  assert.equal(looksLikePage("[]"), false);
+  assert.equal(looksLikePage({ a: 1 }), false);
+});
+
+await test("update 9: install banner on phones (Android one tap, iPhone steps, in-app viewers, hidden when installed)", () => {
+  const AND = "Mozilla/5.0 (Linux; Android 14; SM-A146P) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36";
+  const IOS = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1";
+  const IOS_CHROME = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 CriOS/131.0 Mobile/15E148 Safari/604.1";
+  const WA = "Mozilla/5.0 (Linux; Android 13; wv) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36 WhatsApp";
+  const PC = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36";
+  const student = { role: "student" };
+  assert.deepEqual(installBannerState({ ua: AND, path: "/login" }), { platform: "android", mode: "steps" });
+  assert.deepEqual(installBannerState({ ua: AND, path: "/", canPrompt: true }), { platform: "android", mode: "button" });
+  assert.deepEqual(installBannerState({ ua: IOS, path: "/student/timetable", user: student, longSession: true }), { platform: "ios-safari", mode: "steps" });
+  assert.deepEqual(installBannerState({ ua: IOS_CHROME, path: "/teacher", user: { role: "teacher" }, longSession: true }), { platform: "ios-other", mode: "steps" });
+  assert.deepEqual(installBannerState({ ua: WA, path: "/login" }), { platform: "in-app", mode: "steps" });
+  assert.equal(installBannerState({ ua: AND, path: "/login", standalone: true }), null); // opened from the home screen
+  assert.equal(installBannerState({ ua: AND, path: "/login", hiddenUntil: Date.now() + 1000 }), null); // Not now
+  assert.notEqual(installBannerState({ ua: AND, path: "/login", hiddenUntil: Date.now() - 1000 }), null); // Not now has run out
+  assert.equal(installBannerState({ ua: AND, path: "/admin", user: { role: "admin" }, longSession: false }), null); // admin / finance
+  assert.equal(installBannerState({ ua: IOS, path: "/take-assessment/12", user: student, longSession: true }), null); // never in an exam
+  assert.equal(installBannerState({ ua: AND, path: "/r/abc" }), null); // report link
+  assert.equal(installBannerState({ ua: AND, path: "/student" }), null); // signed out on an inner page
+  assert.equal(installBannerState({ ua: PC, path: "/login" }), null); // computers: only where the browser offers it
+  assert.deepEqual(installBannerState({ ua: PC, path: "/login", canPrompt: true }), { platform: "desktop", mode: "button" });
+  assert.equal(installPlatform(WA), "in-app");
+});
+
+await test("update 9: the build lists every app file for the phone (dist/sw-precache.json, public files only)", () => {
+  const f = new URL("../dist/sw-precache.json", import.meta.url);
+  if (!fs.existsSync(f)) { console.log("        (skipped: run npm run build first)"); return; }
+  const list = JSON.parse(fs.readFileSync(f, "utf8"));
+  assert.ok(Array.isArray(list.files) && list.files.length > 50);
+  assert.ok(list.files.some((x) => /^\/assets\/index-[^/]+\.js$/.test(x)));
+  assert.ok(list.files.includes("/manifest.webmanifest"));
+  assert.equal(list.files.filter((x) => /^\/(api|uploads|templates|offline-exams)\//.test(x)).length, 0);
 });
 
 console.log(`\n${n} passed, ${failed} failed`);

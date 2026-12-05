@@ -192,3 +192,18 @@ export function createOfflinePack({ storage, now = () => Date.now(), maxChars = 
 
   return { save, read, entries, lastUpdated, wipe, claim };
 }
+
+/* An HTML page (host error page, captive Wi-Fi login page) where the API should have sent JSON. */
+export const looksLikePage = (data) => typeof data === "string" && /^\s*<(!doctype|html|head|body)/i.test(data);
+/* Update 9: "the server can't be reached" is more than "no network". A sleeping or broken backend answers with
+   a 5xx page from the host, a 408/0, an HTML error page instead of JSON, or a timeout. All of these show the
+   saved copy. 401/403/404/422 are real answers from the school server and still reach the page as before. */
+export const unreachableError = (err) => {
+  if (!err) return false;
+  if (err.code === "ECONNABORTED" || err.code === "ERR_NETWORK" || err.code === "ETIMEDOUT") return true;
+  const r = err.response;
+  if (!r) return true;
+  const st = Number(r.status) || 0;
+  if (st === 0 || st === 408 || st >= 500) return true;
+  return looksLikePage(r.data) && st !== 401 && st !== 403;
+};

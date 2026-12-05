@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import API, { resolveFileUrl } from "../../api";
-import InstallAppCard from "../../components/InstallAppCard";
 import { confirmOfficialDownload } from "../../utils/officialDownload";
 import useSchoolSettings from "../../hooks/useSchoolSettings";
 import html2canvas from "html2canvas";
@@ -255,7 +254,7 @@ export default function TeacherReports() {
         </div>
       </header>
 
-      <div style={{ marginBottom: 20 }}><InstallAppCard portal="teacher" delay={1} /></div>
+      {/* update 9: the install prompt is the InstallBanner line under the NavBar (App.jsx) */}
 
       {downloadNote && (
         <div role="alert" className="dc-inline" data-tone="warning" style={{ marginBottom: 16 }}>
