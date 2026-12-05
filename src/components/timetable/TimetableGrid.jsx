@@ -1,6 +1,6 @@
 import React from "react";
 import { Lock } from "lucide-react";
-import { gridFor, lookups, slotMap, subjectLabel, cellDetail, byDay } from "../../utils/timetableView";
+import { gridFor, lookups, slotMap, subjectLabel, cellDetail, cellClash, sameCards, byDay, periodCounts } from "../../utils/timetableView";
 
 /* =========================================================================
    TimetableGrid — one class / teacher / room week, rows = days, columns =
@@ -22,6 +22,7 @@ export const TT_CSS = `
 .tt-grid .tt-gap { width: 30px; background: color-mix(in srgb, var(--hover) 70%, var(--border)); }
 .tt-grid td.tt-gap { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font-size: 10px; letter-spacing: .08em; color: var(--text-muted); text-transform: uppercase; vertical-align: middle; padding: 4px 0; }
 .tt-cell { height: 58px; position: relative; }
+.tt-cell .tt-card + .tt-card { margin-top: 0; }
 .tt-cell.is-target { cursor: pointer; }
 .tt-cell.is-target:hover { background: color-mix(in srgb, var(--primary) 6%, transparent); }
 .tt-card { display: flex; flex-direction: column; gap: 1px; margin: 3px; padding: 5px 7px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border)); background: color-mix(in srgb, var(--primary) 8%, var(--card)); min-height: 50px; box-sizing: border-box; text-align: left; font: inherit; color: var(--text); width: calc(100% - 6px); }
@@ -32,6 +33,18 @@ button.tt-card { cursor: pointer; }
 .tt-card.is-clash { border-color: var(--destructive); background: var(--destructive-tint); }
 .tt-card.is-locked { border-style: dashed; }
 .tt-free { display: block; height: 100%; }
+.tt-card.is-compact { min-height: 0; padding: 3px 7px; }
+.tt-card.is-compact + .tt-card.is-compact { margin-top: -1px; }
+.tt-card.is-compact span { -webkit-line-clamp: 1; }
+.tt-counts { margin-top: 12px; }
+.tt-counts h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+.tt-counts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-counts li { display: inline-flex; align-items: baseline; gap: 6px; border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; font-size: 12.5px; background: var(--card); color: var(--text-secondary); }
+.tt-counts li b { color: var(--text); font-weight: 600; }
+.tt-counts li strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.tt-counts li small { color: var(--text-muted); font-size: 11.5px; }
+.tt-counts li.is-short { border-color: color-mix(in srgb, var(--warning) 45%, var(--border)); background: var(--warning-tint); }
+.tt-counts p { margin: 8px 0 0; font-size: 12px; color: var(--text-muted); }
 .tt-agenda { display: grid; grid-template-columns: repeat(var(--tt-days, 5), minmax(150px, 1fr)); gap: 10px; overflow-x: auto; }
 .tt-agenda-col { border: 1px solid var(--border); border-radius: 10px; background: var(--card); min-height: 120px; display: flex; flex-direction: column; }
 .tt-agenda-col h3 { margin: 0; padding: 8px 12px; font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--border); background: var(--hover); border-radius: 10px 10px 0 0; }
@@ -73,13 +86,13 @@ export default function TimetableGrid({ project, placements, kind, id, selectedC
               }
               const slot = slotOfPeriod.get(pi);
               const here = grid[di][slot] || [];
-              // a double whose next period is the very next column spans both columns
-              const first = here.length === 1 && here[0].part === 0 ? here[0] : null;
+              // a double (or a split double: the same cards) whose next period is the very next column spans both columns
+              const first = here.length && here.every((x) => x.part === 0) ? here[0] : null;
               let span = 1;
-              if (first && first.card.len > 1) {
+              if (first && first.card.len > 1 && here.every((x) => x.card.len === first.card.len)) {
                 for (let k = 1; k < first.card.len; k++) {
                   const nextP = pi + k;
-                  if (project.periods[nextP] && project.periods[nextP].kind === "lesson" && (grid[di][slot + k] || []).length === 1 && grid[di][slot + k][0].card.id === first.card.id) span++;
+                  if (project.periods[nextP] && project.periods[nextP].kind === "lesson" && sameCards(here, grid[di][slot + k])) span++;
                   else break;
                 }
               }
@@ -88,10 +101,11 @@ export default function TimetableGrid({ project, placements, kind, id, selectedC
               cells.push(
                 <td key={pi} colSpan={span} className={`tt-cell${editable ? " is-target" : ""}`} onClick={target}>
                   {here.length === 0 ? <span className="tt-free" /> : here.map((x) => {
-                    const cls = `tt-card${x.card.id === selectedCardId ? " is-selected" : ""}${clash.has(x.card.id) || here.length > 1 ? " is-clash" : ""}${x.placement.locked ? " is-locked" : ""}`;
+                    const cls = `tt-card${kind === "department" ? " is-compact" : ""}${x.card.id === selectedCardId ? " is-selected" : ""}${clash.has(x.card.id) || cellClash(here, kind) ? " is-clash" : ""}${x.placement.locked ? " is-locked" : ""}`;
+                    const dept = kind === "department";
                     const inner = (
                       <>
-                        <b>{x.placement.locked && <Lock size={11} aria-label="Locked" />}{subjectLabel(L, x.card)}</b>
+                        <b>{x.placement.locked && <Lock size={11} aria-label="Locked" />}{dept ? (x.card.teacherIds.map((t) => (L.teachers.get(String(t)) || {}).name || t).join(", ") || "No teacher") : subjectLabel(L, x.card)}</b>
                         <span>{cellDetail(L, x.card, kind)}</span>
                       </>
                     );
@@ -111,6 +125,28 @@ export default function TimetableGrid({ project, placements, kind, id, selectedC
 }
 
 /* Course meetings as day columns. rows = [{ day, start, end, code, title, venue, kind }] */
+/* "Periods a week": how many times each subject (lesson) appears for this class / teacher / room / department. */
+export function PeriodCounts({ project, placements, kind, id, title }) {
+  if (!project || !id) return null;
+  const rows = periodCounts(project, placements, kind, id);
+  if (!rows.length) return null;
+  const total = rows.reduce((a, r) => a + r.placed, 0);
+  const short = rows.filter((r) => r.placed < r.needed);
+  return (
+    <section className="tt-counts" aria-label={title || "Periods a week"}>
+      <h3>{title || "Periods a week"} · {total}</h3>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.key} className={r.placed < r.needed ? "is-short" : undefined} title={`${r.name}${r.detail ? ` · ${r.detail}` : ""}: ${r.placed} of ${r.needed} periods placed`}>
+            <b>{r.label}</b><strong>{r.placed < r.needed ? `${r.placed} of ${r.needed}` : r.placed}</strong>{kind !== "class" && r.detail && <small>{r.detail}</small>}
+          </li>
+        ))}
+      </ul>
+      {short.length > 0 && <p>{short.length} lesson{short.length === 1 ? " is" : "s are"} short of the periods set for {short.length === 1 ? "it" : "them"}; they are in the left-over list.</p>}
+    </section>
+  );
+}
+
 export function WeekAgenda({ rows, days, extra }) {
   const groups = byDay(rows, days);
   const shown = groups.filter((g, i) => i < 5 || g.items.length);
