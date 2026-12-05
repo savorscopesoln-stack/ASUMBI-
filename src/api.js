@@ -236,7 +236,9 @@ API.interceptors.response.use(
     // has not bought this module/feature. Must not log the user out. Pages show
     // an upgrade prompt from error.response.data.{module,flag}.
     // ============================
-    if (status === 403 && error.response?.data?.code === "MODULE_NOT_LICENSED") {
+    // Update 13: FEATURE_OFF = one feature of a licensed module (e.g. Gate in Boarding) switched off by
+    // Doravo Finance (backend middleware/featureGate.js). Same handling: stay signed in, the page decides.
+    if (status === 403 && ["MODULE_NOT_LICENSED", "FEATURE_OFF"].includes(error.response?.data?.code)) {
       return Promise.reject(error);
     }
 

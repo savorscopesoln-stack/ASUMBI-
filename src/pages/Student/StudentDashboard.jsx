@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import API from "../../api";
+import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
 import QRCode from "../../utils/QRCode";
 import {
   BarChart3, DoorOpen, Utensils, Percent, Award, TrendingUp, TrendingDown,
@@ -44,6 +45,10 @@ export default function StudentDashboard() {
   const [subjects, setSubjects] = useState([]);
   const [leaves, setLeaves] = useState([]);
   const [mealCard, setMealCard] = useState(null);
+  // update 13: Doravo Finance can switch off Meal cards or Leave-outs on their own (Modules & plan). The
+  // panel then disappears: the page is switched off for the student portal, or the API answers FEATURE_OFF.
+  const [featureOff, setFeatureOff] = useState({ meals: false, leave: false });
+  const { isEnabled: pageOn } = usePortalPageAccess("student");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
@@ -67,16 +72,21 @@ export default function StudentDashboard() {
   const load = async () => {
     try {
       setLoading(true);
-      const [m, s, l, meal] = await Promise.all([
+      // allSettled: a switched-off (or not licensed) boarding feature must not break the whole dashboard.
+      const [m, s, l, meal] = await Promise.allSettled([
         API.get("/student/marks", { params: { studentId } }),
         API.get("/subjects"),
         API.get("/leave-outs/student", { params: { studentId } }),
         API.get(`/meals/my/${studentId}`),
       ]);
-      setMarks(m.data || []);
-      setSubjects(s.data || []);
-      setLeaves(l.data || []);
-      setMealCard(meal.data || null);
+      const off = (r) => r.status === "rejected" && r.reason?.response?.status === 403
+        && ["FEATURE_OFF", "MODULE_NOT_LICENSED"].includes(r.reason?.response?.data?.code);
+      setFeatureOff({ leave: off(l), meals: off(meal) });
+      if (m.status === "rejected" || s.status === "rejected") throw (m.reason || s.reason);
+      setMarks(m.value.data || []);
+      setSubjects(s.value.data || []);
+      setLeaves(l.status === "fulfilled" ? l.value.data || [] : []);
+      setMealCard(meal.status === "fulfilled" ? meal.value.data || null : null);
       setLoadError(false);
     } catch (err) {
       console.log(err);
@@ -133,6 +143,8 @@ export default function StudentDashboard() {
   const lastMeal = mealNames[lastMealIndex - 1];
   const mealActive = String(mealCard?.status || "").toLowerCase() === "active";
 
+  const showMeals = !featureOff.meals && pageOn("/student/meals");
+  const showLeave = !featureOff.leave && pageOn("/student/leave");
   const metrics = [
     { label: "Average",   value: analytics.avg, suffix: "%", Icon: Percent,
       foot: analytics.count ? `Across ${analytics.count} subject${analytics.count === 1 ? "" : "s"}` : "No marks yet" },
@@ -141,8 +153,8 @@ export default function StudentDashboard() {
     { label: "Highest",   value: analytics.highest, suffix: "%", Icon: TrendingUp,
       foot: bestSubject ? bestSubject.subject : "" },
     { label: "Lowest",    value: analytics.lowest, suffix: "%", Icon: TrendingDown, foot: "" },
-    { label: "Meals left", value: mealCard?.meals_remaining ?? 0, Icon: Utensils,
-      foot: mealCard ? `About ${totalDays} day${totalDays === 1 ? "" : "s"}` : "No meal card" },
+    ...(showMeals ? [{ label: "Meals left", value: mealCard?.meals_remaining ?? 0, Icon: Utensils,
+      foot: mealCard ? `About ${totalDays} day${totalDays === 1 ? "" : "s"}` : "No meal card" }] : []),
   ];
 
   const subline = [user.admissionNo, user.studentClass].filter(Boolean).join(" · ");
@@ -203,7 +215,7 @@ export default function StudentDashboard() {
 
       {/* update 9: the install prompt is the InstallBanner line under the NavBar (App.jsx) */}
 
-      <div className="dc-grid dc-grid-main">
+      <div className={showMeals ? "dc-grid dc-grid-main" : "dc-grid"}>
         {/* Performance by subject */}
         <Panel
           title="Performance by subject"
@@ -243,8 +255,8 @@ export default function StudentDashboard() {
           )}
         </Panel>
 
-        {/* Meal card */}
-        <Panel title="Meal card" Icon={Utensils} delay={4}
+        {/* Meal card (hidden while Finance has Meal cards switched off) */}
+        {showMeals && <Panel title="Meal card" Icon={Utensils} delay={4}
           actions={mealCard && <Badge tone={mealActive ? "success" : "warning"}>{mealCard.status}</Badge>}
         >
           {loading ? (
@@ -273,12 +285,12 @@ export default function StudentDashboard() {
               </div>
             </div>
           )}
-        </Panel>
+        </Panel>}
       </div>
 
-      <div className="dc-grid dc-grid-2">
-        {/* Leave requests */}
-        <Panel
+      <div className={showLeave ? "dc-grid dc-grid-2" : "dc-grid"}>
+        {/* Leave requests (hidden while Finance has Leave-outs switched off) */}
+        {showLeave && <Panel
           title="Leave requests"
           Icon={DoorOpen}
           actions={<Button size="sm" variant="ghost" onClick={() => navigate("/student/leave")}>View all <ArrowRight size={14} /></Button>}
@@ -306,7 +318,7 @@ export default function StudentDashboard() {
               ))}
             </div>
           )}
-        </Panel>
+        </Panel>}
 
         {/* Upcoming exams */}
         <Panel title="Upcoming exams" Icon={CalendarClock} delay={6}

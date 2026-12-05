@@ -7,6 +7,7 @@
        here from the same API the module pages use, then saved with downloadCsv / downloadPdf.
    A card only shows when the account has the page that owns the data; the API still enforces access. */
 import React, { useEffect, useMemo, useState } from "react";
+import useTenantPageAccess from "../hooks/useTenantPageAccess";
 import { useNavigate } from "react-router-dom";
 import {
   FileDown, Search, FileText, FileSpreadsheet, Table2, BarChart3, GraduationCap, Wallet, CalendarCheck,
@@ -584,7 +585,9 @@ export default function ReportCentre() {
 
   useEffect(() => { optionCache.clear(); return () => optionCache.clear(); }, []);
 
-  const allowed = useMemo(() => REPORTS.filter((r) => hasPage(user, r.page)), [user]);
+  // update 13: a report whose page Doravo Finance has switched off (a module, or one feature such as Gate) is not listed.
+  const { isAdminPageOff } = useTenantPageAccess();
+  const allowed = useMemo(() => REPORTS.filter((r) => hasPage(user, r.page) && !isAdminPageOff(r.page)), [user, isAdminPageOff]);
   const q = query.trim().toLowerCase();
   const visible = allowed.filter((r) => (group === "all" || r.group === group)
     && (!q || `${r.title} ${r.desc} ${r.tag || ""}`.toLowerCase().includes(q)));

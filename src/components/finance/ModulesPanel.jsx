@@ -8,6 +8,11 @@ import { MODULE_DEPENDENCIES } from "../../config/componentAccess";
      SMS allowance   messages per month (M9); empty = no limit; this month's usage
      Modules         switch each module on/off; LMS tier; add-ons (AI Marking, Secure Offline Exams, LMS add-ons)
    A module that is off disappears from every portal menu; a direct link shows "Not in your plan".
+   Update 13 — Features: inside a module that is on, each feature (e.g. Boarding: Leave-outs, Gate, Meal cards,
+   Kitchen) can be switched off on its own while the others keep running. A feature is a set of pages
+   (backend moduleRegistry features); switching it writes those pages in tenant_page_access (the same switches
+   as the Page access tab), and boarding features also block their API (middleware/featureGate.js).
+   "Partly off" = some of its pages were switched off one by one in Page access.
    Talks to /api/finance/institutions/:tenantKey/{modules,modules/:key,plan} (financeOnly).
    No popups (UI rules §2): applying a plan asks for confirmation inline.
 ========================================================================= */
@@ -69,10 +74,12 @@ export default function ModulesPanel({ api, tenantKey }) {
   const saveQuota = () => run(() => api.put(`/finance/institutions/${tenantKey}/modules/core`, { limits: { smsMonthlyQuota: quota.trim() === "" ? null : Number(quota) } }),
     quota.trim() === "" ? "SMS allowance removed (no limit)." : `SMS allowance set to ${quota} messages a month.`);
   const saveModule = (key, body, okText) => run(() => api.put(`/finance/institutions/${tenantKey}/modules/${key}`, body), okText);
+  const saveFeature = (moduleKey, featureKey, enabled, okText) =>
+    run(() => api.put(`/finance/institutions/${tenantKey}/modules/${moduleKey}/features/${featureKey}`, { enabled }), okText);
 
   if (!data) return <div style={box}><h3 style={{ marginTop: 0, fontSize: 14 }}>Modules & plan</h3><Msg msg={msg} />{!msg && <div style={muted}>Loading…</div>}</div>;
 
-  const { modules = {}, registry = {}, plans = {}, sms } = data;
+  const { modules = {}, registry = {}, plans = {}, sms, features = {} } = data;
   const currentPlan = modules.core?.limits?.plan || null;
 
   return (
@@ -124,11 +131,12 @@ export default function ModulesPanel({ api, tenantKey }) {
 
       <section style={box} aria-labelledby="mp-mods">
         <h3 id="mp-mods" style={{ marginTop: 0, fontSize: 14 }}>Modules</h3>
-        <p style={{ ...muted, marginTop: 0 }}>Core (students, staff, academics and report cards, notifications, settings) is always included.</p>
+        <p style={{ ...muted, marginTop: 0 }}>Core (students, staff, academics and report cards, notifications, settings) is always included. Open <b>Features</b> on a module to switch single parts of it off while the rest keeps running.</p>
         <div style={{ display: "grid", gap: 10 }}>
           {Object.entries(registry).filter(([, r]) => !r.always).map(([key, r]) => (
             // keyed by the saved state so the row's tier / add-on choices reset after every save
-            <ModuleRow key={`${key}:${modules[key]?.enabled ? 1 : 0}:${(modules[key]?.flags || []).join(",")}`} moduleKey={key} reg={r} status={modules[key] || { enabled: false, flags: [] }} busy={busy} onSave={saveModule} />
+            <ModuleRow key={`${key}:${modules[key]?.enabled ? 1 : 0}:${(modules[key]?.flags || []).join(",")}`} moduleKey={key} reg={r} status={modules[key] || { enabled: false, flags: [] }} busy={busy} onSave={saveModule}
+              featureStates={features[key] || {}} onFeature={saveFeature} />
           ))}
         </div>
       </section>
@@ -136,7 +144,7 @@ export default function ModulesPanel({ api, tenantKey }) {
   );
 }
 
-function ModuleRow({ moduleKey, reg, status, busy, onSave }) {
+function ModuleRow({ moduleKey, reg, status, busy, onSave, featureStates, onFeature }) {
   const flags = status.flags || [];
   const [tier, setTier] = useState(flags.includes("lms_discussions") ? "standard" : "base");
   const [addons, setAddons] = useState(flags.filter((f) => reg.addons.includes(f)));
@@ -191,6 +199,74 @@ function ModuleRow({ moduleKey, reg, status, busy, onSave }) {
             </label>
           ))}
           {on && <button type="button" style={btn("ghost")} disabled={busy} onClick={() => onSave(moduleKey, body(true), `${reg.label}: changes saved.`)}>Save {multiTier ? "tier and add-ons" : "add-ons"}</button>}
+        </div>
+      )}
+      {(reg.features || []).length > 0 && (
+        <FeatureList moduleKey={moduleKey} moduleLabel={reg.label} moduleOn={on} features={reg.features} states={featureStates} busy={busy} onFeature={onFeature} />
+      )}
+    </div>
+  );
+}
+
+const STATE_BADGE = {
+  on: { text: "On", bg: "var(--success-tint)", fg: "var(--success)" },
+  off: { text: "Off", bg: "var(--hover)", fg: "var(--text-muted)" },
+  partly: { text: "Partly off", bg: "var(--warning-tint)", fg: "var(--warning)" },
+};
+
+/* Update 13: the features inside one module, each with its own switch. Closed by default, but opens by
+   itself when something in it is off so Finance sees it at a glance. */
+function FeatureList({ moduleKey, moduleLabel, moduleOn, features, states, busy, onFeature }) {
+  const offCount = features.filter((f) => (states[f.key] || "on") !== "on").length;
+  const [open, setOpen] = useState(offCount > 0);
+  const [ask, setAsk] = useState(null); // feature key waiting for "Switch off anyway"
+  const listId = `mp-feat-${moduleKey}`;
+  return (
+    <div style={{ marginTop: 12, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+      <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)}
+        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 13, fontWeight: 600, color: "var(--primary)" }}>
+        {open ? "▾" : "▸"} Features ({features.length}){offCount > 0 ? ` · ${offCount} switched off` : ""}
+      </button>
+      {open && (
+        <div id={listId} style={{ display: "grid", gap: 8, marginTop: 10 }}>
+          {!moduleOn && <div style={{ ...muted, fontSize: 12.5 }}>{moduleLabel} is off, so all its features are off. Your choices below apply when it is switched on again.</div>}
+          {features.map((f) => {
+            const st = states[f.key] || "on";
+            const b = STATE_BADGE[st];
+            const off = () => onFeature(moduleKey, f.key, false, `${f.label} is OFF. The rest of ${moduleLabel} keeps running. Nothing was deleted.`);
+            return (
+              <div key={f.key} data-feature={`${moduleKey}.${f.key}`} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: "10px 12px", background: "var(--card)", opacity: moduleOn ? 1 : 0.7 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                  <div style={{ minWidth: 0, flex: "1 1 240px" }}>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>
+                      {f.label}{" "}
+                      <span style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 999, marginLeft: 4, background: b.bg, color: b.fg }}>{b.text}</span>
+                    </div>
+                    <div style={{ ...muted, fontSize: 12.5, marginTop: 2 }}>{f.desc}</div>
+                    {st === "partly" && <div style={{ fontSize: 12, marginTop: 4, color: "var(--warning)" }}>Some of its pages were switched off in Page access.</div>}
+                  </div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {ask === f.key ? (
+                      <>
+                        <button type="button" style={btn("danger")} disabled={busy} onClick={() => { setAsk(null); off(); }}>Switch off anyway</button>
+                        <button type="button" style={btn("ghost")} disabled={busy} onClick={() => setAsk(null)}>Keep on</button>
+                      </>
+                    ) : (
+                      <>
+                        {st !== "on" && <button type="button" style={btn()} disabled={busy} onClick={() => onFeature(moduleKey, f.key, true, `${f.label} is ON.`)}>{st === "partly" ? "Switch all on" : "Switch on"}</button>}
+                        {st !== "off" && <button type="button" style={btn("ghost")} disabled={busy} onClick={() => (f.offNote ? setAsk(f.key) : off())}>{st === "partly" ? "Switch all off" : "Switch off"}</button>}
+                      </>
+                    )}
+                  </div>
+                </div>
+                {ask === f.key && f.offNote && (
+                  <div role="status" style={{ marginTop: 10, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--warning-tint)", fontSize: 12.5, lineHeight: 1.5 }}>
+                    <b style={{ color: "var(--warning)" }}>If you switch off {f.label}:</b> {f.offNote} The other parts of {moduleLabel} keep running. Data is kept.
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
