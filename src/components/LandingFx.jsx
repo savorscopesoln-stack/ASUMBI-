@@ -15,6 +15,13 @@ const prefersReducedMotion = () =>
 
 /* ---------------- icons (lucide-style, inline, no dependency) ---------------- */
 const PATHS = {
+  monitor: <><rect width="20" height="14" x="2" y="3" rx="2" /><path d="M8 21h8M12 17v4" /><path d="m9 10 2 2 4-4" /></>,
+  wifiOff: <><path d="M12 20h.01" /><path d="M8.5 16.43a5 5 0 0 1 7 0" /><path d="M5 12.86a10 10 0 0 1 5.17-2.69" /><path d="M19 12.86a10 10 0 0 0-2-1.43" /><path d="M2 8.82a15 15 0 0 1 4.18-2.65" /><path d="M22 8.82a15 15 0 0 0-11.29-3.76" /><path d="m2 2 20 20" /></>,
+  book: <><path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></>,
+  calendar: <><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /><path d="m9 16 2 2 4-4" /></>,
+  vote: <><path d="m9 12 2 2 4-4" /><path d="M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7Z" /><path d="M22 19H2" /></>,
+  plus: <path d="M12 5v14M5 12h14" />,
+  x: <path d="M18 6 6 18M6 6l12 12" />,
   cap: <><path d="M21.42 10.92a1 1 0 0 0-.02-1.84L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.83l8.57 3.91a2 2 0 0 0 1.66 0z" /><path d="M22 10v6" /><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" /></>,
   clipboard: <><rect width="8" height="4" x="8" y="2" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01" /></>,
   home: <><path d="M3 10l9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" /></>,
@@ -56,7 +63,7 @@ export const Icon = ({ name, size = 22, stroke = 1.9, className }) => (
    Hiding only starts after JS runs (root gets .fx-on), so the prerendered
    HTML and no-JS visitors always see the full content. Anything already on
    screen at mount is marked visible before the first paint (no flash). */
-export function useLandingFx(rootRef) {
+export function useLandingFx(rootRef, key) {
   useIsoLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || prefersReducedMotion() || !("IntersectionObserver" in window)) return undefined;
@@ -74,7 +81,7 @@ export function useLandingFx(rootRef) {
     }, { rootMargin: "0px 0px -10% 0px", threshold: 0 });
     els.forEach((el) => { if (!el.classList.contains("is-in")) io.observe(el); });
     return () => { io.disconnect(); root.classList.remove("fx-on"); };
-  }, []);
+  }, [key]);
 }
 
 export function useScrolled(offset = 12) {
@@ -122,7 +129,7 @@ function Countdown({ from = 45 * 60 }) {
   return <b className="mono">{mm}:{ss}</b>;
 }
 
-function CountUp({ to, delay = 0, duration = 1600 }) {
+export function CountUp({ to, delay = 0, duration = 1600 }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;

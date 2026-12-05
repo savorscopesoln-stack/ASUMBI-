@@ -27,32 +27,32 @@ const KB = [
   {
     keys: ["what is", "doravo", "about", "platform", "software", "system"],
     answer:
-      "Doravo Core is an education management platform by Doravo. It brings student and staff management, assessments and e-exams, attendance, fees, communication and everyday school operations into one platform.",
+      "Doravo Core is a school management system with online exams built in, made by Doravo in Kenya. It covers admissions, records, online and offline exams, report cards, fees with M-Pesa, attendance, boarding and an LMS in one platform.",
   },
   {
     keys: ["exam", "assessment", "e-exam", "test", "marking", "marks"],
     answer:
-      "You can create, sit and mark assessments online, including timed e-exams on dedicated exam devices. Results are tied back to each student's record.",
+      "Teachers set timed e-assessments and main exams; each exam token locks to one device. Multiple choice is auto-marked and written answers are shared out to teachers, with optional AI suggestions. With Secure Offline Exams, papers can even be sat with the internet off. See /features/online-exams.",
   },
   {
     keys: ["fee", "fees", "payment", "invoice", "receipt", "wallet", "billing", "credit"],
     answer:
-      "Fees are tracked against your school's own fee structure and terms, with payments and balances in one place. Invoices can be downloaded and receipts are issued once a payment is confirmed.",
+      "Fees follow your own fee structures. Students pay by M-Pesa (STK push or paybill with the admission number), card through Pesapal, or bank (Equity, KCB, Co-op). Each payment is matched to the student and a receipt is issued once it is confirmed. See /features/school-fees.",
   },
   {
     keys: ["attendance", "register"],
     answer:
-      "Daily registers are taken by class or subject and roll up into per-student and school-wide attendance records, with no separate spreadsheets.",
+      "Teachers keep class registers, or students check in by scanning a QR code with a rotating 4-digit passcode. A location check is optional. Everything rolls up into attendance reports.",
   },
   {
     keys: ["gate", "visitor", "meal", "kitchen", "leave", "administration", "operations"],
     answer:
-      "School administration covers gate and visitor logs, kitchen and meal cards, and leave-out requests and approvals, all in one workspace.",
+      "Boarding covers leave-out requests and approvals, gate passes scanned out and back in, and single-use daily meal codes checked by the kitchen.",
   },
   {
     keys: ["teacher", "student", "parent", "portal", "role"],
     answer:
-      "Administrators, teachers, students and parents each get a portal built around what they need to do.",
+      "Administrators, teachers and students each get their own portal. Parents receive notices and results links by SMS, WhatsApp or email, and can follow learning through the LMS guardian view.",
   },
   {
     keys: ["brand", "logo", "campus", "group", "multi"],
@@ -62,11 +62,31 @@ const KB = [
   {
     keys: ["price", "pricing", "cost", "how much", "quote", "plan", "subscription"],
     answer:
-      "Pricing depends on your school and the modules you need. Message us on WhatsApp and we'll send a quote.",
+      "There are three plans: Basic, Standard and Premium (see /plans), and modules can be added one at a time. Prices depend on your school, so message us on WhatsApp for a quote.",
   },
   {
     keys: ["demo", "trial", "try", "book", "contact", "talk", "call", "whatsapp", "email", "reach"],
     answer: `The fastest way to get a demo is WhatsApp on ${SITE.whatsappDisplay}. You can also email ${SITE.email}.`,
+  },
+  {
+    keys: ["offline", "internet", "network", "seb", "safe exam"],
+    answer:
+      "With Secure Offline Exams, papers download over the school Wi-Fi and are sat with the internet off under an invigilator, then synced after the last paper. Safe Exam Browser is supported. See /features/offline-exams.",
+  },
+  {
+    keys: ["report card", "report", "results", "transcript", "grading", "knec"],
+    answer:
+      "Report cards are generated from the marks on one A4 page, with transcripts and 16 exam reports. Grading starts with KNEC-style bands and can be changed. Results links can be sent by SMS or WhatsApp.",
+  },
+  {
+    keys: ["lms", "course", "lesson", "assignment", "quiz", "learning"],
+    answer:
+      "The LMS has courses, lessons, assignments, quizzes, a gradebook, planner and announcements, with offline use and a guardian view on higher tiers. See /features/lms.",
+  },
+  {
+    keys: ["mpesa", "m-pesa", "paybill", "stk", "bank"],
+    answer:
+      "M-Pesa works by STK push from the student portal or paybill with the admission number as the account. Equity, KCB and Co-op Bank notifications and cards through Pesapal are supported too.",
   },
   {
     keys: ["login", "sign in", "log in", "account"],

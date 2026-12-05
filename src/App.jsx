@@ -139,6 +139,7 @@ import { ExamThemeScope } from "./context/ThemeContext";
 ========================================================= */
 import Login from "./pages/Login";
 import Landing from "./pages/Landing";
+import FeaturePage, { PlansPage } from "./pages/FeaturePage";
 import ForcePasswordChange from "./pages/ForcePasswordChange";
 import BiometricPrompt from "./components/BiometricPrompt";
 
@@ -435,6 +436,10 @@ export default function App() {
           )
         }
       />
+
+      {/* Public marketing pages, one per module, plus plans (prerendered for search and AI engines). */}
+      <Route path="/features/:slug" element={<FeaturePage />} />
+      <Route path="/plans" element={<PlansPage />} />
 
       {/* LOGIN */}
       <Route

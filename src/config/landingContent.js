@@ -1,115 +1,245 @@
 import { SITE } from "./site.js";
 
+/* =========================================================
+   LANDING CONTENT: single source of truth for the public site
+   (home page, feature pages, plans page, JSON-LD, sitemap, llms.txt).
+   Every claim below maps to a feature that exists in the product today.
+   Do not add figures (number of schools, students, uptime) or
+   certifications until they can be backed.
+   After editing, run: node scripts/sync-landing-seo.mjs
+   (updates the static copy in index.html). The build regenerates the
+   prerendered pages, sitemap.xml, llms.txt and llms-full.txt itself.
+========================================================= */
+
 export const SITE_URL = SITE.url.replace(/\/$/, "");
 export const LOGO = `${SITE_URL}/assets/doravo-core-lockup.png`;
 export const OG_IMAGE = `${SITE_URL}/assets/og-image.png`;
+/* Bump when the page content changes (freshness signal for search and AI engines). */
+export const LAST_UPDATED = "2026-11-30";
+export const LAST_UPDATED_LABEL = "30 November 2026";
+export const COMPANY_SITE = "https://www.doravo.co.ke";
 
-/* ---------------- content (every item is a real module) ---------------- */
+/* ---------------- proof ---------------- */
 export const PROOF = ["Asumbi TTC", "Eregi TTC", "Kwale TTC"];
 export const PROOF_LINE = "Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked successfully.";
+
+/* ---------------- definition (the passage answer engines lift) ---------------- */
 export const DEFINITION =
-  "Doravo Core is a cloud-based school management and e-examination platform made by Doravo. It brings admissions, student and teacher records, timed online exams, attendance, fees and wallets, meals, gate and leave-out control, and parent and staff notifications into one branded workspace for each school.";
+  "Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS) and parent and staff notifications in one branded workspace for each school or college.";
 
 export const FACTS = [
   ["Product", "Doravo Core, by Doravo"],
-  ["Category", "School management system with online exams (e-assessments)"],
-  ["Delivery", "Web application, used from any modern browser"],
-  ["Built for", "Principals, registrars, teachers, examinations officers, bursars, ICT administrators and students"],
-  ["Branding", "Your logo, colours and report cards across login, portals and printouts"],
+  ["Category", "School management system with online exams (e-assessments) and an LMS"],
+  ["Made in", "Kenya, for schools, colleges and teacher training colleges"],
+  ["Delivery", "Web application for any modern browser on a computer, tablet or phone"],
+  ["Payments", "M-Pesa (STK push and paybill), cards through Pesapal, and bank notifications"],
+  ["Portals", "Administrator, teacher and student, each showing only what that role may see"],
+  ["Plans", "Basic, Standard and Premium, or single modules"],
   ["Get a demo", `WhatsApp ${SITE.whatsappDisplay} or ${SITE.email}`],
 ];
 
-export const MODULES = [
-  { title: "Academics", copy: "Teaching, assessment and learning in one place.", items: ["Students", "Teachers", "E-Assessments", "Practicum", "LMS", "Graduation", "Reports"] },
-  { title: "Administration", copy: "The daily running of the school, without paper registers.", items: ["Registration", "Users", "Attendance reports", "Leave-out", "Profile change requests", "Password reset", "School settings"] },
-  { title: "Boarding & campus life", copy: "Movement, meals and student leadership, recorded and traceable.", items: ["Gate", "Kitchen", "Meals", "Student council"] },
-  { title: "Money & communication", copy: "Know who has paid and make sure notices arrive.", items: ["Wallet", "Notifications", "Notification settings", "Portal pages"] },
+export const STATS = [
+  ["9", "modules", "Switch on only the ones your school needs."],
+  ["3", "portals", "Administrator, teacher and student."],
+  ["16", "exam reports", "From class rankings to grade distribution."],
+  ["3", "payment routes", "M-Pesa, card and bank, matched to each student."],
 ];
 
+/* ---------------- modules (cards on the home page; each with a page) ---------------- */
+export const FEATURE_INDEX = [
+  { slug: "online-exams", name: "Online exams", icon: "monitor", short: "Timed e-assessments and main examinations, one device per exam token, shared marking with optional AI suggestions.", chips: ["E-assessments", "Main exams", "Marking board", "AI marking"] },
+  { slug: "offline-exams", name: "Secure offline exams", icon: "wifiOff", short: "Papers downloaded over school Wi-Fi and sat with the internet off, with invigilators, rooms and Safe Exam Browser.", chips: ["No internet needed", "Invigilation", "Safe Exam Browser"] },
+  { slug: "report-cards", name: "Results & report cards", icon: "fileCheck", short: "Report cards on one A4 page, transcripts, 16 ready-made exam reports and results sent to students.", chips: ["Report cards", "Transcripts", "Class rankings"] },
+  { slug: "school-fees", name: "Fees & finance", icon: "wallet", short: "Fee structures, invoices, M-Pesa, card and bank payments matched to the student, receipts and statements.", chips: ["M-Pesa", "Fee structures", "Receipts"] },
+  { slug: "lms", name: "Learning (LMS)", icon: "book", short: "Courses, lessons, assignments, quizzes, gradebook, planner and announcements, with offline use and a guardian view.", chips: ["Courses", "Quizzes", "Gradebook"] },
+  { slug: "attendance", name: "Attendance", icon: "calendar", short: "Class registers and QR check-in with a rotating 4-digit passcode, with an optional location check.", chips: ["QR check-in", "Registers", "Reports"] },
+  { slug: "boarding", name: "Boarding & welfare", icon: "home", short: "Leave-out requests, gate passes scanned out and back in, single-use meal codes and kitchen records.", chips: ["Leave-out", "Gate", "Meals"] },
+  { slug: "student-elections", name: "Student elections", icon: "vote", short: "Online student council elections: applications, voter conditions, live turnout and results.", chips: ["Applications", "Voting", "Results"] },
+  { slug: "practicum", name: "Practicum", icon: "clipboard", short: "Teaching practice and attachment for colleges: placements, assessments and records in one place.", chips: ["Teaching practice", "Assessments"] },
+];
+
+/* Always included (Core); listed on the home page without a page of its own. */
+export const CORE_ITEMS = ["Students and admissions", "Teachers and staff", "Users and roles", "Graduation", "Notifications by SMS, WhatsApp and email", "School settings and branding", "Bulk import from spreadsheets", "School website editor"];
+
+/* ---------------- e-assessment spotlight ---------------- */
 export const SPOT_STEPS = [
-  ["Set the assessment", "Teachers build the questions and schedule the assessment from their own portal."],
-  ["Students sit it on one device", "Each exam token locks to the first device that opens it. The exam is timed and answers are saved as students work."],
-  ["Evidence is kept for markers", "Camera photos taken during the exam, and screen captures where the student shares their screen, are available to markers."],
-  ["Marking is shared out and tracked", "Responses are allocated across teachers with live progress. Optional AI-assisted suggestions can be accepted or changed by the teacher."],
-  ["Results flow to the record", "Marks are tied back to each student's record and carry through to report cards."],
+  ["Set the assessment", "Teachers write multiple-choice and written questions and schedule the paper from their own portal."],
+  ["Students sit it on one device", "Each exam token locks to the first device that opens it. The paper is timed and answers save as students work."],
+  ["Or sit it with the internet off", "With Secure Offline Exams, papers download over school Wi-Fi and are sat offline in a supervised room, then sync after the last paper."],
+  ["Marking is shared out and tracked", "Written answers are allocated across teachers with live progress. Optional AI suggestions can be accepted or changed by the teacher."],
+  ["Results flow to the report card", "Marks go back to each student's record, into 16 exam reports and onto a one-page A4 report card."],
 ];
 
 export const ROLES = [
-  ["School administrators", "Run students, staff and daily operations from one workspace instead of stitched-together spreadsheets."],
-  ["Teachers", "Classes, attendance, assessments and marking in one portal, branded to your school."],
-  ["Examinations officers", "Schedule assessments and main examinations and follow marking progress as it happens."],
-  ["Finance staff", "Track fees, payments and wallet balances against your school's own fee structure."],
-  ["Students", "Sit assessments, see results and reach everyday school services from a single portal."],
+  ["Principals and administrators", "Run students, staff, fees and daily operations from one workspace, with sub-administrators limited to the pages you grant."],
+  ["Teachers", "Registers, marks entry, assessments, marking and courses in one portal, branded to your school."],
+  ["Examinations officers", "Schedule assessments and main examinations, assign invigilators and rooms, and follow marking as it happens."],
+  ["Bursars and finance staff", "Publish fee structures, see payments arrive from M-Pesa, card and bank, and issue receipts and statements."],
+  ["Students", "Sit exams, see results and report cards, pay fees, check in to class and vote, from a single portal."],
 ];
 
 export const TRUST = [
-  ["Role-based access", "Administrators, teachers, students and parents each see only the portal built for them."],
+  ["Role-based access", "Administrators, teachers and students each see only their own portal; sub-administrators see only the pages they are granted."],
   ["Fingerprint or face sign-in", "Passkey sign-in is supported on devices that offer it, alongside the usual password."],
   ["One device per exam", "An exam token binds to the first device that opens it, so a second device cannot take the same sitting."],
   ["A workspace per school", "Each school has its own workspace, so one school's login has no reach into another's records."],
+  ["Automatic sign-out", "Idle sessions sign out after five minutes and every session ends after 24 hours."],
+  ["Nothing sensitive cached", "Fees, marks, exams and money are never stored in the browser's offline cache, and the cache is cleared on sign-out."],
 ];
+
+export const KENYA = [
+  ["M-Pesa built in", "STK push from the student portal and paybill payments with the admission number as the account, both confirmed by Safaricom."],
+  ["Kenyan banks", "Payment notifications from Equity (Jenga), KCB (Buni) and Co-op Bank, and any other bank that sends notifications."],
+  ["KNEC-style grading", "Distinction, Credit and Pass bands out of the box, and a grading system you can change to match your own."],
+  ["Made for colleges too", "Practicum for teaching practice, KNEC assessment numbers on admission records, and graduation records."],
+  ["SMS and WhatsApp", "Fee structures, results links and notices reach students and parents by SMS, WhatsApp, email or in the app."],
+  ["Exams without internet", "When the connection is unreliable, papers can be sat offline in the exam room and synced afterwards."],
+];
+
+export const COMPARE = {
+  caption: "Doravo Core compared with paper registers and spreadsheets",
+  cols: ["Task", "Paper and spreadsheets", "Doravo Core"],
+  rows: [
+    ["Student records", "Files and spreadsheets in different offices", "One record per student, from admission to graduation"],
+    ["Exams", "Printed papers, hand marking and hand-added totals", "Timed online or offline papers, shared marking and automatic totals"],
+    ["Report cards", "Typed or filled one by one", "Generated from the marks, one A4 page per student"],
+    ["Fees", "Receipt books and bank slips matched by hand", "M-Pesa, card and bank payments matched to the student, with receipts"],
+    ["Attendance", "Paper registers counted at the end of term", "QR or passcode check-in with ready reports"],
+    ["Boarding", "Gate books and meal lists", "Gate passes scanned out and back in, single-use meal codes"],
+    ["Communication", "Notes and phone calls one at a time", "SMS, WhatsApp, email and in-app notices to whole groups"],
+  ],
+};
 
 export const HOW = [
-  ["Message us on WhatsApp", "Tell us about your school and what you want to manage."],
-  ["See a live demo", "We walk you through assessments, attendance, fees and the portals your team will use."],
-  ["Go live with your branding", "We set up your school with your logo and colours and help your staff get started."],
+  ["Message us on WhatsApp", "Tell us about your school, the number of learners and what you want to manage."],
+  ["See a live demo", "We walk you through exams, report cards, fees and the portals your team will use."],
+  ["Go live with your branding", "We set up your school with your logo and colours, import your records and help your staff get started."],
 ];
 
-/* Answer-first FAQ: each answer opens with a direct, self-contained sentence. */
-export const FAQS = [
-  ["What is Doravo Core?", DEFINITION],
-  ["What is a school management system?", "A school management system is software that keeps a school's student records, staff, timetables, attendance, assessments, fees and communication in one place instead of separate spreadsheets and paper files. Doravo Core is one, with online exams built in."],
-  ["Can Doravo Core run online exams?", "Yes. Teachers create and schedule assessments, students sit timed e-exams on a single device per exam token, and markers receive camera and screen evidence. Marking is shared across teachers and results are tied back to each student's record."],
-  ["How does Doravo Core handle school fees?", "Billing, payments and balances are tracked against your school's own fee structure and terms, with student wallets and a statement per student. Invoices can be downloaded and receipts are issued once a payment is confirmed."],
-  ["Does it support boarding schools?", "Yes. It includes leave-out requests and approvals, gate and visitor logs, kitchen and meal cards, so movement and meals are recorded alongside academic data."],
-  ["Who can use Doravo Core?", "Administrators, teachers, examinations officers, finance staff and students each get a portal built for their role, and they only see what that role allows."],
-  ["Can each school keep its own branding?", "Yes. Your logo, colours and report cards appear across your login screen, portals and printed documents. School groups get a dedicated workspace per campus."],
-  ["How secure is Doravo Core?", "Access is role-based, passkey sign-in (fingerprint or face) is supported on compatible devices, each school has its own workspace, and an exam token works on one device only. We do not claim certifications we have not earned; ask about hosting and data handling in your demo."],
-  ["How do I request a demo?", `Message Doravo on WhatsApp at ${SITE.whatsappDisplay} or email ${SITE.email}. We will arrange a walkthrough for your school.`],
-  ["Has Doravo Core been used in real schools?", PROOF_LINE + " Ask us for a conversation with them during your demo."],
-  ["Who makes Doravo Core?", "Doravo Core is built and operated by Doravo, which describes its mission as Moving Education Forward."],
+/* ---------------- plans (mirrors backend/utils/moduleRegistry.js PLANS) ---------------- */
+export const PLANS = [
+  {
+    key: "basic", name: "Basic", tagline: "The records, registers and fees every school needs.",
+    includes: ["Core: students, staff, academics and report cards, notifications, school settings", "Attendance: registers, reports and QR / passcode check-in", "Fees & Finance: fee structures, invoices, M-Pesa and card payments, receipts and statements"],
+    sms: "1,000 SMS a month",
+  },
+  {
+    key: "standard", name: "Standard", tagline: "Adds exams, learning and campus life.", featured: true,
+    includes: ["Everything in Basic", "Examinations: e-assessments, main examinations, marking board and examination wallet", "Learning (LMS): courses, assignments, quizzes and gradebook", "Boarding & Welfare: leave-out, gate, meals and kitchen", "Student elections and the school website editor"],
+    sms: "5,000 SMS a month",
+  },
+  {
+    key: "premium", name: "Premium", tagline: "Everything, including offline exams and AI marking.",
+    includes: ["Everything in Standard", "AI-assisted marking", "Secure offline exams and invigilation", "Practicum (teaching practice and attachment)", "LMS standard: discussions, learning paths, competency tracking and analytics, plus offline use and the guardian view"],
+    sms: "20,000 SMS a month",
+  },
 ];
+export const PLAN_NOTE = "Modules can also be switched on one at a time. Prices depend on your school; message us for a quote.";
+export const PLAN_MATRIX = {
+  caption: "Modules included in each Doravo Core plan",
+  cols: ["Module", "Basic", "Standard", "Premium"],
+  rows: [
+    ["Core (students, staff, report cards, notifications)", 1, 1, 1],
+    ["Attendance", 1, 1, 1],
+    ["Fees & Finance", 1, 1, 1],
+    ["Online exams and main examinations", 0, 1, 1],
+    ["Learning (LMS) base", 0, 1, 1],
+    ["Boarding & Welfare", 0, 1, 1],
+    ["Student elections", 0, 1, 1],
+    ["School website editor", 0, 1, 1],
+    ["AI-assisted marking", 0, 0, 1],
+    ["Secure offline exams and invigilation", 0, 0, 1],
+    ["Practicum", 0, 0, 1],
+    ["LMS standard and add-ons", 0, 0, 1],
+    ["SMS a month", "1,000", "5,000", "20,000"],
+  ],
+};
+
+/* ---------------- FAQ (answer-first: each answer opens with a direct, self-contained sentence) ---------------- */
+export const FAQ_GROUPS = [
+  ["About Doravo Core", [
+    ["What is Doravo Core?", DEFINITION],
+    ["What is a school management system?", "A school management system is software that keeps a school's student records, staff, timetables, attendance, exams, fees and communication in one place instead of separate spreadsheets and paper files. Doravo Core is a school management system with online exams and an LMS built in."],
+    ["Which schools is Doravo Core for?", "Doravo Core is built for schools and colleges in Kenya, including teacher training colleges. It has practicum for teaching practice, KNEC-style grading, boarding operations and M-Pesa fee payments."],
+    ["Has Doravo Core been used in real schools?", PROOF_LINE + " Ask us for a conversation with them during your demo."],
+    ["Does Doravo Core work on phones?", "Yes. Doravo Core is a web application, so it runs in any modern browser on a phone, tablet or computer without installing anything."],
+    ["Who makes Doravo Core?", "Doravo Core is built and operated by Doravo, a Kenyan company whose mission is Moving Education Forward."],
+  ]],
+  ["Exams and results", [
+    ["Can Doravo Core run online exams?", "Yes. Teachers create and schedule timed e-assessments and main examinations, students sit them on one device per exam token, and markers receive camera and screen evidence. Marking is shared across teachers and results go straight to each student's record."],
+    ["Can students sit exams without internet?", "Yes, with the Secure Offline Exams add-on. Papers are downloaded over the school Wi-Fi, sat with the internet off on encrypted local storage under an invigilator, and synced after the last paper. Safe Exam Browser settings are managed from the admin portal."],
+    ["Does Doravo Core mark exams automatically?", "Multiple-choice questions are marked automatically. Written answers are shared out to teachers, and the optional AI marking add-on suggests marks that the teacher accepts or changes."],
+    ["Does Doravo Core produce report cards?", "Yes. Report cards are generated from the marks and fit on one A4 page, with transcripts and 16 ready-made exam reports such as class rankings, subject analysis and grade distribution. Results links can be sent to students by SMS."],
+  ]],
+  ["Fees and payments", [
+    ["Does Doravo Core accept M-Pesa?", "Yes. Students can pay by M-Pesa STK push from their portal or through the school's paybill using the admission number as the account. Card payments go through Pesapal, and Equity, KCB and Co-op Bank payment notifications are supported. Each payment is matched to the student and a receipt is issued once it is confirmed."],
+    ["How does Doravo Core handle school fees?", "Fees are tracked against your school's own fee structures and terms. Fee structures can be shared as a link or PDF by SMS, WhatsApp or email, and each student has invoices, receipts and a statement."],
+  ]],
+  ["Daily operations", [
+    ["How does Doravo Core take attendance?", "Teachers keep class registers, and students can check in by scanning a QR code that comes with a rotating 4-digit passcode. A location check can be switched on or off by the school."],
+    ["Does Doravo Core support boarding schools?", "Yes. It handles leave-out requests and approvals, gate passes scanned out and back in, single-use meal codes and kitchen records, so movement and meals are recorded alongside academic data."],
+    ["Does Doravo Core have an LMS?", "Yes. The Learning module has courses, lessons, assignments, quizzes, a gradebook, a planner and announcements. Higher tiers add discussions, learning paths, competency tracking, analytics, offline use and a read-only guardian view."],
+    ["Can students vote in school elections online?", "Yes. The Voting module runs student council elections: candidate applications, voter conditions, live turnout and results."],
+    ["Can parents follow their child's progress?", "Parents can receive fee structures, results links and notices by SMS, WhatsApp or email, and with the LMS guardian view they get a private read-only link to follow a student's learning."],
+  ]],
+  ["Plans, security and getting started", [
+    ["How much does Doravo Core cost?", "Doravo Core comes in three plans, Basic, Standard and Premium, and modules can also be added one at a time. Prices depend on the school, so message Doravo on WhatsApp for a quote."],
+    ["How secure is Doravo Core?", "Access is role-based, passkey sign-in (fingerprint or face) is supported, idle sessions sign out after five minutes, each school has its own workspace, and an exam token works on one device only. We do not claim certifications we have not earned; ask about hosting and data handling in your demo."],
+    ["Can we bring our existing records?", "Yes. Student and staff records can be bulk imported from spreadsheets, so you do not retype them."],
+    ["Can each school keep its own branding?", "Yes. Your logo, colours and report cards appear across your login screen, portals and printed documents. School groups get a dedicated workspace per campus."],
+    ["How do I request a demo?", `Message Doravo on WhatsApp at ${SITE.whatsappDisplay} or email ${SITE.email}. We will arrange a walkthrough for your school.`],
+  ]],
+];
+export const FAQS = FAQ_GROUPS.flatMap(([, items]) => items);
 
 /* ---------------- SEO + AEO ---------------- */
-export const TITLE = "School Management System & Online Exams in Kenya | Doravo Core";
+export const TITLE = "School Management System with Online Exams in Kenya | Doravo Core";
 export const DESC =
-  "Doravo Core is a school management system with built-in e-exams: students, teachers, attendance, fees and wallets, boarding operations and notifications in one branded platform. Request a demo.";
+  "Doravo Core is a Kenyan school management system with online and offline exams, report cards, M-Pesa fee payments, attendance, boarding and an LMS in one branded platform. Request a demo.";
 
+export const ORG = () => ({
+  "@type": "Organization", "@id": `${SITE_URL}/#org`, name: "Doravo", alternateName: ["Doravo Core", "DoravoCore"],
+  slogan: "Moving Education Forward", url: `${SITE_URL}/`, sameAs: [COMPANY_SITE],
+  logo: { "@type": "ImageObject", url: LOGO }, email: SITE.email, telephone: `+${SITE.whatsapp}`,
+  areaServed: { "@type": "Country", name: "Kenya" },
+  knowsAbout: ["school management systems", "online examinations", "e-assessments", "learning management systems", "school fees management", "M-Pesa payments"],
+  contactPoint: { "@type": "ContactPoint", contactType: "sales", telephone: `+${SITE.whatsapp}`, email: SITE.email, areaServed: "KE", availableLanguage: ["English", "Swahili"] },
+});
+
+export const APP = () => ({
+  "@type": "SoftwareApplication", "@id": `${SITE_URL}/#app`, name: "Doravo Core", alternateName: "DoravoCore",
+  applicationCategory: "EducationalApplication", applicationSubCategory: "School management system", operatingSystem: "Web browser",
+  description: DEFINITION, url: `${SITE_URL}/`, image: OG_IMAGE, publisher: { "@id": `${SITE_URL}/#org` },
+  countriesSupported: "KE", inLanguage: "en",
+  audience: { "@type": "EducationalAudience", educationalRole: ["administrator", "teacher", "student"] },
+  featureList: FEATURE_INDEX.map((f) => `${f.name}: ${f.short}`).concat(CORE_ITEMS),
+});
+
+export const faqJsonLd = (faqs) => ({
+  "@type": "FAQPage",
+  mainEntity: faqs.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+});
 
 export const buildJsonLd = () => ({
   "@context": "https://schema.org",
   "@graph": [
+    ORG(),
+    { "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: "Doravo Core", url: `${SITE_URL}/`, inLanguage: "en-KE", publisher: { "@id": `${SITE_URL}/#org` } },
     {
-      "@type": "Organization", "@id": `${SITE_URL}/#org`, name: "Doravo", alternateName: ["Doravo Core", "DoravoCore"],
-      slogan: "Moving Education Forward", knowsAbout: ["school management", "online examinations", "e-assessments"], url: `${SITE_URL}/`,
-      logo: { "@type": "ImageObject", url: LOGO }, email: SITE.email, telephone: `+${SITE.whatsapp}`,
-      contactPoint: { "@type": "ContactPoint", contactType: "sales", telephone: `+${SITE.whatsapp}`, email: SITE.email, availableLanguage: ["English", "Swahili"] },
-    },
-    { "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: "Doravo Core", url: `${SITE_URL}/`, inLanguage: "en", publisher: { "@id": `${SITE_URL}/#org` } },
-    {
-      "@type": "WebPage", "@id": `${SITE_URL}/#webpage`, url: `${SITE_URL}/`, name: TITLE, description: DESC, inLanguage: "en",
-      abstract: PROOF_LINE, isPartOf: { "@id": `${SITE_URL}/#website` }, about: { "@id": `${SITE_URL}/#app` }, primaryImageOfPage: { "@type": "ImageObject", url: LOGO },
+      "@type": "WebPage", "@id": `${SITE_URL}/#webpage`, url: `${SITE_URL}/`, name: TITLE, description: DESC, inLanguage: "en-KE",
+      dateModified: LAST_UPDATED, abstract: PROOF_LINE, isPartOf: { "@id": `${SITE_URL}/#website` }, about: { "@id": `${SITE_URL}/#app` },
+      primaryImageOfPage: { "@type": "ImageObject", url: OG_IMAGE },
       speakable: { "@type": "SpeakableSpecification", cssSelector: ["#answer-title", "#answer-def"] },
     },
-    {
-      "@type": "SoftwareApplication", "@id": `${SITE_URL}/#app`, name: "Doravo Core", alternateName: "DoravoCore",
-      applicationCategory: "EducationApplication", applicationSubCategory: "School management system", operatingSystem: "Web",
-      description: DEFINITION, url: `${SITE_URL}/`, publisher: { "@id": `${SITE_URL}/#org` },
-      audience: { "@type": "EducationalAudience", educationalRole: ["administrator", "teacher", "student"] },
-      featureList: MODULES.flatMap((m) => m.items),
-    },
+    APP(),
     {
       "@type": "ItemList", name: "Doravo Core modules",
-      itemListElement: MODULES.flatMap((m) => m.items).map((name, i) => ({ "@type": "ListItem", position: i + 1, name })),
+      itemListElement: FEATURE_INDEX.map((f, i) => ({ "@type": "ListItem", position: i + 1, name: f.name, url: `${SITE_URL}/features/${f.slug}` })),
     },
     {
       "@type": "HowTo", name: "How to get started with Doravo Core",
       step: HOW.map(([name, text], i) => ({ "@type": "HowToStep", position: i + 1, name, text })),
     },
-    {
-      "@type": "FAQPage",
-      mainEntity: FAQS.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
-    },
+    faqJsonLd(FAQS),
   ],
 });
-
