@@ -152,6 +152,8 @@ import Landing from "./pages/Landing";
 import FeaturePage, { PlansPage } from "./pages/FeaturePage";
 import ForcePasswordChange from "./pages/ForcePasswordChange";
 import BiometricPrompt from "./components/BiometricPrompt";
+import ReauthPanel from "./components/ReauthPanel";
+import OfflineStatus from "./components/OfflineStatus";
 
 /* =========================================================
    STUDENT
@@ -418,6 +420,9 @@ export default function App() {
   return (
     <>
     <NavBar />
+    {/* update 8: offline line + "Confirm it's you" panel (in the page flow, never a popup) */}
+    <OfflineStatus />
+    <ReauthPanel />
     <AutoTableExport />
     <TrialBanner />
     <BiometricPrompt />

@@ -92,6 +92,7 @@ export default function StudentMarkedPaper() {
   const [submission, setSubmission] = useState(null);
   const [released, setReleased] = useState(false);
   const [questions, setQuestions] = useState([]);
+  const [paper, setPaper] = useState(null); // paper and pen: { message } — no marked paper exists
 
   useEffect(() => {
     load();
@@ -106,6 +107,7 @@ export default function StudentMarkedPaper() {
       setSubmission(res.data?.submission || null);
       setReleased(!!res.data?.released);
       setQuestions(res.data?.questions || []);
+      setPaper(res.data?.paper ? { message: res.data.message || "" } : null);
     } catch (err) {
       setError(err?.response?.data?.message || "Your result could not be loaded.");
     } finally {
@@ -138,6 +140,30 @@ export default function StudentMarkedPaper() {
           <Button size="sm" onClick={load}>Retry</Button>
         </div>
       </Panel>
+    );
+  }
+
+  // Written on paper and marked by hand: show the released mark only, never a script.
+  if (paper) {
+    if (!submission) {
+      return shell(
+        <Panel><EmptyState Icon={Hourglass} title="Not released yet" hint="This paper was written on paper. Your mark appears on your Results summary and your report card once it is released." /></Panel>,
+        "Paper and pen",
+      );
+    }
+    return shell(
+      <>
+        <MetricStrip
+          items={[
+            { label: "Score", value: fmtMark(score), suffix: ` / ${totalMarks || "—"}`, foot: "Marks entered by your teacher", Icon: FileCheck2 },
+            { label: "Percentage", value: pct !== null ? fmt2(pct) : "—", suffix: pct !== null ? "%" : undefined, foot: grade.label === "—" ? "No total set" : grade.label, Icon: ListChecks },
+          ]}
+        />
+        <div style={{ height: 20 }} />
+        <Panel><EmptyState Icon={FileQuestion} title="No marked paper" hint={paper.message || "This paper was written on paper and marked by hand, so there is no marked paper to open."} /></Panel>
+      </>,
+      submission.assessment_title || "Paper and pen",
+      submission.assessment_subject || undefined,
     );
   }
 

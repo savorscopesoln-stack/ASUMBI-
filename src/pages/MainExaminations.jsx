@@ -66,11 +66,14 @@ export default function MainExaminations() {
 
   const noEligibleStudents = walletState?.registeredEligibleStudents === 0;
   const noAvailableCredits = walletState?.availableCredits === 0;
+  // Credits are only needed by online exams (and paper-and-pen exams that opt in), so a zero
+  // balance is a notice, not a block: a paper-and-pen exam can still be created without credits.
   const createBlockedReason = noEligibleStudents
     ? "No registered eligible students yet — add active students before creating an examination."
-    : noAvailableCredits
-      ? "No available wallet credits — request credits from Doravo Finance, or ask an admin with Wallet access to."
-      : null;
+    : null;
+  const creditsNotice = !noEligibleStudents && noAvailableCredits
+    ? "No available wallet credits. Online exams need credits — request them from Doravo Finance, or ask an admin with Wallet access to. A paper-and-pen exam can still be created without credits."
+    : null;
 
   // Structured funding failure from POST /main-exams (code + message —
   // see examFunding.service.js's WalletError), shown as a dedicated
@@ -81,7 +84,8 @@ export default function MainExaminations() {
 
   const blank = {
     name: "", academic_year: "", cohort_year: "", programme: "", department: "",
-    term: "", description: "", start_date: "", end_date: "",
+    term: "", description: "", start_date: "", end_date: "", delivery_mode: "online",
+    reserve_credits: false, // paper and pen only: reserve exam credits as an online exam does (off by default)
   };
   const [form, setForm] = useState(blank);
 
@@ -196,15 +200,17 @@ export default function MainExaminations() {
 
   const create = async () => {
     if (!form.name.trim()) return showToast("Examination name is required", "error");
-    if (fundMode === "picked" && pickedIds.size === 0) {
+    if (usesCredits && fundMode === "picked" && pickedIds.size === 0) {
       return showToast("Pick at least one student, or switch to funding the whole eligible cohort", "error");
     }
     setFundingError(null);
     try {
       setSaving(true);
-      const payload = fundMode === "picked"
-        ? { ...form, studentIds: Array.from(pickedIds) }
-        : form;
+      const payload = !usesCredits
+        ? { ...form, reserve_credits: false }
+        : fundMode === "picked"
+          ? { ...form, studentIds: Array.from(pickedIds) }
+          : form;
       const res = await API.post("/main-exams", payload);
       showToast("Main Examination created");
       setCreateOpen(false);
@@ -212,7 +218,7 @@ export default function MainExaminations() {
       setFundMode("whole");
       setPickedIds(new Set());
       setPickerSearch("");
-      loadWalletState(); // credits just got reserved — refresh the balance shown on this page
+      if (usesCredits) loadWalletState(); // credits just got reserved — refresh the balance shown on this page
       const newId = res?.data?.id;
       if (newId) navigate(`/main-exams/${newId}`);
       else load();
@@ -234,6 +240,9 @@ export default function MainExaminations() {
   };
 
   const setField = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  // Online exams always reserve credits; a paper-and-pen exam only when "Use exam credits" is on.
+  const isPaperForm = form.delivery_mode === "paper";
+  const usesCredits = !isPaperForm || !!form.reserve_credits;
   const openCreate = () => { setFundingError(null); setFundMode("whole"); setPickedIds(new Set()); setPickerSearch(""); setCreateOpen(true); };
 
   /* ---------------- CREATE (full page view) ---------------- */
@@ -244,7 +253,7 @@ export default function MainExaminations() {
         <PageHeader
           title="New main examination"
           Icon={CalendarRange}
-          desc="Credits are reserved for every funded student when the examination is created."
+          desc={usesCredits ? "Credits are reserved for every funded student when the examination is created." : "This paper-and-pen exam does not use exam credits."}
           actions={
             <>
               <Button Icon={X} onClick={() => setCreateOpen(false)}>Cancel</Button>
@@ -253,7 +262,7 @@ export default function MainExaminations() {
           }
         />
 
-        {walletState?.availableCredits != null && (
+        {usesCredits && walletState?.availableCredits != null && (
           <div className="dc-inline" style={{ marginBottom: 16 }}>
             <Wallet size={15} color="var(--text-muted)" />
             <span>
@@ -266,7 +275,7 @@ export default function MainExaminations() {
           </div>
         )}
 
-        {fundingError && (
+        {usesCredits && fundingError && (
           <div className="dc-alert" role="alert" style={{ alignItems: "flex-start" }}>
             <AlertTriangle size={16} style={{ marginTop: 1 }} />
             <div style={{ flex: 1 }}>
@@ -312,6 +321,31 @@ export default function MainExaminations() {
                 <span className="dc-field-label">End date</span>
                 <input className="dc-input" type="date" value={form.end_date} onChange={setField("end_date")} />
               </label>
+              <div className="dc-field" style={{ gridColumn: "1 / -1" }}>
+                <span className="dc-field-label" id="me-delivery-label">How students write it</span>
+                <div role="group" aria-labelledby="me-delivery-label" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button type="button" aria-pressed={form.delivery_mode !== "paper"} className={`dc-btn dc-btn-sm ${form.delivery_mode !== "paper" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => setForm((f) => ({ ...f, delivery_mode: "online" }))}>Online</button>
+                  <button type="button" aria-pressed={form.delivery_mode === "paper"} className={`dc-btn dc-btn-sm ${form.delivery_mode === "paper" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => setForm((f) => ({ ...f, delivery_mode: "paper" }))}>Paper and pen</button>
+                </div>
+                <span className="dc-field-hint">
+                  {form.delivery_mode === "paper"
+                    ? "Schedule each paper as usual (date, time, venue) and set the last day for marks. Students write on paper; the subject teachers enter the marks for the classes they teach, and you release them."
+                    : "Each paper is an online assessment that students sit in the exam window."}
+                </span>
+              </div>
+              {isPaperForm && (
+                <div className="dc-field" style={{ gridColumn: "1 / -1" }}>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13.5, fontWeight: 600, color: "var(--text)" }}>
+                    <input type="checkbox" checked={!!form.reserve_credits} onChange={(e) => setForm((f) => ({ ...f, reserve_credits: e.target.checked }))} />
+                    Use exam credits
+                  </label>
+                  <span className="dc-field-hint">
+                    {form.reserve_credits
+                      ? "Credits are reserved for each funded student, as for an online exam."
+                      : "Off: no credits are reserved and the wallet is not charged. Turn on only if your school bills paper exams through exam credits."}
+                  </span>
+                </div>
+              )}
               <label className="dc-field" style={{ gridColumn: "1 / -1" }}>
                 <span className="dc-field-label">Description</span>
                 <textarea className="dc-input dc-textarea" rows={3} value={form.description} onChange={setField("description")} placeholder="Optional notes about this examination" />
@@ -319,19 +353,21 @@ export default function MainExaminations() {
             </div>
           </Panel>
 
-          <Panel title="Funding" desc="Who this examination reserves credits for." delay={1}>
+          <Panel title={usesCredits ? "Funding" : "Students"} desc={usesCredits ? "Who this examination reserves credits for." : "Who writes this examination. No credits are used."} delay={1}>
             <label className="dc-field">
               <span className="dc-field-label">Cohort / year of study</span>
               <input className="dc-input" type="number" value={form.cohort_year} onChange={setField("cohort_year")} placeholder="e.g. 2" />
-              <span className="dc-field-hint">Leave blank to fund every registered active student; set a year to fund only that cohort.</span>
+              <span className="dc-field-hint">{usesCredits
+                ? "Leave blank to fund every registered active student; set a year to fund only that cohort."
+                : "Leave blank for every active student; set a year to limit the exam to that cohort. Teachers enter marks for the classes they teach."}</span>
             </label>
 
-            <div style={{ display: "flex", gap: 8, margin: "16px 0 12px", flexWrap: "wrap" }}>
+            {usesCredits && <div style={{ display: "flex", gap: 8, margin: "16px 0 12px", flexWrap: "wrap" }}>
               <button type="button" aria-pressed={fundMode === "whole"} className={`dc-btn dc-btn-sm ${fundMode === "whole" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => setFundMode("whole")}>Whole eligible cohort</button>
               <button type="button" aria-pressed={fundMode === "picked"} className={`dc-btn dc-btn-sm ${fundMode === "picked" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => setFundMode("picked")}>Pick specific students</button>
-            </div>
+            </div>}
 
-            {fundMode === "picked" && (
+            {usesCredits && fundMode === "picked" && (
               <>
                 <div className="dc-input-wrap">
                   <Search size={15} />
@@ -411,10 +447,10 @@ export default function MainExaminations() {
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </div>
 
-      {createBlockedReason && (
+      {(createBlockedReason || creditsNotice) && (
         <div className="dc-inline" data-tone="warning" style={{ marginBottom: 20 }}>
           <AlertTriangle size={15} color="var(--warning)" />
-          <span style={{ flex: 1 }}>{createBlockedReason}</span>
+          <span style={{ flex: 1 }}>{createBlockedReason || creditsNotice}</span>
           {noAvailableCredits && (
             <Link to="/wallet" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 600, color: "var(--primary)", textDecoration: "none", whiteSpace: "nowrap" }}>
               <Wallet size={13} /> Open wallet
@@ -474,7 +510,10 @@ function ExamCard({ exam, index, onClick, onSetReportExam, settingReportExam }) 
       <div className="dc-panel-body" style={{ display: "flex", flexDirection: "column", gap: 14, height: "100%" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
           <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 600, lineHeight: 1.35, letterSpacing: "-0.01em" }}>{exam.name}</h3>
-          <Badge tone={STATUS_TONE[status]} style={{ textTransform: "capitalize", flexShrink: 0 }}>{status}</Badge>
+          <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+            {exam.delivery_mode === "paper" && <Badge tone="neutral">Paper and pen</Badge>}
+            <Badge tone={STATUS_TONE[status]} style={{ textTransform: "capitalize" }}>{status}</Badge>
+          </div>
         </div>
 
         <div className="dc-muted" style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}>

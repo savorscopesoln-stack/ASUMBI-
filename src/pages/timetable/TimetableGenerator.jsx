@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarClock, AlertTriangle, CheckCircle2, Save, Plus, Trash2, ArrowUp, ArrowDown, Wand2, Download,
-  Lock, Unlock, Eye, Send, Undo2, Redo2, Import, X, Info, Shuffle, Split, RotateCcw, Hash,
+  Lock, Unlock, Eye, Send, Undo2, Redo2, Import, X, Info, Shuffle, Split, RotateCcw,
 } from "lucide-react";
 import API from "../../api";
 import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs } from "../../components/dashboard/DashboardKit";
@@ -10,7 +10,7 @@ import { DAY_NAMES, slotMap, lessonPeriods, cardLengths, lookups, entityList, ta
 import { downloadCsv } from "../../utils/tableExport";
 import { downloadTimetablePdf, downloadMasterPdf, COLOUR_BY } from "../../utils/timetablePdf";
 import {
-  PERIOD_KINDS, BREAK_KINDS, dayFromPeriods, buildDay, subjectInitials, fillSubjectInitials, fillTeacherCodes, duplicateCodes, nameInitials,
+  PERIOD_KINDS, BREAK_KINDS, dayFromPeriods, buildDay, fillTeacherCodes, duplicateCodes, nameInitials,
   lessonRows, replaceRow, rowLessons, rowProblems, newRowKey, nextId, groupIntoRows,
 } from "../../utils/timetableSetup";
 
@@ -203,6 +203,8 @@ export default function TimetableGenerator() {
       setSavedJson(JSON.stringify(r.data.project));
       setCatalog(r.data.catalog || { classes: [], teachers: [], subjects: [] });
       past.current = []; future.current = [];
+      const filled = (r.data.filledFromAssignments || []).length;
+      if (filled) flash(`Classes and subjects for ${filled} teacher${filled === 1 ? "" : "s"} were taken from their teaching assignments. Check them on the Teachers tab, then save.`);
     }).catch((e) => fail(e, "Could not load the timetable setup."));
   }, []);
 
@@ -330,12 +332,15 @@ export default function TimetableGenerator() {
     });
   }, [project, weekSlots]);
 
+  // Subject initials are typed in the Subjects table (data manager); the timetable only reads them.
+  const schoolInitials = useMemo(() => new Map((catalog.subjects || []).map((x) => [String(x.id), x.short || ""])), [catalog]);
+
   const addFromCatalog = (key, items) => {
     const have = new Set(project[key].map((x) => String(x.id)));
     const extra = items.filter((x) => !have.has(String(x.id))).map((x) => (key === "classes" ? { id: x.id, name: x.name, unavailable: [] }
       : key === "teachers" ? { id: x.id, name: x.name, unavailable: [], maxPerDay: null, maxGapsPerDay: null, classIds: [], subjectIds: [] }
-        : { id: x.id, name: x.name, short: "", difficult: false, doubleOverBreak: false, maxPerDay: null }));
-    up({ [key]: key === "subjects" ? fillSubjectInitials([...project[key], ...extra]) : [...project[key], ...extra] });
+        : { id: x.id, name: x.name, short: x.short || "", difficult: false, doubleOverBreak: false, maxPerDay: null }));
+    up({ [key]: [...project[key], ...extra] });
     flash(extra.length ? `${extra.length} added.` : "Everything is already in the list.");
   };
 
@@ -353,7 +358,7 @@ export default function TimetableGenerator() {
         const tch = next.teachers.find((x) => String(x.id) === a.teacherId);
         tch.classIds = [...new Set([...(tch.classIds || []), a.classId])];
         tch.subjectIds = [...new Set([...(tch.subjectIds || []), a.subjectId])];
-        ensure("subjects", a.subjectId, a.subject, { short: "", difficult: false, doubleOverBreak: false, maxPerDay: null });
+        ensure("subjects", a.subjectId, a.subject, { short: schoolInitials.get(String(a.subjectId)) || "", difficult: false, doubleOverBreak: false, maxPerDay: null });
         const exists = next.lessons.some((l) => String(l.subjectId) === a.subjectId && (l.classIds || []).includes(a.classId));
         // one row per subject: every class of it, each with its own teacher
         if (!exists) { next.lessons.push({ id: newId("L", next.lessons), subjectId: a.subjectId, classIds: [a.classId], teacherIds: [a.teacherId], roomId: null, perWeek: 4, doubles: 0, pattern: "", row: `A${a.subjectId}` }); added++; }
@@ -361,7 +366,6 @@ export default function TimetableGenerator() {
       const pools = new Map();
       next.lessons.forEach((l) => { if (l.row) pools.set(l.row, [...new Set([...(pools.get(l.row) || []), ...(l.teacherIds || [])])]); });
       next.lessons = next.lessons.map((l) => (l.row && l.row.startsWith("A") ? { ...l, rowTeachers: pools.get(l.row) } : l));
-      next.subjects = fillSubjectInitials(next.subjects);
       commit(next);
       flash(`${added} lesson${added === 1 ? "" : "s"} added from teaching assignments, at 4 periods a week. Set the real periods and doubles, then save.`);
     } catch (e) { fail(e, "Could not load the teaching assignments."); }
@@ -710,8 +714,8 @@ export default function TimetableGenerator() {
       )}
 
       {tab === "subjects" && (
-        <Panel title="Subjects" desc="Initials (MAT, ENG, CHEM) show on the timetable cards and PDFs. Difficult subjects go early in the day. A subject is at most once a day per class unless you allow more."
-          actions={<div className="tg-picks"><Button Icon={Hash} disabled={!project.subjects.some((x) => !String(x.short || "").trim())} onClick={() => { const n = project.subjects.filter((x) => !String(x.short || "").trim()).length; up({ subjects: fillSubjectInitials(project.subjects) }); flash(`Initials filled for ${n} subject${n === 1 ? "" : "s"}. Change any of them, then save.`); }}>Fill empty initials</Button><Button Icon={Plus} onClick={() => addFromCatalog("subjects", catalog.subjects)}>Add all subjects</Button></div>}>
+        <Panel title="Subjects" desc="Initials (MAT, ENG, CHEM) show on the timetable cards and PDFs. They are typed in the Subjects table (Dashboard, data manager, Subjects, Initials column) and only the timetable uses them; a subject without initials shows its full name. Difficult subjects go early in the day. A subject is at most once a day per class unless you allow more."
+          actions={<div className="tg-picks"><Button Icon={Plus} onClick={() => addFromCatalog("subjects", catalog.subjects)}>Add all subjects</Button></div>}>
           {project.subjects.length === 0 ? <EmptyState Icon={CalendarClock} title="No subjects yet" hint="Add subjects here or import lessons from teaching assignments." /> : (
             <div className="tg-tablewrap">
               <table className="dc-table" data-no-export aria-label="Subjects in the timetable">
@@ -719,7 +723,9 @@ export default function TimetableGenerator() {
                 <tbody>{project.subjects.map((s, i) => (
                   <tr key={s.id}>
                     <td>{s.name}</td>
-                    <td><input className="dc-cell-input tg-in-xs" maxLength={8} aria-label={`Initials for ${s.name}`} placeholder={subjectInitials(s.name)} value={s.short || ""} onChange={(e) => upList("subjects", i, { short: e.target.value })} /></td>
+                    <td>{schoolInitials.has(String(s.id))
+                      ? (s.short ? <span className="dc-num" style={{ fontWeight: 600 }}>{s.short}</span> : <span className="dc-muted">Not set</span>)
+                      : <input className="dc-cell-input tg-in-xs" maxLength={8} aria-label={`Initials for ${s.name}`} value={s.short || ""} onChange={(e) => upList("subjects", i, { short: e.target.value })} />}</td>
                     <td><input type="checkbox" aria-label={`${s.name} is difficult`} checked={!!s.difficult} onChange={(e) => upList("subjects", i, { difficult: e.target.checked })} /></td>
                     <td><input type="checkbox" aria-label={`${s.name} doubles may run over a break`} checked={!!s.doubleOverBreak} onChange={(e) => upList("subjects", i, { doubleOverBreak: e.target.checked })} /></td>
                     <td><input className="dc-cell-input tg-in-xs" type="number" min="1" max="4" aria-label={`Times a day for ${s.name}`} placeholder="1" value={s.maxPerDay ?? ""} onChange={(e) => upList("subjects", i, { maxPerDay: e.target.value === "" ? null : Number(e.target.value) })} /></td>

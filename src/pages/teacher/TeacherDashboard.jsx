@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import API, { resolveFileUrl } from "../../api";
+import InstallAppCard from "../../components/InstallAppCard";
+import { confirmOfficialDownload } from "../../utils/officialDownload";
 import useSchoolSettings from "../../hooks/useSchoolSettings";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
@@ -48,8 +50,10 @@ export default function TeacherReports() {
   const [students, setStudents] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [assessments, setAssessments] = useState([]);
+  const [mainExams, setMainExams] = useState([]); // main examinations (online or paper and pen), value "me:<id>"
   const [loading, setLoading] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [downloadNote, setDownloadNote] = useState("");
 
   const reportRef = useRef();
   const { settings: school } = useSchoolSettings();
@@ -72,6 +76,10 @@ export default function TeacherReports() {
       } catch (err) {
         console.error("Failed to load report options:", err);
       }
+      try {
+        const me = await API.get("/paper-marks/main-exams");
+        setMainExams(me.data?.exams || []);
+      } catch { setMainExams([]); }
     })();
   }, []);
 
@@ -83,8 +91,14 @@ export default function TeacherReports() {
     const load = async () => {
       try {
         setLoading(true);
-        const res = await API.get(`/marks/${assessmentId}`);
-        setMarks(res.data || []);
+        if (String(assessmentId).startsWith("me:")) {
+          // a main exam: the released marks of all its papers; scores here are percentages
+          const res = await API.get(`/paper-marks/exams/${String(assessmentId).slice(3)}/marks`);
+          setMarks((res.data || []).map((m) => ({ ...m, score: m.percentage != null ? Number(m.percentage) : Number(m.score) })));
+        } else {
+          const res = await API.get(`/marks/${assessmentId}`);
+          setMarks(res.data || []);
+        }
       } catch (err) {
         console.error("Failed to load marks:", err);
       } finally {
@@ -148,9 +162,14 @@ export default function TeacherReports() {
   );
 
   const needsSupport = ranked.filter((r) => r.avg < 40).slice(-5).reverse();
-  const selectedAssessment = assessments.find((a) => String(a.id) === String(assessmentId));
+  const selectedAssessment = String(assessmentId).startsWith("me:")
+    ? (() => { const e = mainExams.find((x) => `me:${x.id}` === String(assessmentId)); return e ? { id: assessmentId, title: e.name } : undefined; })()
+    : (() => { const a = assessments.find((x) => String(x.id) === String(assessmentId)); return a ? { ...a, title: a.name || a.title } : undefined; })();
 
   const printReport = async () => {
+    // Official report: a teacher on the 30-day app sign-in confirms it's them first (update 8).
+    setDownloadNote("");
+    if (!(await confirmOfficialDownload(setDownloadNote))) return;
     try {
       setIsPrinting(true);
       await new Promise((resolve) => setTimeout(resolve, 300));
@@ -211,7 +230,16 @@ export default function TeacherReports() {
             <span className="dc-field-label">Assessment</span>
             <select className="dc-select" value={assessmentId} onChange={(e) => setAssessmentId(e.target.value)}>
               <option value="">Choose an assessment</option>
-              {assessments.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
+              {mainExams.length > 0 && (
+                <optgroup label="Main exams">
+                  {mainExams.map((e) => <option key={`me:${e.id}`} value={`me:${e.id}`}>{e.name}{e.delivery_mode === "paper" ? " (paper and pen)" : ""}</option>)}
+                </optgroup>
+              )}
+              {mainExams.length > 0 ? (
+                <optgroup label="Assessments">
+                  {assessments.map((a) => <option key={a.id} value={a.id}>{a.name || a.title || `Assessment ${a.id}`}</option>)}
+                </optgroup>
+              ) : assessments.map((a) => <option key={a.id} value={a.id}>{a.name || a.title || `Assessment ${a.id}`}</option>)}
             </select>
           </label>
           <label className="dc-field" style={{ minWidth: 180 }}>
@@ -226,6 +254,14 @@ export default function TeacherReports() {
           </Button>
         </div>
       </header>
+
+      <div style={{ marginBottom: 20 }}><InstallAppCard portal="teacher" delay={1} /></div>
+
+      {downloadNote && (
+        <div role="alert" className="dc-inline" data-tone="warning" style={{ marginBottom: 16 }}>
+          <span className="dc-inline-text">{downloadNote}</span>
+        </div>
+      )}
 
       {!assessmentId ? (
         <Panel delay={1}>

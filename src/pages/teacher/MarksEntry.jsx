@@ -1,8 +1,9 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 import API from "../../api";
 import * as XLSX from "xlsx";
 import { PenSquare, ClipboardList, BookOpen, Upload, Download, Save, FileSpreadsheet, CheckCircle2, Lock, Users, ListChecks } from "lucide-react";
-import { Screen, PageHeader, Panel, Badge, Button, EmptyState, Toast } from "../../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, Badge, Button, EmptyState, Toast, Tabs } from "../../components/dashboard/DashboardKit";
+import PaperMarksEntry from "./PaperMarksEntry";
 
 /* ================= GRADE ================= */
 const getGrade = (p) => {
@@ -64,14 +65,27 @@ export default function MarksEntry() {
   const [saving, setSaving] = useState(false);
   const [loadingMarks, setLoadingMarks] = useState(false);
   const [toast, setToast] = useState(null);
-  const notify = (msg, type = "success") => { setToast({ msg, type, id: Date.now() }); setTimeout(() => setToast(null), 3200); };
+  const notify = useCallback((msg, type = "success") => { setToast({ msg, type, id: Date.now() }); setTimeout(() => setToast(null), 3200); }, []);
 
   const inputRefs = useRef({});
+
+  // Paper-and-pen main exams (routes/paperMarks.js): only shown when there is one with papers for this teacher.
+  const [paperExams, setPaperExams] = useState([]);
+  const [mode, setMode] = useState("assessments");
+  const loadPaperExams = useCallback(async (first = false) => {
+    try {
+      const r = await API.get("/paper-marks/exams");
+      const list = (r.data?.exams || []).filter((e) => e.papers.length || r.data?.admin);
+      setPaperExams(list);
+      if (first && list.length) setMode("paper");
+    } catch { setPaperExams([]); }
+  }, []);
 
   /* ================= LOAD ================= */
   useEffect(() => {
     fetchAssessments();
-  }, []);
+    loadPaperExams(true);
+  }, [loadPaperExams]);
 
   const fetchAssessments = async () => {
     try {
@@ -353,8 +367,17 @@ const selectClass = async (cls) => {
     <Screen>
       <style>{ME_CSS}</style>
       <Toast toast={toast} />
-      <PageHeader title="Marks entry" desc="Pick an assessment, subject and class, then type the marks or import them from Excel." Icon={PenSquare} />
+      <PageHeader title="Marks entry" desc={mode === "paper" ? "Pick a main exam, paper and class, then type the marks or import them from Excel. The office releases them to students." : "Pick an assessment, subject and class, then type the marks or import them from Excel."} Icon={PenSquare} />
 
+      {paperExams.length > 0 && (
+        <div style={{ marginBottom: 16 }}>
+          <Tabs value={mode} onChange={setMode} tabs={[{ key: "paper", label: "Main exams (paper and pen)" }, { key: "assessments", label: "Assessments" }]} />
+        </div>
+      )}
+
+      {mode === "paper" && paperExams.length > 0 ? (
+        <PaperMarksEntry exams={paperExams} onReload={() => loadPaperExams(false)} notify={notify} />
+      ) : (<>
       <div className="me-steps">
         <Panel title={<StepTitle n={1} done={!!selected}>Assessment</StepTitle>} style={{ alignSelf: "start" }}>
           {assessments.length ? (
@@ -468,6 +491,7 @@ const selectClass = async (cls) => {
       ) : selected ? (
         <Panel><EmptyState Icon={ListChecks} title="Pick a subject and class" hint="The class list with mark boxes appears here." /></Panel>
       ) : null}
+      </>)}
     </Screen>
   );
 }

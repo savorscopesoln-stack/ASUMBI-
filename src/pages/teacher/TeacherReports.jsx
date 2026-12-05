@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, useRef } from "react";
 import { sortSubjectsByCode } from "../../utils/subjectOrder";
 import { round2, fmt2 } from "../../utils/format";
 import API from "../../api";
+import { confirmOfficialDownload } from "../../utils/officialDownload";
 import html2canvas from "html2canvas";
 import QRCode from "../../utils/QRCode";
 import jsPDF from "jspdf";
@@ -78,6 +79,7 @@ export default function TeacherReports() {
   const getGrade = (score) => getGradeForScore(score, gradingSystem).label;
   const principal = getOfficial("principal") || signatory;
   const [assessmentId, setAssessmentId] = useState("");
+  const [downloadNote, setDownloadNote] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("");
   const [marks, setMarks] = useState([]);
   const [students, setStudents] = useState([]);
@@ -300,6 +302,9 @@ const insights = useMemo(() => {
 
   /* ================= PDF ================= */
   const printReport = async () => {
+    // Official report: a teacher on the 30-day app sign-in confirms it's them first (update 8).
+    setDownloadNote("");
+    if (!(await confirmOfficialDownload(setDownloadNote))) return;
     if (!reportRef.current) return;
     const canvas = await html2canvas(reportRef.current, {
       scale: 3,
@@ -351,6 +356,11 @@ const insights = useMemo(() => {
           </div>
         }
       />
+      {downloadNote && (
+        <div role="alert" className="dc-inline" data-tone="warning" style={{ marginBottom: 16 }}>
+          <span className="dc-inline-text">{downloadNote}</span>
+        </div>
+      )}
 
       <MetricStrip
         loading={loading}

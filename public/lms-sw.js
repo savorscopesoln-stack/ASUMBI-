@@ -7,14 +7,15 @@
    NEVER cached: anything under /api/, /uploads/ (school logos, student photos), /socket.io, /lms-feed, /offline-exams/
    (it has its own worker), /templates/, any non-GET, any cross-origin request, Range requests, redirects and error answers.
    So no learner, teacher or tenant data is ever stored by this file. Offline lesson packs and queued work are NOT handled
-   here (see lmsOfflineQueue.js); last-seen lists and settings are in utils/apiCache.js and are wiped at sign-out. */
-var CACHE = "doravo-lms-shell-v2";
+   here (see lmsOfflineQueue.js); last-seen lists and settings are in utils/apiCache.js and are wiped at sign-out.
+   The installed app's "saved on this phone" copy (students / teachers) lives in utils/offlinePack.js, not here. */
+var CACHE = "doravo-lms-shell-v3"; // v3 (update 8): installable app; manifest + app icons cached
 var PREFIX = "doravo-lms-shell-";
 var MAX_ASSETS = 150;
 var SHELL_KEY = "/index.html";
 var NEVER = /^\/(api|uploads|socket\.io|lms-feed|offline-exams|templates)(\/|$)/;
 var ASSET = /^\/(assets\/[^?#]+\.(js|css)|fonts\/[^?#]+\.(woff2?|ttf|otf))$/i;
-var STATIC = /^\/((assets|payment-brands)\/[^?#]+\.(svg|png|jpe?g|webp|gif|ico)|favicon\.(ico|svg)|icons\.svg)$/i;
+var STATIC = /^\/((assets|payment-brands)\/[^?#]+\.(svg|png|jpe?g|webp|gif|ico)|favicon\.(ico|svg)|icons\.svg|manifest\.webmanifest)$/i;
 
 /* Pure decision: "asset" | "static" | "shell" | null (do not touch). `req` needs method, mode, headers.get. */
 function classify(req, origin) {

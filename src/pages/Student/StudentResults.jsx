@@ -19,6 +19,9 @@ const RESULTS_CSS = `
   background: transparent; border: 0; border-bottom: 1px solid var(--border); text-align: left; font: inherit; color: inherit; cursor: pointer; transition: background .15s ease; }
 .sr-row:last-child { border-bottom: 0; }
 .sr-row:hover { background: var(--hover); }
+.sr-row.sr-static { cursor: default; }
+.sr-row.sr-static:hover { background: transparent; }
+.sr-note { font-size: 11.5px; color: var(--text-muted); }
 .sr-title { font-size: 14px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
 .sr-score { font-size: 14px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
@@ -27,8 +30,10 @@ const RESULTS_CSS = `
 `;
 
 /* Landing page behind the "Results Summary" sidebar link. Lists every
-   e-assessment this student has been marked and released on, each linking
-   to the per-question breakdown (StudentMarkedPaper). */
+   e-assessment and main-exam paper this student has been marked and released
+   on. Online papers link to the per-question breakdown (StudentMarkedPaper);
+   paper-and-pen papers (paper: true) were marked by hand, so they show the
+   mark only and have no marked paper to open. */
 export default function StudentResults() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -43,7 +48,7 @@ export default function StudentResults() {
     try {
       setLoading(true);
       setError("");
-      const res = await API.get("/e-assessments");
+      const res = await API.get("/e-assessments", { params: { include_paper: 1 } });
       const data = res.data?.assessments || res.data?.data || res.data || [];
       const released = data.filter((a) => String(a.my_submission_status || "").toLowerCase() === "released");
       setResults(released);
@@ -74,7 +79,7 @@ export default function StudentResults() {
       <style>{RESULTS_CSS}</style>
       <PageHeader
         title="Results summary"
-        desc="Every e-assessment you have been marked and released on."
+        desc="Every e-assessment and main examination paper you have been marked and released on."
         Icon={Trophy}
       />
 
@@ -97,27 +102,39 @@ export default function StudentResults() {
           />
           <div style={{ height: 20 }} />
 
-          <Panel title="Assessments" Icon={FileCheck2} desc="Open one to see your marks question by question.">
+          <Panel title="Assessments" Icon={FileCheck2} desc="Open an online paper to see your marks question by question. Papers written on paper show the mark only.">
             {loading ? (
               <p className="dc-muted" style={{ margin: 0, fontSize: 13.5 }}>Loading your results…</p>
             ) : rows.length === 0 ? (
-              <EmptyState Icon={Inbox} title="No released results yet" hint="When a teacher releases your marks for an e-assessment, it appears here." />
+              <EmptyState Icon={Inbox} title="No released results yet" hint="When your marks for an e-assessment or a main examination paper are released, they appear here." />
             ) : (
               <div className="sr-list">
-                {rows.map((r) => (
-                  <button key={r.id} type="button" className="sr-row" onClick={() => navigate(`/student/e-assessments/${r.id}/result`)}>
-                    <span style={{ minWidth: 0 }}>
-                      <span className="sr-title" style={{ display: "block" }}>{r.title}</span>
-                      <span className="sr-sub">{r.subject || "—"} · {r.teacher_name || "Teacher"}</span>
-                    </span>
-                    <span className="sr-score">
-                      {r.pct !== null ? `${fmt2(r.pct)}%` : "—"}
-                      {r.total > 0 && <small>{fmt2(r.score)} / {r.total}</small>}
-                    </span>
-                    <span style={{ justifySelf: "end" }}><Badge tone={r.grade.tone}>{r.grade.label}</Badge></span>
-                    <ChevronRight size={16} color="var(--text-muted)" />
-                  </button>
-                ))}
+                {rows.map((r) => {
+                  const body = (
+                    <>
+                      <span style={{ minWidth: 0 }}>
+                        <span className="sr-title" style={{ display: "block" }}>{r.title}</span>
+                        <span className="sr-sub">
+                          {r.paper
+                            ? [r.subject, r.main_exam_name ? `Main exam: ${r.main_exam_name}` : "Main exam", "Written on paper"].filter(Boolean).join(" · ")
+                            : [r.subject || "—", r.main_exam_name ? `Main exam: ${r.main_exam_name}` : (r.teacher_name || "Teacher")].join(" · ")}
+                        </span>
+                      </span>
+                      <span className="sr-score">
+                        {r.pct !== null ? `${fmt2(r.pct)}%` : "—"}
+                        {r.total > 0 && <small>{fmt2(r.score)} / {r.total}</small>}
+                      </span>
+                      <span style={{ justifySelf: "end" }}><Badge tone={r.grade.tone}>{r.grade.label}</Badge></span>
+                      {r.paper ? <span aria-hidden="true" /> : <ChevronRight size={16} color="var(--text-muted)" />}
+                    </>
+                  );
+                  // Paper and pen: marked by hand, so there is no marked paper to open.
+                  return r.paper ? (
+                    <div key={r.id} className="sr-row sr-static" title="Written on paper and marked by hand: there is no marked paper to open.">{body}</div>
+                  ) : (
+                    <button key={r.id} type="button" className="sr-row" onClick={() => navigate(`/student/e-assessments/${r.id}/result`)}>{body}</button>
+                  );
+                })}
               </div>
             )}
           </Panel>

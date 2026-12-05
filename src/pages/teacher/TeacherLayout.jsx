@@ -2,6 +2,7 @@ import React, { Suspense, useEffect } from "react";
 import { useTheme } from "../../context/ThemeContext";
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import PageFallback from "../../components/PageFallback";
+import { clearApiCache } from "../../api";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
 import {
   LayoutDashboard, UserRound, Bell, BarChart3, FileText, MonitorCheck,
@@ -94,6 +95,7 @@ export default function TeacherLayout() {
     location.pathname === path || location.pathname.startsWith(`${path}/`);
 
   const logout = () => {
+    clearApiCache(); // update 8: wipes the saved-on-this-phone copy and last-seen lists too
     localStorage.clear();
     navigate("/login");
   };

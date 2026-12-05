@@ -2228,7 +2228,7 @@ function AdminEAssessmentsPage() {
           <div style={sx.tabTopRow}>
             <div>
               <h2 style={sx.tabTitle}>Past Exams</h2>
-              <p style={sx.tabSub}>Finished exams whose marks are all released, filed in one folder per exam — papers, submissions and results kept together.</p>
+              <p style={sx.tabSub}>One folder per main exam, grouped as Paper and pen or Online exams, with its papers and marks kept together. Finished exams whose marks are all released can be filed under Past Exams.</p>
             </div>
           </div>
           <PastExamsPanel showToast={showToast} onChanged={loadAll} />

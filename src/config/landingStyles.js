@@ -527,6 +527,40 @@ export const LANDING_CSS = `
     @keyframes dvlBrand{ 0%,20%{ --brand:#8B1E2D; } 25%,45%{ --brand:#1E3A8A; } 50%,70%{ --brand:#0F766E; } 75%,95%{ --brand:#6D28D9; } 100%{ --brand:#8B1E2D; } }
     @keyframes dvlSwatch{ 0%{ box-shadow:0 0 0 2px #fff,0 0 0 4px var(--c); transform:scale(1.15); } 25%,100%{ box-shadow:0 0 0 2px #fff,0 0 0 3px transparent; transform:none; } }
 
+    /* ---------- phone app (update 8): CSS-only phone showing the saved, offline view ---------- */
+    § .papp{ display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); gap:clamp(32px,5vw,80px); align-items:start; }
+    § .papp h2{ font-size:clamp(28px,3vw,44px); line-height:1.14; }
+    § .papp-list .ico{ flex:none; }
+    § .papp > *{ min-width:0; }
+    § .papp .def{ font-size:18.5px; line-height:1.75; color:var(--body); margin-bottom:26px; }
+    § .papp-list{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+    § .papp-list li{ display:flex; gap:14px; align-items:flex-start; padding:18px; background:#fff; border:1px solid var(--line); border-radius:16px; transition:transform .4s var(--ease), box-shadow .4s var(--ease); }
+    § .papp-list li:hover{ transform:translateY(-3px); box-shadow:0 18px 36px -24px rgba(22,26,38,.45); }
+    § .papp-list h3{ font-size:16.5px; margin-bottom:4px; } § .papp-list p{ font-size:14.5px; line-height:1.6; color:var(--muted); }
+    § .papp-steps{ margin-top:22px; display:grid; gap:8px; }
+    § .papp-steps li{ font-size:15px; color:var(--muted); line-height:1.6; } § .papp-steps b{ color:var(--ink); font-weight:700; }
+    § .phone-stage{ position:sticky; top:96px; display:flex; justify-content:center; padding:clamp(18px,3vw,36px); }
+    § .phone-stage::before{ content:""; position:absolute; inset:6% 4%; border-radius:40px; background:radial-gradient(70% 70% at 50% 30%,color-mix(in srgb,var(--gold) 34%,transparent),transparent 72%),var(--paper); }
+    § .phone{ position:relative; width:min(300px,100%); border-radius:38px; padding:12px; background:var(--ink); box-shadow:0 40px 70px -36px rgba(22,26,38,.65); animation:dvlFloat 7s ease-in-out infinite; }
+    § .phone-screen{ border-radius:28px; overflow:hidden; background:#F6F5F3; min-height:520px; font-size:12.5px; color:var(--body); }
+    § .phone-bar{ display:flex; justify-content:space-between; padding:10px 18px 6px; font-size:11px; font-weight:700; color:var(--ink); }
+    § .phone-off{ display:flex; gap:8px; align-items:flex-start; padding:9px 14px; background:#FBEFD9; border-top:1px solid var(--line); border-bottom:1px solid var(--line); font-size:11.5px; line-height:1.45; color:var(--muted); }
+    § .phone-off b{ color:var(--ink); }
+    § .phone-off svg{ flex:none; margin-top:1px; color:var(--brass); }
+    § .phone-head{ display:flex; align-items:center; gap:10px; padding:14px 16px 6px; }
+    § .phone-head img{ width:28px; height:28px; border-radius:8px; }
+    § .phone-head strong{ font-family:var(--head); font-size:14.5px; color:var(--ink); }
+    § .phone-card{ margin:10px 12px 0; padding:12px 14px; background:#fff; border:1px solid var(--line); border-radius:14px; }
+    § .phone-card h4{ font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:8px; font-family:'Manrope',system-ui,sans-serif; font-weight:800; }
+    § .phone-row{ display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid rgba(22,26,38,.07); }
+    § .phone-row:first-of-type{ border-top:0; }
+    § .phone-row span:last-child{ color:var(--muted); white-space:nowrap; }
+    § .phone-chip{ display:inline-block; font-style:normal; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; background:#E7F4EC; color:#1F6B3B; }
+    § .phone-money{ font-family:var(--head); font-size:20px; font-weight:800; color:var(--ink); }
+    @keyframes dvlFloat{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-10px); } }
+    @media (max-width:980px){ § .papp{ grid-template-columns:minmax(0,1fr); } § .phone-stage{ position:relative; top:auto; } § .phone{ width:min(270px,100%); } § .phone-screen{ min-height:0; } }
+    @media (max-width:560px){ § .papp-list{ grid-template-columns:minmax(0,1fr); } § .papp .def{ font-size:17px; } }
+
     /* mobile polish */
     § .hero-grid > *, § .answer > *, § .spot > *, § .ident > *, § .proof > *{ min-width:0; }
     § .hero-visual, § .spot > div{ max-width:100%; }

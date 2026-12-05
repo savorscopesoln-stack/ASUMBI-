@@ -10,7 +10,7 @@
     <title>School Management System with Online Exams in Kenya | Doravo Core</title>
     <meta
       name="description"
-      content="Doravo Core is a Kenyan school management system with online and offline exams, report cards, M-Pesa fee payments, attendance, boarding and an LMS in one branded platform. Request a demo."
+      content="Kenyan school management system with online and offline exams, report cards, timetables, course registration, M-Pesa fees, attendance and an LMS. Request a demo."
     />
     <meta
       name="keywords"
@@ -105,9 +105,9 @@
             "@id": "https://www.doravocore.co.ke/#webpage",
             "url": "https://www.doravocore.co.ke/",
             "name": "School Management System with Online Exams in Kenya | Doravo Core",
-            "description": "Doravo Core is a Kenyan school management system with online and offline exams, report cards, M-Pesa fee payments, attendance, boarding and an LMS in one branded platform. Request a demo.",
+            "description": "Kenyan school management system with online and offline exams, report cards, timetables, course registration, M-Pesa fees, attendance and an LMS. Request a demo.",
             "inLanguage": "en-KE",
-            "dateModified": "2026-11-30",
+            "dateModified": "2026-12-05",
             "abstract": "Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked successfully.",
             "isPartOf": {
               "@id": "https://www.doravocore.co.ke/#website"
@@ -123,7 +123,9 @@
               "@type": "SpeakableSpecification",
               "cssSelector": [
                 "#answer-title",
-                "#answer-def"
+                "#answer-def",
+                "#app-title",
+                "#app-def"
               ]
             }
           },
@@ -134,8 +136,8 @@
             "alternateName": "DoravoCore",
             "applicationCategory": "EducationalApplication",
             "applicationSubCategory": "School management system",
-            "operatingSystem": "Web browser",
-            "description": "Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS) and parent and staff notifications in one branded workspace for each school or college.",
+            "operatingSystem": "Web browser (installable on Android, iPhone, iPad, Windows and macOS)",
+            "description": "Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, timetables and course registration, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS) and parent and staff notifications in one branded workspace for each school or college.",
             "url": "https://www.doravocore.co.ke/",
             "image": "https://www.doravocore.co.ke/assets/og-image.png",
             "publisher": {
@@ -161,14 +163,17 @@
               "Boarding & welfare: Leave-out requests, gate passes scanned out and back in, single-use meal codes and kitchen records.",
               "Student elections: Online student council elections: applications, voter conditions, live turnout and results.",
               "Practicum: Teaching practice and attachment for colleges: placements, assessments and records in one place.",
+              "Timetabling: A class timetable generated without clashes, a course bulletin where students register for units, and the paper exam timetable.",
               "Students and admissions",
               "Teachers and staff",
               "Users and roles",
               "Graduation",
               "Notifications by SMS, WhatsApp and email",
               "School settings and branding",
+              "Curriculum setup for your institution type",
               "Bulk import from spreadsheets",
-              "School website editor"
+              "School website editor",
+              "Installable phone app for students and teachers that works offline"
             ]
           },
           {
@@ -228,6 +233,12 @@
                 "position": 9,
                 "name": "Practicum",
                 "url": "https://www.doravocore.co.ke/features/practicum"
+              },
+              {
+                "@type": "ListItem",
+                "position": 10,
+                "name": "Timetabling",
+                "url": "https://www.doravocore.co.ke/features/timetabling"
               }
             ]
           },
@@ -256,6 +267,30 @@
             ]
           },
           {
+            "@type": "HowTo",
+            "name": "How to install the Doravo app on a phone",
+            "step": [
+              {
+                "@type": "HowToStep",
+                "position": 1,
+                "name": "Android",
+                "text": "Open your school's Doravo link in Chrome, tap Install on the dashboard card (or the menu, then Install app)."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 2,
+                "name": "iPhone and iPad",
+                "text": "Open the link in Safari, tap Share, then Add to Home Screen."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 3,
+                "name": "Computer",
+                "text": "Open the link in Chrome or Edge and click the install icon in the address bar."
+              }
+            ]
+          },
+          {
             "@type": "FAQPage",
             "mainEntity": [
               {
@@ -263,7 +298,7 @@
                 "name": "What is Doravo Core?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS) and parent and staff notifications in one branded workspace for each school or college."
+                  "text": "Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, timetables and course registration, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS) and parent and staff notifications in one branded workspace for each school or college."
                 }
               },
               {
@@ -279,7 +314,39 @@
                 "name": "Which schools is Doravo Core for?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Doravo Core is built for schools and colleges in Kenya, including teacher training colleges. It has practicum for teaching practice, KNEC-style grading, boarding operations and M-Pesa fee payments."
+                  "text": "Doravo Core is built for Kenyan teacher training colleges, primary, junior and senior schools, TVET colleges and technical training institutes, and for international schools teaching Cambridge, Pearson Edexcel, IB or American curricula. Each institution is set to its type, so report cards, grading and rubrics follow its curriculum, with practicum, boarding and M-Pesa fee payments included."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Doravo Core support CBC and CBE?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Primary, junior and senior schools get CBE report cards with the performance levels EE, ME, AE and BE (or the KNEC levels EE1 to BE2 and their points), no class positions, and a block for the seven core competencies and eight national values that the class teacher rates each term. EE, ME, AE and BE rubric templates cover projects, oral work and community service learning."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Doravo Core support TVET CBET assessment?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. TVET trainers enter formative and summative marks for theory and practice in each unit of competency. Doravo Core weighs formative work at 60% and summative at 40%, applies the theory to practical share for the unit, and marks a trainee Competent only when theory, practical and the overall mark all reach the pass marks. Ratings run from Attained Mastery to Not Yet Competent."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Doravo Core work for international schools?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Cambridge schools get IGCSE grades A* to G and A Level grades A* to E, Pearson Edexcel schools get the 9 to 1 scale, IB schools get grades 1 to 7, and American schools get letter grades with a GPA. Report cards use the right wording for the curriculum and show no class positions unless the school turns them on."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I print a progress report across all exams?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. The progress report shows every examination a learner has done in date order, with the average, result and change from the exam before, and every subject across the exams with its trend, best and mean mark. It prints one page per learner as a PDF or as an Excel workbook for a whole class."
                 }
               },
               {
@@ -295,7 +362,31 @@
                 "name": "Does Doravo Core work on phones?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. Doravo Core is a web application, so it runs in any modern browser on a phone, tablet or computer without installing anything."
+                  "text": "Yes. Doravo Core is a web application, so it runs in any modern browser on a phone, tablet or computer. Students and teachers can also add it to the home screen, where it opens like an app and works without internet."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can students and teachers install Doravo Core as an app?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. On Android, open the school's Doravo link in Chrome and tap Install on the dashboard card. On an iPhone, open it in Safari and choose Share, then Add to Home Screen. It is a light web app, not an app-store download, and it updates itself."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What works without internet in the Doravo app?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "The timetable, notifications, released results and report card, fee balance and statement, leave status and attendance history open with no internet, showing when they were last updated. Payments, changes and exams need the internet. Everything refreshes automatically when the phone reconnects."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How long do students and teachers stay signed in?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Thirty days on their own phone, and every use online starts the 30 days again. Paying fees, voting, changing contact details, saving marks, downloading an official report and starting an exam ask for the password, fingerprint or face again, as does anything done more than 12 hours after the password was last entered."
                 }
               },
               {
@@ -348,6 +439,14 @@
               },
               {
                 "@type": "Question",
+                "name": "Can unpaid fees stop a student from registering for courses?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes, if the school chooses. Under Fees, Locks and notices, the bursar can pause course registration for students with overdue fees, or set a share of fees, for example 50%, that opens registration once it is paid. The student sees how much more to pay, dropping a course is never blocked, and a payment reopens registration automatically."
+                }
+              },
+              {
+                "@type": "Question",
                 "name": "How does Doravo Core handle school fees?",
                 "acceptedAnswer": {
                   "@type": "Answer",
@@ -360,6 +459,30 @@
                 "acceptedAnswer": {
                   "@type": "Answer",
                   "text": "Teachers keep class registers, and students can check in by scanning a QR code that comes with a rotating 4-digit passcode. A location check can be switched on or off by the school."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can Doravo Core generate a school timetable?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. The Timetabling module takes your week, classes, rooms, teachers and lessons, including double lessons and teachers' days off, and places every lesson without a teacher, class or room being booked twice. You can move or lock lessons by hand and then publish, so each teacher and student sees their own timetable."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can students register for courses online?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Colleges and TVETs publish a course bulletin each semester; students pick units online, see clashes and full classes before they register, and get a personal timetable. The registrar sees every registration and can export the lists."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can Doravo Core make the exam timetable?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Doravo Core schedules the papers so that no student sits two at once, spreads each student's papers across the days, and allocates rooms and invigilators. Students see their own exam timetable."
                 }
               },
               {
@@ -407,7 +530,15 @@
                 "name": "How secure is Doravo Core?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Access is role-based, passkey sign-in (fingerprint or face) is supported, idle sessions sign out after five minutes, each school has its own workspace, and an exam token works on one device only. We do not claim certifications we have not earned; ask about hosting and data handling in your demo."
+                  "text": "Access is role-based, passkey sign-in (fingerprint or face) is supported, office accounts sign out after 30 idle minutes, students and teachers confirm with their password, fingerprint or face before paying, voting, saving marks or downloading official reports, each school has its own workspace, and an exam token works on one device only. We do not claim certifications we have not earned; ask about hosting and data handling in your demo."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can we switch off parts of a module we do not use?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Besides whole modules, every page inside a module can be switched off for your school. If a page that others rely on is switched off, for example the class register that feeds attendance reports, Doravo shows which pages will stop working before the change is saved."
                 }
               },
               {
@@ -451,6 +582,17 @@
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/assets/favicon-192.png" />
+
+    <!-- =======================
+         INSTALLABLE APP (update 8): students and teachers add Doravo to the
+         home screen (public/manifest.webmanifest + public/lms-sw.js).
+    ======================== -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Doravo" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="application-name" content="Doravo" />
 
     <!-- =======================
          GOOGLE FONT (modern UI)

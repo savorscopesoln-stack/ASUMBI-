@@ -8,7 +8,7 @@ import { SiteHeader, SiteFooter, CtaBand, FaqList, SignIn, StatNumber } from "..
 import { WA_URL, usePublicPage } from "../components/landingPage";
 import {
   PROOF, PROOF_LINE, DEFINITION, FACTS, STATS, FEATURE_INDEX, CORE_ITEMS, SPOT_STEPS, KENYA, COMPARE,
-  ROLES, TRUST, HOW, PLANS, PLAN_NOTE, FAQ_GROUPS, TITLE, DESC, buildJsonLd,
+  ROLES, TRUST, HOW, PLANS, PLAN_NOTE, FAQ_GROUPS, TITLE, DESC, buildJsonLd, PHONE_APP,
 } from "../config/landingContent";
 
 /* =========================================================
@@ -29,7 +29,8 @@ const ROLE_ICONS = ["building", "board", "fileCheck", "money", "user"];
 const TRUST_ICONS = ["shield", "finger", "phoneLock", "lock", "clock", "save"];
 const KENYA_ICONS = ["money", "wallet", "award", "cap", "chat", "wifiOff"];
 const HOW_ICONS = ["chat", "play", "rocket"];
-const TICKER = FEATURE_INDEX.map((f) => f.name).concat(["Report cards", "M-Pesa", "Transcripts", "Invigilation", "QR check-in"]);
+const APP_ICONS = ["phoneLock", "wifiOff", "save", "clock", "finger", "shield"];
+const TICKER = FEATURE_INDEX.map((f) => f.name).concat(["Phone app", "Report cards", "M-Pesa", "Transcripts", "Invigilation", "QR check-in"]);
 const BRAND_SWATCHES = ["#7A1B36", "#1E3A8A", "#0F766E", "#6D28D9"];
 const META = { title: TITLE, desc: DESC, path: "/", jsonld: buildJsonLd() };
 const slugId = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
@@ -252,7 +253,55 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="branding" aria-labelledby="brand-title">
+        {/* ============ PHONE APP (update 8): installable web app for students and teachers ============ */}
+        <section id="phone-app" aria-labelledby="app-title">
+          <div className="wrap papp">
+            <div>
+              <div className="sec-head" data-reveal="" style={{ marginBottom: 20 }}>
+                <p className="kicker">On every phone</p>
+                <h2 id="app-title">Can students and teachers use Doravo Core on their phones without internet?</h2>
+              </div>
+              <p className="def" id="app-def" data-reveal="">{PHONE_APP.answer}</p>
+              <ul className="papp-list">
+                {PHONE_APP.features.map(([t, c], i) => (
+                  <li key={t} data-reveal="" style={{ "--d": `${(i % 2) * 0.08}s` }}>
+                    <span className="ico sm" aria-hidden="true"><Icon name={APP_ICONS[i] || "check"} size={20} /></span>
+                    <div><h3>{t}</h3><p>{c}</p></div>
+                  </li>
+                ))}
+              </ul>
+              <ol className="papp-steps" data-reveal="" aria-label="How to install the Doravo app">
+                {PHONE_APP.steps.map(([k, v]) => <li key={k}><b>{k}:</b> {v}</li>)}
+              </ol>
+            </div>
+            <div className="phone-stage" data-reveal="" style={{ "--d": ".12s" }}>
+              <div className="phone" role="img" aria-label="Illustration of the Doravo app on a phone with no internet, still showing today's timetable, a notification and the fee balance">
+                <div className="phone-screen" aria-hidden="true">
+                  <div className="phone-bar"><span>07:42</span><span>No signal</span></div>
+                  <div className="phone-off"><Icon name="wifiOff" size={14} /><span><b>You're offline.</b> Showing what was saved on this phone. Last updated today, 06:58.</span></div>
+                  <div className="phone-head"><img src="/assets/favicon-192.png" alt="" width="28" height="28" /><strong>Good morning, Mary</strong></div>
+                  <div className="phone-card">
+                    <h4>Today</h4>
+                    <div className="phone-row"><span>Mathematics</span><span>08:00 · Rm 4</span></div>
+                    <div className="phone-row"><span>English</span><span>09:20 · Rm 4</span></div>
+                    <div className="phone-row"><span>Chemistry</span><span>10:40 · Lab 2</span></div>
+                  </div>
+                  <div className="phone-card">
+                    <h4>Notifications</h4>
+                    <div className="phone-row"><span>Term 3 results released</span><span>Yesterday</span></div>
+                    <div className="phone-row"><span>Leave approved</span><span><span className="phone-chip">Approved</span></span></div>
+                  </div>
+                  <div className="phone-card">
+                    <h4>Fee balance</h4>
+                    <div className="phone-money">KES 8,500</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="alt" id="branding" aria-labelledby="brand-title">
           <div className="wrap ident">
             <div data-reveal="">
               <p className="kicker">Your identity</p>
