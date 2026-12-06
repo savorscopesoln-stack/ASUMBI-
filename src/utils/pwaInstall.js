@@ -63,8 +63,19 @@ export const BANNER_HIDE_KEY = "doravo_install_banner_hidden_until";
 export const BANNER_HIDE_DAYS = 3;
 const NO_BANNER = /^\/(take-assessment|offline-exams|invigilator|exam|seb|r\/|t\/|force-password-change|reset-password)/i;
 const PUBLIC_PAGES = /^\/(login|signin|about|features|pricing|contact|faq)?\/?$/i;
+/* The Doravo Core app for Android or Windows (update 25) adds "DoravoApp/<version>" to the user agent.
+   It counts as installed: no install line, and no "open this in your browser" advice for its WebView. */
+export const NATIVE_APP_UA = /\bDoravoApp\/[\d.]+/;
+export function isNativeApp(ua) {
+  try {
+    const s = ua !== undefined ? ua : (typeof navigator !== "undefined" && navigator.userAgent) || "";
+    return NATIVE_APP_UA.test(String(s));
+  } catch { return false; }
+}
+
 export function installBannerState({ ua = "", touchPoints = 0, standalone = false, path = "/", user = null, canPrompt = false, hiddenUntil = 0, now = Date.now(), longSession = false } = {}) {
   if (standalone) return null; // already opened from the home screen
+  if (isNativeApp(ua)) return null; // inside the Doravo Core app for Android / Windows (update 25)
   if (Number(hiddenUntil) > now) return null; // "Not now"
   if (NO_BANNER.test(path)) return null; // exams, report links, password pages
   if (user) {

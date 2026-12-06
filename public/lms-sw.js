@@ -20,7 +20,7 @@ var LIST_URL = "/sw-precache.json";
 var SHELL_WAIT_MS = 4000;
 var CORE = ["/manifest.webmanifest", "/assets/favicon-192.png", "/assets/app-icon-192.png", "/assets/apple-touch-icon.png"];
 var SHELL_KEY = "/index.html";
-var NEVER = /^\/(api|uploads|socket\.io|lms-feed|offline-exams|templates)(\/|$)/;
+var NEVER = /^\/(api|uploads|socket\.io|lms-feed|offline-exams|templates|downloads)(\/|$)/; // downloads: app files always come from the network
 var ASSET = /^\/(assets\/[^?#]+\.(js|css)|fonts\/[^?#]+\.(woff2?|ttf|otf))$/i;
 var STATIC = /^\/((assets|payment-brands)\/[^?#]+\.(svg|png|jpe?g|webp|gif|ico)|favicon\.(ico|svg)|icons\.svg|manifest\.webmanifest)$/i;
 

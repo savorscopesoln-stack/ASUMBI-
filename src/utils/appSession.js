@@ -17,6 +17,7 @@
 ========================================================= */
 import API, { offlinePack, packOwner } from "../api";
 import { LONG_ROLES } from "./offlinePack";
+import { isNativeApp } from "./pwaInstall";
 
 export const REFRESH_EVERY_MS = 12 * 3600 * 1000;
 export const SESSION_DAYS = 30;
@@ -26,10 +27,12 @@ const SYNC_EVERY_MS = 30 * 60 * 1000;
 const readUser = () => { try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; } };
 export const isLongSessionUser = (u = readUser()) => !!u && LONG_ROLES.has(String(u.role || "").toLowerCase()) && !u.examOnly;
 
-/* Opened from the home-screen icon (Android / desktop "standalone", iOS navigator.standalone). */
+/* Opened from the home-screen icon (Android / desktop "standalone", iOS navigator.standalone),
+   or inside the Doravo Core app, which counts as installed. */
 export function isStandalone() {
   try {
     if (typeof window === "undefined") return false;
+    if (isNativeApp()) return true;
     if (window.navigator && window.navigator.standalone === true) return true;
     return !!(window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: minimal-ui)").matches));
   } catch { return false; }

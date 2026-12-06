@@ -9,6 +9,7 @@ import { WA_URL, usePublicPage } from "../components/landingPage";
 import {
   PROOF, PROOF_LINE, DEFINITION, FACTS, STATS, FEATURE_INDEX, CORE_ITEMS, SPOT_STEPS, KENYA, COMPARE,
   ROLES, TRUST, HOW, PLANS, PLAN_NOTE, FAQ_GROUPS, TITLE, DESC, buildJsonLd, PHONE_APP,
+  APP_DOWNLOADS, APP_VERSION, APPS_INTRO, APPS_NOTE,
 } from "../config/landingContent";
 
 /* =========================================================
@@ -301,7 +302,37 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="alt" id="branding" aria-labelledby="brand-title">
+        {/* ============ DOWNLOAD THE APPS (update 25): Android app and Windows installer / portable ============ */}
+        <section className="alt" id="download" aria-labelledby="dl-title">
+          <div className="wrap">
+            <div className="sec-head" data-reveal="">
+              <p className="kicker">Download the apps</p>
+              <h2 id="dl-title">How do I download and install the Doravo Core app?</h2>
+              <p>{APPS_INTRO}</p>
+            </div>
+            <div className="dl-grid">
+              {APP_DOWNLOADS.map((d, i) => (
+                <article className="card dl-card" key={d.id} id={`download-${d.id}`} data-reveal="" style={{ "--d": `${i * 0.08}s` }} aria-labelledby={`dl-${d.id}`}>
+                  <div className="dl-top">
+                    <span className="ico sm" aria-hidden="true"><Icon name={d.icon} size={20} /></span>
+                    <div><p className="dl-plat">{d.platform}</p><h3 id={`dl-${d.id}`}>{d.title}</h3></div>
+                  </div>
+                  <p className="dl-meta">Version {APP_VERSION} · {d.size} · <span>{d.needs}</span></p>
+                  <a className="btn btn-maroon" href={d.href} {...(d.href.startsWith("/") ? { download: d.file } : { rel: "noopener" })}>
+                    <Icon name="download" size={19} /> {d.button}
+                  </a>
+                  {d.mirror ? <p className="dl-alt">Not starting? <a href={d.mirror} rel="noopener">Download it from Google Drive</a>.</p> : null}
+                  <ol className="dl-steps" aria-label={`How to install ${d.title}`}>
+                    {d.steps.map((t) => <li key={t}>{t}</li>)}
+                  </ol>
+                </article>
+              ))}
+            </div>
+            <p className="dl-note" data-reveal=""><Icon name="phoneLock" size={18} /><span>{APPS_NOTE}</span></p>
+          </div>
+        </section>
+
+        <section id="branding" aria-labelledby="brand-title">
           <div className="wrap ident">
             <div data-reveal="">
               <p className="kicker">Your identity</p>

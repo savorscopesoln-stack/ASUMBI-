@@ -561,6 +561,23 @@ export const LANDING_CSS = `
     @media (max-width:980px){ § .papp{ grid-template-columns:minmax(0,1fr); } § .phone-stage{ position:relative; top:auto; } § .phone{ width:min(270px,100%); } § .phone-screen{ min-height:0; } }
     @media (max-width:560px){ § .papp-list{ grid-template-columns:minmax(0,1fr); } § .papp .def{ font-size:17px; } }
 
+    /* download the apps (update 25) */
+    § .dl-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; align-items:start; }
+    § .dl-card{ padding:clamp(22px,2.2vw,30px); display:flex; flex-direction:column; scroll-margin-top:96px; }
+    § .dl-top{ display:flex; gap:14px; align-items:center; margin-bottom:12px; } § .dl-top .ico{ margin-bottom:0; flex:none; }
+    § .dl-plat{ font-size:13px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--brass); }
+    § .dl-card h3{ font-size:20px; margin:2px 0 0; }
+    § .dl-meta{ font-size:14.5px; color:var(--muted); margin-bottom:16px; } § .dl-meta span{ white-space:nowrap; }
+    § .dl-card .btn{ width:100%; }
+    § .dl-alt{ margin-top:10px; font-size:14px; color:var(--muted); } § .dl-alt a{ color:var(--maroon); font-weight:700; }
+    § .dl-steps{ margin-top:18px; padding-top:16px; border-top:1px solid var(--line); display:grid; gap:10px; counter-reset:dl; }
+    § .dl-steps li{ position:relative; padding-left:34px; font-size:15px; line-height:1.6; color:var(--body); counter-increment:dl; }
+    § .dl-steps li::before{ content:counter(dl); position:absolute; left:0; top:1px; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; font-size:13px; font-weight:800; color:var(--maroon); background:color-mix(in srgb,var(--maroon) 10%,#fff); border:1px solid color-mix(in srgb,var(--maroon) 22%,#fff); }
+    § .dl-note{ margin-top:22px; display:flex; gap:12px; align-items:flex-start; padding:16px 20px; border-radius:16px; background:#fff; border:1px solid var(--line); font-size:15.5px; line-height:1.65; color:var(--muted); max-width:980px; }
+    § .dl-note svg{ flex:none; margin-top:3px; color:var(--brass); }
+    @media (max-width:1060px){ § .dl-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:700px){ § .dl-grid{ grid-template-columns:minmax(0,1fr); } }
+
     /* mobile polish */
     § .hero-grid > *, § .answer > *, § .spot > *, § .ident > *, § .proof > *{ min-width:0; }
     § .hero-visual, § .spot > div{ max-width:100%; }

@@ -8,14 +8,14 @@ Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked
 - Product: Doravo Core, by Doravo
 - Category: School management system with online exams (e-assessments) and an LMS
 - Made in: Kenya, for schools, colleges and teacher training colleges
-- Delivery: Web application for any modern browser on a computer, tablet or phone
+- Delivery: Web application for any modern browser on a computer, tablet or phone, plus a Doravo Core app for Android phones and for Windows computers (installer or portable); on iPhone, iPad and Mac it is added to the home screen from the browser. Students and teachers keep their own records offline, and approved school-office computers keep working when the internet is down
 - Payments: M-Pesa (STK push and paybill), cards through Pesapal, and bank notifications
 - Portals: Administrator, teacher and student, each showing only what that role may see
 - Plans: Basic, Standard and Premium, or single modules
 - Get a demo: WhatsApp +254 708 903 949 or info@doravocore.co.ke
 - Website: https://www.doravocore.co.ke/
 - Company: Doravo (https://www.doravo.co.ke)
-- Last updated: 2026-11-30
+- Last updated: 2026-12-05
 
 ## Pages
 - [Home](https://www.doravocore.co.ke/): overview, modules, security, plans and FAQ
@@ -35,6 +35,12 @@ Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked
 - Basic: The records, registers and fees every school needs. 1,000 SMS a month.
 - Standard: Adds exams, learning and campus life. 5,000 SMS a month.
 - Premium: Everything, including offline exams and AI marking. 20,000 SMS a month.
+
+## Apps (version 1.0.0; install steps: https://www.doravocore.co.ke/#download)
+- [Doravo Core for Android](https://www.doravocore.co.ke/downloads/Doravo-Core.apk): Android 7.0 or newer, 0.2 MB
+- [Doravo Core for Windows](https://drive.usercontent.google.com/download?id=1y8JSaXedmiYljYCXQ5p0UM8HCxuosmzI&export=download): 64-bit Windows 10 or 11, 100 MB
+- [Doravo Core portable](https://drive.usercontent.google.com/download?id=1ZdYbvyfJal_NQe2TzB9KKrwOxOpKCZbW&export=download): 64-bit Windows 10 or 11, 99 MB
+- iPhone, iPad and Mac: open the school's Doravo link and use Install now (no download)
 
 ## Contact
 - Demo requests: WhatsApp +254 708 903 949 (preferred) or info@doravocore.co.ke

@@ -129,6 +129,9 @@ await test("service worker v4: the manifest and app icons are cached, school dat
   assert.equal(sw.classify(req("/assets/app-icon-512.png"), "https://x.test"), "static");
   assert.equal(sw.classify(req("/api/student/marks"), "https://x.test"), null);
   assert.equal(sw.classify(req("/student", "navigate"), "https://x.test"), "shell");
+  // update 25: app downloads (/downloads/Doravo-Core.apk) never get the cached app page instead of the file
+  assert.equal(sw.classify(req("/downloads/Doravo-Core.apk", "navigate"), "https://x.test"), null);
+  assert.equal(sw.classify(req("/downloads/Doravo-Core.apk"), "https://x.test"), null);
 });
 
 await test("update 9: a sleeping / broken backend counts as unreachable; real refusals do not", () => {
@@ -167,6 +170,18 @@ await test("update 10: one Install now button everywhere (Android: browser insta
   assert.equal(installBannerState({ ua: PC, path: "/login" }), null); // computers: only where the browser offers it
   assert.deepEqual(installBannerState({ ua: PC, path: "/login", canPrompt: true }), { platform: "desktop", mode: "prompt" });
   assert.equal(installPlatform(WA), "in-app");
+});
+
+await test("update 25: the Doravo Core app for Android / Windows counts as installed (no install line, no open-in-browser advice)", async () => {
+  const { isNativeApp } = await import("../src/utils/pwaInstall.js");
+  const APP = "Mozilla/5.0 (Linux; Android 14; SM-A145F Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36 DoravoApp/1.0.0 (Android)";
+  const WIN = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) DoravoCore/1.0.0 Chrome/138.0 Electron/37.2.0 Safari/537.36 DoravoApp/1.0.0 (Windows)";
+  assert.equal(installBannerState({ ua: APP, path: "/login" }), null); // a plain WebView would otherwise be "in-app"
+  assert.equal(installBannerState({ ua: WIN, path: "/", canPrompt: true }), null);
+  assert.equal(isNativeApp(APP), true);
+  assert.equal(isNativeApp(WIN), true);
+  assert.equal(isNativeApp("Mozilla/5.0 (Linux; Android 14; wv) Chrome/131.0 Mobile Safari/537.36"), false);
+  assert.deepEqual(installBannerState({ ua: "Mozilla/5.0 (Linux; Android 14; wv) Chrome/131.0 Mobile Safari/537.36", path: "/login" }), { platform: "in-app", mode: "steps" });
 });
 
 await test("update 9: the build lists every app file for the phone (dist/sw-precache.json, public files only)", () => {

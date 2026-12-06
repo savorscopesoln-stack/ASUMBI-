@@ -82,7 +82,8 @@ function setBody(html, body, routePath) {
 }
 
 /* ---------------- sitemap + llms files ---------------- */
-function seoFiles({ SITE_URL, LAST_UPDATED, DEFINITION, PROOF_LINE, FACTS, FAQS, FEATURE_PAGES, PLANS_PAGE, PLANS, SITE }) {
+function seoFiles({ SITE_URL, LAST_UPDATED, DEFINITION, PROOF_LINE, FACTS, FAQS, FEATURE_PAGES, PLANS_PAGE, PLANS, SITE, APP_DOWNLOADS = [], APP_VERSION = "" }) {
+  const abs = (u) => (u.startsWith("/") ? SITE_URL + u : u);
   const pages = [{ path: "/", priority: "1.0" }, ...FEATURE_PAGES.map((p) => ({ path: p.path, priority: "0.8" })), { path: PLANS_PAGE.path, priority: "0.7" }];
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -114,6 +115,10 @@ ${FEATURE_PAGES.map((p) => `- [${p.name}](${SITE_URL}${p.path}): ${p.short}`).jo
 
 ## Plans
 ${PLANS.map((p) => `- ${p.name}: ${p.tagline} ${p.sms}.`).join("\n")}
+
+## Apps (version ${APP_VERSION}; install steps: ${SITE_URL}/#download)
+${APP_DOWNLOADS.map((d) => `- [${d.title}](${abs(d.href)}): ${d.needs}, ${d.size}`).join("\n")}
+- iPhone, iPad and Mac: open the school's Doravo link and use Install now (no download)
 
 ## Contact
 - Demo requests: WhatsApp ${SITE.whatsappDisplay} (preferred) or ${SITE.email}

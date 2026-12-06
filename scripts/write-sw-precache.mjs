@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 
 const DIST = new URL("../dist/", import.meta.url).pathname;
 const KEEP = /^(assets\/[^/]+\.(js|css)|fonts\/[^/]+\.(woff2?|ttf|otf)|assets\/(favicon-192|favicon-512|app-icon-192|app-icon-512|apple-touch-icon)\.png|manifest\.webmanifest|icons\.svg|favicon\.(ico|svg))$/i;
-const SKIP = /^(api|uploads|templates|offline-exams|invigilator-app)\//;
+const SKIP = /^(api|uploads|templates|offline-exams|invigilator-app|downloads)\//;
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {

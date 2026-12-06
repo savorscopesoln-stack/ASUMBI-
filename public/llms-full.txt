@@ -1,5 +1,5 @@
 # Doravo Core: full site content
-Source: https://www.doravocore.co.ke/  Last updated: 2026-11-30
+Source: https://www.doravocore.co.ke/  Last updated: 2026-12-05
 
 ## What is Doravo Core?
 Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, timetables and course registration, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS) and parent and staff notifications in one branded workspace for each school or college.
@@ -32,7 +32,28 @@ Yes. The progress report shows every examination a learner has done in date orde
 Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked successfully. Ask us for a conversation with them during your demo.
 
 ### Does Doravo Core work on phones?
-Yes. Doravo Core is a web application, so it runs in any modern browser on a phone, tablet or computer without installing anything.
+Yes. Doravo Core runs in any modern browser on a phone, tablet or computer, and there is a Doravo Core app for Android phones and Windows computers. Students and teachers can also add it to the home screen from the browser, where it opens like an app and works without internet.
+
+### How do staff and students learn to use Doravo Core?
+Doravo Core shows them. Press Guides at the top of any page and pick a task, such as admitting a student, entering marks, sending an SMS to parents or asking for leave. Show me plays it on the real screens: a pointer moves to each button and field and examples are typed in. Guide me points at each step and waits while the person does it. Guides never save anything for you, and each school also gets the full printed user manual.
+
+### Can students and teachers install Doravo Core as an app?
+Yes. Android phones and Windows computers can download the Doravo Core app from the Download the apps section of doravocore.co.ke. On any phone or computer you can also open the school's Doravo link and tap Install now on the line at the top of the page; on an iPhone or iPad Safari then asks for two taps, Share and Add to Home Screen. Both kinds of app show the same Doravo and update themselves.
+
+### How do I install the Doravo Core app on Android?
+Open doravocore.co.ke on the phone, go to Download the apps and tap Download for Android. Open Doravo-Core.apk from the notification, allow installs from this source if the phone asks, then tap Install and Open. It needs Android 7.0 or newer and is about 0.2 MB.
+
+### How do I install Doravo Core on a Windows computer?
+Go to Download the apps on doravocore.co.ke and click Download the installer, then Download anyway on the Google Drive page. Open the Doravo-Core-Setup file; if Windows shows Windows protected your PC, click More info, then Run anyway. Choose Only for me and Install. For a computer where you cannot install programs, download the portable version and double-click it. Both need 64-bit Windows 10 or 11.
+
+### What works without internet in the Doravo app?
+The timetable, notifications, released results and report card, fee balance and statement, leave status and attendance history open with no internet, showing when they were last updated. Payments, changes and exams need the internet. Everything refreshes automatically when the phone reconnects.
+
+### Can the school office keep working when the internet is down?
+Yes. The admin approves the office computers that should work offline, and each one keeps a copy of what the person signed in on it may see: students, classes, attendance, marks and exams, report cards, timetables, fees, boarding, leave and notifications. With no internet, staff keep working and their changes wait on that computer, then go out by themselves when the internet is back. If someone changed the same register or mark sheet online in the meantime, nothing is overwritten: the admin chooses which version to keep. M-Pesa and card payments, a first sign-in and sitting exams still need the internet.
+
+### How long do students and teachers stay signed in?
+Thirty days on their own phone, and every use online starts the 30 days again. Paying fees, voting, changing contact details, saving marks, downloading an official report and starting an exam ask for the password, fingerprint or face again, as does anything done more than 12 hours after the password was last entered.
 
 ### Who makes Doravo Core?
 Doravo Core is built and operated by Doravo, a Kenyan company whose mission is Moving Education Forward.
@@ -42,6 +63,9 @@ Yes. Teachers create and schedule timed e-assessments and main examinations, stu
 
 ### Can students sit exams without internet?
 Yes, with the Secure Offline Exams add-on. Papers are downloaded over the school Wi-Fi, sat with the internet off on encrypted local storage under an invigilator, and synced after the last paper. Safe Exam Browser settings are managed from the admin portal.
+
+### Can the school lock phones to the exam page during exams?
+Yes. Exam mode lets the admin switch every student phone and signed-out computer to the Take exam page only, either straight away or for periods scheduled ahead. Each device saves the schedule while online, so it locks on time even with no internet. Teachers and office staff who sign in with their password keep the normal app.
 
 ### Does Doravo Core mark exams automatically?
 Multiple-choice questions are marked automatically. Written answers are shared out to teachers, and the optional AI marking add-on suggests marks that the teacher accepts or changes.
@@ -86,7 +110,7 @@ Parents can receive fee structures, results links and notices by SMS, WhatsApp o
 Doravo Core comes in three plans, Basic, Standard and Premium, and modules can also be added one at a time. Prices depend on the school, so message Doravo on WhatsApp for a quote.
 
 ### How secure is Doravo Core?
-Access is role-based, passkey sign-in (fingerprint or face) is supported, idle sessions sign out after 30 minutes, each school has its own workspace, and an exam token works on one device only. We do not claim certifications we have not earned; ask about hosting and data handling in your demo.
+Access is role-based, passkey sign-in (fingerprint or face) is supported, office accounts sign out after 30 idle minutes, students and teachers confirm with their password, fingerprint or face before paying, voting, saving marks or downloading official reports, each school has its own workspace, and an exam token works on one device only. We do not claim certifications we have not earned; ask about hosting and data handling in your demo.
 
 ### Can we switch off parts of a module we do not use?
 Yes. Besides whole modules, every page inside a module can be switched off for your school. If a page that others rely on is switched off, for example the class register that feeds attendance reports, Doravo shows which pages will stop working before the change is saved.

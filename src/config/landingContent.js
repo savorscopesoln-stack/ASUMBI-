@@ -31,7 +31,7 @@ export const FACTS = [
   ["Product", "Doravo Core, by Doravo"],
   ["Category", "School management system with online exams (e-assessments) and an LMS"],
   ["Made in", "Kenya, for schools, colleges and teacher training colleges"],
-  ["Delivery", "Web application for any modern browser on a computer, tablet or phone; students and teachers can add it to the home screen as an app that also works offline, and approved school-office computers keep working when the internet is down"],
+  ["Delivery", "Web application for any modern browser on a computer, tablet or phone, plus a Doravo Core app for Android phones and for Windows computers (installer or portable); on iPhone, iPad and Mac it is added to the home screen from the browser. Students and teachers keep their own records offline, and approved school-office computers keep working when the internet is down"],
   ["Payments", "M-Pesa (STK push and paybill), cards through Pesapal, and bank notifications"],
   ["Portals", "Administrator, teacher and student, each showing only what that role may see"],
   ["Plans", "Basic, Standard and Premium, or single modules"],
@@ -57,11 +57,58 @@ export const PHONE_APP = {
     ["Nothing left behind", "Exams are never saved on a phone. Signing out wipes everything the app saved, and the next person to sign in on that phone starts empty."],
   ],
   steps: [
-    ["Android", "Open your school's Doravo link in Chrome and tap Install now on the line at the top of the page, then Install."],
+    ["Android", "Download the Doravo Core app for Android below and install it, or open your school's Doravo link in Chrome and tap Install now on the line at the top of the page."],
     ["iPhone and iPad", "Open the link in Safari and tap Install now on the line at the top of the page. It shows the two Safari taps: Share, then Add to Home Screen."],
-    ["Computer", "Open the link in Chrome or Edge and click the install icon in the address bar."],
+    ["Windows computer", "Download Doravo Core for Windows below: the installer adds it to the Start menu and desktop, and the portable version runs without installing."],
+    ["Mac", "Open the link in Chrome or Edge and click the install icon in the address bar."],
   ],
 };
+
+/* ---------------- downloadable apps (update 25) ----------------
+   Every download link lives here. To move a file (for example to GitHub Releases or the school's own server)
+   change only its href. Windows files are on Google Drive because each is about 100 MB; when a new version is
+   released, upload it as a new version of the same Drive file so these links stay the same. */
+const DRIVE_DL = (id) => `https://drive.usercontent.google.com/download?id=${id}&export=download`;
+export const APP_VERSION = "1.0.0";
+export const APP_DOWNLOADS = [
+  {
+    id: "android", icon: "phoneLock", platform: "Android", title: "Doravo Core for Android",
+    needs: "Android 7.0 or newer", size: "0.2 MB", file: "Doravo-Core.apk",
+    href: "/downloads/Doravo-Core.apk", mirror: DRIVE_DL("1OcLET3J94VNEEWjOkbmVb5QO3P4JnVfB"),
+    button: "Download for Android",
+    steps: [
+      "Open this page on the phone and tap Download for Android. If Chrome warns that the file can harm the device, tap Download anyway.",
+      "Open Doravo-Core.apk from the notification, or from Files, then Downloads.",
+      "If the phone says it is not allowed to install apps from this source, tap Settings, turn on Allow from this source, then go back.",
+      "Tap Install, then Open, and sign in with the username and password from your school. If Play Protect asks, tap More details, then Install anyway.",
+    ],
+  },
+  {
+    id: "windows", icon: "monitor", platform: "Windows", title: "Doravo Core for Windows",
+    needs: "64-bit Windows 10 or 11", size: "100 MB", file: `Doravo-Core-Setup-${APP_VERSION}.exe`,
+    href: DRIVE_DL("1y8JSaXedmiYljYCXQ5p0UM8HCxuosmzI"),
+    button: "Download the installer",
+    steps: [
+      "Click Download the installer. Google Drive says it cannot scan a file this size for viruses: click Download anyway.",
+      `Open Doravo-Core-Setup-${APP_VERSION}.exe from Downloads. If the browser says the file is not commonly downloaded, choose Keep.`,
+      "If Windows shows Windows protected your PC, click More info, then Run anyway.",
+      "Choose Only for me, click Next and Install, then Finish. Doravo Core opens and stays in the Start menu and on the desktop.",
+    ],
+  },
+  {
+    id: "portable", icon: "save", platform: "Windows, no installing", title: "Doravo Core portable",
+    needs: "64-bit Windows 10 or 11", size: "99 MB", file: `Doravo-Core-${APP_VERSION}-portable.exe`,
+    href: DRIVE_DL("1ZdYbvyfJal_NQe2TzB9KKrwOxOpKCZbW"),
+    button: "Download portable",
+    steps: [
+      "Click Download portable, then Download anyway on the Google Drive page.",
+      `Put Doravo-Core-${APP_VERSION}-portable.exe on the desktop, in a folder or on a flash disk. Nothing is installed and no administrator password is needed.`,
+      "Double-click it to open Doravo Core. If Windows protected your PC appears, click More info, then Run anyway. It takes a few seconds longer to open than the installed app.",
+    ],
+  },
+];
+export const APPS_INTRO = "The Doravo Core apps open your school's Doravo sign-in in their own window, with no browser bar. Everything inside is the same Doravo you use in a browser, kept up to date by Doravo, so the apps never need updating for new features. Files you download, such as report cards and receipts, are saved in Downloads, in a folder called Doravo.";
+export const APPS_NOTE = "On an iPhone, iPad or Mac there is nothing to download: open your school's Doravo link in Safari, Chrome or Edge and use Install now, as shown above. The Windows apps are not yet signed with a paid Microsoft certificate, which is why Windows asks you to confirm the first time.";
 
 /* ---------------- modules (cards on the home page; each with a page) ---------------- */
 export const FEATURE_INDEX = [
@@ -189,9 +236,11 @@ export const FAQ_GROUPS = [
     ["Does Doravo Core work for international schools?", "Yes. Cambridge schools get IGCSE grades A* to G and A Level grades A* to E, Pearson Edexcel schools get the 9 to 1 scale, IB schools get grades 1 to 7, and American schools get letter grades with a GPA. Report cards use the right wording for the curriculum and show no class positions unless the school turns them on."],
     ["Can I print a progress report across all exams?", "Yes. The progress report shows every examination a learner has done in date order, with the average, result and change from the exam before, and every subject across the exams with its trend, best and mean mark. It prints one page per learner as a PDF or as an Excel workbook for a whole class."],
     ["Has Doravo Core been used in real schools?", PROOF_LINE + " Ask us for a conversation with them during your demo."],
-    ["Does Doravo Core work on phones?", "Yes. Doravo Core is a web application, so it runs in any modern browser on a phone, tablet or computer. Students and teachers can also add it to the home screen, where it opens like an app and works without internet."],
+    ["Does Doravo Core work on phones?", "Yes. Doravo Core runs in any modern browser on a phone, tablet or computer, and there is a Doravo Core app for Android phones and Windows computers. Students and teachers can also add it to the home screen from the browser, where it opens like an app and works without internet."],
     ["How do staff and students learn to use Doravo Core?", "Doravo Core shows them. Press Guides at the top of any page and pick a task, such as admitting a student, entering marks, sending an SMS to parents or asking for leave. Show me plays it on the real screens: a pointer moves to each button and field and examples are typed in. Guide me points at each step and waits while the person does it. Guides never save anything for you, and each school also gets the full printed user manual."],
-    ["Can students and teachers install Doravo Core as an app?", "Yes. Open the school's Doravo link and tap Install now on the line at the top of the page. Android installs it straight away; on an iPhone or iPad, Safari asks for two taps, Share and then Add to Home Screen, which the line shows. It is a light web app, not an app-store download, and it updates itself."],
+    ["Can students and teachers install Doravo Core as an app?", "Yes. Android phones and Windows computers can download the Doravo Core app from the Download the apps section of doravocore.co.ke. On any phone or computer you can also open the school's Doravo link and tap Install now on the line at the top of the page; on an iPhone or iPad Safari then asks for two taps, Share and Add to Home Screen. Both kinds of app show the same Doravo and update themselves."],
+    ["How do I install the Doravo Core app on Android?", "Open doravocore.co.ke on the phone, go to Download the apps and tap Download for Android. Open Doravo-Core.apk from the notification, allow installs from this source if the phone asks, then tap Install and Open. It needs Android 7.0 or newer and is about 0.2 MB."],
+    ["How do I install Doravo Core on a Windows computer?", "Go to Download the apps on doravocore.co.ke and click Download the installer, then Download anyway on the Google Drive page. Open the Doravo-Core-Setup file; if Windows shows Windows protected your PC, click More info, then Run anyway. Choose Only for me and Install. For a computer where you cannot install programs, download the portable version and double-click it. Both need 64-bit Windows 10 or 11."],
     ["What works without internet in the Doravo app?", "The timetable, notifications, released results and report card, fee balance and statement, leave status and attendance history open with no internet, showing when they were last updated. Payments, changes and exams need the internet. Everything refreshes automatically when the phone reconnects."],
     ["Can the school office keep working when the internet is down?", "Yes. The admin approves the office computers that should work offline, and each one keeps a copy of what the person signed in on it may see: students, classes, attendance, marks and exams, report cards, timetables, fees, boarding, leave and notifications. With no internet, staff keep working and their changes wait on that computer, then go out by themselves when the internet is back. If someone changed the same register or mark sheet online in the meantime, nothing is overwritten: the admin chooses which version to keep. M-Pesa and card payments, a first sign-in and sitting exams still need the internet."],
     ["How long do students and teachers stay signed in?", "Thirty days on their own phone, and every use online starts the 30 days again. Paying fees, voting, changing contact details, saving marks, downloading an official report and starting an exam ask for the password, fingerprint or face again, as does anything done more than 12 hours after the password was last entered."],
@@ -246,11 +295,12 @@ export const ORG = () => ({
 
 export const APP = () => ({
   "@type": "SoftwareApplication", "@id": `${SITE_URL}/#app`, name: "Doravo Core", alternateName: "DoravoCore",
-  applicationCategory: "EducationalApplication", applicationSubCategory: "School management system", operatingSystem: "Web browser (installable on Android, iPhone, iPad, Windows and macOS)",
+  applicationCategory: "EducationalApplication", applicationSubCategory: "School management system", operatingSystem: "Web browser, Android 7.0 or newer (app), Windows 10 and 11 (app), iPhone, iPad and macOS (installable web app)",
+  downloadUrl: [`${SITE_URL}/downloads/Doravo-Core.apk`, APP_DOWNLOADS[1].href], softwareVersion: APP_VERSION,
   description: DEFINITION, url: `${SITE_URL}/`, image: OG_IMAGE, publisher: { "@id": `${SITE_URL}/#org` },
   countriesSupported: "KE", inLanguage: "en",
   audience: { "@type": "EducationalAudience", educationalRole: ["administrator", "teacher", "student"] },
-  featureList: FEATURE_INDEX.map((f) => `${f.name}: ${f.short}`).concat(CORE_ITEMS, ["Installable phone app for students and teachers that works offline"]),
+  featureList: FEATURE_INDEX.map((f) => `${f.name}: ${f.short}`).concat(CORE_ITEMS, ["Installable phone app for students and teachers that works offline", "Doravo Core app for Android and for Windows (installer and portable)"]),
 });
 
 export const faqJsonLd = (faqs) => ({
@@ -282,6 +332,10 @@ export const buildJsonLd = () => ({
       "@type": "HowTo", name: "How to install the Doravo app on a phone",
       step: PHONE_APP.steps.map(([name, text], i) => ({ "@type": "HowToStep", position: i + 1, name, text })),
     },
+    ...APP_DOWNLOADS.slice(0, 2).map((d) => ({
+      "@type": "HowTo", name: `How to install ${d.title}`,
+      step: d.steps.map((text, i) => ({ "@type": "HowToStep", position: i + 1, text })),
+    })),
     faqJsonLd(FAQS),
   ],
 });
