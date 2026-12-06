@@ -84,6 +84,10 @@ const OPTION_LOADERS = {
   examStudents: (examId) => API.get(`/main-exams/${examId}/analytics/students`).then((r) => (r.data?.students || []).map((s) => ({
     value: String(s.student_id), label: `${s.name}${s.admission_no ? ` (${s.admission_no})` : ""}`,
   }))),
+  // classes that actually sat one examination (names, as the analysis reports read them)
+  examRollClasses: (examId) => API.get(`/main-exams/${examId}/analytics/insights`, { params: { only: "classes" } }).then((r) => (r.data?.classes || []).map((c) => ({
+    value: c.name, label: `${c.name} (${c.candidates})`,
+  }))),
   examClasses: () => API.get("/e-assessments/classes").then((r) => listOf(r.data, "data").map((c) => ({ value: String(c.id), label: c.name }))),
   classNames: () => API.get("/meta/classes").then((r) => listOf(r.data, "data", "classes")
     .map((c) => (typeof c === "string" ? c : c?.class_name || c?.name)).filter((c) => typeof c === "string" && c.trim())
@@ -104,6 +108,13 @@ const OPTION_LOADERS = {
 
 /* ---------------- report catalogue ---------------- */
 const MAIN_EXAM_REPORTS = [
+  // update 26: the analysis reports (same figures as the Analytics tab). Optional: one class, and an earlier examination to compare with.
+  { key: "analysis", title: "Examination analysis (board report)", desc: "Key findings, headline figures, score distribution, overall results, subjects and classes ranked, subject-by-class means, boys and girls, top candidates, who needs support and progress against an earlier examination. One class or all.", path: "analysis", scoped: true, compare: true },
+  { key: "class-analysis", title: "Class analysis", desc: "Every class compared, then one page per class: headline figures, score bands, subject means against the whole examination, top ten and who needs support.", path: "class-analysis", scoped: true, compare: true },
+  { key: "subject-top", title: "Top candidates per subject", desc: "The five highest marks in every subject (ties included), with class and grade.", path: "subject-top", scoped: true },
+  { key: "needs-support", title: "Candidates needing support", desc: "Candidates well below the pass mark or below it in half their subjects, with the reason and their weakest subjects. One class or all.", path: "needs-support", scoped: true, compare: true },
+  { key: "score-distribution", title: "Score distribution", desc: "Candidates in each 10-point band with cumulative percentages, quartiles, grade spread per subject and each class by band.", path: "score-distribution", scoped: true },
+  { key: "individual-analysis", title: "Individual candidate analysis", desc: "One page per candidate: marks chart, every subject against the class and examination mean, position in each subject, progress and a written comment. Choose a class for big examinations (up to 400 pages per file).", path: "individual-analysis", scoped: true, compare: true },
   { key: "summary", title: "Examination summary", desc: "Candidates, means, pass rate, overall results, subject and class rankings, gender analysis and the nominal roll.", path: "summary" },
   { key: "subject-analysis", title: "Subject analysis", desc: "Every subject ranked by mean, with median, highest, lowest, pass rate and grades per subject.", path: "subject-analysis" },
   { key: "class-ranking", title: "Class performance ranking", desc: "Every candidate ranked within their own class, with marks per subject and the result.", path: "class-ranking" },
@@ -122,6 +133,7 @@ const MAIN_EXAM_REPORTS = [
 ];
 
 const needOf = (type) => MAIN_EXAM_REPORTS.find((r) => r.key === type)?.needs || null;
+const reportOf = (type) => MAIN_EXAM_REPORTS.find((r) => r.key === type) || null;
 
 const GROUPS = [
   { key: "exams", label: "Examinations", Icon: BarChart3 },
@@ -135,7 +147,7 @@ const GROUPS = [
 const REPORTS = [
   {
     id: "main-exam", group: "exams", page: "E-Assessments", title: "Main examination reports", tag: "Main examination",
-    desc: "Summary, subject and class rankings, grade distribution, class and gender analysis, progress against an earlier examination, absentees, marking progress, timetable, and results per subject, class or candidate.",
+    desc: "Examination analysis (board report), class analysis, top candidates per subject, candidates needing support, score distribution, individual candidate analysis, summary, subject and class rankings, grade distribution, class and gender analysis, progress against an earlier examination, absentees, marking progress, timetable, and results per subject, class or candidate.",
     fields: [
       { key: "exam", label: "Main examination", type: "select", source: "exams", wide: true },
       { key: "type", label: "Report", type: "select", initial: "summary", wide: true,
@@ -144,6 +156,8 @@ const REPORTS = [
       { key: "cls", label: "Class", type: "select", source: "examClasses", wide: true, showIf: (v) => needOf(v.type) === "class" },
       { key: "student", label: "Candidate", type: "select", source: "examStudents", dependsOn: "exam", wide: true, showIf: (v) => needOf(v.type) === "student" },
       { key: "compare", label: "Compare with (earlier examination)", type: "select", source: "exams", wide: true, showIf: (v) => needOf(v.type) === "compare" },
+      { key: "scopeClass", label: "Class", type: "select", source: "examRollClasses", dependsOn: "exam", allLabel: "All classes", optional: true, wide: true, showIf: (v) => !!reportOf(v.type)?.scoped },
+      { key: "compareWith", label: "Compare with (optional)", type: "select", source: "exams", allLabel: "No comparison", optional: true, wide: true, showIf: (v) => !!reportOf(v.type)?.compare },
     ],
     hint: (v) => MAIN_EXAM_REPORTS.find((r) => r.key === v.type)?.desc,
     formats: ["pdf", "excel"],
@@ -153,6 +167,11 @@ const REPORTS = [
       const sub = typeof r.path === "function" ? r.path(sel) : r.path;
       if (r.needs === "compare" && String(v.compare) === String(v.exam)) throw new Error("Choose a different examination to compare with.");
       const params = r.needs === "compare" ? { compare: v.compare } : {};
+      if (r.scoped && v.scopeClass) params.class = v.scopeClass;
+      if (r.compare && v.compareWith) {
+        if (String(v.compareWith) === String(v.exam)) throw new Error("Choose a different examination to compare with.");
+        params.compare = v.compareWith;
+      }
       return serverFile(`/main-exams/${v.exam}/reports/${sub}/${fmt}`, params, `${r.key}.${fmt === "excel" ? "xlsx" : "pdf"}`);
     },
   },

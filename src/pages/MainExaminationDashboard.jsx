@@ -23,6 +23,7 @@ import {
   fmtDateTime, fmtDayName, dateKeyOf, globalStyles, SectionHeader, TabErrorBoundary,
 } from "../components/mainExams/shared";
 import useSchoolSettings from "../hooks/useSchoolSettings";
+import ExamInsights from "../components/mainExams/ExamInsights";
 import {
   Screen, PageHeader, Tabs, MetricStrip, Panel, Button, Badge, Skeleton, Toast,
   ThemeToggle as KitThemeToggle, PageOverlay, ConfirmProvider, useConfirm,
@@ -1732,7 +1733,15 @@ function useMemoFilterRows(rows, search) {
    candidate) — the picker only appears for the report types that need
    it, and View/Excel/PDF stay disabled until it's filled in.
 ═══════════════════════════════════════════════════════════ */
+const ANALYSIS_KEYS = new Set(["analysis", "class-analysis", "subject-top", "needs-support", "score-distribution", "individual-analysis"]);
 const REPORT_TYPES = [
+  // update 26: the analysis reports (the same figures as the Analytics tab, which also offers one class and a comparison)
+  { key: "analysis", label: "Examination Analysis (board report)", needs: null, path: (id) => `/main-exams/${id}/reports/analysis` },
+  { key: "class-analysis", label: "Class Analysis", needs: null, path: (id) => `/main-exams/${id}/reports/class-analysis` },
+  { key: "subject-top", label: "Top Candidates per Subject", needs: null, path: (id) => `/main-exams/${id}/reports/subject-top` },
+  { key: "needs-support", label: "Candidates Needing Support", needs: null, path: (id) => `/main-exams/${id}/reports/needs-support` },
+  { key: "score-distribution", label: "Score Distribution", needs: null, path: (id) => `/main-exams/${id}/reports/score-distribution` },
+  { key: "individual-analysis", label: "Individual Candidate Analysis", needs: null, path: (id) => `/main-exams/${id}/reports/individual-analysis` },
   { key: "summary", label: "Main Examination Summary", needs: null, path: (id) => `/main-exams/${id}/reports/summary` },
   { key: "subject-analysis", label: "Subject Analysis (Subjects Ranked)", needs: null, path: (id) => `/main-exams/${id}/reports/subject-analysis` },
   { key: "class-ranking", label: "Class Performance Ranking", needs: null, path: (id) => `/main-exams/${id}/reports/class-ranking` },
@@ -2144,7 +2153,47 @@ function RowsTable({ rows, columns, emptyText }) {
   );
 }
 
+/* Preview of an analysis report: the findings, the headline figures and the key list. The
+   Analytics tab has every chart; the PDF and Excel carry the full report. */
+function AnalysisReportView({ reportKey, data }) {
+  const C = useC();
+  const s = data.summary || {};
+  const pct = (v) => (v != null ? `${v}%` : "—");
+  const byId = new Map((data.candidates || []).map((c) => [c.student_id, c]));
+  return (
+    <div>
+      <NoteBanner text="A preview of the report. The Analytics tab shows every chart and lets you choose one class or compare with an earlier examination; the PDF and Excel carry the full report." />
+      <ReportHeadline items={[
+        ["Candidates", `${s.scored ?? 0} of ${s.registered ?? 0}`], ["Mean", s.mean_grade ? `${pct(s.mean)} (${s.mean_grade})` : pct(s.mean)],
+        ["Median", pct(s.median)], ["Pass rate", pct(s.pass_rate)], ["Highest", pct(s.highest)], ["Lowest", pct(s.lowest)],
+        ["Need support", s.needs_support ?? 0], ["Papers sat", pct(s.completion)],
+      ]} />
+      {(data.findings || []).length > 0 && (
+        <ol style={{ margin: "0 0 18px", paddingLeft: 20, color: C.textPri, fontSize: 13.5, lineHeight: 1.6 }}>
+          {data.findings.map((f, i) => <li key={i}>{f}</li>)}
+        </ol>
+      )}
+      {(reportKey === "analysis" || reportKey === "score-distribution") && (
+        <RowsTable rows={data.bands} columns={[{ key: "band", label: "Band", strong: true }, { key: "count", label: "Candidates" }, { key: "pct", label: "%", fmt: pct }, { key: "at_least_pct", label: "At or above", fmt: pct }]} />
+      )}
+      {reportKey === "class-analysis" && (
+        <RowsTable rows={data.classes} columns={[{ key: "rank", label: "Rank" }, { key: "class", label: "Class", strong: true }, { key: "candidates", label: "Candidates" }, { key: "mean", label: "Mean", fmt: pct }, { key: "pass_rate", label: "Pass rate", fmt: pct }, { key: "best_subject", label: "Best subject" }, { key: "weakest_subject", label: "Weakest subject" }, { key: "needs_support", label: "Need support" }]} />
+      )}
+      {reportKey === "subject-top" && (
+        <RowsTable rows={(data.subjects || []).map((x) => ({ ...x, top_txt: (x.top || []).slice(0, 5).map((t) => `${t.name} ${t.percentage}%`).join(" · ") }))}
+          columns={[{ key: "code", label: "Code" }, { key: "subject", label: "Subject", strong: true }, { key: "mean", label: "Mean", fmt: pct }, { key: "top_txt", label: "Top five" }]} />
+      )}
+      {(reportKey === "needs-support" || reportKey === "individual-analysis") && (
+        <RowsTable rows={(reportKey === "needs-support" ? (data.support || []).map((sid) => byId.get(sid)) : data.candidates || []).filter(Boolean)}
+          emptyText={reportKey === "needs-support" ? "Nobody meets the support rule." : undefined}
+          columns={[{ key: "name", label: "Name", strong: true }, { key: "admission_no", label: "Adm No" }, { key: "class", label: "Class" }, { key: "average", label: "Average", fmt: pct }, { key: "result", label: "Result" }, ...(reportKey === "needs-support" ? [{ key: "support_reason", label: "Why" }] : [{ key: "best", label: "Best subject", fmt: (v) => (v ? `${v.subject} ${v.percentage}%` : "—") }, { key: "weakest", label: "Weakest subject", fmt: (v) => (v ? `${v.subject} ${v.percentage}%` : "—") }])]} />
+      )}
+    </div>
+  );
+}
+
 function ReportView({ reportKey, data }) {
+  if (ANALYSIS_KEYS.has(reportKey)) return <AnalysisReportView reportKey={reportKey} data={data} />;
   switch (reportKey) {
     case "summary": return <SummaryReportView data={data} />;
     case "subject-analysis": return <SubjectAnalysisReportView data={data} />;
@@ -2841,8 +2890,6 @@ function AnalyticsPdfBar({ id, items, showToast }) {
 
 function AnalyticsTab({ id, subjects, classes, showToast }) {
   const C = useC();
-  const [mainData, setMainData] = useState(null);
-  const [mainLoading, setMainLoading] = useState(true);
   const [subView, setSubView] = useState("overview"); // "overview" | "students" | "classes"
   const [students, setStudents] = useState(null);
   const [studentsLoading, setStudentsLoading] = useState(false);
@@ -2850,19 +2897,6 @@ function AnalyticsTab({ id, subjects, classes, showToast }) {
   const [drill, setDrill] = useState(null); // { type: 'subject'|'student'|'class', key, label }
   const [drillData, setDrillData] = useState(null);
   const [drillLoading, setDrillLoading] = useState(false);
-
-  const loadMain = useCallback(async () => {
-    try {
-      setMainLoading(true);
-      const res = await API.get(`/main-exams/${id}/analytics`);
-      setMainData(res.data);
-    } catch (err) {
-      console.error(err);
-      showToast?.("Failed to load analytics", "error");
-    } finally {
-      setMainLoading(false);
-    }
-  }, [id, showToast]);
 
   const loadStudents = useCallback(async (search) => {
     try {
@@ -2877,7 +2911,6 @@ function AnalyticsTab({ id, subjects, classes, showToast }) {
     }
   }, [id, showToast]);
 
-  useEffect(() => { loadMain(); }, [loadMain]);
   useEffect(() => { if (subView === "students" && students === null) loadStudents(""); }, [subView, students, loadStudents]);
 
   const openSubject = async (sessionId, label) => {
@@ -2927,15 +2960,6 @@ function AnalyticsTab({ id, subjects, classes, showToast }) {
 
   const closeDrill = () => { setDrill(null); setDrillData(null); };
 
-  if (mainLoading && !mainData) {
-    return (
-      <div>
-        <div className="dash-skeleton" style={{ height: 120, borderRadius: 12, marginBottom: 14 }} />
-        <div className="dash-skeleton" style={{ height: 240, borderRadius: 12 }} />
-      </div>
-    );
-  }
-  if (!mainData) return null;
 
   // ── Drill-down: Subject ──
   if (drill?.type === "subject") {
@@ -2990,116 +3014,30 @@ function AnalyticsTab({ id, subjects, classes, showToast }) {
     );
   }
 
-  const { candidate_stats, performance, subjects: subjectRows } = mainData;
-
   return (
     <div>
-      {/* ── Analytics sub-nav: Overview vs Students (§18/§49) ── */}
-      <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-        <MiniBtn icon={<BarChart3 size={13} />} onClick={() => setSubView("overview")} tone={subView === "overview" ? undefined : undefined}>
-          Overview
-        </MiniBtn>
-        <MiniBtn icon={<UserCircle2 size={13} />} onClick={() => setSubView("students")}>
-          Students
-        </MiniBtn>
-        <MiniBtn icon={<Building2 size={13} />} onClick={() => setSubView("classes")}>
-          Classes
-        </MiniBtn>
+      {/* ── Analytics sub-nav (§18/§49) ── */}
+      <div role="tablist" aria-label="Analytics views" style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap" }}>
+        {[
+          { key: "overview", label: "Analysis", Icon: BarChart3 },
+          { key: "students", label: "Candidate profiles", Icon: UserCircle2 },
+          { key: "classes", label: "Class mark sheets", Icon: Building2 },
+        ].map(({ key, label, Icon: tabIcon }) => {
+          const on = subView === key;
+          return (
+            <button key={key} type="button" role="tab" aria-selected={on} onClick={() => setSubView(key)}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 999, cursor: "pointer",
+                border: `1px solid ${on ? C.accent : C.border}`, background: on ? C.accent : C.card, color: on ? C.card : C.textSec,
+                fontWeight: 650, fontSize: 13, fontFamily: "inherit" }}>
+              {React.createElement(tabIcon, { size: 14 })}{label}
+            </button>
+          );
+        })}
       </div>
 
       {subView === "overview" && (
-        <>
-          <AnalyticsPdfBar id={id} showToast={showToast} items={[
-            { label: "Summary", path: "/reports/summary" },
-            { label: "Subject Analysis", path: "/reports/subject-analysis" },
-            { label: "Class Ranking", path: "/reports/class-ranking" },
-            { label: "Overall Performance", path: "/reports/overall-performance" },
-            { label: "Grade Distribution", path: "/reports/grade-distribution" },
-          ]} />
-          {/* ── Candidate statistics (§16) ── */}
-          <SectionHeader title="Candidate Statistics" />
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginBottom: 8 }}>
-            <SmallStat label="Registered" value={candidate_stats.registered} icon={<Users size={16} />} />
-            <SmallStat label="Attempted" value={candidate_stats.attempted} icon={<PlayCircle size={16} />} tone="info" />
-            <SmallStat label="Completed" value={candidate_stats.completed} icon={<CheckCircle2 size={16} />} tone="success" />
-            <SmallStat label="Incomplete" value={candidate_stats.incomplete} icon={<Clock size={16} />} tone="warning" />
-            <SmallStat label="Absent" value={candidate_stats.absent} icon={<AlertCircle size={16} />} tone="danger" />
-          </div>
-
-          {/* ── Overall performance (§16) ── */}
-          <SectionHeader title="Overall Performance" />
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginBottom: 8 }}>
-            <SmallStat label="Mean" value={performance.mean != null ? `${performance.mean}%` : "Not enough data"} icon={<Gauge size={16} />} />
-            <SmallStat label="Median" value={performance.median != null ? `${performance.median}%` : "Not enough data"} icon={<Gauge size={16} />} />
-            <SmallStat label="Highest" value={performance.highest != null ? `${performance.highest}%` : "—"} icon={<TrendingUp size={16} />} tone="success" />
-            <SmallStat label="Lowest" value={performance.lowest != null ? `${performance.lowest}%` : "—"} icon={<TrendingUp size={16} />} tone="danger" />
-            <SmallStat label="Std. Deviation" value={performance.std_dev != null ? performance.std_dev : "Not enough data"} icon={<BarChart3 size={16} />} />
-            <SmallStat label="Pass Rate" value={performance.pass_rate != null ? `${performance.pass_rate}%` : "Unavailable"} icon={<Target size={16} />} subtext={performance.pass_rate_note} />
-          </div>
-
-          {/* ── Grade distribution (§16) ── */}
-          <SectionHeader title="Grade Distribution" />
-          {Array.isArray(mainData.grade_distribution) && mainData.grade_distribution.some((g) => g.number > 0) ? (
-            <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: "18px 18px 6px", marginBottom: 20, height: 240 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={mainData.grade_distribution.map((g) => ({ name: g.grade, candidates: g.number }))}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={C.border} />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: C.textMuted }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: C.textMuted }} />
-                  <Tooltip contentStyle={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12 }} />
-                  <Bar dataKey="candidates" name="Candidates" fill={C.accent} radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <EmptyState icon={<BarChart3 size={22} />} text={mainData.grade_distribution_note || "No candidate has an overall average yet."} />
-          )}
-
-          {/* ── Performance by subject (§17) ── */}
-          <SectionHeader title="Performance by Subject" />
-          {subjectRows.length === 0 ? (
-            <EmptyState icon={<BookOpenCheck size={22} />} text="No subjects with an attached assessment yet." />
-          ) : (
-            <>
-              <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: "18px 18px 6px", marginBottom: 20, height: 260 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={subjectRows.map((s) => ({ name: s.subject, mean: s.mean ?? 0 }))}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={C.border} />
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: C.textMuted }} interval={0} angle={-20} textAnchor="end" height={60} />
-                    <YAxis tick={{ fontSize: 11, fill: C.textMuted }} domain={[0, 100]} />
-                    <Tooltip formatter={(v) => `${v}%`} contentStyle={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12 }} />
-                    <Bar dataKey="mean" name="Mean %" fill={C.accent} radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-
-              <div style={{ overflowX: "auto", border: `1px solid ${C.border}`, borderRadius: 10 }}>
-                <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                  <thead><tr>
-                    <Th>Subject</Th><Th>Registered</Th><Th>Attempted</Th><Th>Completed</Th>
-                    <Th>Mean</Th><Th>Highest</Th><Th>Lowest</Th><Th>Pass Rate</Th><Th></Th>
-                  </tr></thead>
-                  <tbody>
-                    {subjectRows.map((s) => (
-                      <tr key={s.session_id} style={{ cursor: "pointer" }} onClick={() => openSubject(s.session_id, s.subject)}>
-                        <Td style={{ fontWeight: 600, color: C.textPri }}>{s.subject}</Td>
-                        <Td>{s.registered}</Td>
-                        <Td>{s.attempted}</Td>
-                        <Td>{s.completed}</Td>
-                        <Td>{s.mean != null ? `${s.mean}%` : "—"}</Td>
-                        <Td>{s.highest != null ? `${s.highest}%` : "—"}</Td>
-                        <Td>{s.lowest != null ? `${s.lowest}%` : "—"}</Td>
-                        <Td>Unavailable</Td>
-                        <Td><MiniBtn icon={<ChevronRight size={13} />} onClick={() => openSubject(s.session_id, s.subject)} /></Td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p style={{ fontSize: 12, color: C.textMuted, margin: "10px 2px 0" }}>Click a subject to drill into question-level analytics (§19-§25).</p>
-            </>
-          )}
-        </>
+        <ExamInsights id={id} classes={classes} showToast={showToast}
+          onOpenSubject={openSubject} onOpenStudent={openStudent} onOpenClass={openClass} />
       )}
 
       {subView === "students" && (

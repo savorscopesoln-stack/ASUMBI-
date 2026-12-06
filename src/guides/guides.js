@@ -197,6 +197,22 @@ const FIRST_GUIDES = [
         body: "Press Create examination. Then add the papers, timetable, rooms and invigilators from the examination's page." },
     ] },
 
+  { id: "main-exam-analytics", portal: "admin", cat: "Exams & results", icon: "BarChart3", route: "/main-exams",
+    title: "Read the examination analysis", summary: "Charts, rankings, who needs support and every analysis report for one main examination.",
+    steps: [
+      { go: "/main-exams" },
+      { to: [{ css: ".dc-card-link" }], act: "click", safe: true, title: "Open an examination", body: "Press the examination you want to analyse." },
+      { to: { tab: "Analytics" }, act: "click", safe: true, title: "Analytics", body: "Open the Analytics tab. Everything on it is worked out from the marks, rounded down like every report." },
+      { to: [{ css: "select[aria-label='Class']" }], act: "look", title: "One class or all",
+        body: "Look at all classes or one class. Every chart, list and download then follows your choice." },
+      { to: [{ css: "select[aria-label='Compare with']" }], act: "look", title: "Compare with an earlier examination",
+        body: "Choose an earlier examination to see arrows for every change, a Progress section, the most improved and the biggest drops." },
+      { to: [{ css: "nav[aria-label='Analysis sections']" }], act: "look", title: "Jump to a section",
+        body: "Overview, Distribution, Subjects, Classes, Boys and girls, Candidates, Progress and Downloads. Press a subject, class or name to open it." },
+      { to: [{ css: "#ins-downloads" }], act: "look", final: true, title: "Downloads",
+        body: "Every report as PDF or Excel, or tick several and download them in one ZIP. The same reports are in the Report Centre." },
+    ] },
+
   { id: "report-download-link", portal: "admin", cat: "Exams & results", icon: "Link2", route: "/main-exams",
     title: "Share results with the Report Download Link", summary: "One link for every learner: report form, transcript and individual reports, and who downloaded them.",
     steps: [
