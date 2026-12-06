@@ -147,6 +147,7 @@ function LearnerReport({ L, data }) {
         <table className="dc-table" data-no-export aria-label={`${prof.terms?.subjects || "Subjects"} across examinations`}>
           <thead>
             <tr>
+              {P.subjects.some((x) => x.code) && <th>Code</th>}
               <th>{subjectWord}</th>
               {P.exams.map((e) => <th key={`${e.id}-${e.index}`} className="pr-num" title={e.name}>{String(e.name).slice(0, 16)}</th>)}
               <th>Change</th><th className="pr-num">Best</th><th className="pr-num">Mean</th>
@@ -155,6 +156,7 @@ function LearnerReport({ L, data }) {
           <tbody>
             {P.subjects.map((s) => (
               <tr key={s.name}>
+                {P.subjects.some((x) => x.code) && <td className="pr-num" style={{ textAlign: "left" }}>{s.code || "—"}</td>}
                 <td>{s.name}</td>
                 {s.cells.map((c, i) => (
                   <td key={i} className="pr-num pr-cell">

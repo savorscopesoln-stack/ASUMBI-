@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import { pdfText } from "./pdfText";
 import { getSchoolInfo } from "./schoolInfo";
-import { slotMap, lookups, gridFor, entityList, departmentSubjects } from "./timetableView";
+import { slotMap, lookups, gridFor, entityList, departmentSubjects, dayMasterModel } from "./timetableView";
 
 /* =========================================================================
    timetablePdf — the printed timetables (design A, "classic grid", modelled
@@ -263,29 +263,86 @@ function fit(doc, text, width, max, min) {
   return min;
 }
 
-/* Header shared by every sheet. Returns the y where content can start. */
-function drawHeader(doc, school, { title, subtitle, meta, versionName }) {
+/* Header shared by every sheet. Returns the y where content can start.
+   Update 22: the three blocks are MEASURED, not placed at fixed x — a long school name (next to a logo) used to
+   run under the centred title, and a long subtitle / meta line could touch either side. Now the school name
+   shrinks, then wraps to two lines; the meta block is as wide as its longest line; the title and subtitle are
+   centred in whatever room is left between the two (on the page centre when that is possible) and shrink, then
+   clip with "…", to fit it. */
+const spacedW = (doc, text, cs) => doc.getTextWidth(text) + cs * Math.max(0, text.length - 1);
+function clipSpaced(doc, text, width, cs) {
+  let t = pdfText(text);
+  if (spacedW(doc, t, cs) <= width) return t;
+  while (t.length > 1 && spacedW(doc, `${t}…`, cs) > width) t = t.slice(0, -1);
+  return `${t.trimEnd()}…`;
+}
+export function headerLayout(doc, school, { title, subtitle, meta, versionName }) {
   const W = doc.internal.pageSize.getWidth();
-  let x = M;
-  if (school.logoDataUrl) {
-    try { doc.addImage(school.logoDataUrl, /^data:image\/jpe?g/i.test(school.logoDataUrl) ? "JPEG" : "PNG", M, 24, 30, 30, "school-logo", "FAST"); x = M + 38; } catch { /* skip a logo jsPDF cannot read */ }
-  }
+  const hasLogo = !!school.logoDataUrl;
+  const x = hasLogo ? M + 38 : M;
   const second = versionName ? `${versionName} timetable` : "Timetable";
-  doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(...GREEN);
-  doc.text(clip(doc, school.name || second, 210), x, 36);
-  if (school.name) {
+  const LEFT_MAX = 210;
+  // school name: 10.5pt down to 8.5pt on one line, else two lines at 8.5pt (the second clipped)
+  const nameTxt = pdfText(school.name || second);
+  doc.setFont("helvetica", "bold");
+  let nameSize = fit(doc, nameTxt, LEFT_MAX, 10.5, 8.5);
+  let nameLines = [nameTxt];
+  if (doc.getTextWidth(nameTxt) > LEFT_MAX) {
+    nameSize = 8.5; doc.setFontSize(nameSize);
+    const parts = doc.splitTextToSize(nameTxt, LEFT_MAX);
+    nameLines = parts.length > 2 ? [parts[0], clip(doc, parts.slice(1).join(" "), LEFT_MAX)] : parts;
+  }
+  doc.setFontSize(nameSize);
+  let leftW = Math.max(...nameLines.map((l) => doc.getTextWidth(l)));
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8);
+  const secondLine = school.name ? clip(doc, second, LEFT_MAX) : "";
+  if (secondLine) leftW = Math.max(leftW, doc.getTextWidth(secondLine));
+  const leftEnd = (hasLogo ? x : M) + Math.min(LEFT_MAX, leftW);
+  // meta block on the right: as wide as its longest line (max 190pt), rows closer together when there are more than three
+  doc.setFontSize(8);
+  const metaLines = (meta || []).map((l) => clip(doc, l, 190));
+  const metaW = metaLines.length ? Math.max(...metaLines.map((l) => doc.getTextWidth(l))) : 0;
+  const metaStart = W - M - metaW;
+  const metaStep = metaLines.length > 3 ? 32 / (metaLines.length - 1) : 11;
+  // the centre block: on the page centre if the room allows, else centred in the gap
+  const GAP = 14;
+  let half = Math.min(W / 2 - (leftEnd + GAP), metaStart - GAP - W / 2);
+  let cx = W / 2, tw = 2 * half;
+  if (tw < 240) { cx = (leftEnd + metaStart) / 2; tw = Math.max(60, metaStart - leftEnd - 2 * GAP); }
+  doc.setFont("helvetica", "bold");
+  const titleSize = fit(doc, title, tw, 22, 10);
+  const titleTxt = clip(doc, title, tw);
+  doc.setFont("helvetica", "normal");
+  const subTxtRaw = pdfText(String(subtitle || "").toUpperCase());
+  let subSize = 7.5;
+  doc.setFontSize(subSize);
+  while (subSize > 6 && spacedW(doc, subTxtRaw, 1.2) > tw) { subSize -= 0.5; doc.setFontSize(subSize); }
+  const subTxt = clipSpaced(doc, subTxtRaw, tw, 1.2);
+  return { W, x, hasLogo, nameLines, nameSize, secondLine, leftEnd, metaLines, metaStart, metaStep, cx, tw, titleSize, titleTxt, subSize, subTxt };
+}
+function drawHeader(doc, school, opts) {
+  const lay = headerLayout(doc, school, opts);
+  const { W, x } = lay;
+  if (lay.hasLogo) {
+    try { doc.addImage(school.logoDataUrl, /^data:image\/jpe?g/i.test(school.logoDataUrl) ? "JPEG" : "PNG", M, 24, 30, 30, "school-logo", "FAST"); } catch { /* skip a logo jsPDF cannot read */ }
+  }
+  doc.setFont("helvetica", "bold"); doc.setFontSize(lay.nameSize); doc.setTextColor(...GREEN);
+  const two = lay.nameLines.length > 1;
+  lay.nameLines.forEach((l, i) => doc.text(l, x, (two ? 31 : 36) + i * 9.5));
+  if (lay.secondLine) {
     doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...MUTED);
-    doc.text(clip(doc, second, 210), x, 48);
+    doc.text(lay.secondLine, x, two ? 52 : 48);
   }
 
-  doc.setFont("helvetica", "bold"); doc.setTextColor(...INK);
-  fit(doc, title, W - 2 * 250, 22, 12);
-  doc.text(clip(doc, title, W - 2 * 250), W / 2, 40, { align: "center" });
-  doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...MUTED);
-  doc.text(pdfText(String(subtitle).toUpperCase()), W / 2, 53, { align: "center", charSpace: 1.2 });
+  doc.setFont("helvetica", "bold"); doc.setTextColor(...INK); doc.setFontSize(lay.titleSize);
+  doc.text(lay.titleTxt, lay.cx, 40, { align: "center" });
+  if (lay.subTxt) {
+    doc.setFont("helvetica", "normal"); doc.setFontSize(lay.subSize); doc.setTextColor(...MUTED);
+    doc.text(lay.subTxt, lay.cx, 53, { align: "center", charSpace: 1.2 });
+  }
 
-  doc.setFontSize(8);
-  meta.forEach((line, i) => { doc.setTextColor(...(i === 0 ? INK : MUTED)); doc.text(clip(doc, line, 200), W - M, 30 + i * 11, { align: "right" }); });
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8);
+  lay.metaLines.forEach((line, i) => { doc.setTextColor(...(i === 0 ? INK : MUTED)); doc.text(line, W - M, 28 + i * lay.metaStep, { align: "right" }); });
 
   // house rules: green, then a thin ochre line under it
   doc.setDrawColor(...GREEN); doc.setLineWidth(1.6); doc.line(M, 63, W - M, 63);
@@ -523,6 +580,155 @@ function drawMasterPages(doc, school, model, versionName) {
     const used = slice.length * (rowH + gap);
     drawLegend(doc, model.legend, y + used + 8, { cols: 8, withCount: false });
   }
+}
+
+/* ---------------------------------------------------------------- master timetable per day (update 22)
+   One page per school day (more when a long list of classes needs it): every class down the side, that day's
+   periods across with their times, breaks and lunch as narrow shaded columns. Each lesson is a soft card with
+   the subject large and the teacher (and room) under it; a double lesson is one wide card; a shared period
+   (option groups) stacks its lessons. The colour key under the grid lists the subjects of THAT day. */
+function drawDayPages(doc, school, model, day, { versionName, colourBy, project, first }) {
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  const by = resolveColourBy(colourBy, model.rowsKind === "teacher" ? "teacher" : "class");
+  const colours = colourMap(project);
+  const keyOf = (card) => (by === "class" ? `class:${card.classIds[0]}` : by === "teacher" ? `teacher:${card.teacherIds[0]}` : `subject:${card.subjectId}`);
+  const L = lookups(project);
+  const periods = model.periods;
+  const nameW = 84, breakW = 14, gap = 2;
+  const lessons = periods.filter((p) => p.kind === "lesson").length;
+  const breaks = periods.length - lessons;
+  const lessonW = Math.max(16, (W - 2 * M - nameW - gap * periods.length - breaks * breakW) / Math.max(1, lessons));
+  const colX = [];
+  let cx = M + nameW + gap;
+  periods.forEach((p) => { colX.push(cx); cx += (p.kind === "lesson" ? lessonW : breakW) + gap; });
+  const colW = (i) => (periods[i].kind === "lesson" ? lessonW : breakW);
+
+  // the colour key of this day
+  const used = new Map();
+  day.rows.forEach((r) => r.cells.forEach((c) => c.entries.forEach((e) => used.set(keyOf(e.card), e.card))));
+  const legend = [...used.entries()].map(([key, card]) => {
+    const c = colours.get(key) || GREY;
+    if (by === "class") { const n = (L.classes.get(String(card.classIds[0])) || {}).name || card.classIds[0]; return { code: classCode(n), name: n, colour: c }; }
+    if (by === "teacher") { const t = L.teachers.get(String(card.teacherIds[0])) || {}; return { code: t.code || initials(t.name), name: t.name || card.teacherIds[0] || "No teacher", colour: c }; }
+    const sub = L.subjects.get(String(card.subjectId)) || {};
+    return { code: sub.short || sub.name || card.subjectId, name: sub.name || card.subjectId, colour: c };
+  }).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const legendH = legend.length ? Math.ceil(legend.length / 8) * 15 + 10 : 0;
+
+  const top = 76 + 25;
+  const avail = H - 34 - legendH - top;
+  const ideal = 46;
+  const n = Math.max(1, day.rows.length);
+  let rowH = Math.min(ideal, (avail - n * gap) / n);
+  let pages = 1, perPage = n;
+  if (rowH < 20) { // too many rows for one page: spread them evenly over as few pages as keep rows readable
+    const fits = Math.max(1, Math.floor((avail + gap) / (22 + gap)));
+    pages = Math.ceil(n / fits);
+    perPage = Math.ceil(n / pages);
+    rowH = Math.min(ideal, (avail - perPage * gap) / perPage);
+  }
+  const word = model.rowsKind === "teacher" ? "teachers" : model.rowsKind === "room" ? "rooms" : "classes";
+  const label = model.rowsKind === "teacher" ? "All teachers" : model.rowsKind === "room" ? "All rooms" : "All classes";
+
+  for (let pg = 0; pg < pages; pg++) {
+    if (!(first && pg === 0)) doc.addPage();
+    const meta = [`${day.rows.length} ${word} · ${day.lessonCount} lesson periods`, `Colour by ${by}`];
+    if (versionName) meta.push(`Version: ${versionName}`);
+    const sub = `Master timetable · ${label}${pages > 1 ? ` · part ${pg + 1} of ${pages}` : ""}`;
+    let y = drawHeader(doc, school, { title: day.name, subtitle: sub, meta, versionName });
+
+    // period header
+    doc.setFont("helvetica", "bold"); doc.setFontSize(7.4); doc.setTextColor(...MUTED);
+    doc.text(model.rowsKind === "teacher" ? "TEACHER" : model.rowsKind === "room" ? "ROOM" : "CLASS", M + 4, y + 12, { charSpace: 0.8 });
+    periods.forEach((p, i) => {
+      if (p.kind !== "lesson") return;
+      const mid = colX[i] + lessonW / 2;
+      doc.setFont("helvetica", "bold"); doc.setTextColor(...INK);
+      fit(doc, p.label, lessonW - 4, 10, 5.5);
+      doc.text(clip(doc, p.label, lessonW - 4), mid, y + 9, { align: "center" });
+      if (p.start) {
+        doc.setFont("helvetica", "normal"); doc.setTextColor(...MUTED);
+        fit(doc, `${p.start} – ${p.end}`, lessonW - 4, 6.4, 4.2);
+        doc.text(pdfText(`${p.start} – ${p.end}`), mid, y + 18, { align: "center" });
+      }
+    });
+    y += 24;
+    const gridTop = y;
+    const slice = day.rows.slice(pg * perPage, (pg + 1) * perPage);
+    slice.forEach((row, ri) => {
+      const ry = gridTop + ri * (rowH + gap);
+      doc.setFillColor(249, 250, 251); doc.setDrawColor(...LINE); doc.setLineWidth(0.6);
+      doc.roundedRect(M, ry, nameW, rowH, 3, 3, "FD");
+      doc.setFont("helvetica", "bold"); doc.setTextColor(...INK);
+      fit(doc, row.name, nameW - 10, 9, 5.5);
+      doc.text(clip(doc, row.name, nameW - 10), M + 5, ry + rowH / 2 + 3);
+      row.cells.forEach((cell) => {
+        const pi = cell.period;
+        if (cell.kind === "break") return;
+        const x = colX[pi];
+        let w = 0;
+        for (let k = 0; k < cell.span; k++) w += colW(pi + k) + (k ? gap : 0);
+        if (!cell.entries.length) {
+          doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.setLineDashPattern([2, 2], 0);
+          doc.roundedRect(x + 0.4, ry + 0.4, w - 0.8, rowH - 0.8, 3, 3, "S");
+          doc.setLineDashPattern([], 0);
+          return;
+        }
+        const parts = cell.entries.length;
+        const ph = (rowH - (parts - 1) * gap) / parts;
+        cell.entries.forEach((e, k) => {
+          const cy = ry + k * (ph + gap);
+          const col = colours.get(keyOf(e.card)) || GREY;
+          doc.setFillColor(...col.fill); doc.roundedRect(x, cy, w, ph, 2.5, 2.5, "F");
+          doc.setTextColor(...col.ink);
+          const main = e.subject;
+          const second = [model.rowsKind === "teacher" ? ((e.detail || "").split(" · ")[0]) : e.teacher, model.rowsKind === "room" ? "" : e.room].filter(Boolean).join(" · ") || (model.rowsKind === "room" ? e.detail : "");
+          const twoLines = ph >= 19 && second;
+          doc.setFont("helvetica", "bold");
+          const size = fit(doc, main, w - 4, Math.min(9, ph * (twoLines ? 0.36 : 0.55)), 4.2);
+          const mainY = twoLines ? cy + ph / 2 - 1 : cy + ph / 2 + size * 0.34;
+          doc.text(clip(doc, main, w - 3), x + w / 2, mainY, { align: "center" });
+          if (twoLines) {
+            doc.setFont("helvetica", "normal");
+            const s2 = fit(doc, second, w - 4, Math.min(7, ph * 0.28), 4);
+            doc.text(clip(doc, second, w - 3), x + w / 2, mainY + s2 + 2.2, { align: "center" });
+          }
+        });
+      });
+    });
+    // break / lunch columns over the rows of this page
+    const gridH = slice.length * rowH + Math.max(0, slice.length - 1) * gap;
+    periods.forEach((p, i) => {
+      if (p.kind === "lesson" || gridH <= 0) return;
+      doc.setFillColor(...SOFT); doc.roundedRect(colX[i], gridTop, breakW, gridH, 3, 3, "F");
+      doc.setFont("helvetica", "bold"); doc.setFontSize(6.2); doc.setTextColor(...FAINT);
+      const lab = p.kind === "lunch" ? "LUNCH" : p.kind === "games" ? "GAMES" : String(p.label || "BREAK").toUpperCase();
+      const tw = doc.getTextWidth(lab) + lab.length * 1.6;
+      if (tw < gridH - 4) doc.text(pdfText(lab), colX[i] + breakW / 2 + 2.2, gridTop + gridH / 2 + tw / 2, { angle: 90, charSpace: 1.6 });
+    });
+    if (legend.length) drawLegend(doc, legend, gridTop + gridH + 10, { cols: 8, withCount: false });
+  }
+  return pages;
+}
+
+/* The master timetable per day: Monday (all classes), then Tuesday … to the last school day.
+   `days` = day indexes to print (default: the whole week). rows = "class" | "teacher" | "room". */
+export async function buildDayMasterDoc({ project, placements, rows = "class", days, versionName = "", colourBy = "auto", school }) {
+  const info = school || (await getSchoolInfo().catch(() => ({}))) || {};
+  if (!entityList(project, rows).length) throw new Error("Nothing to print.");
+  const model = dayMasterModel(project, placements, rows, days);
+  if (!model.days.length) throw new Error("This timetable has no school days.");
+  const doc = await newDoc();
+  const pagesPerDay = [];
+  model.days.forEach((day, i) => { pagesPerDay.push(drawDayPages(doc, info, model, day, { versionName, colourBy, project, first: i === 0 })); });
+  drawFooters(doc);
+  return { doc, model, pagesPerDay };
+}
+
+export async function downloadDayMasterPdf({ filename, ...opts }) {
+  const { doc, model } = await buildDayMasterDoc(opts);
+  const one = model.days.length === 1 ? `-${model.days[0].name}` : "";
+  doc.save(filename || `${slug(`master-timetable-by-day${one}`)}.pdf`);
 }
 
 /* ---------------------------------------------------------------- master contents

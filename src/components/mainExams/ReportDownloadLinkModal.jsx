@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import API from "../../api";
 import ExportButtons from "../ExportButtons";
-import { Copy, ExternalLink, MessageCircle, History } from "lucide-react";
+import { Copy, ExternalLink, MessageCircle, History, ChevronDown, ChevronRight, Users, List } from "lucide-react";
 import QRCode from "../../utils/QRCode";
 import { useC, Modal, FieldLabel, ModalTextarea, SaveButton, fmtDateTime } from "./shared";
 import { copyText, miniBtn } from "./LinksResult";
@@ -31,6 +31,10 @@ const toLocalInput = (iso) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 const fromLocalInput = (v) => (v ? new Date(v).toISOString() : null);
+const fromServer = (d = {}) => ({
+  mode: d.mode || "report", opensAt: toLocalInput(d.opensAt), closesAt: toLocalInput(d.closesAt), requirePhoto: d.requirePhoto !== false,
+  transcriptExamIds: d.transcriptExamIds || [], notice: d.notice || "", personalReports: Array.isArray(d.personalReports) ? d.personalReports : ["progress", "performance"],
+});
 
 const MODE_OPTIONS = [
   { key: "report", label: "Report form" },
@@ -38,9 +42,21 @@ const MODE_OPTIONS = [
   { key: "both", label: "Both" },
 ];
 
-const KIND_LABEL = { report: "Report form", transcript: "Transcript" };
+const KIND_LABEL = { report: "Report form", transcript: "Transcript", progress: "Progress report", performance: "Performance report" };
+/* Update 22: individualised reports a learner can download from the link (backend utils/downloadAccess.js PERSONAL). */
+const PERSONAL_OPTIONS = [
+  { key: "progress", label: "Progress report", hint: "Every examination compared, subject by subject, with the change and trend." },
+  { key: "performance", label: "Performance report", hint: "One examination against the class: class mean, class best and the learner's standing per subject." },
+];
 const SOURCE_LABEL = { "download-page": "Download page", "report-link": "Report link", "transcript-link": "Transcript link" };
-const METHOD_LABEL = { pdf: "PDF", print: "Print", "transcript-pdf": "PDF" };
+const METHOD_LABEL = { pdf: "PDF", print: "Print", "transcript-pdf": "PDF", "progress-pdf": "PDF", "performance-pdf": "PDF" };
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/* "Report form ×2 · Transcript ×1 · Individual ×1" for one learner's grouped row. */
+const whatText = (row) => [
+  row.reports ? `Report form ×${row.reports}` : null,
+  row.transcripts ? `Transcript ×${row.transcripts}` : null,
+  row.personal ? `Individual ×${row.personal}` : null,
+].filter(Boolean).join(" · ") || "—";
 
 const NOTICE_MAX = 1000;
 const DEFAULT_MESSAGE =
@@ -54,7 +70,7 @@ export default function ReportDownloadLinkModal({ onClose, onToast }) {
   const btn = miniBtn(C);
 
   /* What students may download, and when (utils/downloadAccess.js on the server). */
-  const [access, setAccess] = useState({ mode: "report", opensAt: "", closesAt: "", requirePhoto: true, transcriptExamIds: [], notice: "" });
+  const [access, setAccess] = useState({ mode: "report", opensAt: "", closesAt: "", requirePhoto: true, transcriptExamIds: [], notice: "", personalReports: ["progress", "performance"] });
   const [state, setState] = useState("open");
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -62,7 +78,7 @@ export default function ReportDownloadLinkModal({ onClose, onToast }) {
     let cancelled = false;
     API.get("/main-exams/download-access").then((r) => {
       if (cancelled) return;
-      setAccess({ mode: r.data.mode || "report", opensAt: toLocalInput(r.data.opensAt), closesAt: toLocalInput(r.data.closesAt), requirePhoto: r.data.requirePhoto !== false, transcriptExamIds: r.data.transcriptExamIds || [], notice: r.data.notice || "" });
+      setAccess(fromServer(r.data));
       setState(r.data.state || "open");
       setLoaded(true);
     }).catch(() => { if (!cancelled) setLoaded(true); });
@@ -74,9 +90,9 @@ export default function ReportDownloadLinkModal({ onClose, onToast }) {
       setSaving(true);
       const r = await API.put("/main-exams/download-access", {
         mode: access.mode, opensAt: fromLocalInput(access.opensAt), closesAt: fromLocalInput(access.closesAt),
-        requirePhoto: access.requirePhoto, transcriptExamIds: access.transcriptExamIds, notice: access.notice,
+        requirePhoto: access.requirePhoto, transcriptExamIds: access.transcriptExamIds, notice: access.notice, personalReports: access.personalReports,
       });
-      setAccess({ mode: r.data.mode, opensAt: toLocalInput(r.data.opensAt), closesAt: toLocalInput(r.data.closesAt), requirePhoto: r.data.requirePhoto !== false, transcriptExamIds: r.data.transcriptExamIds || [], notice: r.data.notice || "" });
+      setAccess(fromServer(r.data));
       setState(r.data.state || "open");
       onToast?.("Download settings saved", "success");
     } catch (err) {
@@ -93,22 +109,38 @@ export default function ReportDownloadLinkModal({ onClose, onToast }) {
     ...a, transcriptExamIds: a.transcriptExamIds.includes(id) ? a.transcriptExamIds.filter((x) => x !== id) : [...a.transcriptExamIds, id],
   }));
 
-  /* Download history: who downloaded which report form / transcript, and when. */
+  /* Download history: who downloaded which report form / transcript / individual report, and when.
+     Update 22: listed BY LEARNER by default — a learner who downloads several times appears once, with the
+     number of downloads and the last time; tap a row to see each download. "Every download" lists them all. */
   const [showHistory, setShowHistory] = useState(true);
+  const [histView, setHistView] = useState("learner"); // learner | all
   const [history, setHistory] = useState({ items: [], total: 0, students: 0 });
   const [histLoading, setHistLoading] = useState(false);
   const [histError, setHistError] = useState("");
   const [histKind, setHistKind] = useState("all");
   const [histSearch, setHistSearch] = useState("");
-  // Export = every download matching the current filter (not just the 100 shown), with the school letterhead.
+  const [openRow, setOpenRow] = useState(null); // grouped row key
+  const [rowDetail, setRowDetail] = useState({}); // key -> items | "loading" | "error"
+  const kindParam = (k) => (k === "all" ? undefined : k);
+
+  // Export = everything matching the current filter (not just the rows shown), with the school letterhead.
   const getHistoryExport = async () => {
-    const base = { kind: histKind === "all" ? undefined : histKind, search: histSearch.trim() || undefined, limit: 500 };
+    const base = { kind: kindParam(histKind), search: histSearch.trim() || undefined, limit: 500, group: histView === "learner" ? "student" : undefined };
     const all = [];
     for (let offset = 0; offset < 20000; offset += 500) {
       const r = await API.get("/main-exams/download-history", { params: { ...base, offset } });
       const items = r.data?.items || [];
       all.push(...items);
-      if (items.length < 500 || all.length >= (r.data?.total ?? Infinity)) break;
+      if (items.length < 500) break;
+    }
+    if (histView === "learner") {
+      return {
+        head: ["Student", "Username", "Class", "Downloads", "Report forms", "Transcripts", "Individual reports", "First download", "Last download"],
+        body: all.map((row) => [
+          row.studentName || row.username || `#${row.studentId}`, row.username || "", row.studentClass || "",
+          row.downloads, row.reports, row.transcripts, row.personal, fmtDateTime(row.firstAt), fmtDateTime(row.lastAt),
+        ]),
+      };
     }
     return {
       head: ["Student", "Username", "Class", "Document", "Method", "How", "When"],
@@ -120,16 +152,30 @@ export default function ReportDownloadLinkModal({ onClose, onToast }) {
     };
   };
 
-  const loadHistory = async (kind = histKind, search = histSearch) => {
+  const loadHistory = async (kind = histKind, search = histSearch, view = histView) => {
     try {
-      setHistLoading(true); setHistError("");
-      const r = await API.get("/main-exams/download-history", { params: { limit: 100, kind: kind === "all" ? undefined : kind, search: search.trim() || undefined } });
+      setHistLoading(true); setHistError(""); setOpenRow(null); setRowDetail({});
+      const r = await API.get("/main-exams/download-history", { params: { limit: view === "learner" ? 300 : 100, kind: kindParam(kind), search: search.trim() || undefined, group: view === "learner" ? "student" : undefined } });
       setHistory({ items: r.data.items || [], total: r.data.total || 0, students: r.data.students || 0 });
     } catch (err) {
       setHistError(err?.response?.data?.message || "Could not load the download history");
     } finally { setHistLoading(false); }
   };
-  useEffect(() => { if (showHistory) loadHistory(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [showHistory, histKind]);
+  useEffect(() => { if (showHistory) loadHistory(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [showHistory, histKind, histView]);
+
+  // One learner's downloads, loaded when their row is opened.
+  const toggleRow = async (row) => {
+    if (openRow === row.key) { setOpenRow(null); return; }
+    setOpenRow(row.key);
+    if (Array.isArray(rowDetail[row.key]) || row.studentId == null) return;
+    setRowDetail((d) => ({ ...d, [row.key]: "loading" }));
+    try {
+      const r = await API.get("/main-exams/download-history", { params: { studentId: row.studentId, kind: kindParam(histKind), limit: 100 } });
+      setRowDetail((d) => ({ ...d, [row.key]: r.data?.items || [] }));
+    } catch {
+      setRowDetail((d) => ({ ...d, [row.key]: "error" }));
+    }
+  };
 
   const stateText = { open: "Downloads are open now", not_open: "Downloads have not opened yet", closed: "Downloads are closed" }[state] || "";
   const stateColor = state === "open" ? C.success : state === "closed" ? C.danger : C.textMuted;
@@ -203,6 +249,27 @@ export default function ReportDownloadLinkModal({ onClose, onToast }) {
           </div>
         )}
 
+        {/* Update 22: individualised reports on the link */}
+        <div style={{ margin: "0 0 14px" }} data-guide="rdl-personal">
+          <FieldLabel>Individual reports</FieldLabel>
+          <div style={{ display: "grid", gap: 6 }}>
+            {PERSONAL_OPTIONS.map((o) => {
+              const on = access.personalReports.includes(o.key);
+              return (
+                <label key={o.key} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, color: C.textPri, cursor: "pointer", padding: "8px 10px", border: `1px solid ${on ? C.accent : C.border}`, borderRadius: 9 }}>
+                  <input type="checkbox" checked={on} style={{ marginTop: 2 }}
+                    onChange={() => setAccess((a) => ({ ...a, personalReports: on ? a.personalReports.filter((k) => k !== o.key) : [...a.personalReports, o.key] }))} />
+                  <span><b>{o.label}</b><span style={{ display: "block", fontSize: 12, color: C.textMuted, lineHeight: 1.45 }}>{o.hint}</span></span>
+                </label>
+              );
+            })}
+          </div>
+          <p style={{ margin: "6px 0 0", fontSize: 12, color: C.textMuted, lineHeight: 1.5 }}>
+            Each student gets their own copy on the download page, next to the report form and transcript, with a verification code and QR code. They follow the same
+            download window, photo and fee rules. Only the student's own marks and the class averages are shown, never another student's marks.
+          </p>
+        </div>
+
         {/* The admin's message, shown big on the download page */}
         <div style={{ margin: "0 0 12px" }}>
           <FieldLabel>Message on the download page</FieldLabel>
@@ -242,43 +309,113 @@ export default function ReportDownloadLinkModal({ onClose, onToast }) {
       <ProfileStatusPanel />
 
       {/* ── Download history ── */}
-      <div style={{ border: `1px solid ${C.border}`, borderRadius: 12, padding: 14, margin: "0 0 18px", background: C.card }}>
+      <div style={{ border: `1px solid ${C.border}`, borderRadius: 12, padding: 14, margin: "0 0 18px", background: C.card }} data-guide="rdl-history">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
           <div>
             <FieldLabel>Download history</FieldLabel>
-            <div style={{ fontSize: 12, color: C.textMuted, lineHeight: 1.45 }}>See who downloaded which report form or transcript, and when.</div>
+            <div style={{ fontSize: 12, color: C.textMuted, lineHeight: 1.45 }}>See who downloaded their report form, transcript or individual reports, how many times, and when.</div>
           </div>
           <button type="button" style={btn} onClick={() => setShowHistory((v) => !v)}><History size={13} /> {showHistory ? "Hide" : "Show history"}</button>
         </div>
         {showHistory && (
           <div style={{ marginTop: 12 }}>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "0 0 10px" }}>
-              {[["all", "All"], ["report", "Report forms"], ["transcript", "Transcripts"]].map(([k, label]) => (
+            {/* Summary: downloads vs unique learners — the count never repeats a name */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, margin: "0 0 10px" }}>
+              {[
+                ["Learners", history.students, "each counted once"],
+                ["Downloads", history.total, "every download"],
+                ["Per learner", history.students ? (Math.round((history.total / history.students) * 10) / 10).toString() : "0", "average"],
+              ].map(([label, value, foot]) => (
+                <div key={label} style={{ border: `1px solid ${C.border}`, borderRadius: 9, padding: "8px 10px", background: C.bgAlt }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: "uppercase", letterSpacing: ".04em" }}>{label}</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: C.textPri, lineHeight: 1.2 }}>{histLoading ? "…" : Number(value).toLocaleString?.() ?? value}</div>
+                  <div style={{ fontSize: 11, color: C.textMuted }}>{foot}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "0 0 10px", alignItems: "center" }}>
+              <div role="radiogroup" aria-label="History view" style={{ display: "inline-flex", border: `1px solid ${C.border}`, borderRadius: 999, overflow: "hidden" }}>
+                {[["learner", "By learner", <Users key="u" size={13} />], ["all", "Every download", <List key="l" size={13} />]].map(([k, label, icon]) => (
+                  <button key={k} type="button" role="radio" aria-checked={histView === k} onClick={() => setHistView(k)}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "6px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer", border: "none",
+                      background: histView === k ? C.accent : "transparent", color: histView === k ? "#fff" : C.textPri }}>{icon} {label}</button>
+                ))}
+              </div>
+              {[["all", "All"], ["report", "Report forms"], ["transcript", "Transcripts"], ["progress", "Progress"], ["performance", "Performance"]].map(([k, label]) => (
                 <button key={k} type="button" onClick={() => setHistKind(k)}
                   style={{ padding: "6px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: "pointer",
                     border: `1px solid ${histKind === k ? C.accent : C.border}`, background: histKind === k ? C.accent : "transparent", color: histKind === k ? "#fff" : C.textPri }}>{label}</button>
               ))}
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "0 0 10px" }}>
               <form onSubmit={(e) => { e.preventDefault(); loadHistory(); }} style={{ display: "flex", gap: 6, flex: "1 1 180px" }}>
                 <input value={histSearch} onChange={(e) => setHistSearch(e.target.value)} placeholder="Search name, username or class"
                   style={{ flex: 1, minWidth: 0, padding: "6px 10px", fontSize: 12.5, borderRadius: 9, border: `1px solid ${C.border}`, background: C.bgAlt, color: C.textPri }} />
                 <button type="submit" style={btn}>Search</button>
               </form>
-              <ExportButtons title="Report & Transcript Downloads" subtitle={`${history.total} download(s) by ${history.students} student(s)`}
-                filename="report-transcript-downloads" orientation="landscape" disabled={histLoading || !history.total} getData={getHistoryExport} />
+              <ExportButtons title={histView === "learner" ? "Report Downloads by Learner" : "Report & Transcript Downloads"}
+                subtitle={`${plural(history.students, "learner")} · ${plural(history.total, "download")}`}
+                filename={histView === "learner" ? "report-downloads-by-learner" : "report-transcript-downloads"} orientation="landscape" disabled={histLoading || !history.total} getData={getHistoryExport} />
             </div>
             {histError && <p style={{ margin: "0 0 8px", fontSize: 12.5, color: C.danger }}>{histError}</p>}
             <p style={{ margin: "0 0 8px", fontSize: 12, color: C.textMuted }}>
-              {histLoading ? "Loading…" : `${history.total} download${history.total === 1 ? "" : "s"} by ${history.students} student${history.students === 1 ? "" : "s"}${history.total > history.items.length ? ` (showing the latest ${history.items.length})` : ""}`}
+              {histLoading ? "Loading…" : histView === "learner"
+                ? `${plural(history.students, "learner")} downloaded ${plural(history.total, "time")}. Each learner is listed once — tap a row to see every download.${history.students > history.items.length ? ` Showing the latest ${history.items.length}.` : ""}`
+                : `${plural(history.total, "download")} by ${plural(history.students, "learner")}${history.total > history.items.length ? ` (showing the latest ${history.items.length})` : ""}`}
             </p>
-            <div data-no-export style={{ maxHeight: 280, overflow: "auto", border: `1px solid ${C.border}`, borderRadius: 9 }}>
+            <div data-no-export style={{ maxHeight: 320, overflow: "auto", border: `1px solid ${C.border}`, borderRadius: 9 }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, color: C.textPri }}>
                 <thead>
                   <tr style={{ textAlign: "left", background: C.bgAlt, position: "sticky", top: 0 }}>
-                    {["Student", "Class", "Downloaded", "How", "When"].map((h) => <th key={h} style={{ padding: "7px 9px", fontWeight: 700, whiteSpace: "nowrap" }}>{h}</th>)}
+                    {(histView === "learner" ? ["Student", "Class", "Downloads", "What", "Last downloaded"] : ["Student", "Class", "Downloaded", "How", "When"])
+                      .map((h) => <th key={h} style={{ padding: "7px 9px", fontWeight: 700, whiteSpace: "nowrap" }}>{h}</th>)}
                   </tr>
                 </thead>
                 <tbody>
-                  {history.items.map((row) => (
+                  {histView === "learner" ? history.items.map((row) => {
+                    const open = openRow === row.key;
+                    const detail = rowDetail[row.key];
+                    return (
+                      <React.Fragment key={row.key}>
+                        <tr style={{ borderTop: `1px solid ${C.border}`, cursor: row.studentId != null ? "pointer" : "default", background: open ? C.bgAlt : "transparent" }}
+                          onClick={() => toggleRow(row)} aria-expanded={open}>
+                          <td style={{ padding: "7px 9px" }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                              {row.studentId != null && (open ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
+                              <b>{row.studentName || row.username || `#${row.studentId}`}</b>
+                            </span>
+                            {row.username && <div style={{ fontSize: 11, color: C.textMuted, paddingLeft: 17 }}>{row.username}</div>}
+                          </td>
+                          <td style={{ padding: "7px 9px", whiteSpace: "nowrap" }}>{row.studentClass || "—"}</td>
+                          <td style={{ padding: "7px 9px", whiteSpace: "nowrap" }}>
+                            <span style={{ display: "inline-block", minWidth: 26, textAlign: "center", padding: "1px 8px", borderRadius: 999, fontWeight: 800, background: row.downloads > 1 ? C.accent : C.bgAlt, color: row.downloads > 1 ? "#fff" : C.textPri, border: `1px solid ${row.downloads > 1 ? C.accent : C.border}` }}>{row.downloads}</span>
+                          </td>
+                          <td style={{ padding: "7px 9px" }}>{whatText(row)}</td>
+                          <td style={{ padding: "7px 9px", whiteSpace: "nowrap" }}>{fmtDateTime(row.lastAt)}</td>
+                        </tr>
+                        {open && (
+                          <tr><td colSpan={5} style={{ padding: "4px 9px 10px 26px", background: C.bgAlt }}>
+                            {detail === "loading" && <span style={{ fontSize: 12, color: C.textMuted }}>Loading…</span>}
+                            {detail === "error" && <span style={{ fontSize: 12, color: C.danger }}>Could not load this learner's downloads.</span>}
+                            {Array.isArray(detail) && (
+                              <div style={{ display: "grid", gap: 3 }}>
+                                {detail.map((d, i) => (
+                                  <div key={d.id ?? i} style={{ display: "flex", gap: 10, flexWrap: "wrap", fontSize: 12 }}>
+                                    <span style={{ color: C.textMuted, minWidth: 18 }}>{i + 1}.</span>
+                                    <b>{KIND_LABEL[d.kind] || d.kind}</b>
+                                    <span>{METHOD_LABEL[d.method] || d.method || "—"}</span>
+                                    <span style={{ color: C.textMuted }}>{SOURCE_LABEL[d.source] || d.source || "—"}</span>
+                                    <span style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>{fmtDateTime(d.createdAt)}</span>
+                                  </div>
+                                ))}
+                                {row.firstAt && <div style={{ fontSize: 11.5, color: C.textMuted, marginTop: 4 }}>First download: {fmtDateTime(row.firstAt)}</div>}
+                              </div>
+                            )}
+                          </td></tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  }) : history.items.map((row) => (
                     <tr key={row.id} style={{ borderTop: `1px solid ${C.border}` }}>
                       <td style={{ padding: "7px 9px" }}>{row.studentName || row.username || `#${row.studentId}`}</td>
                       <td style={{ padding: "7px 9px", whiteSpace: "nowrap" }}>{row.studentClass || "—"}</td>

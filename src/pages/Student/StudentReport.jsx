@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { sortSubjectsByCode } from "../../utils/subjectOrder";
+import { sortByCode, sortSubjectsByCode } from "../../utils/subjectOrder";
 import API, { resolveFileUrl, isReportLinkPath } from "../../api";
 import { confirmOfficialDownload } from "../../utils/officialDownload";
 import { SavannahCard } from "../../components/savannah/SavannahKit";
@@ -485,16 +485,9 @@ export default function StudentReport() {
     const map = {};
     visibleMarks.forEach((m) => { map[m.subjectName] = round2(Number(m.percentage)); });
 
-    // Sort by the first four-digit subject number in the code (or name),
-    // lowest number first. Subjects without a numeric code come last.
-    const getSubjectNumber = (subject) => {
-      const value = String(subject.code ?? subject.name ?? "");
-      const match = value.match(/\d{1,4}/);
-      return match ? Number(match[0]) : null;
-    };
-
-    return visibleSubjects
-      .map((s, originalIndex) => ({
+    // Update 22: by subject code, smallest first (no code: last, by name) — the same rule on every report.
+    return sortByCode(visibleSubjects)
+      .map((s) => ({
         subject: s.name,
         code: s.code,
         optional: !!s.optional,
@@ -503,16 +496,7 @@ export default function StudentReport() {
         splitGroup: s.split_group || null,
         over: !!s.over,
         score: map[s.name] ?? null,
-        originalIndex,
-        subjectNumber: getSubjectNumber(s),
-      }))
-      .sort((a, b) => {
-        if (a.subjectNumber == null && b.subjectNumber == null) return a.originalIndex - b.originalIndex;
-        if (a.subjectNumber == null) return 1;
-        if (b.subjectNumber == null) return -1;
-        return a.subjectNumber - b.subjectNumber || a.originalIndex - b.originalIndex;
-      })
-      .map((x) => { const subject = { ...x }; delete subject.originalIndex; delete subject.subjectNumber; return subject; });
+      }));
   }, [visibleMarks, visibleSubjects]);
 
 

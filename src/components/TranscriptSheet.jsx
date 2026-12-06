@@ -1,4 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { sortByCode } from "../utils/subjectOrder";
+import { examHeading } from "../utils/examHeading";
 import QRCode from "../utils/QRCode";
 import { BeadStrip, Crest, Seal, MicroLine, Watermark, SavannahFonts } from "./savannah/SavannahKit";
 import { SAV, initialsOf } from "./savannah/savannahTokens";
@@ -86,6 +88,7 @@ const TS_CSS = `
 .svt-table th { background: ${SAV.green}; color: #fff; font-size: 8.6px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 5px 6px; text-align: center; }
 .svt-table th:first-child, .svt-table td:first-child { text-align: left; }
 .svt-table td { padding: 4.5px 6px; text-align: center; border-bottom: 1px solid ${SAV.line}; }
+.svt-table td.svt-code { font-family: "DV Head", "Space Grotesk", system-ui, sans-serif; font-weight: 600; color: ${SAV.mid}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .svt-table tbody tr:nth-child(even) td { background: ${SAV.cream}; }
 .svt-table tr.svt-total td { background: #fff; font-weight: 700; font-size: 9.4px; }
 .svt-table tr.svt-avg td { background: ${SAV.green}; color: #fff; font-weight: 700; font-size: 9.4px; border-bottom: 0; }
@@ -188,21 +191,25 @@ function Sheet({ page, data, index = 0 }) {
 
         {/* ── one results table per exam ── */}
         {page.exams.map((exam, ei) => {
-          const examLabel = [exam.examName, exam.term, exam.academic_year].filter(Boolean).join(" — ");
+          const examLabel = examHeading(exam);
+          const subs = sortByCode(exam.subjects || [], { code: (x) => x.subjectCode, name: (x) => x.subjectName }); // update 22
+          const hasCodes = subs.some((x) => String(x.subjectCode || "").trim());
+          const lead = hasCodes ? 2 : 1; // label cells before the marks column in the total rows
           return (
             <div className="svt-exam" key={ei}>
               <p className="svt-exam-t">{examLabel || "Academic performance"}</p>
               <table className="svt-table" data-no-export>
-                <colgroup><col style={{ width: "44%" }} /><col style={{ width: "16%" }} /><col style={{ width: "20%" }} /><col style={{ width: "20%" }} /></colgroup>
-                <thead><tr><th>Subject</th><th>Marks %</th><th>Points</th><th>Description</th></tr></thead>
+                <colgroup>{hasCodes && <col style={{ width: "10%" }} />}<col style={{ width: hasCodes ? "34%" : "44%" }} /><col style={{ width: "16%" }} /><col style={{ width: "20%" }} /><col style={{ width: "20%" }} /></colgroup>
+                <thead><tr>{hasCodes && <th>Code</th>}<th style={hasCodes ? { textAlign: "left" } : undefined}>Subject</th><th>Marks %</th><th>Points</th><th>Description</th></tr></thead>
                 <tbody>
-                  {exam.subjects.map((sub, i) => {
+                  {subs.map((sub, i) => {
                     const name = String(sub.subjectName || "-").replace(/\s+/g, " ").trim();
                     const shown = sub.optional && !/\(\s*optional\s*\)/i.test(name) ? `${name} (Optional)` : name;
                     const hasScore = sub.percentage != null && !Number.isNaN(Number(sub.percentage));
                     return (
                       <tr key={i}>
-                        <td>{shown}</td>
+                        {hasCodes && <td className="svt-code">{sub.subjectCode || "—"}</td>}
+                        <td style={hasCodes ? { textAlign: "left" } : undefined}>{shown}</td>
                         <td>{sub.absent ? <span className="svt-ab">AB</span> : hasScore ? `${pct(sub.percentage)}%` : "—"}</td>
                         <td>{sub.absent ? <span className="svt-ab">ABSENT</span> : (sub.points || "—")}</td>
                         <td>{sub.absent ? <span className="svt-crnm">CRNM</span> : (sub.result || "—")}</td>
@@ -210,10 +217,10 @@ function Sheet({ page, data, index = 0 }) {
                     );
                   })}
                   {exam.totalMarks != null && (
-                    <tr className="svt-total"><td>TOTAL MARKS</td><td>{pct(exam.totalMarks)}{exam.totalPossible ? ` / ${exam.totalPossible}` : ""}</td><td /><td /></tr>
+                    <tr className="svt-total"><td colSpan={lead} style={{ textAlign: "left" }}>TOTAL MARKS</td><td>{pct(exam.totalMarks)}{exam.totalPossible ? ` / ${exam.totalPossible}` : ""}</td><td /><td /></tr>
                   )}
                   <tr className="svt-avg">
-                    <td>EXAM AVERAGE</td>
+                    <td colSpan={lead} style={{ textAlign: "left" }}>EXAM AVERAGE</td>
                     <td>{exam.average != null ? `${pct(exam.average)}%` : (exam.subjects.some((x) => x.absent) ? "AB" : "—")}</td>
                     <td colSpan={2}>{exam.overallResult || "—"}</td>
                   </tr>

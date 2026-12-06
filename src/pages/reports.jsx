@@ -1,5 +1,6 @@
 import { round2, fmt2 } from "../utils/format";
-import { sortSubjectsByCode } from "../utils/subjectOrder";
+import { examHeading } from "../utils/examHeading";
+import { sortByCode, sortSubjectsByCode } from "../utils/subjectOrder";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import API, { resolveFileUrl } from "../api";
 import { downloadServerPdf, renderDocument } from "../utils/serverPdf";
@@ -14,37 +15,34 @@ import useInstitutionProfile from "../hooks/useInstitutionProfile";
 import { reportColumns, reportCells, scaleLegend } from "../utils/institutionProfile";
 import { downloadCsv } from "../utils/tableExport";
 import ExamAnalysis from "../components/reports/ExamAnalysis";
+import ResultsOverview from "../components/reports/ResultsOverview";
+import LearnerAnalysis from "../components/reports/LearnerAnalysis";
+import PrintCentre from "../components/reports/PrintCentre";
+import { loadHistory } from "../utils/examHistory";
 import {
-  ResponsiveContainer,
-  BarChart,
-  LineChart,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-  Tooltip,
-  Bar,
-  Line,
-} from "recharts";
-import {
-  BarChart3, Trophy, FileText, Printer, Download, TrendingUp, AlertTriangle,
-  ClipboardList, Layers, Award, FileSpreadsheet, UserRound, Info,
+  BarChart3, Trophy, FileText, Printer, Download, TrendingUp,
+  ClipboardList, FileSpreadsheet, Info, Users, UserRound,
 } from "lucide-react";
 import {
-  Screen, PageHeader, Panel, MetricStrip, Tabs, Button, Badge, EmptyState, Toast, ProgressBar,
+  Screen, PageHeader, Panel, Tabs, Button, EmptyState, Toast,
 } from "../components/dashboard/DashboardKit";
 
 
 /* Grade, points, result and remark come from Admin → E-Assessments →
    Grading System (hooks/useGradingSystem.js + utils/grading.js). */
 
+/* Update 22 redesign: a comprehensive Overview, a Learners tab with individual analyses, the earlier
+   Analysis tab (trends and predictions), the merit list, report cards and a Print centre with
+   every official document and ten analysis reports. */
 const TABS = [
   { key: "dashboard", label: "Overview", Icon: BarChart3 },
-  { key: "analysis", label: "Analysis", Icon: TrendingUp },
+  { key: "learners", label: "Learners", Icon: Users },
+  { key: "analysis", label: "Trends & predictions", Icon: TrendingUp },
   { key: "merit", label: "Merit list", Icon: Trophy },
   { key: "reports", label: "Report cards", Icon: FileText },
+  { key: "print", label: "Print centre", Icon: Printer },
 ];
 
-const scoreTone = (avg) => (avg >= 75 ? "success" : avg >= 60 ? "info" : avg >= 40 ? "warning" : "danger");
 
 /* ================= PRINTABLE SHEETS (neutral, A4) ================= */
 const RP_CSS = `
@@ -118,6 +116,14 @@ const RP_CSS = `
 .rp-sign-line { border-bottom: 1px solid #111; margin-bottom: 6px; }
 .rp-stamp { margin: 24px auto 0; width: 200px; height: 130px; display: flex; align-items: center; justify-content: center; text-align: center; border: 1px dashed #bbb; border-radius: 6px; font-size: 11px; color: #999; }
 .rp-stamp-img { display: block; margin: 24px auto 0; width: 200px; height: 140px; object-fit: contain; }
+.rp-merit-key { margin: 0 0 10px; font-size: 11.5px; color: #57534E; line-height: 1.5; }
+.rp-merit-wrap { overflow-x: auto; }
+.rp-merit-table th, .rp-merit-table td { white-space: nowrap; }
+.rp-merit-table td.rp-mg { line-height: 1.15; }
+.rp-merit-table td.rp-mg b { display: block; font-weight: 600; }
+.rp-merit-table td.rp-mg small { display: block; font-size: 10.5px; font-weight: 700; color: #1F4D3A; }
+.rp-quickprint { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 20px; padding: 12px 16px; border: 1px dashed var(--border); border-radius: var(--radius-sm); font-size: 13px; color: var(--text-muted); }
+.rp-quickprint span { display: inline-flex; align-items: center; gap: 8px; }
 
 @media (max-width: 900px) {
   .rp-insights, .rp-print-actions { grid-template-columns: 1fr; }
@@ -198,9 +204,10 @@ export default function Reports() {
   const [loadingMarks, setLoadingMarks] = useState(false);
   const [busy, setBusy] = useState("");
   const [toast, setToast] = useState(null);
-  // Average mark per assessment, remembered as each assessment is opened,
-  // so the trend chart compares every assessment viewed in this session.
-  const [trendCache, setTrendCache] = useState({});
+  // Update 22: earlier results (oldest → newest) for the change columns, most improved and the Print centre.
+  const [historyState, setHistory] = useState({ key: "", list: [] });
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [selLearner, setSelLearner] = useState(null);
 
   const reportRefs = useRef({});
   // on-screen report cards (update 21): Savannah sheets scaled to the panel width, 12 at a time
@@ -262,12 +269,7 @@ export default function Reports() {
     setLoadingMarks(true);
     try {
       const res = await API.get(`/marks/${assessmentId}`);
-      const rows = res.data || [];
-      setMarks(rows);
-      if (rows.length) {
-        const avg = rows.reduce((s, m) => s + Number(m.score), 0) / rows.length;
-        setTrendCache((c) => ({ ...c, [assessmentId]: round2(avg) }));
-      }
+      setMarks(res.data || []);
     } catch {
       setMarks([]);
       notify("Could not load marks for this assessment.", "error");
@@ -287,13 +289,7 @@ export default function Reports() {
     setLoadingMarks(true);
     try {
       const res = await API.get(`/combined-results/exams/${examId}`);
-      const data = res.data || null;
-      setCombined(data);
-      const rows = data?.rows || [];
-      if (rows.length) {
-        const avg = rows.reduce((s, r) => s + Number(r.average), 0) / rows.length;
-        setTrendCache((c) => ({ ...c, [`exam:${examId}`]: round2(avg) }));
-      }
+      setCombined(res.data || null);
     } catch {
       setCombined(null);
       notify("Could not load the combined results for this examination.", "error");
@@ -329,6 +325,7 @@ export default function Reports() {
           const g = has && c.status !== "absent" ? getGradeForScore(score, gradingSystem) : null;
           return {
             subject: col.subject,
+            code: col.code || "",
             optional: !!col.optional,
             marked: c.status === "sat" || c.status === "sat_not_counted",
             score,
@@ -376,10 +373,10 @@ export default function Reports() {
       // one counts toward the total, the count and so the average ONLY if this
       // student did it (has a mark) — otherwise it is left out for them alone.
       const listedSubjects = reportForm.configured
-        ? reportForm.subjects.map((ss) => {
+        ? sortSubjectsByCode(reportForm.subjects.map((ss) => {
             const full = subjects.find((x) => x.id === ss.id || x.name === ss.name);
             return { ...(full || { id: ss.id, name: ss.name, code: ss.code }), optional: !!ss.optional };
-          })
+          })) // update 22: by code, like every report
         : subjects;
 
       const subjectBreakdown = listedSubjects.map((sub) => {
@@ -396,6 +393,7 @@ export default function Reports() {
 
         return {
           subject: sub.name,
+          code: sub.code || "",
           optional: !!sub.optional,
           marked,
           score,
@@ -439,6 +437,25 @@ export default function Reports() {
   }, [reports, byAverage, profile.showPositions]);
   const meritTitle = profile.showPositions ? "Merit list" : "Results list";
 
+  /* Update 22: the merit list shows every subject with its MARK and GRADE (screen, PDF and CSV alike).
+     Subjects in code order, each headed by its code (its name when it has none). */
+  const meritSubjects = useMemo(() => {
+    const codeOf = new Map();
+    meritList.forEach((r) => r.subjects.forEach((x) => { if (x.code && !codeOf.has(x.subject)) codeOf.set(x.subject, x.code); }));
+    const names = sortByCode([...new Set(meritList.flatMap((r) => r.subjects.filter((x) => x.status !== "spare").map((x) => x.subject)))],
+      { code: (n) => codeOf.get(n), name: (n) => n });
+    return { codeOf, names };
+  }, [meritList]);
+  const meritHead = (n) => (meritSubjects.codeOf.get(n) ? String(meritSubjects.codeOf.get(n)).slice(0, 9) : String(n).split(/\s+/).map((w) => w.slice(0, 3)).join(" ").slice(0, 9));
+  // { mark, grade } for one learner and one subject. A paper not sat shows AB / Pending / — and has no grade.
+  const meritCell = (r, n) => {
+    const x = r.subjects.find((y) => y.subject === n);
+    if (!x) return { mark: "—", grade: "" };
+    const sat = view === "exam" ? ["sat", "sat_not_counted"].includes(x.status) : x.marked;
+    if (!sat) return { mark: view === "exam" ? (x.display || "—") : (x.optional ? "—" : "AB"), grade: "" };
+    return { mark: Math.floor(Number(x.score) + 1e-9), grade: (profile.isCbet ? (x.points || x.grade) : (x.grade || x.points)) || "" };
+  };
+
   /* ================= ANALYTICS ================= */
   const analytics = useMemo(() => {
     if (!meritList.length) return {};
@@ -455,55 +472,22 @@ export default function Reports() {
     };
   }, [meritList, passMark]);
 
-  /* Average per subject across every student in the assessment. */
-  const subjectAverages = useMemo(
-    () =>
-      view === "exam" && activeCombined
-        ? (activeCombined.columns || []).map((col) => {
-            // counted papers only (sat, or absent = 0); optional-not-taken and pending are left out
-            const vals = (activeCombined.rows || []).map((r) => r.cells.find((c) => c.key === col.key)).filter((c) => c && c.counted && c.percentage != null).map((c) => Number(c.percentage));
-            return vals.length ? { name: col.subject, avg: round2(vals.reduce((a, b) => a + b, 0) / vals.length) } : null;
-          }).filter(Boolean) // a paper with no released marks yet is not a 0 average
-        : subjects.map((sub) => {
-        const avg =
-          reports.reduce((sum, r) => {
-            const s = r.subjects.find((x) => x.subject === sub.name);
-            return sum + (s ? s.score : 0);
-          }, 0) / (reports.length || 1);
-        return { name: sub.name, avg: round2(avg) };
-      }),
-    [subjects, reports, view, activeCombined]
-  );
-
-  const classAverages = useMemo(
-    () =>
-      classOptions
-        .filter((c) => c !== "ALL")
-        .map((cls) => {
-          const rows = reports.filter((r) => r.student?.studentClass === cls);
-          return { name: cls, avg: round2(rows.reduce((s, r) => s + r.avg, 0) / (rows.length || 1)), count: rows.length };
-        })
-        .filter((c) => c.count > 0),
-    [classOptions, reports]
-  );
-
-  const trend = useMemo(
-    () => [
-      ...assessments
-        .filter((a) => trendCache[a.id] !== undefined)
-        .map((a) => ({ name: a.name, avg: trendCache[a.id] })),
-      ...exams
-        .filter((e) => trendCache[`exam:${e.id}`] !== undefined)
-        .map((e) => ({ name: `${e.name} (combined)`, avg: trendCache[`exam:${e.id}`] })),
-    ],
-    [assessments, exams, trendCache]
-  );
-
-  const strengths = useMemo(() => [...subjectAverages].sort((a, b) => b.avg - a.avg).slice(0, 3), [subjectAverages]);
-  const weaknesses = useMemo(() => [...subjectAverages].sort((a, b) => a.avg - b.avg).slice(0, 3), [subjectAverages]);
-  const atRisk = useMemo(() => reports.filter((r) => r.avg < 40), [reports]);
-  const bestClass = useMemo(() => [...classAverages].sort((a, b) => b.avg - a.avg)[0], [classAverages]);
-  const bestSubject = strengths[0];
+  /* Update 22: the latest earlier results for the selection (shared with the Analysis tab's maths). */
+  const currentId = view === "exam" ? examId : assessmentId;
+  const subjectsById = useMemo(() => new Map((subjects || []).map((x) => [String(x.id), x.name])), [subjects]);
+  useEffect(() => {
+    let alive = true;
+    if (!currentId) return () => { alive = false; };
+    Promise.resolve().then(() => { if (alive) setHistoryLoading(true); });
+    loadHistory({ view, currentId, assessments, exams, subjectsById })
+      .then((h) => { if (alive) setHistory({ key: `${view}:${currentId}`, list: h }); })
+      .catch(() => { if (alive) setHistory({ key: `${view}:${currentId}`, list: [] }); })
+      .finally(() => { if (alive) setHistoryLoading(false); });
+    return () => { alive = false; };
+  }, [view, currentId, assessments, exams, subjectsById]);
+  // only the history of THIS selection (a stale list from the previous one is ignored while loading)
+  const history = historyState.key === `${view}:${currentId}` ? historyState.list : [];
+  const prev = history.length ? history[history.length - 1] : null;
 
   const filteredReports = useMemo(
     () => (printClass === "ALL" ? reports : reports.filter((r) => r.student?.studentClass === printClass)),
@@ -540,7 +524,7 @@ export default function Reports() {
         const has = view === "exam" ? ["sat", "sat_not_counted"].includes(x.status) : x.marked;
         const g = has ? getGradeForScore(x.score, gradingSystem) : null;
         return {
-          name: x.subject, score: has ? Number(x.score) : null,
+          name: x.subject, code: x.code || "", score: has ? Number(x.score) : null,
           note: has ? "" : view === "exam" ? (x.display === "—" ? "—" : x.display) : (x.optional ? "—" : "AB"),
           grade: has ? (legacy ? x.grade : cellsFor(x.score).c3) || "" : "",
           points: has && hasPoints && g && g.points != null && g.points !== "" ? Number(g.points) : null,
@@ -586,29 +570,31 @@ export default function Reports() {
     }
     setBusy("MERIT");
     try {
-      const subjectNames = [...new Set(meritList.flatMap((r) => r.subjects.filter((x) => x.status !== "spare").map((x) => x.subject)))].slice(0, 16);
-      const short = (n) => String(n).split(/\s+/).map((w) => w.slice(0, 3)).join(" ").slice(0, 9);
+      // Update 22: subject columns in code order, each headed by its code; every cell is "mark (grade)", e.g. "72 (B+)".
+      const { codeOf } = meritSubjects;
+      const subjectNames = meritSubjects.names.slice(0, 16);
       const columns = [
         ...(profile.showPositions ? [{ key: "pos", header: "Pos", align: "center" }] : []),
         { key: "name", header: "Name" }, { key: "cls", header: "Class" },
-        ...subjectNames.map((n, i) => ({ key: `s${i}`, header: short(n), align: "center" })),
+        ...subjectNames.map((n, i) => ({ key: `s${i}`, header: meritHead(n), align: "center" })),
         { key: "total", header: "Total", align: "center" }, { key: "avg", header: "Mean", align: "center" },
         { key: "grade", header: cols.c3, align: "center" }, { key: "result", header: "Result" },
       ];
       const rows = meritList.map((r) => {
         const o = { pos: r.position, name: r.student?.name || "", cls: r.student?.studentClass || "—", total: Math.floor(Number(r.total) + 1e-9), avg: fmt2(r.avg), grade: (profile.isCbet ? r.grade?.label : r.grade?.grade || r.grade?.label) || "—", result: r.result || "" };
-        subjectNames.forEach((n, i) => { const x = r.subjects.find((y) => y.subject === n); o[`s${i}`] = !x ? "—" : view === "exam" ? (["sat", "sat_not_counted"].includes(x.status) ? Math.floor(x.score) : x.display) : x.marked ? Math.floor(x.score) : (x.optional ? "—" : "AB"); });
+        subjectNames.forEach((n, i) => { const c = meritCell(r, n); o[`s${i}`] = c.grade ? `${c.mark} (${c.grade})` : c.mark; });
         return o;
       });
       const out = await renderDocument({
         type: "list", title: meritTitle, examinationName: assessmentName, academicYear: examYear,
-        subtitle: `${meritList.length} ${profile.terms.learners.toLowerCase()}${profile.showPositions ? ", ranked by average (ties share a position)" : ", alphabetical"}`,
+        subtitle: `${meritList.length} ${profile.terms.learners.toLowerCase()}${profile.showPositions ? ", ranked by average (ties share a position)" : ", alphabetical"} · each subject shows the mark and (the grade)`,
         landscape: true,
         ref: `merit:${view}:${view === "exam" ? examId : assessmentId}`,
         lines: [["Candidates", String(meritList.length)], ["Mean", `${fmt2(analytics.avg)}%`], ["Pass rate", `${analytics.passRate}%`]],
         sections: [
           { stats: [{ label: profile.terms.learners, value: String(analytics.total) }, { label: "Mean", value: `${fmt2(analytics.avg)}%` }, { label: "Highest", value: `${fmt2(analytics.highest)}%` }, { label: "Lowest", value: `${fmt2(analytics.lowest)}%` }, { label: "Pass rate", value: `${analytics.passRate}%` }] },
           ...(profile.showPositions ? [{ heading: "Top three", podium: meritList.slice(0, 3).map((r) => ({ name: r.student?.name || "", value: `${fmt2(r.avg)}%`, sub: r.student?.studentClass || "" })) }] : []),
+          ...(subjectNames.some((n) => codeOf.get(n)) ? [{ heading: "Subject key", text: subjectNames.filter((n) => codeOf.get(n)).map((n) => `${codeOf.get(n)} = ${n}`).join("   ·   ") }] : []),
           { heading: meritTitle, columns, rows, signatures: ["Prepared by: Assessment Officer", ...(signatories.length ? signatories.slice(0, 2).map((x) => `Approved by: ${x.title || "Official"}`) : ["Approved by"])] },
         ],
         filename: profile.showPositions ? "MERIT" : "RESULTS-LIST",
@@ -629,13 +615,33 @@ export default function Reports() {
     }
   };
 
+  // Update 22: one learner's report card (from the Learners tab).
+  const downloadCard = async (r) => {
+    setBusy(`C-${r.studentId}`);
+    try {
+      const out = await downloadServerPdf("/documents/report-cards", { kind: "report", filename: `${r.student?.name || "student"} - Report card`, cards: [{ studentId: Number(r.studentId) || null, card: cardFor(r, "REPORTS") }] }, `${r.student?.name || "student"}_REPORT.pdf`);
+      if (!out.ok) notify(out.message, "error");
+    } finally { setBusy(""); }
+  };
+
+  // Update 22: what every Print centre / Learners report needs to describe the selection.
+  const printCtx = {
+    passMark, gradingSystem, prev, title: assessmentName, year: examYear, terms: profile.terms,
+    showPositions: !!profile.showPositions, gradeHeader: cols.c3, refBase: `${view}:${currentId || ""}`,
+    signatories: signatories.length ? signatories.slice(0, 2).map((x) => `Approved by: ${x.title || "Official"}`) : ["Approved by: Principal"],
+  };
+
   const exportMeritCsv = async () => {
     try {
       await downloadCsv({
         title: meritTitle,
         subtitle: `${assessmentName} · ${meritList.length} ${profile.terms.learners.toLowerCase()}`,
-        head: profile.showPositions ? ["Position", "Name", "Class", "Average", "Result"] : ["Name", "Class", "Average", "Result"],
-        body: meritList.map((r) => [...(profile.showPositions ? [r.position] : []), r.student?.name || "", r.student?.studentClass || "", fmt2(r.avg), r.result]),
+        head: [...(profile.showPositions ? ["Position"] : []), "Name", "Class",
+          ...meritSubjects.names.flatMap((n) => { const h = meritSubjects.codeOf.get(n) ? `${meritSubjects.codeOf.get(n)} ${n}` : n; return [`${h} mark`, `${h} grade`]; }),
+          "Average", cols.c3 || "Grade", "Result"],
+        body: meritList.map((r) => [...(profile.showPositions ? [r.position] : []), r.student?.name || "", r.student?.studentClass || "",
+          ...meritSubjects.names.flatMap((n) => { const c = meritCell(r, n); return [c.mark, c.grade]; }),
+          fmt2(r.avg), (profile.isCbet ? r.grade?.label : r.grade?.grade || r.grade?.label) || "", r.result]),
         filename: profile.showPositions ? "merit-list" : "results-list",
       });
     } catch {
@@ -644,8 +650,6 @@ export default function Reports() {
   };
 
   /* ================= UI ================= */
-  const chartTick = { fontSize: 11, fill: "var(--text-muted)" };
-  const tooltipStyle = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12, color: "var(--text)" };
 
   const noAssessment = (
     <EmptyState
@@ -676,14 +680,6 @@ export default function Reports() {
     </div>
   );
 
-  const metricItems = [
-    { label: "Students", value: analytics.total ?? "—", Icon: UserRound, foot: assessmentName || (view === "exam" ? "No examination selected" : "No assessment selected") },
-    { label: "Average", value: analytics.avg != null ? fmt2(analytics.avg) : "—", suffix: analytics.avg != null ? "%" : "", Icon: BarChart3, foot: "Mean of student averages" },
-    { label: "Pass rate", value: analytics.passRate ?? "—", suffix: analytics.passRate != null ? "%" : "", Icon: Award, foot: `Pass mark ${passMark}%` },
-    { label: "Highest", value: analytics.highest != null ? fmt2(analytics.highest) : "—", Icon: TrendingUp, foot: byAverage[0]?.student?.name || "—" },
-    { label: "Lowest", value: analytics.lowest != null ? fmt2(analytics.lowest) : "—", Icon: AlertTriangle, foot: byAverage[byAverage.length - 1]?.student?.name || "—" },
-  ];
-
   const hasData = selected && !loadingMarks && reports.length > 0;
 
   return (
@@ -713,7 +709,7 @@ export default function Reports() {
                 <option value="">{booting ? "Loading examinations…" : exams.length ? "Select main examination" : "No main examinations yet"}</option>
                 {exams.map((e) => (
                   <option key={e.id} value={e.id}>
-                    {e.name}{e.term ? ` · Term ${e.term}` : ""}{e.academic_year ? ` ${e.academic_year}` : ""}
+                    {examHeading({ examName: e.name, term: e.term, academic_year: e.academic_year }).replace(/ — /g, " · ")}
                   </option>
                 ))}
               </select>
@@ -755,192 +751,72 @@ export default function Reports() {
       )}
 
       {tab === "dashboard" && (
-        <>
-          <MetricStrip items={metricItems} loading={loadingMarks} />
-          <div style={{ height: 20 }} />
+        !selected ? <Panel title="Overview" Icon={BarChart3}>{noAssessment}</Panel>
+          : loadingMarks ? <Panel title="Overview" Icon={BarChart3}><p className="dc-muted" style={{ margin: 0 }}>Loading marks…</p></Panel>
+          : !hasData ? <Panel title="Overview" Icon={BarChart3}>{noMarks}</Panel> : (
+            <>
+              <ResultsOverview
+                rows={reports}
+                passMark={passMark}
+                gradingSystem={gradingSystem}
+                prev={prev}
+                history={history}
+                historyLoading={historyLoading}
+                showPositions={!!profile.showPositions}
+                terms={profile.terms}
+                title={assessmentName}
+                onOpenLearner={(id) => { setSelLearner(id); setTab("learners"); }}
+              />
+              <div className="rp-quickprint">
+                <span><Printer size={15} /> Report cards, result slips, transcripts, the {meritTitle.toLowerCase()} and ten analysis reports are in the Print centre.</span>
+                <Button size="sm" variant="primary" Icon={Printer} onClick={() => setTab("print")}>Open Print centre</Button>
+              </div>
+            </>
+          )
+      )}
 
-          <div className="dc-grid dc-grid-main">
-            <div style={{ display: "grid", gap: 20, alignContent: "start", minWidth: 0 }}>
-              <Panel title="Performance" Icon={BarChart3} desc="Average score per subject and per class for the selected assessment.">
-                {!selected ? noAssessment : !hasData ? (loadingMarks ? <p className="dc-muted">Loading marks…</p> : noMarks) : (
-                  <div className="rp-chart-grid">
-                    <div className="rp-chart">
-                      <p className="rp-chart-title">By subject</p>
-                      <ResponsiveContainer width="100%" height="88%">
-                        <BarChart data={subjectAverages}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                          <XAxis dataKey="name" tick={chartTick} interval={0} angle={-20} textAnchor="end" height={54} />
-                          <YAxis tick={chartTick} domain={[0, 100]} width={32} />
-                          <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--hover)" }} formatter={(v) => [`${fmt2(v)}%`, "Average"]} />
-                          <Bar dataKey="avg" fill="var(--primary)" radius={[4, 4, 0, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                    <div className="rp-chart">
-                      <p className="rp-chart-title">By class</p>
-                      <ResponsiveContainer width="100%" height="88%">
-                        <BarChart data={classAverages}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                          <XAxis dataKey="name" tick={chartTick} height={54} />
-                          <YAxis tick={chartTick} domain={[0, 100]} width={32} />
-                          <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--hover)" }} formatter={(v) => [`${fmt2(v)}%`, "Average"]} />
-                          <Bar dataKey="avg" fill="var(--text-muted)" radius={[4, 4, 0, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-                )}
-              </Panel>
+      {/* ================= LEARNERS (update 22) ================= */}
+      {tab === "learners" && (
+        !selected ? noAssessment : loadingMarks ? <p className="dc-muted">Loading marks…</p> : !reports.length ? noMarks : (
+          <LearnerAnalysis
+            rows={reports}
+            passMark={passMark}
+            gradingSystem={gradingSystem}
+            prev={prev}
+            showPositions={!!profile.showPositions}
+            terms={profile.terms}
+            ctxBase={printCtx}
+            selectedId={selLearner}
+            onSelect={setSelLearner}
+            notify={notify}
+            onReportCard={(id) => { const r = reports.find((x) => String(x.studentId) === String(id)); if (r) downloadCard(r); }}
+          />
+        )
+      )}
 
-              <Panel title="Trend across assessments" Icon={TrendingUp} desc="Average mark in each assessment opened on this page.">
-                {trend.length < 2 ? (
-                  <p className="dc-muted" style={{ margin: 0 }}>
-                    {trend.length === 0 ? "The trend appears once marks are loaded." : "Open another assessment above to compare it with this one."}
-                  </p>
-                ) : (
-                  <div className="rp-chart">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={trend}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                        <XAxis dataKey="name" tick={chartTick} />
-                        <YAxis tick={chartTick} width={32} />
-                        <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmt2(v), "Average"]} />
-                        <Line type="monotone" dataKey="avg" stroke="var(--primary)" strokeWidth={2} dot={{ r: 3 }} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-              </Panel>
-
-              <Panel title="Strengths and weaknesses" Icon={Layers} desc="Highest and lowest subject averages.">
-                {!hasData ? (
-                  <p className="dc-muted" style={{ margin: 0 }}>No results to compare yet.</p>
-                ) : (
-                  <div className="rp-insights">
-                    <div>
-                      <p className="rp-chart-title">Strongest subjects</p>
-                      <div className="rp-list">
-                        {strengths.map((s) => (
-                          <div className="rp-row" key={s.name}>
-                            <span className="rp-row-name">{s.name}</span>
-                            <Badge tone="success">{fmt2(s.avg)}</Badge>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="rp-chart-title">Weakest subjects</p>
-                      <div className="rp-list">
-                        {weaknesses.map((s) => (
-                          <div className="rp-row" key={s.name}>
-                            <span className="rp-row-name">{s.name}</span>
-                            <Badge tone="danger">{fmt2(s.avg)}</Badge>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </Panel>
-
-              <Panel title="Insights" Icon={Award}>
-                {!hasData ? (
-                  <p className="dc-muted" style={{ margin: 0 }}>Insights appear once marks are loaded.</p>
-                ) : (
-                  <>
-                    <div className="rp-insights" style={{ marginBottom: 16 }}>
-                      <div className="rp-insight">
-                        <div className="rp-insight-label">Best performing class</div>
-                        <div className="rp-insight-value">{bestClass ? `${bestClass.name} · ${fmt2(bestClass.avg)}` : "—"}</div>
-                      </div>
-                      <div className="rp-insight">
-                        <div className="rp-insight-label">Best performing subject</div>
-                        <div className="rp-insight-value">{bestSubject ? `${bestSubject.name} · ${fmt2(bestSubject.avg)}` : "—"}</div>
-                      </div>
-                    </div>
-                    <p className="rp-chart-title">Bottom 5 students</p>
-                    <div className="rp-list">
-                      {[...reports].sort((a, b) => a.avg - b.avg).slice(0, 5).map((s) => (
-                        <div className="rp-row" key={s.studentId}>
-                          <span className="rp-row-name">
-                            {s.student?.name || "Unknown student"}
-                            <span className="rp-row-sub"> · {s.student?.studentClass || "—"}</span>
-                          </span>
-                          <Badge tone={scoreTone(s.avg)}>{fmt2(s.avg)}</Badge>
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </Panel>
-            </div>
-
-            <div style={{ display: "grid", gap: 20, alignContent: "start", minWidth: 0 }}>
-              <Panel title="Printing" Icon={Printer} desc="Official documents for the selected assessment.">
-                <div style={{ display: "grid", gap: 14 }}>
-                  {classSelect}
-                  <div className="rp-print-actions">
-                    <Button Icon={Trophy} onClick={printMeritList} loading={busy === "MERIT"} disabled={!hasData || !!busy}>{meritTitle}</Button>
-                    <Button Icon={FileText} onClick={printResultSlips} loading={busy === "SLIPS"} disabled={!hasData || !!busy}>Result slips</Button>
-              <Button Icon={FileText} onClick={printAllTranscripts} loading={busy === "TRANSCRIPTS"} disabled={!hasData || !!busy}>Transcripts</Button>
-                    <Button Icon={UserRound} onClick={() => setTab("reports")} disabled={!hasData}>Report cards</Button>
-                    <Button Icon={FileText} onClick={printResultSlips} loading={busy === "SLIPS"} disabled={!hasData || !!busy}>Result slips</Button>
-                    <Button Icon={Printer} variant="primary" onClick={() => printAllReports()} loading={busy === "REPORTS"} disabled={!hasData || !!busy}>Print class</Button>
-                  </div>
-                  <div className="dc-inline" data-tone="info">
-                    Printing {classLabel(printClass).toLowerCase()} · {hasData ? `${filteredReports.length} student(s)` : "no results loaded"}
-                  </div>
-                </div>
-              </Panel>
-
-              <Panel title="Subject averages" Icon={BarChart3}>
-                {!hasData ? <p className="dc-muted" style={{ margin: 0 }}>No subject averages yet.</p> : (
-                  <div>
-                    {subjectAverages.map((s) => (
-                      <div className="rp-heat" key={s.name}>
-                        <span className="rp-row-name">{s.name}</span>
-                        <ProgressBar value={s.avg} max={100} tone={scoreTone(s.avg)} height={6} />
-                        <span className="dc-num" style={{ textAlign: "right", fontWeight: 600 }}>{fmt2(s.avg)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Panel>
-
-              {profile.showPositions && <Panel title="Top students" Icon={Trophy}>
-                {!hasData ? <p className="dc-muted" style={{ margin: 0 }}>No ranking yet.</p> : (
-                  <div className="rp-list">
-                    {meritList.slice(0, 5).map((s) => (
-                      <div className="rp-row" key={s.studentId}>
-                        <span className="rp-row-name">
-                          <span className="dc-muted dc-num" style={{ marginRight: 8 }}>{s.position}.</span>
-                          {s.student?.name || "Unknown student"}
-                        </span>
-                        <b className="dc-num">{fmt2(s.avg)}</b>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Panel>}
-
-              <Panel title="Needs support" Icon={AlertTriangle} desc="Students averaging below 40%.">
-                {!hasData ? <p className="dc-muted" style={{ margin: 0 }}>No results yet.</p> : atRisk.length === 0 ? (
-                  <div className="dc-inline" data-tone="success">No students are below 40%.</div>
-                ) : (
-                  <div className="rp-list">
-                    {atRisk.slice(0, 5).map((s) => (
-                      <div className="rp-row" key={s.studentId}>
-                        <span className="rp-row-name">{s.student?.name || "Unknown student"}</span>
-                        <Badge tone="danger">{fmt2(s.avg)}</Badge>
-                      </div>
-                    ))}
-                    {atRisk.length > 5 && <div className="rp-row-sub" style={{ paddingTop: 6 }}>and {atRisk.length - 5} more</div>}
-                  </div>
-                )}
-              </Panel>
-            </div>
-          </div>
-        </>
+      {/* ================= PRINT CENTRE (update 22) ================= */}
+      {tab === "print" && (
+        !selected ? noAssessment : loadingMarks ? <p className="dc-muted">Loading marks…</p> : !reports.length ? noMarks : (
+          <PrintCentre
+            rows={reports}
+            printClass={printClass}
+            setPrintClass={setPrintClass}
+            classOptions={classOptions}
+            classLabel={classLabel}
+            ctxBase={printCtx}
+            prev={prev}
+            historyLoading={historyLoading}
+            busy={busy}
+            setBusy={setBusy}
+            notify={notify}
+            meritTitle={meritTitle}
+            onMerit={printMeritList}
+            onSlips={printResultSlips}
+            onTranscripts={printAllTranscripts}
+            onCards={() => printAllReports()}
+            onViewCards={() => setTab("reports")}
+          />
+        )
       )}
 
       {/* ================= ANALYSIS ================= */}
@@ -985,28 +861,40 @@ export default function Reports() {
                 docName={`${meritTitle}${assessmentName ? ` — ${assessmentName}` : ""}`}
                 meta={[["Date of issue", today]]}
               />
-              <table className="rp-doc-table">
-                <thead>
-                  <tr>
-                    {profile.showPositions && <th className="rp-c" style={{ width: 60 }}>Pos</th>}
-                    <th>Name</th>
-                    <th>Class</th>
-                    <th className="rp-c">Average</th>
-                    <th>Result</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {meritList.map((r) => (
-                    <tr key={r.studentId}>
-                      {profile.showPositions && <td className="rp-c">{r.position}</td>}
-                      <td>{r.student?.name}</td>
-                      <td>{r.student?.studentClass || "—"}</td>
-                      <td className="rp-c">{fmt2(r.avg)}</td>
-                      <td>{r.result}</td>
+              {meritSubjects.names.some((n) => meritSubjects.codeOf.get(n)) && (
+                <p className="rp-merit-key"><b>Subjects:</b> {meritSubjects.names.filter((n) => meritSubjects.codeOf.get(n)).map((n) => `${meritSubjects.codeOf.get(n)} ${n}`).join(" · ")}. Each subject shows the mark and, below it, the grade.</p>
+              )}
+              <div className="rp-merit-wrap">
+                <table className="rp-doc-table rp-merit-table">
+                  <thead>
+                    <tr>
+                      {profile.showPositions && <th className="rp-c" style={{ width: 44 }}>Pos</th>}
+                      <th>Name</th>
+                      <th>Class</th>
+                      {meritSubjects.names.map((n) => <th key={n} className="rp-c" title={n}>{meritHead(n)}</th>)}
+                      <th className="rp-c">Average</th>
+                      <th className="rp-c">{cols.c3 || "Grade"}</th>
+                      <th>Result</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {meritList.map((r) => (
+                      <tr key={r.studentId}>
+                        {profile.showPositions && <td className="rp-c">{r.position}</td>}
+                        <td>{r.student?.name}</td>
+                        <td>{r.student?.studentClass || "—"}</td>
+                        {meritSubjects.names.map((n) => {
+                          const c = meritCell(r, n);
+                          return <td key={n} className="rp-c rp-mg"><b>{c.mark}</b>{c.grade ? <small>{c.grade}</small> : null}</td>;
+                        })}
+                        <td className="rp-c">{fmt2(r.avg)}</td>
+                        <td className="rp-c">{(profile.isCbet ? r.grade?.label : r.grade?.grade || r.grade?.label) || "—"}</td>
+                        <td>{r.result}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
               <div className="rp-signs">
                 <div className="rp-sign">

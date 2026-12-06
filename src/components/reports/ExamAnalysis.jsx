@@ -12,12 +12,14 @@
    "Download PDF" asks the server for a registered A4 analysis in the house style (update 18).
 ========================================================================= */
 import React, { useEffect, useMemo, useState } from "react";
+import { sortByCode } from "../../utils/subjectOrder";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LineChart, Line, Cell, Legend,
 } from "recharts";
 import { BarChart3, TrendingUp, Users, Layers, NotebookPen, Download, FileSpreadsheet, Sparkles, Info } from "lucide-react";
 import { renderDocumentStrict as renderDocument } from "../../utils/serverPdf";
 import API from "../../api";
+import { loadHistory, HISTORY_LIMIT } from "../../utils/examHistory";
 import { Panel, Button, Badge, MetricStrip, EmptyState } from "../dashboard/DashboardKit";
 import { downloadCsv } from "../../utils/tableExport";
 import {
@@ -25,49 +27,10 @@ import {
   predictStudents, predictSubjects, buildNotes,
 } from "../../utils/examAnalysis";
 
-const HISTORY_LIMIT = 4; // earlier results used for predictions
 const tick = { fontSize: 11, fill: "var(--text-muted)" };
 const tip = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12, color: "var(--text)" };
 const tone = (v, pass) => (v == null ? undefined : v >= 70 ? "success" : v >= pass ? "info" : v >= pass - 10 ? "warning" : "danger");
 const pctFill = (v, pass) => (v >= 70 ? "var(--success, #15803d)" : v >= pass ? "var(--primary)" : v >= pass - 10 ? "var(--warning, #b45309)" : "var(--danger, #b91c1c)");
-
-/** Earlier results, oldest → newest, as maps of student → average and subject → mean. */
-async function loadHistory({ view, currentId, assessments, exams, subjectsById }) {
-  const list = view === "exam" ? exams : assessments; // both arrive newest first
-  const idx = list.findIndex((x) => String(x.id) === String(currentId));
-  if (idx < 0) return [];
-  const earlier = list.slice(idx + 1, idx + 1 + HISTORY_LIMIT).reverse();
-  const out = [];
-  for (const item of earlier) {
-    try {
-      if (view === "exam") {
-        const { data } = await API.get(`/combined-results/exams/${item.id}`);
-        const byStudent = new Map(); const sums = new Map();
-        const cols = new Map((data?.columns || []).map((c) => [c.key, c.subject]));
-        (data?.rows || []).forEach((r) => {
-          if (r.average != null) byStudent.set(String(r.student_id), Number(r.average));
-          (r.cells || []).forEach((c) => {
-            if (!c.counted || c.percentage == null) return;
-            const s = cols.get(c.key); if (!s) return;
-            const a = sums.get(s) || [0, 0]; a[0] += Number(c.percentage); a[1] += 1; sums.set(s, a);
-          });
-        });
-        if (byStudent.size) out.push({ label: item.name, byStudent, bySubject: new Map([...sums].map(([k, [t, n]]) => [k, t / n])) });
-      } else {
-        const { data } = await API.get(`/marks/${item.id}`);
-        const per = new Map(); const sums = new Map();
-        (data || []).forEach((m) => {
-          const v = Number(m.score); if (!Number.isFinite(v)) return;
-          const p = per.get(String(m.studentId)) || [0, 0]; p[0] += v; p[1] += 1; per.set(String(m.studentId), p);
-          const name = subjectsById.get(String(m.subjectId)); if (!name) return;
-          const a = sums.get(name) || [0, 0]; a[0] += v; a[1] += 1; sums.set(name, a);
-        });
-        if (per.size) out.push({ label: item.name, byStudent: new Map([...per].map(([k, [t, n]]) => [k, t / n])), bySubject: new Map([...sums].map(([k, [t, n]]) => [k, t / n])) });
-      }
-    } catch { /* an earlier result that cannot be read is simply left out */ }
-  }
-  return out;
-}
 
 export default function ExamAnalysis({
   rows, view, currentId, title, passMark, gradingSystem, assessments, exams, subjects, notify,
@@ -83,6 +46,8 @@ export default function ExamAnalysis({
   const scope = currentId ? `${view === "exam" ? "exam" : "assessment"}:${currentId}` : "";
 
   const subjectsById = useMemo(() => new Map((subjects || []).map((s) => [String(s.id), s.name])), [subjects]);
+  // Update 22: subject tables list subjects by code (smallest first) with a Code column; "Best" still means highest mean.
+  const codeOf = useMemo(() => new Map((subjects || []).filter((s) => s.code).map((s) => [String(s.name), String(s.code)])), [subjects]);
 
   useEffect(() => {
     let live = true;
@@ -116,17 +81,18 @@ export default function ExamAnalysis({
     const median = vals.length ? Math.floor(vals.length % 2 ? vals[(vals.length - 1) / 2] : (vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2) : null;
     const meanV = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
     const sd = vals.length > 1 ? Math.sqrt(vals.reduce((s, v) => s + (v - meanV) ** 2, 0) / vals.length) : 0;
+    const byCode = sortByCode(subj.map((x) => ({ ...x, code: codeOf.get(String(x.subject)) || "" })), { code: (x) => x.code, name: (x) => x.subject });
     return {
-      subj, cls, gen, preds, subjPreds,
+      subj, byCode, hasCodes: byCode.some((x) => x.code), cls, gen, preds, subjPreds,
       grades: gradeDistribution(rows, gradingSystem),
       spread: scoreBands(rows),
-      matrix: classSubjectMatrix(rows),
+      matrix: (() => { const m = classSubjectMatrix(rows); return { ...m, subjects: sortByCode(m.subjects, { code: (n) => codeOf.get(String(n)), name: (n) => n }) }; })(),
       mean: meanV == null ? null : Math.floor(meanV), median, sd: Math.round(sd * 10) / 10,
       passed: rows.filter((r) => Number(r.avg) >= passMark).length,
       autoNotes: buildNotes({ rows, passMark, gradingSystem, subjects: subj, classes: cls, genders: gen, predictions: preds }),
       trendLine: [...history.map((h) => ({ name: h.label, mean: Math.floor([...h.byStudent.values()].reduce((s, v) => s + v, 0) / (h.byStudent.size || 1)) })), { name: title || "This result", mean: meanV == null ? null : Math.floor(meanV) }],
     };
-  }, [rows, history, passMark, gradingSystem, title]);
+  }, [rows, history, passMark, gradingSystem, title, codeOf]);
 
   const predRows = useMemo(() => {
     const list = [...a.preds].sort((x, y) => (x.predicted ?? 0) - (y.predicted ?? 0));
@@ -153,10 +119,10 @@ export default function ExamAnalysis({
       await downloadCsv({
         title: "Exam analysis",
         subtitle: `${title} · ${rows.length} student(s) · pass mark ${passMark}%`,
-        head: ["Subject", "Students", "Mean %", "Pass rate %", "Highest", "Lowest", "Top student", "Predicted next mean", "Trend"],
-        body: a.subj.map((s) => {
+        head: [...(a.hasCodes ? ["Code"] : []), "Subject", "Students", "Mean %", "Pass rate %", "Highest", "Lowest", "Top student", "Predicted next mean", "Trend"],
+        body: a.byCode.map((s) => {
           const p = a.subjPreds.find((x) => x.subject === s.subject) || {};
-          return [s.subject, s.sat, s.mean, s.passRate, s.highest, s.lowest, s.topStudent || "", p.results > 1 ? p.predicted : "", p.trend || ""];
+          return [...(a.hasCodes ? [s.code] : []), s.subject, s.sat, s.mean, s.passRate, s.highest, s.lowest, s.topStudent || "", p.results > 1 ? p.predicted : "", p.trend || ""];
         }),
         filename: "exam-analysis",
       });
@@ -193,14 +159,14 @@ export default function ExamAnalysis({
           { label: "Subjects", value: String(a.subj.length), sub: a.subj[0] ? `Best: ${a.subj[0].subject}` : undefined },
         ], statsPerRow: 5 },
         { heading: "Grade distribution", aside: "Learners per grade", bars: { items: a.grades.map((g) => ({ label: String(g.grade), value: g.count, sub: `${g.pct}%` })), unit: "" } },
-        { heading: "Subject means", aside: `Pass mark ${passMark}%`, bars: { items: a.subj.map((x) => ({ label: x.subject, value: x.mean, sub: `${x.passRate}% pass` })), max: 100, mark: passMark } },
+        { heading: "Subject means", aside: `Pass mark ${passMark}%`, bars: { items: a.byCode.map((x) => ({ label: x.code ? `${x.code} ${x.subject}` : x.subject, value: x.mean, sub: `${x.passRate}% pass` })), max: 100, mark: passMark } },
         { heading: "Subject performance", columns: [
-          { key: "subject", header: "Subject" }, { key: "sat", header: "Students", align: "right" }, { key: "mean", header: "Mean %", align: "right" },
+          ...(a.hasCodes ? [{ key: "code", header: "Code" }] : []), { key: "subject", header: "Subject" }, { key: "sat", header: "Students", align: "right" }, { key: "mean", header: "Mean %", align: "right" },
           { key: "pass", header: "Pass rate %", align: "right" }, { key: "hi", header: "Highest", align: "right" }, { key: "lo", header: "Lowest", align: "right" },
           { key: "top", header: "Top student" }, ...(hasHistory ? [{ key: "pred", header: "Predicted %", align: "right" }, { key: "trend", header: "Trend" }] : []),
-        ], rows: a.subj.map((x) => {
+        ], rows: a.byCode.map((x) => {
           const p = a.subjPreds.find((y) => y.subject === x.subject) || {};
-          return { subject: x.subject, sat: x.sat, mean: x.mean, pass: x.passRate, hi: Math.floor(x.highest), lo: Math.floor(x.lowest), top: x.topStudent || "", pred: p.results > 1 ? p.predicted : "", trend: p.trend || "" };
+          return { code: x.code, subject: x.subject, sat: x.sat, mean: x.mean, pass: x.passRate, hi: Math.floor(x.highest), lo: Math.floor(x.lowest), top: x.topStudent || "", pred: p.results > 1 ? p.predicted : "", trend: p.trend || "" };
         }) },
       ];
       if (a.cls.length) sections.push({ heading: "Classes", columns: [
@@ -238,7 +204,7 @@ export default function ExamAnalysis({
     { label: "Predicted below pass", value: hasHistory ? a.preds.filter((p) => p.atRisk).length : "—", Icon: Sparkles, foot: hasHistory ? `From ${history.length + 1} results` : "Needs an earlier result" },
   ];
 
-  const subjChart = a.subj.map((s) => ({ name: s.subject, mean: s.mean, pass: s.passRate }));
+  const subjChart = a.byCode.map((s) => ({ name: s.code || s.subject, mean: s.mean, pass: s.passRate }));
 
   return (
     <div className="xa">
@@ -305,12 +271,13 @@ export default function ExamAnalysis({
         </div>
         <div className="xa-table-wrap">
           <table className="dc-table" aria-label="Subject performance">
-            <thead><tr><th>Subject</th><th className="xa-n">Students</th><th className="xa-n">Mean</th><th className="xa-n">Pass rate</th><th className="xa-n">Highest</th><th className="xa-n">Lowest</th><th>Top student</th>{hasHistory && <th className="xa-n">Predicted next</th>}{hasHistory && <th>Trend</th>}</tr></thead>
+            <thead><tr>{a.hasCodes && <th>Code</th>}<th>Subject</th><th className="xa-n">Students</th><th className="xa-n">Mean</th><th className="xa-n">Pass rate</th><th className="xa-n">Highest</th><th className="xa-n">Lowest</th><th>Top student</th>{hasHistory && <th className="xa-n">Predicted next</th>}{hasHistory && <th>Trend</th>}</tr></thead>
             <tbody>
-              {a.subj.map((s) => {
+              {a.byCode.map((s) => {
                 const p = a.subjPreds.find((x) => x.subject === s.subject) || {};
                 return (
                   <tr key={s.subject}>
+                    {a.hasCodes && <td className="dc-num dc-muted">{s.code || "—"}</td>}
                     <td>{s.subject}</td><td className="xa-n">{s.sat}</td>
                     <td className="xa-n"><Badge tone={tone(s.mean, passMark)}>{s.mean}%</Badge></td>
                     <td className="xa-n">{s.passRate}%</td><td className="xa-n">{Math.floor(s.highest)}</td><td className="xa-n">{Math.floor(s.lowest)}</td>
@@ -352,7 +319,7 @@ export default function ExamAnalysis({
         <Panel title="Class by subject" Icon={Layers} desc="Mean score of each class in each subject. Colours follow the pass mark.">
           <div className="xa-table-wrap">
             <table className="dc-table xa-matrix" aria-label="Class by subject means">
-              <thead><tr><th>Class</th>{a.matrix.subjects.map((s) => <th key={s} className="xa-n">{s}</th>)}</tr></thead>
+              <thead><tr><th>Class</th>{a.matrix.subjects.map((s) => <th key={s} className="xa-n" title={s}>{codeOf.get(String(s)) || s}</th>)}</tr></thead>
               <tbody>{a.matrix.classes.map((c) => (
                 <tr key={c}><td>{c}</td>{a.matrix.subjects.map((s) => {
                   const v = a.matrix.value(c, s);

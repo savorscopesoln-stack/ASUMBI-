@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { examHeading } from "../../utils/examHeading";
 import { sortSubjectsByCode } from "../../utils/subjectOrder";
 import { round2, fmt2 } from "../../utils/format";
 import API from "../../api";
@@ -358,7 +359,7 @@ const insights = useMemo(() => {
             {view === "exam" ? (
               <select className="dc-select" style={{ width: "auto", minWidth: 220 }} aria-label="Main examination" value={examId} onChange={(e) => setExamId(e.target.value)}>
                 <option value="">{exams.length ? "Select main examination" : "No main examinations yet"}</option>
-                {exams.map((e) => <option key={e.id} value={e.id}>{e.name}{e.term ? ` · Term ${e.term}` : ""}{e.academic_year ? ` ${e.academic_year}` : ""}</option>)}
+                {exams.map((e) => <option key={e.id} value={e.id}>{examHeading({ examName: e.name, term: e.term, academic_year: e.academic_year }).replace(/ — /g, " · ")}</option>)}
               </select>
             ) : (
               <select className="dc-select" style={{ width: "auto", minWidth: 200 }} aria-label="Assessment" value={assessmentId} onChange={(e) => setAssessmentId(e.target.value)}>

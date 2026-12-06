@@ -17,6 +17,9 @@ const clamp = (n) => Math.max(0, Math.min(100, n));
 
 /** A subject entry counts for this student (combined exam: counted; single assessment: has a mark). */
 export const takes = (s) => (s.counted !== undefined ? !!s.counted : !!s.marked);
+/** Update 22: a real mark for SUBJECT statistics. AB (registered, did not sit) counts as 0 in the learner's
+    own mean, but it is not an entry with a mark of 0 for the subject (entries, mean, lowest, class x subject). */
+export const satPaper = (s) => (s.marked !== undefined ? !!s.marked : takes(s));
 
 export function gradeDistribution(rows, gradingSystem) {
   const bands = (gradingSystem?.gradeBands?.length ? gradingSystem.gradeBands : [])
@@ -49,7 +52,7 @@ export function scoreBands(rows) {
 export function subjectStats(rows, passMark) {
   const by = new Map();
   rows.forEach((r) => (r.subjects || []).forEach((s) => {
-    if (!takes(s)) return;
+    if (!satPaper(s)) return;
     const k = s.subject;
     if (!by.has(k)) by.set(k, []);
     by.get(k).push({ v: Number(s.score) || 0, r });
@@ -90,10 +93,10 @@ export const genderStats = (rows, passMark) => groupStats(rows, (r) => {
 /** Class × subject mean table. */
 export function classSubjectMatrix(rows) {
   const classes = [...new Set(rows.map((r) => r.student?.studentClass).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
-  const subjects = [...new Set(rows.flatMap((r) => (r.subjects || []).filter(takes).map((s) => s.subject)))];
+  const subjects = [...new Set(rows.flatMap((r) => (r.subjects || []).filter(satPaper).map((s) => s.subject)))];
   const cell = new Map();
   rows.forEach((r) => (r.subjects || []).forEach((s) => {
-    if (!takes(s) || !r.student?.studentClass) return;
+    if (!satPaper(s) || !r.student?.studentClass) return;
     const k = `${r.student.studentClass}||${s.subject}`;
     if (!cell.has(k)) cell.set(k, []);
     cell.get(k).push(Number(s.score) || 0);

@@ -5,10 +5,11 @@ import {
 } from "lucide-react";
 import API from "../../api";
 import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs } from "../../components/dashboard/DashboardKit";
-import TimetableGrid, { TT_CSS, PeriodCounts } from "../../components/timetable/TimetableGrid";
-import { DAY_NAMES, slotMap, lessonPeriods, cardLengths, lookups, entityList, tableData, subjectLabel, classNeed } from "../../utils/timetableView";
+import TimetableGrid, { TT_CSS, PeriodCounts, DayMasterGrid } from "../../components/timetable/TimetableGrid";
+import { DAY_NAMES, slotMap, lessonPeriods, cardLengths, lookups, entityList, tableData, subjectLabel, classNeed, viewEntities, viewDays, dayMasterModel, dayMasterTable } from "../../utils/timetableView";
 import { downloadCsv } from "../../utils/tableExport";
-import { downloadTimetablePdf, downloadMasterPdf, COLOUR_BY } from "../../utils/timetablePdf";
+import { downloadTimetablePdf, downloadMasterPdf, downloadDayMasterPdf, COLOUR_BY } from "../../utils/timetablePdf";
+import { downloadDayMasterXlsx } from "../../utils/timetableDayExcel";
 import {
   PERIOD_KINDS, BREAK_KINDS, dayFromPeriods, buildDay, fillTeacherCodes, duplicateCodes, nameInitials,
   lessonRows, replaceRow, rowLessons, rowProblems, newRowKey, nextId, groupIntoRows,
@@ -394,7 +395,7 @@ export default function TimetableGenerator() {
       setVersion(v);
       setSelected("");
       const first = v.project.classes[0];
-      setView((cur) => (entityList(v.project, cur.kind).some((x) => x.id === cur.id) ? cur : { kind: "class", id: first ? first.id : "" }));
+      setView((cur) => (viewEntities(v.project, cur.kind).some((x) => x.id === cur.id) ? cur : { kind: "class", id: first ? first.id : "" }));
       setTab("timetables");
     } catch (e) { fail(e, "Could not open the timetable."); }
   };
@@ -414,6 +415,14 @@ export default function TimetableGenerator() {
 
   /* Downloads. CSV = the plain grid; PDFs = the printed colour timetables (utils/timetablePdf). */
   const exportCsv = async () => {
+    if (view.kind === "day") { // master per day: one block per day, a Day column first
+      const m = dayMasterModel(version.project, version.result.placements, "class", viewDays(view.id));
+      const tables = m.days.map((d) => ({ d, ...dayMasterTable(d, m.periods, "class") }));
+      const head = ["Day", ...(tables[0] ? tables[0].head : [])];
+      const body = tables.flatMap((t) => t.body.map((r) => [t.d.name, ...r]));
+      await downloadCsv({ title: `Master timetable by day${m.days.length === 1 ? `: ${m.days[0].name}` : ""}`, subtitle: version.name, head, body });
+      return;
+    }
     const ent = entityList(version.project, view.kind).find((x) => x.id === view.id);
     const { head, body } = tableData(version.project, version.result.placements, view.kind, view.id);
     await downloadCsv({ title: `Timetable: ${ent ? ent.name : ""}`, subtitle: version.name, head, body });
@@ -422,7 +431,10 @@ export default function TimetableGenerator() {
     setPrinting(what);
     try {
       const base = { project: version.project, placements: version.result.placements, versionName: version.name, colourBy };
-      if (what === "view" && view.kind === "department") {
+      if (what === "view" && view.kind === "day") await downloadDayMasterPdf({ ...base, rows: "class", days: viewDays(view.id) });
+      else if (what === "master-day") await downloadDayMasterPdf({ ...base, rows: "class" }); // Monday: all classes, then Tuesday … the whole week
+      else if (what === "master-day-xlsx") await downloadDayMasterXlsx({ project: base.project, placements: base.placements, rows: "class", versionName: version.name });
+      else if (what === "view" && view.kind === "department") {
         const dep = entityList(version.project, "department").find((x) => x.id === view.id);
         await downloadMasterPdf({ ...base, department: { id: view.id, name: dep ? dep.name : "Department" } });
       } else if (what === "view") await downloadTimetablePdf({ ...base, sheets: [{ kind: view.kind, id: view.id }] });
@@ -916,7 +928,8 @@ export default function TimetableGenerator() {
       {tab === "timetables" && version && (() => {
         const vp = version.project;
         const VL = lookups(vp);
-        const list = entityList(vp, view.kind);
+        const list = viewEntities(vp, view.kind);
+        const isDay = view.kind === "day";
         const res = version.result;
         const isPub = version.published;
         return (
@@ -955,12 +968,14 @@ export default function TimetableGenerator() {
                 <select id="tg-colour" className="dc-select" value={colourBy} onChange={(e) => setColourBy(e.target.value)} title="What decides each card's colour in the PDF">
                   {COLOUR_BY.map((o) => <option key={o.value} value={o.value}>{o.value === "auto" ? "Colours: automatic" : `Colour by ${o.label.toLowerCase()}`}</option>)}
                 </select>
-                <Button size="sm" Icon={Download} loading={printing === "view"} disabled={!view.id || !!printing} aria-label="This timetable (PDF)" onClick={() => printPdf("view")}>{view.kind === "class" ? "This class" : view.kind === "teacher" ? "This teacher" : view.kind === "department" ? "This department" : "This room"}</Button>
+                <Button size="sm" Icon={Download} loading={printing === "view"} disabled={!view.id || !!printing} aria-label="This timetable (PDF)" onClick={() => printPdf("view")}>{isDay ? (view.id === "all" ? "Whole week by day" : "This day") : view.kind === "class" ? "This class" : view.kind === "teacher" ? "This teacher" : view.kind === "department" ? "This department" : "This room"}</Button>
                 <Button size="sm" Icon={Download} variant="ghost" disabled={!view.id} onClick={exportCsv}>CSV</Button>
                 <span className="tg-dl-sep" aria-hidden="true" />
                 <span className="tg-dl-g">All:</span>
                 <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-class"} disabled={!vp.classes.length || !!printing} aria-label="Every class timetable (PDF): contents page, then one page per class" title="Contents page, then one full page per class" onClick={() => printPdf("master-class")}>Classes</Button>
                 <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-teacher"} disabled={!vp.teachers.length || !!printing} aria-label="Every teacher timetable (PDF): contents page, then one page per teacher" title="Contents page, then one full page per teacher" onClick={() => printPdf("master-teacher")}>Teachers</Button>
+                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-day"} disabled={!vp.classes.length || !(vp.days || []).length || !!printing} aria-label="Master timetable per day (PDF): one page per day with every class and its lessons" title="Monday: every class and its lessons, then Tuesday … for the whole week" onClick={() => printPdf("master-day")}>By day</Button>
+                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-day-xlsx"} disabled={!vp.classes.length || !(vp.days || []).length || !!printing} aria-label="Master timetable per day (Excel): one sheet per day" title="One Excel sheet per day, every class and its lessons" onClick={() => printPdf("master-day-xlsx")}>By day (Excel)</Button>
                 {vp.rooms.length > 0 && <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-room"} disabled={!!printing} aria-label="Every room timetable (PDF): contents page, then one page per room" title="Contents page, then one full page per room" onClick={() => printPdf("master-room")}>Rooms</Button>}
               </div>
             </Panel>
@@ -969,12 +984,12 @@ export default function TimetableGenerator() {
               <div className="tg-row" style={{ marginBottom: 12 }}>
                 <label className="dc-field tg-narrow" htmlFor="tg-kind">
                   <span className="dc-field-label">View by</span>
-                  <select id="tg-kind" className="dc-select" value={view.kind} onChange={(e) => { const k = e.target.value; const l = entityList(vp, k); setView({ kind: k, id: l[0] ? l[0].id : "" }); }}>
-                    <option value="class">Class</option><option value="teacher">Teacher</option><option value="department">Department</option><option value="room" disabled={!vp.rooms.length}>Room</option>
+                  <select id="tg-kind" className="dc-select" value={view.kind} onChange={(e) => { const k = e.target.value; const l = viewEntities(vp, k); setView({ kind: k, id: l[0] ? l[0].id : "" }); }}>
+                    <option value="class">Class</option><option value="day">Day (all classes)</option><option value="teacher">Teacher</option><option value="department">Department</option><option value="room" disabled={!vp.rooms.length}>Room</option>
                   </select>
                 </label>
                 <label className="dc-field" htmlFor="tg-ent">
-                  <span className="dc-field-label">{view.kind === "class" ? "Class" : view.kind === "teacher" ? "Teacher" : view.kind === "department" ? "Department or subject" : "Room"}</span>
+                  <span className="dc-field-label">{isDay ? "Day" : view.kind === "class" ? "Class" : view.kind === "teacher" ? "Teacher" : view.kind === "department" ? "Department or subject" : "Room"}</span>
                   <select id="tg-ent" className="dc-select" value={view.id} onChange={(e) => setView({ ...view, id: e.target.value })}>
                     {list.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                   </select>
@@ -987,12 +1002,17 @@ export default function TimetableGenerator() {
                   {placedSel && !placedSel.locked && <Button size="sm" variant="ghost" Icon={X} loading={busy} onClick={async () => { const r = await act(() => API.put(`/timetable/versions/${version.id}/unplace`, { cardId: selected }), "Taken off. It is in the left-over list."); if (r) setSelected(""); }}>Take off</Button>}
                   <Button size="sm" variant="ghost" onClick={() => setSelected("")}>Cancel</Button>
                 </div>
-              ) : <p className="tg-note" style={{ margin: "0 0 12px" }}>{view.kind === "department" ? "Where each teacher of the department is, period by period. Click a card to select it, then click a period to move it." : "Click a card to select it, then click a period to move it. Dashed cards are locked."}</p>}
-              <TimetableGrid project={vp} placements={res.placements} kind={view.kind} id={view.id} selectedCardId={selected}
-                onCardClick={(card) => setSelected(selected === card.id ? "" : card.id)} onCellClick={moveTo}
-                label={`Timetable for ${(list.find((x) => x.id === view.id) || {}).name || ""}`} />
-              <PeriodCounts project={vp} placements={res.placements} kind={view.kind} id={view.id}
-                title={view.kind === "class" ? "Periods a week per subject" : view.kind === "teacher" ? "Periods a week per class" : view.kind === "department" ? "Periods a week per class and subject" : "Periods a week in this room"} />
+              ) : <p className="tg-note" style={{ margin: "0 0 12px" }}>{isDay ? "Master timetable per day: every class and its lessons for the day. Click a card to select it (to lock it or take it off); to move a lesson, open its class." : view.kind === "department" ? "Where each teacher of the department is, period by period. Click a card to select it, then click a period to move it." : "Click a card to select it, then click a period to move it. Dashed cards are locked."}</p>}
+              {isDay ? (
+                <DayMasterGrid project={vp} placements={res.placements} rowsKind="class" days={viewDays(view.id)} selectedCardId={selected}
+                  onCardClick={(card) => setSelected(selected === card.id ? "" : card.id)} />
+              ) : (
+                <TimetableGrid project={vp} placements={res.placements} kind={view.kind} id={view.id} selectedCardId={selected}
+                  onCardClick={(card) => setSelected(selected === card.id ? "" : card.id)} onCellClick={moveTo}
+                  label={`Timetable for ${(list.find((x) => x.id === view.id) || {}).name || ""}`} />
+              )}
+              {!isDay && <PeriodCounts project={vp} placements={res.placements} kind={view.kind} id={view.id}
+                title={view.kind === "class" ? "Periods a week per subject" : view.kind === "teacher" ? "Periods a week per class" : view.kind === "department" ? "Periods a week per class and subject" : "Periods a week in this room"} />}
             </Panel>
 
             {(res.unplaced || []).length > 0 && (

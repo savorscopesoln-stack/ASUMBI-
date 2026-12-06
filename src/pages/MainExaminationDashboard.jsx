@@ -2766,7 +2766,7 @@ function StudentResultReportView({ data }) {
         rows={data.subjects}
         emptyText="No subjects found for this candidate."
         columns={[
-          { key: "subject", label: "Subject", strong: true },
+          { key: "code", label: "Code" }, { key: "subject", label: "Subject", strong: true },
           { key: "score", label: "Score", fmt: (v, r) => (v != null ? `${v}/${r.total_marks ?? "—"}` : "—") },
           { key: "percentage", label: "Percentage", fmt: (v) => (v != null ? `${v}%` : "—") },
           { key: "grade", label: "Grade" },
@@ -3473,10 +3473,11 @@ function StudentProfileView({ loading, data, onBack }) {
 
       <div style={{ overflowX: "auto", border: `1px solid ${C.border}`, borderRadius: 10 }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr><Th>Subject</Th><Th>Status</Th><Th>Percentage</Th></tr></thead>
+          <thead><tr><Th>Code</Th><Th>Subject</Th><Th>Status</Th><Th>Percentage</Th></tr></thead>
           <tbody>
             {subjects.map((s) => (
               <tr key={s.session_id}>
+                <Td>{s.code || "—"}</Td>
                 <Td style={{ fontWeight: 600, color: C.textPri }}>{s.subject}</Td>
                 <Td><Chip text={s.status} tone={{ completed: "success", absent: "danger", upcoming: "info" }[s.status] || "neutral"} uppercase /></Td>
                 <Td>{s.status === "absent" ? "AB" : s.percentage != null ? `${s.percentage}%` : "—"}</Td>

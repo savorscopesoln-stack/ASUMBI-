@@ -179,3 +179,82 @@ export function byDay(rows, days = DAY_NAMES) {
   out.forEach((g) => g.items.sort((a, b) => minutes(a.start) - minutes(b.start)));
   return out;
 }
+
+/* ---------------------------------------------------------------- master timetable per day (update 22)
+   One table per school day: every class (or teacher) down the side, the day's periods across — breaks and lunch
+   included as their own columns — and in each cell the lesson(s) that class has then (subject + teacher, room).
+   A double lesson in two neighbouring periods is ONE cell spanning both. Shared by the on-screen "Day" view,
+   the PDF (one page per day) and the Excel / CSV download (one sheet per day).
+     dayMasterModel(project, placements, rowsKind = "class", dayIndexes?) ->
+       { rowsKind, periods, days: [{ index, name, lessonCount, rows: [{ id, name, lessonCount,
+           cells: [{ period, kind: "lesson" | "break", label, span, entries: [{ card, placement, subject, teacher, room, detail }] }] }] }] }
+     dayMasterTable(model.days[i], periods) -> { head, body } (plain text, one row per class) */
+export function dayMasterModel(project, placements, rowsKind = "class", dayIndexes) {
+  if (!project) return { rowsKind, periods: [], days: [] };
+  const L = lookups(project);
+  const periods = project.periods || [];
+  const { slotOfPeriod } = slotMap(periods);
+  const ents = entityList(project, rowsKind);
+  const grids = new Map(ents.map((e) => [e.id, gridFor(project, placements, rowsKind, e.id)]));
+  const wanted = (dayIndexes && dayIndexes.length ? dayIndexes : (project.days || []).map((_, i) => i)).filter((i) => i >= 0 && i < (project.days || []).length);
+  const days = wanted.map((di) => {
+    let dayLessons = 0;
+    const rows = ents.map((e) => {
+      const day = (grids.get(e.id) || [])[di] || [];
+      const cells = [];
+      let lessonCount = 0;
+      for (let pi = 0; pi < periods.length; pi++) {
+        const p = periods[pi];
+        if (p.kind !== "lesson") { cells.push({ period: pi, kind: "break", label: breakLabel(p), span: 1, entries: [] }); continue; }
+        const slot = slotOfPeriod.get(pi);
+        const here = day[slot] || [];
+        let span = 1;
+        const first = here.length && here.every((x) => x.part === 0) ? here[0] : null;
+        if (first && first.card.len > 1 && here.every((x) => x.card.len === first.card.len)) {
+          for (let k = 1; k < first.card.len; k++) {
+            const np = periods[pi + k];
+            if (np && np.kind === "lesson" && sameCards(here, day[slot + k])) span++; else break;
+          }
+        }
+        const entries = here.map((x) => {
+          const subject = subjectLabel(L, x.card);
+          const teacher = teacherLabels(L, x.card.teacherIds);
+          const room = x.card.roomId ? ((L.rooms.get(String(x.card.roomId)) || {}).name || String(x.card.roomId)) : "";
+          const detail = cellDetail(L, x.card, rowsKind);
+          return { card: x.card, placement: x.placement, subject, teacher, room, detail };
+        });
+        if (entries.length) lessonCount += span;
+        cells.push({ period: pi, kind: "lesson", label: p.label, span, entries });
+        pi += span - 1;
+      }
+      dayLessons += lessonCount;
+      return { id: e.id, name: e.name, lessonCount, cells };
+    });
+    return { index: di, name: project.days[di], lessonCount: dayLessons, rows };
+  });
+  return { rowsKind, periods, days };
+}
+
+const periodHead = (p) => `${p.label}${p.start ? ` ${p.start}-${p.end}` : ""}`;
+export function dayMasterTable(day, periods, rowsKind = "class") {
+  const head = [rowsKind === "teacher" ? "Teacher" : rowsKind === "room" ? "Room" : "Class", ...periods.map(periodHead)];
+  const body = day.rows.map((r) => {
+    const out = [r.name];
+    r.cells.forEach((c) => {
+      const txt = c.kind === "break" ? c.label : c.entries.map((e) => [e.subject, e.detail].filter(Boolean).join(" - ")).join(" / ");
+      out.push(txt);
+      for (let k = 1; k < c.span; k++) out.push(txt ? `${txt} (cont.)` : "");
+    });
+    return out;
+  });
+  return { head, body };
+}
+
+/* The "View by" choices of the admin timetable screen: the entity lists, plus "day" (update 22) —
+   "Whole week (day by day)" then each school day. A day id is its index as a string. */
+export function viewEntities(project, kind) {
+  if (kind !== "day") return entityList(project, kind);
+  const days = (project?.days || []).map((d, i) => ({ id: String(i), name: d }));
+  return days.length ? [{ id: "all", name: "Whole week (day by day)" }, ...days] : [];
+}
+export const viewDays = (id) => (id === "all" || id === "" || id == null ? undefined : [Number(id)]);

@@ -1,6 +1,6 @@
 import React from "react";
 import { Lock } from "lucide-react";
-import { gridFor, lookups, slotMap, subjectLabel, cellDetail, cellClash, sameCards, byDay, periodCounts, teacherLabels } from "../../utils/timetableView";
+import { gridFor, lookups, slotMap, subjectLabel, cellDetail, cellClash, sameCards, byDay, periodCounts, teacherLabels, dayMasterModel } from "../../utils/timetableView";
 
 /* =========================================================================
    TimetableGrid — one class / teacher / room week, rows = days, columns =
@@ -52,6 +52,16 @@ button.tt-card { cursor: pointer; }
 .tt-agenda-item b { display: block; font-size: 12.5px; }
 .tt-agenda-item small { color: var(--text-muted); display: block; }
 .tt-agenda-empty { color: var(--text-muted); font-size: 12px; padding: 10px 12px; }
+.tt-daym { display: flex; flex-direction: column; gap: 16px; }
+.tt-daym h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--text); display: flex; align-items: baseline; gap: 8px; }
+.tt-daym h3 small { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.tt-daym .tt-grid { min-width: 860px; }
+.tt-daym .tt-grid th.tt-day { width: 120px; }
+.tt-daym .tt-cell { height: 50px; }
+.tt-daym .tt-card { min-height: 42px; padding: 4px 6px; }
+.tt-daym .tt-card b { font-size: 12px; }
+.tt-daym .tt-card span { font-size: 10.5px; -webkit-line-clamp: 1; }
+.tt-daym .tt-card + .tt-card { margin-top: -1px; min-height: 0; }
 `;
 
 export default function TimetableGrid({ project, placements, kind, id, selectedCardId, clashCardIds, onCardClick, onCellClick, label }) {
@@ -122,6 +132,64 @@ export default function TimetableGrid({ project, placements, kind, id, selectedC
           })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/* Master timetable per day (update 22): for each chosen day, every class (or teacher) down the side and the
+   day's periods across — e.g. Monday: Form 1 East … Form 4 West with all their lessons. `days` = day indexes
+   (default: the whole week, one table per day). Read-only overview; a click on a card selects it (so the admin
+   can lock it or take it off), moving is done on the class / teacher view. */
+export function DayMasterGrid({ project, placements, rowsKind = "class", days, selectedCardId, onCardClick }) {
+  if (!project) return null;
+  const L = lookups(project);
+  const model = dayMasterModel(project, placements, rowsKind, days);
+  const word = rowsKind === "teacher" ? "Teacher" : rowsKind === "room" ? "Room" : "Class";
+  if (!model.days.length) return <p className="tt-agenda-empty">This timetable has no school days.</p>;
+  return (
+    <div className="tt-daym">
+      {model.days.map((day) => (
+        <section key={day.index} aria-label={`${day.name}: all ${word.toLowerCase()}es`}>
+          <h3>{day.name}<small>{day.rows.length} {rowsKind === "class" ? "classes" : `${word.toLowerCase()}s`} · {day.lessonCount} lesson periods</small></h3>
+          <div className="tt-wrap">
+            <table className="tt-grid" data-no-export aria-label={`Master timetable for ${day.name}`}>
+              <thead>
+                <tr>
+                  <th className="tt-day" scope="col">{word}</th>
+                  {model.periods.map((p, pi) => (p.kind === "lesson"
+                    ? <th key={pi} scope="col">{p.label}{p.start && <small>{p.start}–{p.end}</small>}</th>
+                    : <th key={pi} className="tt-gap" scope="col" aria-label={p.label} />))}
+                </tr>
+              </thead>
+              <tbody>
+                {day.rows.map((row, ri) => (
+                  <tr key={row.id}>
+                    <th scope="row" className="tt-day">{row.name}</th>
+                    {row.cells.map((cell) => {
+                      if (cell.kind === "break") return <td key={cell.period} className="tt-gap">{ri === 0 ? cell.label : ""}</td>;
+                      const clash = cellClash(cell.entries.map((e) => ({ card: e.card })), rowsKind);
+                      return (
+                        <td key={cell.period} colSpan={cell.span} className="tt-cell">
+                          {cell.entries.length === 0 ? <span className="tt-free" /> : cell.entries.map((e) => {
+                            const cls = `tt-card${e.card.id === selectedCardId ? " is-selected" : ""}${clash ? " is-clash" : ""}${e.placement.locked ? " is-locked" : ""}`;
+                            const full = (L.subjects.get(String(e.card.subjectId)) || {}).name || "";
+                            const who = e.card.teacherIds.map((t) => (L.teachers.get(String(t)) || {}).name || t).join(", ");
+                            const tip = [full, who, e.room].filter(Boolean).join(" · ");
+                            const inner = (<><b>{e.placement.locked && <Lock size={11} aria-label="Locked" />}{e.subject}</b><span>{e.detail}</span></>);
+                            return onCardClick
+                              ? <button key={e.card.id} type="button" className={cls} title={tip} aria-pressed={e.card.id === selectedCardId} onClick={() => onCardClick(e.card, e.placement)}>{inner}</button>
+                              : <div key={e.card.id} className={cls} title={tip}>{inner}</div>;
+                          })}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

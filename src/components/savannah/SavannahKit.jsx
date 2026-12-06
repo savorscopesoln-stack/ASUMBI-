@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { sortByCode } from "../../utils/subjectOrder";
 import QRCode from "../../utils/QRCode";
 import { SAV, BEADS, A4W, A4H, levelColour, levelText, ladderOf, initialsOf, floor, has } from "./savannahTokens";
 
@@ -234,6 +235,7 @@ export const SAVANNAH_CSS = `
 .sv-table td { padding: 0 6px; vertical-align: middle; }
 .sv-table tr.z td { background: ${SAV.cream}; }
 .sv-sname { font-size: 12px; font-weight: 700; color: ${SAV.ink}; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sv-scode { font-size: 11px; font-weight: 600; color: ${SAV.mid}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sv-ssub { font-size: 8.6px; color: ${SAV.muted}; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sv-mark { text-align: right; font-size: 18px; font-weight: 700; }
 .sv-mark.is-note { font-size: 11px; color: ${SAV.terra}; letter-spacing: 0.04em; }
@@ -278,7 +280,8 @@ export function SavannahStyles() { return <style>{SAVANNAH_CSS}</style>; }
 */
 export function SavannahCard({ card, school = {}, logoSrc = null, photoSrc = null, issued = null, signers = null, id = "card", innerRef = null }) {
   const c = card || {};
-  const subjects = Array.isArray(c.subjects) ? c.subjects : [];
+  const subjects = sortByCode(Array.isArray(c.subjects) ? c.subjects : []); // update 22: by code, smallest first
+  const hasCodes = subjects.some((s) => String(s.code || "").trim());
   const summary = c.summary || {};
   const labels = { subject: "Subject", grade: "Grade", points: "Points", remark: "Remark", classPosition: "Class position", overallPosition: "Overall position", ...(c.labels || {}) };
   const maxP = Number(c.maxPoints) || 0;
@@ -410,10 +413,11 @@ export function SavannahCard({ card, school = {}, logoSrc = null, photoSrc = nul
 
             <table className="sv-table" style={{ marginTop: insights.length ? 0 : 14 }}>
               <colgroup>
-                <col style={{ width: "34%" }} /><col style={{ width: "11%" }} /><col /><col style={{ width: "10%" }} />
+                {hasCodes && <col style={{ width: "8%" }} />}<col style={{ width: hasCodes ? "28%" : "34%" }} /><col style={{ width: "11%" }} /><col /><col style={{ width: "10%" }} />
               </colgroup>
               <thead>
                 <tr>
+                  {hasCodes && <th>Code</th>}
                   <th>{labels.subject}</th>
                   <th style={{ textAlign: "right" }}>Mark</th>
                   <th>{maxP >= 4 ? `${labels.points} ladder · ${labels.remark}` : `Out of 100 · ${labels.remark}`}</th>
@@ -421,13 +425,14 @@ export function SavannahCard({ card, school = {}, logoSrc = null, photoSrc = nul
                 </tr>
               </thead>
               <tbody>
-                {subjects.length === 0 && <tr><td colSpan={4} className="sv-blank">No assessment or examination has been selected for the report card yet.</td></tr>}
+                {subjects.length === 0 && <tr><td colSpan={hasCodes ? 5 : 4} className="sv-blank">No assessment or examination has been selected for the report card yet.</td></tr>}
                 {subjects.map((s, i) => {
                   const scored = has(s.score) && !Number.isNaN(Number(s.score));
                   const ld = ladderOf({ ...s, score: scored ? Number(s.score) : null }, maxP);
-                  const sub2 = [s.code, s.teacher, s.optional ? "optional" : ""].filter(Boolean).join(" · ");
+                  const sub2 = [s.teacher, s.optional ? "optional" : ""].filter(Boolean).join(" · ");
                   return (
                     <tr key={`${s.name}-${i}`} className={i % 2 === 0 ? "z" : undefined} style={{ height: rowH }}>
+                      {hasCodes && <td className="sv-scode sv-head">{s.code || ""}</td>}
                       <td>
                         <p className="sv-sname">{s.name}</p>
                         {!compact && sub2 && <p className="sv-ssub">{sub2}</p>}

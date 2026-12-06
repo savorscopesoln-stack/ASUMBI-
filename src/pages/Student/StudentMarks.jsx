@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import API from "../../api";
+import { sortSubjectsByCode } from "../../utils/subjectOrder";
 import {
   BarChart3, Percent, TrendingUp, TrendingDown, BookOpen, Inbox, Target, Lightbulb,
 } from "lucide-react";
@@ -129,7 +130,7 @@ export default function StudentMarks() {
         const src = await API.get("/report-card-source");
         setOptionalNames(new Set((src.data?.subjects || []).filter((x) => x.optional).map((x) => x.name)));
         setOverNames(new Set((src.data?.subjects || []).filter((x) => x.over).map((x) => x.name)));
-      } catch (_) { /* optional flag is best-effort */ }
+      } catch { /* optional flag is best-effort */ }
     } catch (err) {
       console.log(err);
       setError("Your marks could not be loaded.");
@@ -151,7 +152,7 @@ export default function StudentMarks() {
       map[m.subjectName] = m;
     });
 
-    return subjects.map((s) => {
+    return sortSubjectsByCode(subjects).map((s) => { // update 22: by subject code, smallest first
       const m = map[s.name];
 
       const optional = optionalNames.has(s.name) || /\(\s*optional\s*\)/i.test(String(s.name || ""));
@@ -159,6 +160,7 @@ export default function StudentMarks() {
 
       return {
         subjectName: s.name,
+        code: s.code || "",
         optional,
         score: m?.score ?? null,
         percentage: m?.percentage ?? null,
@@ -287,6 +289,7 @@ export default function StudentMarks() {
                   <table className="dc-table" aria-label="Subject breakdown">
                     <thead>
                       <tr>
+                        {fullSubjectMap.some((x) => x.code) && <th>Code</th>}
                         <th>Subject</th>
                         <th style={{ textAlign: "right" }}>Score</th>
                         <th style={{ textAlign: "right" }}>%</th>
@@ -296,6 +299,7 @@ export default function StudentMarks() {
                     <tbody>
                       {fullSubjectMap.map((m, i) => (
                         <tr key={i}>
+                          {fullSubjectMap.some((x) => x.code) && <td className="dc-num dc-muted">{m.code || "—"}</td>}
                           <td style={{ fontWeight: 500 }}>
                             {m.subjectName}
                             {m.optional && <span className="dc-muted" style={{ fontSize: 12, marginLeft: 6 }}>Optional</span>}

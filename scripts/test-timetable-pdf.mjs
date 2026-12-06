@@ -94,6 +94,96 @@ await t("shared period: each part shows its own subject", async () => {
   ok(/\(CRE/.test(s) && /\(IRE/.test(s), "CRE / IRE parts missing");
 });
 
+/* ---- update 22: master timetable per day, and the header that no longer overlaps ---- */
+const V = await server.ssrLoadModule("/src/utils/timetableView.js");
+const X = await server.ssrLoadModule("/src/utils/timetableDayExcel.js");
+await t("day master: one page per school day, Monday first, every class on it", async () => {
+  const { project, placements } = school(6);
+  const { doc, model, pagesPerDay } = await M.buildDayMasterDoc({ project, placements, rows: "class", school: info });
+  ok(model.days.length === 5 && pagesPerDay.every((n) => n === 1), `days ${model.days.length} / ${pagesPerDay}`);
+  ok(doc.getNumberOfPages() === 5, `pages ${doc.getNumberOfPages()}`);
+  project.days.forEach((d, i) => {
+    const txt = pageText(doc, i + 1);
+    ok(txt.includes(`(${d})`), `${d} title missing on page ${i + 1}`);
+    project.classes.forEach((c) => ok(txt.includes(`(${c.name})`), `${c.name} missing on ${d}`));
+  });
+});
+await t("day master model: the right lessons in the right periods, breaks kept, totals add up", async () => {
+  const { project, placements } = school(4);
+  const m = V.dayMasterModel(project, placements, "class");
+  ok(m.days.map((d) => d.name).join() === project.days.join(), "day order");
+  // C0 ENG (si 0) is on day 0, slot 0 -> period 0; C1 ENG on day 0, slot 1 -> period 1
+  const mon = m.days[0];
+  const c0 = mon.rows.find((r) => r.id === "C0"), c1 = mon.rows.find((r) => r.id === "C1");
+  const at = (row, pi) => row.cells.find((c) => c.period === pi);
+  ok(at(c0, 0).entries[0].subject === "ENG", "C0 Mon P1");
+  ok(at(c1, 1).entries[0].subject === "ENG", "C1 Mon P2");
+  ok(at(c0, 2).kind === "break" && at(c0, 5).kind === "break", "break / lunch columns");
+  ok(at(c0, 0).entries[0].teacher === "T0", "teacher shown");
+  const total = m.days.reduce((n, d) => n + d.lessonCount, 0);
+  // every placement is one class period, except the CRE / IRE shared period of C0, which is one period for the class
+  ok(total === placements.reduce((n, p) => n + (p.len || 1), 0) - 1, `total periods ${total}`);
+  ok(V.dayMasterModel(project, placements, "class", [2]).days.map((d) => d.name).join() === "Wednesday", "one chosen day");
+});
+await t("day master: a double lesson is one cell spanning two periods (not across a break)", async () => {
+  const { project, placements } = school(2);
+  project.lessons.push({ id: "LD", subjectId: "BIO", classIds: ["C1"], teacherIds: ["T2"], roomId: "", perWeek: 2, doubles: 1 });
+  placements.push({ cardId: "LD-1", lessonId: "LD", day: 4, slot: 2, len: 2, locked: false }); // slots 2,3 = periods 3,4 (after the break)
+  const fri = V.dayMasterModel(project, placements, "class", [4]).days[0];
+  const row = fri.rows.find((r) => r.id === "C1");
+  const cell = row.cells.find((c) => c.period === 3);
+  ok(cell && cell.span === 2 && cell.entries[0].subject === "BIO", `span ${cell && cell.span}`);
+  ok(!row.cells.some((c) => c.period === 4), "the second period is covered by the span");
+  const { head, body } = V.dayMasterTable(fri, project.periods, "class");
+  ok(head.length === project.periods.length + 1 && body.every((r) => r.length === head.length), "table is rectangular");
+});
+await t("day master: 40 classes spread evenly over pages per day, rows stay readable", async () => {
+  const { project, placements } = school(40);
+  const { doc, pagesPerDay } = await M.buildDayMasterDoc({ project, placements, rows: "class", days: [0, 1], school: info });
+  ok(pagesPerDay.length === 2 && pagesPerDay[0] >= 2, `pages per day ${pagesPerDay}`);
+  ok(doc.getNumberOfPages() === pagesPerDay[0] + pagesPerDay[1], "page count");
+  const all = Array.from({ length: pagesPerDay[0] }, (_, i) => pageText(doc, i + 1)).join("\n");
+  project.classes.forEach((c) => ok(all.includes(`(${c.name})`), `${c.name} missing on Monday`));
+});
+await t("day master Excel: one sheet per day, a row per class, doubles merged", async () => {
+  const XLSX = await import("xlsx");
+  const { project, placements } = school(3);
+  project.lessons.push({ id: "LD", subjectId: "BIO", classIds: ["C1"], teacherIds: ["T2"], roomId: "", perWeek: 2, doubles: 1 });
+  placements.push({ cardId: "LD-1", lessonId: "LD", day: 0, slot: 4, len: 2, locked: false });
+  const wb = X.dayMasterWorkbook(XLSX, { project, placements, rows: "class", schoolName: "Test School" });
+  ok(wb.SheetNames.join() === project.days.join(), wb.SheetNames.join());
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets.Monday, { header: 1 });
+  ok(rows[2][0] === "Class" && rows.length === 3 + 3, `rows ${rows.length}`);
+  ok((wb.Sheets.Monday["!merges"] || []).some((m) => m.s.r === 4 && m.e.c - m.s.c === 1), "double lesson merged");
+});
+await t("viewEntities: Day view lists the whole week, then each day", async () => {
+  const { project } = school(2);
+  const l = V.viewEntities(project, "day");
+  ok(l[0].id === "all" && l.length === 6 && l[1].name === "Monday" && l[5].id === "4", JSON.stringify(l.map((x) => x.id)));
+  ok(V.viewDays("all") === undefined && V.viewDays("3")[0] === 3, "viewDays");
+  ok(V.viewEntities(project, "class").length === 2, "other kinds unchanged");
+});
+await t("header: a long school name next to the logo never runs under the title or the details", async () => {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+  const W = doc.internal.pageSize.getWidth();
+  const cases = [
+    { school: { name: "St. Mary's Kisumu Hills Girls' National Secondary School and Boarding Annex", logoDataUrl: "data:image/png;base64,x" }, title: "Form 4 West Science Stream (Boarding)", meta: ["26 classes · 1040 lesson periods", "Colour by subject", "Version: Term 3 2026 final draft for approval"] },
+    { school: { name: "Short" }, title: "Wednesday", meta: ["1 class · 8 lesson periods", "Colour by subject"] },
+    { school: { name: "Kisumu Day" }, title: "A very very long class timetable title that would never fit in the middle of the page at all", meta: ["40 periods a week", "Colour by subject", "Version: v1", "Extra line"] },
+  ];
+  for (const c of cases) {
+    const L = M.headerLayout(doc, c.school, { title: c.title, subtitle: "Master timetable · All classes · part 2 of 3", meta: c.meta, versionName: "Term 3 2026 final draft" });
+    doc.setFont("helvetica", "bold"); doc.setFontSize(L.titleSize);
+    const tw = doc.getTextWidth(L.titleTxt);
+    ok(L.cx - tw / 2 >= L.leftEnd + 8, `title starts ${Math.round(L.cx - tw / 2)} before the school name ends ${Math.round(L.leftEnd)} (${c.title})`);
+    ok(L.cx + tw / 2 <= L.metaStart - 8, `title ends ${Math.round(L.cx + tw / 2)} after the details start ${Math.round(L.metaStart)}`);
+    ok(L.metaStart >= L.leftEnd, "details clear of the school name");
+    ok(L.nameLines.length <= 2 && L.cx - L.tw / 2 >= 0 && L.cx + L.tw / 2 <= W, "layout in the page");
+    ok(28 + (L.metaLines.length - 1) * L.metaStep <= 60, "details stay above the rule");
+  }
+});
+
 await server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

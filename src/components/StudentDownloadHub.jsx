@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { FileText, ScrollText, AlertTriangle, Clock } from "lucide-react";
+import { FileText, ScrollText, AlertTriangle, Clock, TrendingUp, BarChart3 } from "lucide-react";
 import API from "../api";
 import StudentReport from "../pages/Student/StudentReport";
 import TranscriptSheet from "./TranscriptSheet";
+import PersonalReportPanel from "./PersonalReportPanel";
 import { useDashboardStyles, Tabs, Button } from "./dashboard/DashboardKit";
 
 /* =========================================================================
@@ -28,6 +29,9 @@ import { useDashboardStyles, Tabs, Button } from "./dashboard/DashboardKit";
    button with a spinner, and the closing date with a clock icon. Once the
    transcript is shown, "Change exams" / "Back" is a kit button.
    Data flow, endpoints and the file download are unchanged.
+
+   Update 22: individualised reports (My progress / My performance) appear as
+   extra tabs when the school offers them (downloads.personalReports).
 
    Props (unchanged): downloads.
 ========================================================================= */
@@ -192,28 +196,35 @@ function TranscriptPanel({ closesAt }) {
   );
 }
 
+/* Update 22: the individualised reports the school offers on the link (downloads.personalReports). */
+const PERSONAL_TABS = [
+  { key: "progress", label: "My progress", Icon: TrendingUp },
+  { key: "performance", label: "My performance", Icon: BarChart3 },
+];
+
 export default function StudentDownloadHub({ downloads }) {
   useDashboardStyles();
   const mode = downloads?.mode || "report";
-  const [tab, setTab] = useState(mode === "transcript" ? "transcript" : "report");
+  const personal = Array.isArray(downloads?.personalReports) ? downloads.personalReports : [];
+  const tabs = [
+    ...(mode !== "transcript" ? [{ key: "report", label: "Report form", Icon: FileText }] : []),
+    ...(mode !== "report" ? [{ key: "transcript", label: "Transcript", Icon: ScrollText }] : []),
+    ...PERSONAL_TABS.filter((t) => personal.includes(t.key)),
+  ];
+  const [tab, setTab] = useState(tabs[0]?.key || "report");
 
-  if (mode === "report") return <StudentReport />;
-  if (mode === "transcript") return <TranscriptPanel closesAt={downloads?.closesAt} />;
+  const body = tab === "transcript" ? <TranscriptPanel closesAt={downloads?.closesAt} />
+    : tab === "progress" || tab === "performance" ? <PersonalReportPanel key={tab} kind={tab} closesAt={downloads?.closesAt} />
+    : <StudentReport />;
+  if (tabs.length < 2) return body;
 
   return (
     <>
       <style>{CSS}</style>
       <div className="dl-hub-tabs sdh-bar sdh-font">
-        <Tabs
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { key: "report", label: "Report form", Icon: FileText },
-            { key: "transcript", label: "Transcript", Icon: ScrollText },
-          ]}
-        />
+        <Tabs value={tab} onChange={setTab} tabs={tabs} />
       </div>
-      {tab === "report" ? <StudentReport /> : <TranscriptPanel closesAt={downloads?.closesAt} />}
+      {body}
     </>
   );
 }
