@@ -6,7 +6,7 @@ import { clearApiCache } from "../../api";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
 import {
   LayoutDashboard, UserRound, Bell, BarChart3, FileText, MonitorCheck,
-  PenSquare, CalendarCheck, GraduationCap, ClipboardCheck, Wrench, Trophy, BookOpen, ScanLine, DoorOpen,
+  PenSquare, CalendarCheck, GraduationCap, ClipboardCheck, Wrench, Trophy, BookOpen, ScanLine, DoorOpen, NotebookPen,
 } from "lucide-react";
 import useLmsLicence from "../../hooks/useLmsLicence";
 import NotInPlanPage from "../../components/NotInPlanPage";
@@ -53,6 +53,7 @@ export const NAV_GROUPS = [
       { name: "Competencies & Values", path: "/teacher/competencies",    Icon: ClipboardCheck },
       { name: "CBET Mark Sheet",    path: "/teacher/cbet-marks",        Icon: PenSquare },
       { name: "My Timetable",       path: "/teacher/timetable",         Icon: CalendarCheck },
+      { name: "Professional Documents", path: "/teacher/professional-documents", Icon: NotebookPen },
     ],
   },
 ];

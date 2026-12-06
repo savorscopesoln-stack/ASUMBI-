@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { begin } from "../utils/navProgress";
 
 /* =========================================================================
    <PageFallback delay /> — shown while a page's code chunk is still arriving.
@@ -33,6 +34,7 @@ const CSS = `
 
 export default function PageFallback({ delay = 150 }) {
   const [show, setShow] = useState(false);
+  useEffect(() => begin(), []); // keeps the top bar running while the page's code arrives (update 28)
   useEffect(() => {
     const t = setTimeout(() => setShow(true), delay);
     return () => clearTimeout(t);

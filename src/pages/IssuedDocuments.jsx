@@ -21,7 +21,7 @@ const DOC_TYPES = [
   ["exam-report", "Exam reports"], ["progress-report", "Progress reports"], ["analysis", "Exam analyses"],
   ["teacher-report", "Subject reports"], ["list", "Lists"], ["receipt", "Fee receipts"], ["statement", "Fee statements"],
   ["fee-structure", "Fee structures"], ["attendance-report", "Attendance registers"], ["practicum", "Practicum"],
-  ["certificate", "Certificates"], ["gate-pass", "Gate passes"], ["leave-out", "Leave-out permits"], ["id-card", "Meal and ID cards"], ["invoice", "Invoices"], ["timetable", "Timetables"], ["document", "Other"],
+  ["certificate", "Certificates"], ["gate-pass", "Gate passes"], ["leave-out", "Leave-out permits"], ["id-card", "Meal and ID cards"], ["invoice", "Invoices"], ["timetable", "Timetables"], ["prof-doc", "Schemes, plans and records"], ["document", "Other"],
 ];
 const typeLabel = (t) => (DOC_TYPES.find(([k]) => k === t) || [t, t])[1];
 const fmt = (d) => { if (!d) return "—"; try { return new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }); } catch { return String(d || ""); } };

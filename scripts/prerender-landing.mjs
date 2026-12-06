@@ -72,10 +72,11 @@ function setHead(html, { title, desc, url, image, jsonld, css }) {
   return html.replace("</head>", `    ${head}\n  </head>`);
 }
 
-/* Fill #root with the rendered page; the guard empties it if the URL is not this page
+/* Fill #root with the rendered page; the guard empties it if the URL is not this page and starts the loading
+   screen instead (update 28: app pages such as /login used to stay blank until the app code had arrived)
    (the home file is also served for /login, /dashboard and every other app route). */
 function setBody(html, body, routePath) {
-  const guard = `<script>(function(){var p=location.pathname.replace(/\\/+$/,"")||"/";if(p!==${JSON.stringify(routePath)}){var r=document.getElementById("root");r&&(r.innerHTML="");var s=document.getElementById("landing-tokens");s&&s.remove()}})()</script>`;
+  const guard = `<script>(function(){var p=location.pathname.replace(/\\/+$/,"")||"/";if(p!==${JSON.stringify(routePath)}){var r=document.getElementById("root");r&&(r.innerHTML="");var s=document.getElementById("landing-tokens");s&&s.remove();window.__dvBootMount&&window.__dvBootMount()}})()</script>`;
   const out = html.replace(/(<div id="root">)[\s\S]*?(<\/div>\s*<\/body>)/, () => `<div id="root">${body}</div>\n    ${guard}\n  </body>`);
   if (out === html) throw new Error("could not find #root to fill");
   return out;

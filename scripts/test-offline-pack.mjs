@@ -134,6 +134,18 @@ await test("service worker v4: the manifest and app icons are cached, school dat
   assert.equal(sw.classify(req("/downloads/Doravo-Core.apk"), "https://x.test"), null);
 });
 
+await test("update 28: on a weak line the saved app opens after 1.5 s instead of 4 s", () => {
+  const mod = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(new URL("../public/lms-sw.js", import.meta.url), "utf8"), { module: mod, URL });
+  const { shellWaitMs } = mod.exports;
+  assert.equal(shellWaitMs(undefined), 4000, "no connection info (Firefox, Safari): unchanged");
+  assert.equal(shellWaitMs({ effectiveType: "4g", rtt: 80 }), 4000);
+  assert.equal(shellWaitMs({ effectiveType: "3g" }), 1500);
+  assert.equal(shellWaitMs({ effectiveType: "2g" }), 1500);
+  assert.equal(shellWaitMs({ effectiveType: "4g", rtt: 900 }), 1500, "a 4g label with a slow round trip");
+  assert.equal(shellWaitMs({ effectiveType: "4g", saveData: true }), 1500);
+});
+
 await test("update 9: a sleeping / broken backend counts as unreachable; real refusals do not", () => {
   assert.equal(unreachableError({ code: "ERR_NETWORK" }), true);
   assert.equal(unreachableError({ code: "ECONNABORTED", response: undefined }), true);

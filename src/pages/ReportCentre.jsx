@@ -10,6 +10,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import useTenantPageAccess from "../hooks/useTenantPageAccess";
 import { useNavigate } from "react-router-dom";
 import {
+  NotebookPen,
   FileDown, Search, FileText, FileSpreadsheet, Table2, BarChart3, GraduationCap, Wallet, CalendarCheck,
   Users, Vote, ArrowRight,
 } from "lucide-react";
@@ -137,6 +138,7 @@ const reportOf = (type) => MAIN_EXAM_REPORTS.find((r) => r.key === type) || null
 
 const GROUPS = [
   { key: "exams", label: "Examinations", Icon: BarChart3 },
+  { key: "teaching", label: "Teaching documents", Icon: NotebookPen },
   { key: "students", label: "Students and staff", Icon: Users },
   { key: "fees", label: "Fees", Icon: Wallet },
   { key: "attendance", label: "Attendance and boarding", Icon: CalendarCheck },
@@ -205,6 +207,23 @@ const REPORTS = [
     id: "results-analysis", group: "exams", page: "Reports", title: "Results reports with analysis", tag: "Results",
     desc: "Report cards, merit lists, grade spread, trends, predictions and notes for any e-assessment or main examination.",
     link: "/reports",
+  },
+
+  /* teaching documents (update 27) */
+  {
+    id: "prof-docs-compliance", group: "teaching", page: "Professional Documents", title: "Professional documents submission report", tag: "Professional documents",
+    desc: "Every teaching assignment for the term: whether its scheme of work and record of work covered are submitted and approved, the lesson plans made, and the teachers still to submit.",
+    fields: [
+      { key: "term", label: "Term", type: "select", initial: "1", options: [1, 2, 3].map((t) => ({ value: String(t), label: `Term ${t}` })) },
+      { key: "year", label: "Year", type: "select", initial: String(new Date().getFullYear()), options: [-1, 0, 1].map((d) => { const y = String(new Date().getFullYear() + d); return { value: y, label: y }; }) },
+    ],
+    formats: ["pdf", "excel"],
+    run: (v, fmt) => serverFile(`/prof-docs/compliance/${fmt}`, { term: v.term || 1, year: v.year || new Date().getFullYear() }, `professional-documents-submission.${fmt === "excel" ? "xlsx" : "pdf"}`),
+  },
+  {
+    id: "prof-docs-open", group: "teaching", page: "Professional Documents", title: "Schemes of work, lesson plans and records of work", tag: "Professional documents",
+    desc: "Each teacher's documents download from the Professional documents page as PDF, Word or Excel, with the approval stamp once approved.",
+    link: "/professional-documents", linkLabel: "Open professional documents",
   },
 
   /* students and staff */
@@ -578,7 +597,7 @@ function ReportCard({ report, notify }) {
       {report.hint && report.hint(values) && <p className="rc-hint">{report.hint(values)}</p>}
       <div className="rc-actions">
         {report.link ? (
-          <Button size="sm" variant="primary" Icon={ArrowRight} onClick={() => navigate(report.link)}>Open results reports</Button>
+          <Button size="sm" variant="primary" Icon={ArrowRight} onClick={() => navigate(report.link)}>{report.linkLabel || "Open results reports"}</Button>
         ) : report.formats.map((fmt) => {
           const F = FORMAT[fmt];
           return (

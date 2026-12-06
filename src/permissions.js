@@ -15,6 +15,7 @@ export const PAGES = [
   { key: "E-Assessments",    label: "E-Assessments",     route: "/e-assessments" },
   { key: "Practicum",        label: "Practicum",         route: "/practicum" },
   { key: "Timetable",        label: "Timetabling",       route: "/timetable" },
+  { key: "Professional Documents", label: "Professional Documents", route: "/professional-documents" },
   { key: "Registration",     label: "Registration",      route: "/registration" },
   { key: "Users",            label: "Users",              route: "/Users" },
   { key: "Password Reset",   label: "Password Reset",    route: "/password-reset" },

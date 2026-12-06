@@ -67,14 +67,14 @@ export const PHONE_APP = {
 /* ---------------- downloadable apps (update 25) ----------------
    Every download link lives here. To move a file (for example to GitHub Releases or the school's own server)
    change only its href. Windows files are on Google Drive because each is about 100 MB; when a new version is
-   released, upload it as a new version of the same Drive file so these links stay the same. */
+   released, upload it to Drive and put its file ID here (update 28: 1.1.0 files have new IDs). */
 const DRIVE_DL = (id) => `https://drive.usercontent.google.com/download?id=${id}&export=download`;
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "1.1.0";
 export const APP_DOWNLOADS = [
   {
     id: "android", icon: "phoneLock", platform: "Android", title: "Doravo Core for Android",
     needs: "Android 7.0 or newer", size: "0.2 MB", file: "Doravo-Core.apk",
-    href: "/downloads/Doravo-Core.apk", mirror: DRIVE_DL("1OcLET3J94VNEEWjOkbmVb5QO3P4JnVfB"),
+    href: "/downloads/Doravo-Core.apk", mirror: DRIVE_DL("1m0CL27nYwNyDTY9VjvSitWCWtcqle8ld"),
     button: "Download for Android",
     steps: [
       "Open this page on the phone and tap Download for Android. If Chrome warns that the file can harm the device, tap Download anyway.",
@@ -86,7 +86,7 @@ export const APP_DOWNLOADS = [
   {
     id: "windows", icon: "monitor", platform: "Windows", title: "Doravo Core for Windows",
     needs: "64-bit Windows 10 or 11", size: "100 MB", file: `Doravo-Core-Setup-${APP_VERSION}.exe`,
-    href: DRIVE_DL("1y8JSaXedmiYljYCXQ5p0UM8HCxuosmzI"),
+    href: DRIVE_DL("1WK066pTJO2GXSgJrGbrAEzT1FgeDduR2"),
     button: "Download the installer",
     steps: [
       "Click Download the installer. Google Drive says it cannot scan a file this size for viruses: click Download anyway.",
@@ -98,7 +98,7 @@ export const APP_DOWNLOADS = [
   {
     id: "portable", icon: "save", platform: "Windows, no installing", title: "Doravo Core portable",
     needs: "64-bit Windows 10 or 11", size: "99 MB", file: `Doravo-Core-${APP_VERSION}-portable.exe`,
-    href: DRIVE_DL("1ZdYbvyfJal_NQe2TzB9KKrwOxOpKCZbW"),
+    href: DRIVE_DL("1HTBULk3buIFZj-lUwfUqEWpcuXXAyfdy"),
     button: "Download portable",
     steps: [
       "Click Download portable, then Download anyway on the Google Drive page.",

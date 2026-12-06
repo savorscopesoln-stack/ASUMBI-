@@ -18,6 +18,14 @@ var PREFIX = "doravo-lms-shell-";
 var MAX_ASSETS = 900; // the full precache list is ~300 files; this only bounds files added on demand
 var LIST_URL = "/sw-precache.json";
 var SHELL_WAIT_MS = 4000;
+var SLOW_SHELL_WAIT_MS = 1500; // update 28: on a weak line the saved app opens after 1.5 s (the new index.html still saves in the background)
+/* How long to wait for a fresh index.html before opening the saved one. `conn` = navigator.connection (Chromium). */
+function shellWaitMs(conn) {
+  if (!conn) return SHELL_WAIT_MS;
+  var t = String(conn.effectiveType || "");
+  if (conn.saveData || t === "slow-2g" || t === "2g" || t === "3g" || (typeof conn.rtt === "number" && conn.rtt >= 600)) return SLOW_SHELL_WAIT_MS;
+  return SHELL_WAIT_MS;
+}
 var CORE = ["/manifest.webmanifest", "/assets/favicon-192.png", "/assets/app-icon-192.png", "/assets/apple-touch-icon.png"];
 var SHELL_KEY = "/index.html";
 var NEVER = /^\/(api|uploads|socket\.io|lms-feed|offline-exams|templates|downloads)(\/|$)/; // downloads: app files always come from the network
@@ -92,7 +100,7 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
     e.respondWith(new Promise(function (resolve) {
       var done = false;
       var finish = function (r) { if (!done && r) { done = true; resolve(r); } };
-      var timer = setTimeout(function () { saved().then(finish); }, SHELL_WAIT_MS);
+      var timer = setTimeout(function () { saved().then(finish); }, shellWaitMs(self.navigator && self.navigator.connection));
       net.then(function (res) {
         clearTimeout(timer);
         if (res.status >= 500) return saved().then(function (hit) { finish(hit || res); }); // host error page: the saved app is better
@@ -157,4 +165,4 @@ function trim(c) {
     return extra > 0 ? Promise.all(assets.slice(0, extra).map(function (r) { return c.delete(r); })) : null;
   });
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { classify: classify, cacheable: cacheable, CACHE: CACHE, LIST_URL: LIST_URL };
+if (typeof module !== "undefined" && module.exports) module.exports = { classify: classify, cacheable: cacheable, shellWaitMs: shellWaitMs, CACHE: CACHE, LIST_URL: LIST_URL };

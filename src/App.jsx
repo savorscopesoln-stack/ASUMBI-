@@ -128,6 +128,8 @@ import {
   AllQuestionsMarking,
   TeacherPracticum,
   TeacherTimetable,
+  TeacherProfDocs,
+  ProfessionalDocuments,
   TeacherMarkingLeaderboard,
   ExamRoom,
   Invigilation,
@@ -136,6 +138,7 @@ import {
 } from "./lazyPages";
 import PageFallback from "./components/PageFallback";
 import PrefetchManager from "./components/PrefetchManager";
+import NavProgress from "./components/NavProgress";
 
 /* =========================================================
    ADMIN PAGES
@@ -442,6 +445,7 @@ export default function App() {
     <TrialBanner />
     <BiometricPrompt />
     <PrefetchManager />
+    <NavProgress />
     <Suspense fallback={<PageFallback />}>
     {/* update 10: exam mode sends students and signed-out visitors to the Take exam page (staff pass) */}
     <ExamModeGate>
@@ -880,6 +884,15 @@ export default function App() {
             page="Practicum"
           >
             <Practicum />
+          </ProtectedRoute>
+        }
+      />
+      {/* Professional documents (update 27, Core): review queue, submission report, curriculum library, settings. */}
+      <Route
+        path="/professional-documents"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]} page="Professional Documents">
+            <ProfessionalDocuments />
           </ProtectedRoute>
         }
       />
@@ -1340,6 +1353,7 @@ export default function App() {
           element={<TeacherPracticum />}
         />
         <Route path="timetable" element={<TeacherTimetable />} />
+        <Route path="professional-documents" element={<TeacherProfDocs />} />
         <Route
           path="marking-leaderboard"
           element={<ExamThemeScope><TeacherMarkingLeaderboard /></ExamThemeScope>}

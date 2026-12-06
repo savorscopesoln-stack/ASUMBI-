@@ -35,6 +35,8 @@ export const COMPONENT_GROUPS = [
     ["teacher", "/teacher/reports", "Teacher: Reports"],
     ["teacher", "/teacher/competencies", "Teacher: Competencies & values"],
     ["teacher", "/teacher/cbet-marks", "Teacher: CBET mark sheet"],
+    ["admin", "Professional Documents", "Professional documents (review, submission report, curriculum library)"],
+    ["teacher", "/teacher/professional-documents", "Teacher: Professional documents (schemes, lesson plans, records of work)"],
   ] },
   { module: "core", title: "Communication & settings", items: [
     ["admin", "Dashboard", "Admin dashboard"],

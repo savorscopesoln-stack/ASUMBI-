@@ -5,6 +5,7 @@ export { unreachableError, looksLikePage };
 import { requestReauth, REAUTH_CODE } from "./utils/reauth";
 import { createOfflineSchool, onlineOnly as offlineOnlineOnly, serverDown, OFFLINE_WAIT_MS as SCHOOL_WAIT_MS } from "./utils/offlineSchool";
 import { idbBackend } from "./utils/lmsOfflinePacks";
+import { trackRequests } from "./utils/navProgress";
 
 // ================================
 // BASE URL
@@ -521,5 +522,8 @@ export function warmBackend() {
     /* ignore */
   }
 }
+
+// Requests a page sends while it opens keep the top progress bar running (update 28, components/NavProgress.jsx).
+trackRequests(API);
 
 export default API;

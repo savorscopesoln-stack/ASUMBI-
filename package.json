@@ -15,7 +15,8 @@
     "test:offline-school": "node scripts/test-offline-school.mjs",
     "test:guides": "node scripts/test-guides.mjs",
     "test:timetable-pdf": "node scripts/test-timetable-pdf.mjs",
-    "test:results-analytics": "node scripts/test-results-analytics.mjs"
+    "test:results-analytics": "node scripts/test-results-analytics.mjs",
+    "test:nav-progress": "node scripts/test-nav-progress.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",

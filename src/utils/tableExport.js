@@ -1,5 +1,5 @@
 import { getSchoolInfo } from "./schoolInfo";
-import { downloadTablesPdf } from "./pdfExport";
+// pdfExport (jsPDF, ~130 KB compressed) is loaded only when a PDF is made, not with the first page.
 
 /* =========================================================================
    tableExport — ONE way to export any table or log from the admin side.
@@ -69,6 +69,7 @@ export async function downloadCsv({ title, subtitle, head, body, filename }) {
 
 export async function downloadPdf({ title, subtitle, head, body, filename, orientation }) {
   const safeBody = (body || []).map((r) => r.map((c) => (c == null ? "" : String(c))));
+  const { downloadTablesPdf } = await import("./pdfExport");
   await downloadTablesPdf({
     title: title || "Report",
     subtitle,
