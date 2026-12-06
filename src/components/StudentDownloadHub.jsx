@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { FileText, ScrollText, ArrowLeft, AlertTriangle, Clock } from "lucide-react";
+import { FileText, ScrollText, AlertTriangle, Clock } from "lucide-react";
 import API from "../api";
 import StudentReport from "../pages/Student/StudentReport";
 import TranscriptSheet from "./TranscriptSheet";
@@ -58,54 +58,78 @@ const CSS = `
 .sdh-go { width: 100%; justify-content: center; height: 42px; margin-top: 18px; }
 .sdh-note { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 12px 0 0; font-size: 12.5px; color: var(--text-muted); }
 .sdh-back { display: flex; padding: 14px 16px 0; }
-@media print { .dl-hub-tabs, .sdh-back { display: none !important; } }
+.sdh-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 12px 24px; border-bottom: 1px solid var(--border); background: var(--card); }
+.sdh-pick-label { font-size: 13px; font-weight: 600; color: var(--text); display: inline-flex; gap: 8px; align-items: baseline; }
+.sdh-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.sdh-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 12.5px; cursor: pointer; background: var(--bg); transition: background-color .15s ease, border-color .15s ease; }
+.sdh-chip.is-on { border-color: #1F4D3A; background: rgba(31, 77, 58, 0.08); color: var(--text); }
+.sdh-chip input { width: 14px; height: 14px; margin: 0; accent-color: #1F4D3A; cursor: pointer; }
+.sdh-chip .sdh-opt-meta { display: inline; margin: 0; }
+.sdh-loading { display: flex; gap: 6px; justify-content: center; padding: 14px 0 4px; }
+.sdh-loading span { width: 8px; height: 8px; border-radius: 50%; background: #1F4D3A; opacity: .3; animation: sdh-dot 1s infinite ease-in-out; }
+.sdh-loading span:nth-child(2) { animation-delay: .15s; } .sdh-loading span:nth-child(3) { animation-delay: .3s; }
+@keyframes sdh-dot { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .sdh-loading span { animation: none; opacity: .6; } }
+@media print { .dl-hub-tabs, .sdh-back, .sdh-pick { display: none !important; } }
 `;
 
 function TranscriptPanel({ closesAt }) {
   useDashboardStyles();
-  const [busy, setBusy] = useState(false);        // loading the on-screen transcript
+  const [busy, setBusy] = useState(true);         // loading the on-screen transcript (starts at once, update 21)
   const [error, setError] = useState("");
   const [view, setView] = useState(null);         // the transcript data — drawn on screen like a report card
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
-  // Exams the student may choose from (the school's allowed list). They can tick one or more.
+  // Exams the student may choose from (the school's allowed list). All are shown at first; they can narrow it down.
   const [exams, setExams] = useState([]);
   const [picked, setPicked] = useState([]);
-  useEffect(() => {
-    let cancelled = false;
-    API.get("/report-access/transcript-exams").then((r) => {
-      if (cancelled) return;
-      const list = r.data?.exams || [];
-      setExams(list); setPicked(list.map((e) => e.id));
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
-  const toggle = (id) => { setView(null); setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); };
+  const [shown, setShown] = useState([]);         // the exam ids the transcript on screen was drawn for
 
   // Every exam ticked = no filter (the server then uses the school's full list).
-  const examParams = () => (exams.length > 1 && picked.length < exams.length ? { examIds: picked.join(",") } : undefined);
+  const paramsFor = (ids, all) => (all.length > 1 && ids.length < all.length ? { examIds: ids.join(",") } : undefined);
 
-  const load = async () => {
-    setError(""); setDownloadError(""); setView(null);
+  const load = async (ids, all) => {
+    setError(""); setDownloadError("");
     try {
       setBusy(true);
-      const res = await API.get("/report-access/transcript-view", { params: examParams() });
+      const res = await API.get("/report-access/transcript-view", { params: paramsFor(ids, all) });
       setView(res.data);
+      setShown(ids);
     } catch (err) {
+      setView(null);
       setError(err?.response?.data?.message || "Could not load your transcript. Kindly check your connection and try again.");
     } finally {
       setBusy(false);
     }
   };
 
+  // Like the report form, the transcript is drawn as soon as the tab opens — no "View transcript" step.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      let list = [];
+      try { list = (await API.get("/report-access/transcript-exams")).data?.exams || []; } catch { list = []; }
+      if (cancelled) return;
+      const ids = list.map((e) => e.id);
+      setExams(list); setPicked(ids);
+      load(ids, list);
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const changed = picked.length !== shown.length || picked.some((id) => !shown.includes(id));
+  const nothingPicked = exams.length > 1 && picked.length === 0;
+
   // The Download button (on top of the transcript) asks for the PDF — that request is what the school's history records.
   const download = async () => {
     setDownloadError("");
     try {
       setDownloading(true);
-      const res = await API.get("/report-access/transcript", { responseType: "blob", params: examParams() });
+      const res = await API.get("/report-access/transcript", { responseType: "blob", params: paramsFor(shown, exams) });
       const disposition = res.headers?.["content-disposition"] || "";
-      const name = /filename="?([^"]+)"?/i.exec(disposition)?.[1] || view?.filename || "transcript.pdf";
+      const name = /filename="?([^";]+)"?/i.exec(disposition)?.[1] || view?.filename || "transcript.pdf";
       // the PDF is built by the server — this only saves the response
       const url = window.URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
       const a = document.createElement("a");
@@ -124,67 +148,47 @@ function TranscriptPanel({ closesAt }) {
     }
   };
 
-  // Once loaded, the transcript takes over the page (download button on top), with a way back to the exam choice.
-  if (view) {
-    return (
-      <>
-        <style>{CSS}</style>
-        <div className="sdh-back sdh-font">
-          <Button size="sm" variant="ghost" Icon={ArrowLeft} onClick={() => { setView(null); setDownloadError(""); }}>
-            {exams.length > 1 ? "Change exams" : "Back"}
+  return (
+    <>
+      <style>{CSS}</style>
+      {/* exam choice: a slim bar above the transcript (only when the school allows more than one exam) */}
+      {exams.length > 1 && (
+        <div className="sdh-pick sdh-font" role="group" aria-label="Exams included">
+          <span className="sdh-pick-label">Exams included <span className="sdh-count">{picked.length} of {exams.length}</span></span>
+          <div className="sdh-chips">
+            {exams.map((ex) => (
+              <label key={ex.id} className={`sdh-chip${picked.includes(ex.id) ? " is-on" : ""}`}>
+                <input type="checkbox" checked={picked.includes(ex.id)} onChange={() => toggle(ex.id)} />
+                {ex.name}{(ex.academic_year || ex.term) ? <span className="sdh-opt-meta">{[ex.term, ex.academic_year].filter(Boolean).join(" · ")}</span> : null}
+              </label>
+            ))}
+          </div>
+          <Button size="sm" variant="primary" onClick={() => load(picked, exams)} loading={busy} disabled={busy || nothingPicked || !changed}>
+            {nothingPicked ? "Choose an exam" : "Update transcript"}
           </Button>
         </div>
+      )}
+
+      {view && !error ? (
         <TranscriptSheet data={view} onDownload={download} downloading={downloading} error={downloadError} />
-      </>
-    );
-  }
-
-  const nothingPicked = exams.length > 1 && picked.length === 0;
-
-  return (
-    <div className="dc-center sdh-font">
-      <style>{CSS}</style>
-      <div className="dc-center-card sdh-card">
-        <div className="sdh-head">
-          <span className="sdh-icon"><ScrollText size={19} /></span>
-          <div>
-            <h1 className="sdh-title">Your transcript</h1>
-            <p className="sdh-sub">View your examination results, then download the PDF.</p>
+      ) : (
+        <div className="dc-center sdh-font">
+          <div className="dc-center-card sdh-card">
+            <div className="sdh-head">
+              <span className="sdh-icon"><ScrollText size={19} /></span>
+              <div>
+                <h1 className="sdh-title">Your transcript</h1>
+                <p className="sdh-sub">{busy ? "Loading your examination results…" : "Your examination results could not be shown."}</p>
+              </div>
+            </div>
+            {busy && <div className="sdh-loading" aria-hidden="true"><span /><span /><span /></div>}
+            {error && <div className="dc-alert" role="alert" style={{ margin: "8px 0 0" }}><AlertTriangle size={16} /><span>{error}</span></div>}
+            {!busy && error && <Button variant="primary" className="sdh-go" onClick={() => load(picked, exams)} disabled={nothingPicked}>Try again</Button>}
+            {closesAt && <p className="sdh-note"><Clock size={13} />Downloads close on {fmtWhen(closesAt)}.</p>}
           </div>
         </div>
-
-        {exams.length > 1 && (
-          <div>
-            <div className="sdh-exams-head">
-              <span className="sdh-exams-label" id="sdh-exams-label">Exams to include</span>
-              <span className="sdh-count" aria-live="polite">{picked.length} of {exams.length} selected</span>
-            </div>
-            <div className="sdh-list" role="group" aria-labelledby="sdh-exams-label">
-              {exams.map((ex) => (
-                <label key={ex.id} className="sdh-opt">
-                  <input type="checkbox" checked={picked.includes(ex.id)} onChange={() => toggle(ex.id)} />
-                  <span>
-                    {ex.name}
-                    {(ex.academic_year || ex.term) && <span className="sdh-opt-meta">{[ex.academic_year, ex.term].filter(Boolean).join(" · ")}</span>}
-                  </span>
-                </label>
-              ))}
-            </div>
-            <div className="sdh-tools">
-              <Button size="sm" variant="ghost" onClick={() => { setView(null); setPicked(exams.map((e) => e.id)); }} disabled={picked.length === exams.length}>Select all</Button>
-              <Button size="sm" variant="ghost" onClick={() => { setView(null); setPicked([]); }} disabled={picked.length === 0}>Clear</Button>
-            </div>
-          </div>
-        )}
-
-        {error && <div className="dc-alert" role="alert" style={{ margin: "16px 0 0" }}><AlertTriangle size={16} /><span>{error}</span></div>}
-
-        <Button variant="primary" className="sdh-go" loading={busy} onClick={load} disabled={busy || nothingPicked}>
-          {busy ? "Preparing…" : nothingPicked ? "Choose at least one exam" : "View transcript"}
-        </Button>
-        {closesAt && <p className="sdh-note"><Clock size={13} />Downloads close on {fmtWhen(closesAt)}.</p>}
-      </div>
-    </div>
+      )}
+    </>
   );
 }
 

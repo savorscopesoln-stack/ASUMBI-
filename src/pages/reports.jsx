@@ -5,8 +5,10 @@ import API, { resolveFileUrl } from "../api";
 import { downloadServerPdf, renderDocument } from "../utils/serverPdf";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import useGradingSystem from "../hooks/useGradingSystem";
-import useReportTheme from "../hooks/useReportTheme";
 import OfficialAuthorisation from "../components/OfficialAuthorisation";
+import { SavannahCard, ScaledA4, BeadStrip, Crest, Seal, SavannahFonts } from "../components/savannah/SavannahKit";
+import { initialsOf } from "../components/savannah/savannahTokens";
+import useA4Scale from "../components/savannah/useA4Scale";
 import { getGradeForScore, getOverallResultForScore, getOverallResult, getRemarkForScore, getPassMark, getTotalMarksPossible, scaleHasPoints, maxPointsPerSubject } from "../utils/grading";
 import useInstitutionProfile from "../hooks/useInstitutionProfile";
 import { reportColumns, reportCells, scaleLegend } from "../utils/institutionProfile";
@@ -68,17 +70,20 @@ const RP_CSS = `
 .rp-card-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
 .rp-card-bar-title { font-size: 13.5px; font-weight: 600; color: var(--text); }
 
-.rp-sheet { background: #fff; color: #111; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 36px 40px; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.5; }
+.rp-sheet { position: relative; overflow: hidden; background: #fff; color: #1C1917; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 36px 40px 28px; font-family: "DV Body", "DM Sans", Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.5; }
+.rp-beads { margin: -36px -40px 22px; }
+.rp-beads-b { margin: 22px -40px -28px; }
+.rp-sv { display: flex; justify-content: center; }
 .rp-sheet * { box-sizing: border-box; }
-.rp-lh { display: flex; align-items: center; gap: 20px; padding-bottom: 16px; border-bottom: 1px solid #999; margin-bottom: 20px; }
-.rp-lh-logo { width: 72px; height: 72px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid #ddd; border-radius: 6px; font-weight: 600; font-size: 20px; color: #444; overflow: hidden; }
+.rp-lh { display: flex; align-items: center; gap: 20px; padding-bottom: 14px; border-bottom: 1.6px solid #1F4D3A; margin-bottom: 20px; }
+.rp-lh-logo { width: 72px; height: 72px; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .rp-lh-logo img { width: 100%; height: 100%; object-fit: contain; }
 .rp-lh-main { flex: 1; min-width: 0; text-align: center; }
-.rp-lh-name { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: .02em; color: #111; }
-.rp-lh-sub { margin: 4px 0 0; font-size: 13px; color: #444; }
-.rp-lh-doc { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: #111; }
-.rp-lh-meta { flex: none; font-size: 12px; color: #444; text-align: right; line-height: 1.7; }
-.rp-lh-meta b { color: #111; font-weight: 600; }
+.rp-lh-name { margin: 0; font-family: "DV Head", "Space Grotesk", system-ui, sans-serif; font-size: 20px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #1C1917; }
+.rp-lh-sub { margin: 4px 0 0; font-size: 12.5px; color: #57534E; }
+.rp-lh-doc { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: #B5502B; letter-spacing: .02em; }
+.rp-lh-meta { flex: none; font-size: 12px; color: #57534E; text-align: right; line-height: 1.7; }
+.rp-lh-meta b { color: #1F4D3A; font-weight: 700; }
 .rp-lh-gov { width: 72px; height: 72px; flex: none; display: flex; align-items: center; justify-content: center; }
 .rp-lh-gov img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .rp-doc-title { margin: 0 0 14px; font-size: 15px; font-weight: 600; color: #111; text-align: center; }
@@ -97,10 +102,11 @@ const RP_CSS = `
 .rp-table-title { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; }
 .rp-table-title h3 { margin: 0; font-size: 14px; font-weight: 600; color: #111; }
 .rp-table-title span { font-size: 11px; color: #666; }
-.rp-doc-table { width: 100%; border-collapse: collapse; font-size: 12.5px; color: #111; }
-.rp-doc-table th { background: #f2f2f2; font-weight: 600; text-align: left; padding: 8px 10px; border: 1px solid #999; }
-.rp-doc-table td { padding: 7px 10px; border: 1px solid #ddd; }
-.rp-doc-table tr.rp-total td { font-weight: 600; background: #f7f7f7; border-color: #999; }
+.rp-doc-table { position: relative; width: 100%; border-collapse: collapse; font-size: 12.5px; color: #1C1917; }
+.rp-doc-table th { background: #1F4D3A; color: #fff; font-weight: 700; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; text-align: left; padding: 8px 10px; border: 0; }
+.rp-doc-table td { padding: 7px 10px; border: 0; border-bottom: 1px solid #E7DCC6; }
+.rp-doc-table tbody tr:nth-child(even) td { background: #FBF6EC; }
+.rp-doc-table tr.rp-total td { font-weight: 700; background: #F1E7D3; border-color: #E7DCC6; }
 .rp-doc-table .rp-c { text-align: center; }
 .rp-optional { margin-left: 8px; font-size: 10px; color: #666; border: 1px solid #ccc; border-radius: 999px; padding: 0 7px; }
 .rp-note { margin: 8px 0 0; font-size: 11px; color: #666; }
@@ -122,16 +128,20 @@ const RP_CSS = `
   .rp-fact:nth-child(2n) { border-right: 0; }
   .rp-summary { grid-template-columns: 1fr 1fr; }
   .rp-sheet { padding: 20px; }
+  .rp-beads { margin: -20px -20px 18px; }
+  .rp-beads-b { margin: 18px -20px -20px; }
 }
 `;
 
 /* ================= OFFICIAL LETTERHEAD ================= */
+/* Update 21: Savannah letterhead — bead strip on the top edge, crest (or logo), green rule. */
 const LetterHead = ({ school, docName, meta = [] }) => (
+  <>
+  <SavannahFonts />
+  <div className="rp-beads"><BeadStrip height={10} id="rp-lh" /></div>
   <div className="rp-lh">
     <div className="rp-lh-logo">
-      {school?.logoUrl
-        ? <img src={resolveFileUrl(school.logoUrl)} alt="" crossOrigin="anonymous" />
-        : (school?.shortName || "TTC").split(/\s+/).map((w) => w[0]).join("").slice(0, 3)}
+      <Crest size={64} initials={initialsOf(school?.schoolName || school?.shortName || "D")} logoSrc={school?.logoUrl ? resolveFileUrl(school.logoUrl) : null} />
     </div>
     <div className="rp-lh-main">
       <h1 className="rp-lh-name">{school?.schoolName || "School name not set"}</h1>
@@ -152,6 +162,7 @@ const LetterHead = ({ school, docName, meta = [] }) => (
       </div>
     )}
   </div>
+  </>
 );
 
 export default function Reports() {
@@ -167,7 +178,6 @@ export default function Reports() {
   const passMark = getPassMark(gradingSystem);
   const dean = getOfficial("dean");
   const principal = getOfficial("principal");
-  const reportTheme = useReportTheme(school?.reportTheme);
   const [printClass, setPrintClass] = useState("ALL");
   const [assessmentId, setAssessmentId] = useState("");
   const [marks, setMarks] = useState([]);
@@ -193,6 +203,10 @@ export default function Reports() {
   const [trendCache, setTrendCache] = useState({});
 
   const reportRefs = useRef({});
+  // on-screen report cards (update 21): Savannah sheets scaled to the panel width, 12 at a time
+  const cardsRef = useRef(null);
+  const cardScale = useA4Scale(cardsRef, 1);
+  const [shownCards, setShownCards] = useState(12);
   const meritRef = useRef();
 
   const notify = (msg, type = "success") => {
@@ -508,10 +522,12 @@ export default function Reports() {
      the security features and its own registered verification code (update 17). */
   const examYear = String(school?.academicYear || school?.currentYear || new Date().getFullYear());
   const rankIn = (list, avg) => 1 + list.filter((x) => x.avg > avg).length;
-  const signLines = () => [
-    { title: `${profile.terms.classTeacher || "Class teacher"}'s remarks`, name: "", text: "" },
+  const signLines = (className) => [
+    { title: `${profile.terms.classTeacher || "Class teacher"}'s remarks`, name: getClassTeachers(className).map((t) => t.teacherName || t.name).filter(Boolean).join(", "), text: "" },
     ...(signatories.length ? signatories.slice(0, 2).map((x) => ({ title: x.title || "Approved by", name: [x.name, x.title].filter(Boolean).join(", "), text: "" })) : [{ title: "Approved by", name: "", text: "" }]),
   ];
+  const screenSigners = (signatories.length ? signatories.slice(0, 2) : [signatory].filter(Boolean))
+    .map((x) => ({ title: x.title || "Approved by", name: x.name, signatureSrc: resolveFileUrl(x.signatureUrl), stampSrc: resolveFileUrl(x.stampUrl) || resolveFileUrl(school?.stampUrl) }));
   const cardFor = (r, kind) => {
     const sameClass = reports.filter((x) => x.student?.studentClass === r.student?.studentClass);
     return {
@@ -536,7 +552,7 @@ export default function Reports() {
       positions: { classPosition: rankIn(sameClass, r.avg), classRankedCount: sameClass.length, overallPosition: rankIn(reports, r.avg), overallRankedCount: reports.length },
       showPositions: !!profile.showPositions,
       scale: legend || "",
-      remarks: signLines(),
+      remarks: signLines(r.student?.studentClass),
     };
   };
 
@@ -1026,13 +1042,14 @@ export default function Reports() {
                 return meritStampSrc ? (
                   <img src={meritStampSrc} alt="Official stamp" className="rp-stamp-img" />
                 ) : (
-                  <div className="rp-stamp">Official<br />college<br />stamp</div>
+                  <div style={{ display: "flex", justifyContent: "center", marginTop: 20 }}><Seal size={110} name={school?.schoolName || ""} initials={initialsOf(school?.schoolName || "D")} logoSrc={school?.logoUrl ? resolveFileUrl(school.logoUrl) : null} id="rp-merit" /></div>
                 );
               })()}
 
               <p className="rp-security" style={{ marginTop: 24 }}>
                 This document is system-generated and valid only when verified by the {school?.shortName || school?.schoolName || "school"} Examination Office.
               </p>
+              <div className="rp-beads-b"><BeadStrip height={10} id="rp-merit-b" /></div>
             </div>
           )}
         </Panel>
@@ -1062,8 +1079,8 @@ export default function Reports() {
           {!selected ? <Panel>{noAssessment}</Panel> : loadingMarks ? <Panel><p className="dc-muted" style={{ margin: 0 }}>Loading marks…</p></Panel> : !hasData ? <Panel>{noMarks}</Panel> : filteredReports.length === 0 ? (
             <Panel><EmptyState Icon={UserRound} title="No students in this class" hint="Choose another class or all classes." /></Panel>
           ) : (
-            <div className="rp-cards">
-              {filteredReports.map((r, index) => (
+            <div className="rp-cards" ref={cardsRef}>
+              {filteredReports.slice(0, shownCards).map((r, index) => (
                 <div key={r.studentId}>
                   <div className="rp-card-bar">
                     <span className="rp-card-bar-title">
@@ -1075,151 +1092,27 @@ export default function Reports() {
                     </Button>
                   </div>
 
-                  <div className="rp-sheet" data-no-export ref={(el) => (reportRefs.current[r.studentId] = el)}>
-                    <LetterHead
-                      school={school}
-                      docName={assessmentName || "Internal Formative Assessment Report (IFA)"}
-                      meta={[["Date", today], ["Class", r.student?.studentClass || "N/A"], ["Admission", r.student?.admissionNo || r.student?.id || "N/A"]]}
-                    />
-
-                    <div className="rp-profile">
-                      {resolveFileUrl(r.student?.photoUrl) && (
-                        <img
-                          className="rp-photo"
-                          src={resolveFileUrl(r.student?.photoUrl)}
-                          alt={r.student?.name ? `${r.student.name} — photo` : "Student photo"}
-                          crossOrigin="anonymous"
-                          onError={(e) => { e.currentTarget.style.display = "none"; }}
-                        />
-                      )}
-                      <div className="rp-facts">
-                        {[
-                          [`${profile.terms.learner} name`, r.student?.name],
-                          ["Admission number", r.student?.admissionNo || r.student?.id],
-                          ["Class", r.student?.studentClass],
-                        ].map(([label, value]) => (
-                          <div className="rp-fact" key={label}>
-                            <div className="rp-fact-label">{label}</div>
-                            <div className="rp-fact-value">{value || "N/A"}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="rp-summary">
-                      <div className="rp-sum">
-                        <div className="rp-sum-label">Total marks</div>
-                        <div className="rp-sum-value">{Math.floor(Number(r.total) + 1e-9)}/{r.possible}</div>
-                      </div>
-                      <div className="rp-sum">
-                        <div className="rp-sum-label">Mean score</div>
-                        <div className="rp-sum-value">{fmt2(r.avg)}%</div>
-                      </div>
-                      <div className="rp-sum">
-                        <div className="rp-sum-label">Result</div>
-                        <div className="rp-sum-value">{r.result}</div>
-                      </div>
-                      {profile.showPositions ? (
-                        <div className="rp-sum">
-                          <div className="rp-sum-label">Class position</div>
-                          <div className="rp-sum-value">{index + 1}</div>
-                        </div>
-                      ) : (
-                        <div className="rp-sum">
-                          <div className="rp-sum-label">{profile.isCbet ? "Mean rating" : hasPoints ? "Mean level" : "Mean grade"}</div>
-                          <div className="rp-sum-value">{(profile.isCbet ? r.grade?.label : r.grade?.grade || r.grade?.label) || "—"}</div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="rp-table-title">
-                      <h3>{legacy ? "Subject performance" : `${profile.terms.subject} performance`}</h3>
-                      <span>Official examination record</span>
-                    </div>
-                    <table className="rp-doc-table">
-                      <thead>
-                        <tr>
-                          <th>{legacy ? "Subject" : cols.subject}</th>
-                          <th className="rp-c">Score</th>
-                          <th className="rp-c">{legacy ? "Points" : cols.c3}</th>
-                          <th>{legacy ? "Result" : cols.c4}</th>
-                          <th>{legacy ? "Remark" : cols.c5}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {r.subjects.map((s, i) => (
-                          <tr key={i}>
-                            <td>
-                              {s.subject}
-                              {s.optional && <span className="rp-optional">Optional</span>}
-                            </td>
-                            <td className="rp-c" style={{ fontWeight: 600 }}>{s.display ?? (s.optional && !s.marked ? "—" : `${s.score}%`)}</td>
-                            {legacy || !s.points ? (
-                              <>
-                                <td className="rp-c">{s.points}</td>
-                                <td>{s.result}</td>
-                                <td>{s.remark}</td>
-                              </>
-                            ) : (
-                              <>
-                                <td className="rp-c">{cellsFor(s.score).c3}</td>
-                                <td>{cellsFor(s.score).c4}</td>
-                                <td>{cellsFor(s.score).c5}</td>
-                              </>
-                            )}
-                          </tr>
-                        ))}
-                        <tr className="rp-total">
-                          <td>Total marks</td>
-                          <td className="rp-c">{Math.floor(Number(r.total) + 1e-9)}/{r.possible}</td>
-                          <td />
-                          <td />
-                          <td />
-                        </tr>
-                        <tr className="rp-total">
-                          <td>Overall average</td>
-                          <td className="rp-c">{fmt2(r.avg)}%</td>
-                          <td className="rp-c">{legacy || profile.isCbet ? r.grade?.label : (r.grade?.grade || r.grade?.label)}</td>
-                          <td>{r.result}</td>
-                          <td />
-                        </tr>
-                      </tbody>
-                    </table>
-                    {view === "exam" && r.subjects.some((x) => ["absent", "pending", "spare"].includes(x.status)) && (
-                      <p className="rp-note">
-                        Combined result of every released paper in this examination. AB: registered but did not sit (counts as 0). Pending: marks not released yet (not counted). A dash on a split subject means the other paper was the one sat.
-                      </p>
-                    )}
-                    {legend && (
-                      <p className="rp-note">Key: {legend}{profile.showPositions ? "" : ` ${profile.terms.learners} are not ranked.`}</p>
-                    )}
-                    {r.subjects.some((x) => x.optional) && (
-                      <p className="rp-note">
-                        Optional subjects count toward the total, average, grade and position only for students who took them; a dash (—) means the student did not take that subject.
-                      </p>
-                    )}
-
-                    {/* Official authorisation: identical to the Report Form
-                        (components/OfficialAuthorisation.jsx). */}
-                    <div className="rp-auth">
-                      <OfficialAuthorisation
-                        primary={reportTheme?.primary}
-                        classTeachers={getClassTeachers(r.student?.studentClass)}
-                        signatories={signatories}
-                        dean={dean}
-                        principal={principal}
-                        signatory={signatory}
-                        schoolStampUrl={school?.stampUrl}
+                  {/* Update 21: the Savannah report form — the same card the PDF is drawn from (cardFor). */}
+                  <div className="rp-sv" data-no-export ref={(el) => (reportRefs.current[r.studentId] = el)}>
+                    <ScaledA4 scale={cardScale}>
+                      <SavannahCard
+                        id={`rc${r.studentId}`}
+                        card={cardFor(r, "REPORTS")}
+                        school={school || {}}
+                        logoSrc={resolveFileUrl(school?.logoUrl)}
+                        photoSrc={resolveFileUrl(r.student?.photoUrl)}
+                        signers={screenSigners}
                       />
-                    </div>
-
-                    <p className="rp-security">
-                      This transcript is an official academic document generated by the {school?.shortName || school?.schoolName || "school"} Examination
-                      Management System. Any alteration renders this document invalid.
-                    </p>
+                    </ScaledA4>
                   </div>
                 </div>
               ))}
+              {filteredReports.length > shownCards && (
+                <div style={{ display: "flex", justifyContent: "center", gap: 10, alignItems: "center" }}>
+                  <span className="dc-muted" style={{ fontSize: 13 }}>Showing {shownCards} of {filteredReports.length}</span>
+                  <Button onClick={() => setShownCards((n) => n + 12)}>Show 12 more</Button>
+                </div>
+              )}
             </div>
           )}
         </>

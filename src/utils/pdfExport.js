@@ -26,13 +26,13 @@ import { renderDocument, tablesToSpec } from "./serverPdf";
      sections: [{ heading?, note?, head: string[], body: (string|number|{content})[][] }]
 ========================================================================= */
 
-const BRAND = [139, 30, 45];     // --primary, letterhead rule only
+const BRAND = [31, 77, 58];      // Savannah green (update 21; was maroon), letterhead rule only
 const INK = [17, 24, 39];        // titles, table text
 const BODY = [31, 41, 55];
 const MUTED = [107, 114, 128];   // labels, notes, footer
 const RULE = [209, 213, 219];    // table + footer rules
-const HEAD_FILL = [243, 244, 246];
-const ZEBRA = [249, 250, 251];
+const HEAD_FILL = [241, 231, 211]; // Savannah sand
+const ZEBRA = [251, 246, 236];    // Savannah cream
 
 const MARGIN = 40;
 const FOOTER_H = 30;
