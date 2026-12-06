@@ -9,15 +9,14 @@
      5. Class × subject means
      6. Predictions — next result per student and subject, from earlier results
      7. Notes — written automatically, plus the teacher's own remarks (saved)
-   "Download PDF" prints the same report on A4 with the school letterhead.
+   "Download PDF" asks the server for a registered A4 analysis in the house style (update 18).
 ========================================================================= */
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LineChart, Line, Cell, Legend,
 } from "recharts";
 import { BarChart3, TrendingUp, Users, Layers, NotebookPen, Download, FileSpreadsheet, Sparkles, Info } from "lucide-react";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
+import { renderDocumentStrict as renderDocument } from "../../utils/serverPdf";
 import API from "../../api";
 import { Panel, Button, Badge, MetricStrip, EmptyState } from "../dashboard/DashboardKit";
 import { downloadCsv } from "../../utils/tableExport";
@@ -71,7 +70,7 @@ async function loadHistory({ view, currentId, assessments, exams, subjectsById }
 }
 
 export default function ExamAnalysis({
-  rows, view, currentId, title, passMark, gradingSystem, assessments, exams, subjects, school, LetterHead, notify,
+  rows, view, currentId, title, passMark, gradingSystem, assessments, exams, subjects, notify,
 }) {
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -81,7 +80,6 @@ export default function ExamAnalysis({
   const [saving, setSaving] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [predFilter, setPredFilter] = useState("all");
-  const printRef = useRef(null);
   const scope = currentId ? `${view === "exam" ? "exam" : "assessment"}:${currentId}` : "";
 
   const subjectsById = useMemo(() => new Map((subjects || []).map((s) => [String(s.id), s.name])), [subjects]);
@@ -177,22 +175,55 @@ export default function ExamAnalysis({
     } catch { notify?.("The CSV could not be generated.", "error"); }
   };
 
+  /* Update 18: the PDF is drawn by the server in the Savannah house style and registered (AN-),
+     instead of a screenshot of the hidden sheets. */
   const printPdf = async () => {
-    const el = printRef.current;
-    if (!el) return;
+    if (!rows.length) return;
     setPrinting(true);
+    const hasHistory = history.length > 0;
     try {
-      const pdf = new jsPDF("p", "mm", "a4");
-      const pages = [...el.querySelectorAll("[data-sheet]")];
-      for (let i = 0; i < pages.length; i += 1) {
-        const canvas = await html2canvas(pages[i], { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
-        const h = (canvas.height * 210) / canvas.width;
-        if (i > 0) pdf.addPage();
-        pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, 210, Math.min(h, 297));
-      }
-      pdf.save(`${String(title || "exam").replace(/[^\w-]+/g, "_")}_ANALYSIS.pdf`);
-    } catch {
-      notify?.("The PDF could not be generated.", "error");
+      const pct = (v) => (v == null || v === "" ? "—" : `${v}%`);
+      const atRisk = hasHistory ? a.preds.filter((p) => p.atRisk).sort((x, y) => x.predicted - y.predicted).slice(0, 60) : [];
+      const sections = [
+        { heading: "At a glance", stats: [
+          { label: "Students", value: String(rows.length) },
+          { label: "Mean", value: pct(a.mean), sub: `Median ${pct(a.median)}` },
+          { label: "Pass rate", value: `${Math.round((a.passed / rows.length) * 100)}%`, sub: `${a.passed} of ${rows.length}` },
+          { label: "Pass mark", value: `${passMark}%` },
+          { label: "Subjects", value: String(a.subj.length), sub: a.subj[0] ? `Best: ${a.subj[0].subject}` : undefined },
+        ], statsPerRow: 5 },
+        { heading: "Grade distribution", aside: "Learners per grade", bars: { items: a.grades.map((g) => ({ label: String(g.grade), value: g.count, sub: `${g.pct}%` })), unit: "" } },
+        { heading: "Subject means", aside: `Pass mark ${passMark}%`, bars: { items: a.subj.map((x) => ({ label: x.subject, value: x.mean, sub: `${x.passRate}% pass` })), max: 100, mark: passMark } },
+        { heading: "Subject performance", columns: [
+          { key: "subject", header: "Subject" }, { key: "sat", header: "Students", align: "right" }, { key: "mean", header: "Mean %", align: "right" },
+          { key: "pass", header: "Pass rate %", align: "right" }, { key: "hi", header: "Highest", align: "right" }, { key: "lo", header: "Lowest", align: "right" },
+          { key: "top", header: "Top student" }, ...(hasHistory ? [{ key: "pred", header: "Predicted %", align: "right" }, { key: "trend", header: "Trend" }] : []),
+        ], rows: a.subj.map((x) => {
+          const p = a.subjPreds.find((y) => y.subject === x.subject) || {};
+          return { subject: x.subject, sat: x.sat, mean: x.mean, pass: x.passRate, hi: Math.floor(x.highest), lo: Math.floor(x.lowest), top: x.topStudent || "", pred: p.results > 1 ? p.predicted : "", trend: p.trend || "" };
+        }) },
+      ];
+      if (a.cls.length) sections.push({ heading: "Classes", columns: [
+        { key: "name", header: "Class" }, { key: "count", header: "Students", align: "right" }, { key: "mean", header: "Mean %", align: "right" },
+        { key: "pass", header: "Pass rate %", align: "right" }, { key: "hi", header: "Highest", align: "right" },
+      ], rows: a.cls.map((c) => ({ name: c.name, count: c.count, mean: c.mean, pass: c.passRate, hi: Math.floor(c.highest) })) });
+      if (a.autoNotes.length) sections.push({ heading: "Notes", text: a.autoNotes.map((n, i) => `${i + 1}. ${n}`).join("\n") });
+      if (notes.trim()) sections.push({ heading: "Remarks", text: notes.trim() });
+      if (hasHistory) sections.push(atRisk.length ? { heading: "Learners predicted below the pass mark", aside: `Up to ${HISTORY_LIMIT + 1} results each`, columns: [
+        { key: "name", header: "Learner" }, { key: "cls", header: "Class" }, { key: "prev", header: "Previous %", align: "right" },
+        { key: "cur", header: "Current %", align: "right" }, { key: "pred", header: "Predicted %", align: "right" }, { key: "trend", header: "Trend" },
+      ], rows: atRisk.map((p) => ({ name: p.name, cls: p.studentClass || "", prev: p.previous ?? "", cur: p.current, pred: p.predicted, trend: p.trend || "" })) }
+        : { heading: "Learners predicted below the pass mark", text: "None." });
+      if (hasHistory) sections.push({ text: `Predictions use a straight-line trend through up to ${HISTORY_LIMIT + 1} results per learner. They guide support and are not marks. Percentages are rounded down, as on report cards.` });
+      sections.push({ signatures: ["Director of studies", "Principal"] });
+      await renderDocument({
+        type: "analysis", title: "Examination analysis", examinationName: title, landscape: false,
+        subtitle: `${rows.length} learner(s) · pass mark ${passMark}%`,
+        lines: [["Examination", title], ["Learners", String(rows.length)], ["Mean", pct(a.mean)]],
+        sections, filename: `${String(title || "exam").replace(/[^\w-]+/g, "_")}_ANALYSIS`,
+      });
+    } catch (e) {
+      notify?.(e?.message || "The PDF could not be generated.", "error");
     } finally { setPrinting(false); }
   };
 
@@ -394,62 +425,6 @@ export default function ExamAnalysis({
         </div>
       </Panel>
 
-      {/* ===== Printable A4 report (off-screen; captured by Download PDF) ===== */}
-      <div className="xa-print-host" aria-hidden="true">
-        <div ref={printRef} data-no-export>
-          <section data-sheet className="xa-sheet">
-            {LetterHead && <LetterHead school={school} docName="EXAMINATION ANALYSIS" meta={[["Examination", title], ["Date", new Date().toLocaleDateString()]]} />}
-            <div className="xa-p-metrics">
-              {[["Students", rows.length], ["Mean", `${a.mean}%`], ["Median", `${a.median}%`], ["Pass rate", `${Math.round((a.passed / rows.length) * 100)}%`], ["Pass mark", `${passMark}%`]].map(([k, v]) => (
-                <div key={k}><span>{k}</span><b>{v}</b></div>
-              ))}
-            </div>
-            <h3 className="xa-p-h">Grade distribution</h3>
-            <div className="xa-p-bars">
-              {a.grades.map((g) => (
-                <div key={g.grade} className="xa-p-bar"><span>{g.grade}</span><i><em style={{ width: `${g.pct}%` }} /></i><b>{g.count} ({g.pct}%)</b></div>
-              ))}
-            </div>
-            <h3 className="xa-p-h">Subject performance</h3>
-            <table className="xa-p-table">
-              <thead><tr><th>Subject</th><th>Students</th><th>Mean</th><th>Pass rate</th><th>Highest</th><th>Lowest</th>{hasHistory && <th>Predicted</th>}</tr></thead>
-              <tbody>{a.subj.map((s) => {
-                const p = a.subjPreds.find((x) => x.subject === s.subject) || {};
-                return <tr key={s.subject}><td>{s.subject}</td><td>{s.sat}</td><td>{s.mean}%</td><td>{s.passRate}%</td><td>{Math.floor(s.highest)}</td><td>{Math.floor(s.lowest)}</td>{hasHistory && <td>{p.results > 1 ? `${p.predicted}%` : "—"}</td>}</tr>;
-              })}</tbody>
-            </table>
-            {a.cls.length > 0 && (
-              <>
-                <h3 className="xa-p-h">Classes</h3>
-                <table className="xa-p-table">
-                  <thead><tr><th>Class</th><th>Students</th><th>Mean</th><th>Pass rate</th><th>Highest</th></tr></thead>
-                  <tbody>{a.cls.map((c) => <tr key={c.name}><td>{c.name}</td><td>{c.count}</td><td>{c.mean}%</td><td>{c.passRate}%</td><td>{Math.floor(c.highest)}</td></tr>)}</tbody>
-                </table>
-              </>
-            )}
-          </section>
-          <section data-sheet className="xa-sheet">
-            <h3 className="xa-p-h" style={{ marginTop: 0 }}>Notes</h3>
-            <ol className="xa-p-notes">{a.autoNotes.map((n) => <li key={n}>{n}</li>)}</ol>
-            {notes.trim() && (<><h3 className="xa-p-h">Remarks</h3><p className="xa-p-remarks">{notes}</p></>)}
-            {hasHistory && (
-              <>
-                <h3 className="xa-p-h">Students predicted below the pass mark</h3>
-                {a.preds.filter((p) => p.atRisk).length === 0 ? <p className="xa-p-remarks">None.</p> : (
-                  <table className="xa-p-table">
-                    <thead><tr><th>Student</th><th>Class</th><th>Previous</th><th>Current</th><th>Predicted</th><th>Trend</th></tr></thead>
-                    <tbody>{a.preds.filter((p) => p.atRisk).sort((x, y) => x.predicted - y.predicted).slice(0, 30).map((p) => (
-                      <tr key={p.studentId}><td>{p.name}</td><td>{p.studentClass}</td><td>{p.previous == null ? "—" : `${p.previous}%`}</td><td>{p.current}%</td><td>{p.predicted}%</td><td>{p.trend}</td></tr>
-                    ))}</tbody>
-                  </table>
-                )}
-                <p className="xa-p-foot">Predictions use a straight-line trend through up to {HISTORY_LIMIT + 1} results per student. They guide support and are not marks.</p>
-              </>
-            )}
-            <p className="xa-p-foot">Generated {new Date().toLocaleString()} · percentages rounded down as on report cards.</p>
-          </section>
-        </div>
-      </div>
     </div>
   );
 }
@@ -481,22 +456,4 @@ const XA_CSS = `
 .xa-notes{margin:0 0 16px;padding-left:20px;display:grid;gap:8px;line-height:1.55;font-size:14px}
 .xa-textarea{width:100%;resize:vertical;min-height:110px;font:inherit;margin-top:6px}
 .xa-notes-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:13px}
-.xa-print-host{position:absolute;left:-10000px;top:0;width:210mm;pointer-events:none}
-.xa-sheet{width:210mm;min-height:297mm;padding:12mm;box-sizing:border-box;background:#fff;color:#111;font-family:Inter,system-ui,sans-serif;font-size:10.5pt}
-.xa-p-metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0 4px}
-.xa-p-metrics div{border:1px solid #d6d6d6;border-radius:6px;padding:6px 8px}
-.xa-p-metrics span{display:block;font-size:8pt;color:#555;text-transform:uppercase;letter-spacing:.04em}
-.xa-p-metrics b{font-size:13pt}
-.xa-p-h{font-size:10.5pt;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.05em;color:#8B1E2D}
-.xa-p-bars{display:grid;gap:4px}
-.xa-p-bar{display:grid;grid-template-columns:40px 1fr 90px;align-items:center;gap:8px;font-size:9.5pt}
-.xa-p-bar i{display:block;height:9px;background:#f0f0f0;border-radius:5px;overflow:hidden}
-.xa-p-bar em{display:block;height:100%;background:#8B1E2D}
-.xa-p-bar b{font-weight:500;text-align:right}
-.xa-p-table{width:100%;border-collapse:collapse;font-size:9.5pt}
-.xa-p-table th,.xa-p-table td{border-bottom:1px solid #e2e2e2;padding:4px 6px;text-align:left}
-.xa-p-table th{background:#f6f6f6;font-weight:600}
-.xa-p-notes{margin:0;padding-left:18px;display:grid;gap:5px;line-height:1.5}
-.xa-p-remarks{white-space:pre-wrap;line-height:1.5;margin:0}
-.xa-p-foot{font-size:8.5pt;color:#666;margin-top:12px}
 `;

@@ -233,11 +233,14 @@ export function masterModel(project, placements, rowsKind = "class", colourBy = 
 }
 
 /* ======================================================================== drawing */
-const INK = [17, 24, 39];
-const MUTED = [107, 114, 128];
-const FAINT = [156, 163, 175];
-const LINE = [229, 231, 235];
-const SOFT = [243, 244, 246];
+// Update 19: the Savannah house tones (same as every server document). Subject colours unchanged.
+const INK = [28, 25, 23];      // #1C1917
+const MUTED = [87, 83, 78];    // #57534E
+const FAINT = [168, 162, 158]; // #A8A29E
+const LINE = [231, 220, 198];  // #E7DCC6
+const SOFT = [241, 231, 211];  // #F1E7D3 sand
+const GREEN = [31, 77, 58];    // #1F4D3A
+const OCHRE = [217, 162, 58];  // #D9A23A
 const M = 28; // page margin (pt)
 
 const stampNow = () => new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -268,7 +271,7 @@ function drawHeader(doc, school, { title, subtitle, meta, versionName }) {
     try { doc.addImage(school.logoDataUrl, /^data:image\/jpe?g/i.test(school.logoDataUrl) ? "JPEG" : "PNG", M, 24, 30, 30, "school-logo", "FAST"); x = M + 38; } catch { /* skip a logo jsPDF cannot read */ }
   }
   const second = versionName ? `${versionName} timetable` : "Timetable";
-  doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(...INK);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(...GREEN);
   doc.text(clip(doc, school.name || second, 210), x, 36);
   if (school.name) {
     doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...MUTED);
@@ -284,8 +287,10 @@ function drawHeader(doc, school, { title, subtitle, meta, versionName }) {
   doc.setFontSize(8);
   meta.forEach((line, i) => { doc.setTextColor(...(i === 0 ? INK : MUTED)); doc.text(clip(doc, line, 200), W - M, 30 + i * 11, { align: "right" }); });
 
-  doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(M, 64, W - M, 64);
-  return 74;
+  // house rules: green, then a thin ochre line under it
+  doc.setDrawColor(...GREEN); doc.setLineWidth(1.6); doc.line(M, 63, W - M, 63);
+  doc.setDrawColor(...OCHRE); doc.setLineWidth(0.6); doc.line(M, 66, W - M, 66);
+  return 76;
 }
 
 function drawFooters(doc) {
@@ -294,7 +299,8 @@ function drawFooters(doc) {
   const stamp = pdfText(`Generated ${stampNow()} with Doravo Core`);
   for (let i = 1; i <= n; i++) {
     doc.setPage(i);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...FAINT);
+    doc.setDrawColor(...LINE); doc.setLineWidth(0.5); doc.line(M, H - 26, W - M, H - 26);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...MUTED);
     doc.text(stamp, M, H - 16);
     doc.text(`Page ${i} of ${n}`, W - M, H - 16, { align: "right" });
   }

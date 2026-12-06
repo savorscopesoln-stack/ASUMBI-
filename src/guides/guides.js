@@ -204,8 +204,10 @@ const FIRST_GUIDES = [
       { to: { tab: "Report cards" }, act: "click", safe: true, title: "Report cards", body: "Open the Report cards tab." },
       { to: { css: ".dc-main select" }, act: "choose", title: "Which results", body: "Choose the assessment or main examination." },
       { to: { field: "Class" }, act: "choose", title: "Class", body: "Choose a class, or leave it to print every class." },
+      { to: [{ button: "Result slips" }], act: "look", title: "Result slips",
+        body: "Result slips print two learners on each A4 sheet: marks, mean, a short remark and the seal. Good for a quick hand-out." },
       { to: [{ button: ["Print class", "Print all classes"] }], act: "click", final: true, title: "Print",
-        body: "Print or save as PDF. Each card uses your letterhead, report theme and class-teacher signatures from School settings." },
+        body: "Saves one PDF with a full report card for every learner. Each card has the school seal, a QR code and its own verification code, so anyone can check it is genuine." },
     ] },
 
   { id: "merit-analysis", portal: "admin", cat: "Exams & results", icon: "BarChart3", route: "/reports",
@@ -454,7 +456,9 @@ const FIRST_GUIDES = [
     steps: [
       { go: "/student/report" },
       { to: [{ heading: "Report card" }], act: "look", title: "Your report card", body: "Your latest report card. If it is paused, the page says why (for example a fee balance)." },
-      { to: [{ button: ["Download PDF", "Download", "Print"] }, { button: "Refresh" }], act: "look", title: "Download", body: "Download or print it." },
+      { to: [{ button: ["Download PDF", "Download", "Print"] }, { button: "Refresh" }], act: "look", title: "Download", body: "Download the official PDF. The school prints it with its seal, a QR code and a verification code." },
+      { to: [{ css: ".srx-security" }, { heading: "Report card" }], act: "look", title: "Check it is genuine",
+        body: "After you download, the document number and verification code show here. Anyone can scan the QR code, or open Verify a document on the school portal and type the code, to confirm the report card is real." },
     ] },
 
   { id: "student-exam", portal: "student", cat: "Exams", icon: "MonitorCheck", route: "/student/e-assessments",
@@ -480,6 +484,8 @@ const FIRST_GUIDES = [
       { to: [{ heading: "Other ways to pay" }], act: "look", title: "Other ways", body: "Bank paybills and accounts your school accepts." },
       { to: [{ heading: "Statement" }], act: "look", title: "Statement", body: "Every charge and payment. Payments show here by themselves once the bank or M-Pesa confirms them." },
       { to: { tab: "Fee items" }, act: "click", safe: true, title: "Fee items", body: "What you are charged for, item by item." },
+      { to: [{ button: "Statement (PDF)" }], act: "look", title: "Fee statement",
+        body: "Download your official fee statement: every charge and payment with the running balance, and the balance in words. It has a verification code your parent or sponsor can check." },
     ] },
 
   { id: "student-leave", portal: "student", cat: "Boarding", icon: "DoorOpen", route: "/student/leave",
@@ -499,7 +505,7 @@ const FIRST_GUIDES = [
     steps: [
       { go: "/student/meals" },
       { to: [{ heading: "Today's meal codes" }], act: "look", title: "Meal codes", body: "Show today's code at the kitchen for each meal." },
-      { to: { button: "Print or save as PDF" }, act: "look", title: "Print", body: "Print the card or save it as a PDF." },
+      { to: { button: "Download card (PDF)" }, act: "look", title: "Download", body: "Download your meal card as an official PDF with the school seal and a QR code the kitchen can scan. Today's meal codes are not printed: they change every day." },
     ] },
 
   { id: "student-vote", portal: "student", cat: "Voting", icon: "Vote", route: "/student/council",

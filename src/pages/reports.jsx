@@ -2,13 +2,12 @@ import { round2, fmt2 } from "../utils/format";
 import { sortSubjectsByCode } from "../utils/subjectOrder";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import API, { resolveFileUrl } from "../api";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
+import { downloadServerPdf, renderDocument } from "../utils/serverPdf";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import useGradingSystem from "../hooks/useGradingSystem";
 import useReportTheme from "../hooks/useReportTheme";
 import OfficialAuthorisation from "../components/OfficialAuthorisation";
-import { getGradeForScore, getOverallResultForScore, getOverallResult, getRemarkForScore, getPassMark, getTotalMarksPossible, scaleHasPoints } from "../utils/grading";
+import { getGradeForScore, getOverallResultForScore, getOverallResult, getRemarkForScore, getPassMark, getTotalMarksPossible, scaleHasPoints, maxPointsPerSubject } from "../utils/grading";
 import useInstitutionProfile from "../hooks/useInstitutionProfile";
 import { reportColumns, reportCells, scaleLegend } from "../utils/institutionProfile";
 import { downloadCsv } from "../utils/tableExport";
@@ -44,14 +43,6 @@ const TABS = [
 ];
 
 const scoreTone = (avg) => (avg >= 75 ? "success" : avg >= 60 ? "info" : avg >= 40 ? "warning" : "danger");
-
-const resultTone = (result = "") => {
-  const r = String(result).toUpperCase();
-  if (r.includes("DISTINCTION")) return "success";
-  if (r.includes("CREDIT")) return "info";
-  if (r.includes("PASS")) return "warning";
-  return "danger";
-};
 
 /* ================= PRINTABLE SHEETS (neutral, A4) ================= */
 const RP_CSS = `
@@ -162,38 +153,6 @@ const LetterHead = ({ school, docName, meta = [] }) => (
     )}
   </div>
 );
-
-/* ================= PDF CAPTURE =================
-   Renders one element at A4 width and adds it to the PDF, keeping its
-   aspect ratio and continuing onto extra pages when it is taller than A4. */
-const addElementToPdf = async (pdf, el, isFirst) => {
-  const originalStyle = el.style.cssText;
-  el.style.width = "210mm";
-  el.style.minHeight = "297mm";
-  el.style.padding = "12mm";
-  el.style.border = "0";
-  el.style.borderRadius = "0";
-  el.style.boxSizing = "border-box";
-  el.style.background = "#ffffff";
-  let canvas;
-  try {
-    canvas = await html2canvas(el, { scale: 2.5, useCORS: true, backgroundColor: "#ffffff" });
-  } finally {
-    el.style.cssText = originalStyle;
-  }
-  const img = canvas.toDataURL("image/png");
-  const pageW = 210;
-  const pageH = 297;
-  const imgH = (canvas.height * pageW) / canvas.width;
-  let offset = 0;
-  let first = isFirst;
-  while (offset < imgH - 0.5) {
-    if (!first) pdf.addPage();
-    pdf.addImage(img, "PNG", 0, -offset, pageW, imgH);
-    offset += pageH;
-    first = false;
-  }
-};
 
 export default function Reports() {
   const { settings: school, getOfficial, signatory, signatories, getClassTeachers } = useSchoolSettings();
@@ -545,48 +504,64 @@ export default function Reports() {
   const today = new Date().toLocaleDateString();
 
   /* ================= EXPORTS ================= */
-  const printPDF = async (ref, name) => {
-    const element = ref.current;
-    if (!element) return;
-    const pdf = new jsPDF("p", "mm", "a4");
-    await addElementToPdf(pdf, element, true);
-    pdf.save(name);
+  /* Official documents are drawn by the server in the Savannah house style, each with the seal,
+     the security features and its own registered verification code (update 17). */
+  const examYear = String(school?.academicYear || school?.currentYear || new Date().getFullYear());
+  const rankIn = (list, avg) => 1 + list.filter((x) => x.avg > avg).length;
+  const signLines = () => [
+    { title: `${profile.terms.classTeacher || "Class teacher"}'s remarks`, name: "", text: "" },
+    ...(signatories.length ? signatories.slice(0, 2).map((x) => ({ title: x.title || "Approved by", name: [x.name, x.title].filter(Boolean).join(", "), text: "" })) : [{ title: "Approved by", name: "", text: "" }]),
+  ];
+  const cardFor = (r, kind) => {
+    const sameClass = reports.filter((x) => x.student?.studentClass === r.student?.studentClass);
+    return {
+      title: kind === "TRANSCRIPTS" ? "Transcript" : "Report Form",
+      learner: { name: r.student?.name || "", admissionNo: String(r.student?.admissionNo || r.student?.id || ""), className: r.student?.studentClass || "" },
+      exam: { name: assessmentName, year: examYear },
+      labels: { subject: legacy ? "Subject" : profile.terms.subject, grade: cols.c3, points: profile.pointsHeader || "Points", remark: cols.c5 },
+      maxPoints: hasPoints ? maxPointsPerSubject(gradingSystem) : 0,
+      subjects: r.subjects.filter((x) => x.status !== "spare").map((x) => {
+        const has = view === "exam" ? ["sat", "sat_not_counted"].includes(x.status) : x.marked;
+        const g = has ? getGradeForScore(x.score, gradingSystem) : null;
+        return {
+          name: x.subject, score: has ? Number(x.score) : null,
+          note: has ? "" : view === "exam" ? (x.display === "—" ? "—" : x.display) : (x.optional ? "—" : "AB"),
+          grade: has ? (legacy ? x.grade : cellsFor(x.score).c3) || "" : "",
+          points: has && hasPoints && g && g.points != null && g.points !== "" ? Number(g.points) : null,
+          remark: has ? (legacy ? x.remark : cellsFor(x.score).c5) || "" : x.remark || "",
+          optional: !!x.optional,
+        };
+      }),
+      summary: { mean: Math.floor(Number(r.avg) + 1e-9), grade: (profile.isCbet ? r.grade?.label : r.grade?.grade || r.grade?.label) || "", result: r.result || "", totalMarks: Number(r.total), maxMarks: r.possible || null },
+      positions: { classPosition: rankIn(sameClass, r.avg), classRankedCount: sameClass.length, overallPosition: rankIn(reports, r.avg), overallRankedCount: reports.length },
+      showPositions: !!profile.showPositions,
+      scale: legend || "",
+      remarks: signLines(),
+    };
   };
 
-  /* Wait for a tab switch to render the sheets that are about to be captured. */
-  const showTab = async (key) => {
-    if (tab !== key) {
-      setTab(key);
-      await new Promise((resolve) => setTimeout(resolve, 350));
-    }
-  };
-
-  const printAllReports = async (fileLabel = "REPORTS") => {
+  const printAllReports = async (fileLabel = "REPORTS", layout = "card") => {
     if (!filteredReports.length) {
       notify("There are no report cards to print for this selection.", "error");
       return;
     }
-    setBusy(fileLabel);
+    setBusy(layout === "slip" ? "SLIPS" : fileLabel);
     try {
-      await showTab("reports");
-      const pdf = new jsPDF("p", "mm", "a4");
-      let first = true;
-      for (const r of filteredReports) {
-        const el = reportRefs.current[r.studentId];
-        if (!el) continue;
-        await addElementToPdf(pdf, el, first);
-        first = false;
-      }
-      pdf.save(printClass === "ALL" ? `ALL_STUDENT_${fileLabel}.pdf` : `${printClass}_${fileLabel}.pdf`);
-      notify(`${filteredReports.length} ${fileLabel === "TRANSCRIPTS" ? "transcripts" : "report cards"} saved as PDF.`);
-    } catch {
-      notify("The PDF could not be generated.", "error");
+      const what = layout === "slip" ? "result slips" : fileLabel === "TRANSCRIPTS" ? "transcripts" : "report cards";
+      const out = await downloadServerPdf("/documents/report-cards", {
+        layout, kind: fileLabel === "TRANSCRIPTS" ? "transcript" : "report",
+        filename: `${printClass === "ALL" ? "All classes" : printClass} - ${what}`,
+        cards: filteredReports.map((r) => ({ studentId: Number(r.studentId) || null, card: cardFor(r, fileLabel) })),
+      }, `${printClass === "ALL" ? "ALL_STUDENT" : printClass}_${fileLabel}.pdf`);
+      if (out.ok) notify(`${filteredReports.length} ${what} saved as PDF, each with its own verification code.`);
+      else notify(out.message, "error");
     } finally {
       setBusy("");
     }
   };
 
   const printAllTranscripts = () => printAllReports("TRANSCRIPTS");
+  const printResultSlips = () => printAllReports("REPORTS", "slip");
 
   const printMeritList = async () => {
     if (!meritList.length) {
@@ -595,10 +570,34 @@ export default function Reports() {
     }
     setBusy("MERIT");
     try {
-      await showTab("merit");
-      await printPDF(meritRef, profile.showPositions ? "MERIT.pdf" : "RESULTS-LIST.pdf");
-    } catch {
-      notify("The PDF could not be generated.", "error");
+      const subjectNames = [...new Set(meritList.flatMap((r) => r.subjects.filter((x) => x.status !== "spare").map((x) => x.subject)))].slice(0, 16);
+      const short = (n) => String(n).split(/\s+/).map((w) => w.slice(0, 3)).join(" ").slice(0, 9);
+      const columns = [
+        ...(profile.showPositions ? [{ key: "pos", header: "Pos", align: "center" }] : []),
+        { key: "name", header: "Name" }, { key: "cls", header: "Class" },
+        ...subjectNames.map((n, i) => ({ key: `s${i}`, header: short(n), align: "center" })),
+        { key: "total", header: "Total", align: "center" }, { key: "avg", header: "Mean", align: "center" },
+        { key: "grade", header: cols.c3, align: "center" }, { key: "result", header: "Result" },
+      ];
+      const rows = meritList.map((r) => {
+        const o = { pos: r.position, name: r.student?.name || "", cls: r.student?.studentClass || "—", total: Math.floor(Number(r.total) + 1e-9), avg: fmt2(r.avg), grade: (profile.isCbet ? r.grade?.label : r.grade?.grade || r.grade?.label) || "—", result: r.result || "" };
+        subjectNames.forEach((n, i) => { const x = r.subjects.find((y) => y.subject === n); o[`s${i}`] = !x ? "—" : view === "exam" ? (["sat", "sat_not_counted"].includes(x.status) ? Math.floor(x.score) : x.display) : x.marked ? Math.floor(x.score) : (x.optional ? "—" : "AB"); });
+        return o;
+      });
+      const out = await renderDocument({
+        type: "list", title: meritTitle, examinationName: assessmentName, academicYear: examYear,
+        subtitle: `${meritList.length} ${profile.terms.learners.toLowerCase()}${profile.showPositions ? ", ranked by average (ties share a position)" : ", alphabetical"}`,
+        landscape: true,
+        ref: `merit:${view}:${view === "exam" ? examId : assessmentId}`,
+        lines: [["Candidates", String(meritList.length)], ["Mean", `${fmt2(analytics.avg)}%`], ["Pass rate", `${analytics.passRate}%`]],
+        sections: [
+          { stats: [{ label: profile.terms.learners, value: String(analytics.total) }, { label: "Mean", value: `${fmt2(analytics.avg)}%` }, { label: "Highest", value: `${fmt2(analytics.highest)}%` }, { label: "Lowest", value: `${fmt2(analytics.lowest)}%` }, { label: "Pass rate", value: `${analytics.passRate}%` }] },
+          ...(profile.showPositions ? [{ heading: "Top three", podium: meritList.slice(0, 3).map((r) => ({ name: r.student?.name || "", value: `${fmt2(r.avg)}%`, sub: r.student?.studentClass || "" })) }] : []),
+          { heading: meritTitle, columns, rows, signatures: ["Prepared by: Assessment Officer", ...(signatories.length ? signatories.slice(0, 2).map((x) => `Approved by: ${x.title || "Official"}`) : ["Approved by"])] },
+        ],
+        filename: profile.showPositions ? "MERIT" : "RESULTS-LIST",
+      });
+      if (!out.ok) notify(out.message, "error");
     } finally {
       setBusy("");
     }
@@ -607,9 +606,8 @@ export default function Reports() {
   const downloadTranscript = async (r) => {
     setBusy(`T-${r.studentId}`);
     try {
-      await printPDF({ current: reportRefs.current[r.studentId] }, `${r.student?.name || "student"}_TRANSCRIPT.pdf`);
-    } catch {
-      notify("The PDF could not be generated.", "error");
+      const out = await downloadServerPdf("/documents/report-cards", { kind: "transcript", filename: `${r.student?.name || "student"} - Transcript`, cards: [{ studentId: Number(r.studentId) || null, card: cardFor(r, "TRANSCRIPTS") }] }, `${r.student?.name || "student"}_TRANSCRIPT.pdf`);
+      if (!out.ok) notify(out.message, "error");
     } finally {
       setBusy("");
     }
@@ -867,8 +865,10 @@ export default function Reports() {
                   {classSelect}
                   <div className="rp-print-actions">
                     <Button Icon={Trophy} onClick={printMeritList} loading={busy === "MERIT"} disabled={!hasData || !!busy}>{meritTitle}</Button>
-                    <Button Icon={FileText} onClick={printAllTranscripts} loading={busy === "TRANSCRIPTS"} disabled={!hasData || !!busy}>Transcripts</Button>
+                    <Button Icon={FileText} onClick={printResultSlips} loading={busy === "SLIPS"} disabled={!hasData || !!busy}>Result slips</Button>
+              <Button Icon={FileText} onClick={printAllTranscripts} loading={busy === "TRANSCRIPTS"} disabled={!hasData || !!busy}>Transcripts</Button>
                     <Button Icon={UserRound} onClick={() => setTab("reports")} disabled={!hasData}>Report cards</Button>
+                    <Button Icon={FileText} onClick={printResultSlips} loading={busy === "SLIPS"} disabled={!hasData || !!busy}>Result slips</Button>
                     <Button Icon={Printer} variant="primary" onClick={() => printAllReports()} loading={busy === "REPORTS"} disabled={!hasData || !!busy}>Print class</Button>
                   </div>
                   <div className="dc-inline" data-tone="info">

@@ -426,10 +426,7 @@ export default function TimetableGenerator() {
         const dep = entityList(version.project, "department").find((x) => x.id === view.id);
         await downloadMasterPdf({ ...base, department: { id: view.id, name: dep ? dep.name : "Department" } });
       } else if (what === "view") await downloadTimetablePdf({ ...base, sheets: [{ kind: view.kind, id: view.id }] });
-      else if (what.startsWith("all-")) {
-        const kind = what.slice(4);
-        await downloadTimetablePdf({ ...base, sheets: entityList(version.project, kind).map((e) => ({ kind, id: e.id })) });
-      } else await downloadMasterPdf({ ...base, rows: what.slice(7) }); // "master-class" | "master-teacher" | "master-room"
+      else await downloadMasterPdf({ ...base, rows: what.slice(7) }); // "All:" buttons -> "master-class" | "master-teacher" | "master-room": contents page, then one page each
     } catch (e) { fail(e, "Could not create the PDF."); }
     setPrinting("");
   };
@@ -961,14 +958,10 @@ export default function TimetableGenerator() {
                 <Button size="sm" Icon={Download} loading={printing === "view"} disabled={!view.id || !!printing} aria-label="This timetable (PDF)" onClick={() => printPdf("view")}>{view.kind === "class" ? "This class" : view.kind === "teacher" ? "This teacher" : view.kind === "department" ? "This department" : "This room"}</Button>
                 <Button size="sm" Icon={Download} variant="ghost" disabled={!view.id} onClick={exportCsv}>CSV</Button>
                 <span className="tg-dl-sep" aria-hidden="true" />
-                <span className="tg-dl-g">Each:</span>
-                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "all-class"} disabled={!vp.classes.length || !!printing} aria-label="Every class timetable (PDF)" onClick={() => printPdf("all-class")}>Classes</Button>
-                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "all-teacher"} disabled={!vp.teachers.length || !!printing} aria-label="Every teacher timetable (PDF)" onClick={() => printPdf("all-teacher")}>Teachers</Button>
-                {vp.rooms.length > 0 && <Button size="sm" Icon={Download} variant="ghost" loading={printing === "all-room"} disabled={!!printing} aria-label="Every room timetable (PDF)" onClick={() => printPdf("all-room")}>Rooms</Button>}
-                <span className="tg-dl-sep" aria-hidden="true" />
-                <span className="tg-dl-g">Master:</span>
-                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-class"} disabled={!vp.classes.length || !!printing} aria-label="Master timetable of all classes (PDF), one page each" title="Contents page, then one full page per class" onClick={() => printPdf("master-class")}>Classes</Button>
-                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-teacher"} disabled={!vp.teachers.length || !!printing} aria-label="Master timetable of all teachers (PDF), one page each" title="Contents page, then one full page per teacher" onClick={() => printPdf("master-teacher")}>Teachers</Button>
+                <span className="tg-dl-g">All:</span>
+                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-class"} disabled={!vp.classes.length || !!printing} aria-label="Every class timetable (PDF): contents page, then one page per class" title="Contents page, then one full page per class" onClick={() => printPdf("master-class")}>Classes</Button>
+                <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-teacher"} disabled={!vp.teachers.length || !!printing} aria-label="Every teacher timetable (PDF): contents page, then one page per teacher" title="Contents page, then one full page per teacher" onClick={() => printPdf("master-teacher")}>Teachers</Button>
+                {vp.rooms.length > 0 && <Button size="sm" Icon={Download} variant="ghost" loading={printing === "master-room"} disabled={!!printing} aria-label="Every room timetable (PDF): contents page, then one page per room" title="Contents page, then one full page per room" onClick={() => printPdf("master-room")}>Rooms</Button>}
               </div>
             </Panel>
 

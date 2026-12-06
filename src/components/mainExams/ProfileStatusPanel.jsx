@@ -3,7 +3,7 @@ import API from "../../api";
 import { Download, RefreshCw } from "lucide-react";
 import { useC, FieldLabel } from "./shared";
 import { miniBtn } from "./LinksResult";
-import { getSchoolInfo, drawSchoolHeader } from "../../utils/schoolInfo";
+import { downloadTablesPdf } from "../../utils/pdfExport";
 
 /* =========================================================================
    PROFILE STATUS — who has filled in their profile details, and who has not.
@@ -75,46 +75,14 @@ export default function ProfileStatusPanel() {
       const r = await API.get("/main-exams/profile-status", { params: params({ limit: 5000, offset: 0 }) });
       const rows = r.data.items || [];
       const sum = r.data.summary || summary;
-      const [{ default: jsPDF }, atMod] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
-      const autoTable = atMod.default || atMod.autoTable;
-      const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
-      const W = doc.internal.pageSize.getWidth();
-      const H = doc.internal.pageSize.getHeight();
-      const school = await getSchoolInfo(); // school logo left, government logo right
-      const top = drawSchoolHeader(doc, school, { margin: 40, top: 24 });
-
-      doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(20);
-      doc.text("Profile update status", 40, top + 12);
-      doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(90);
-      const filters = [TAB_TITLE[status], cls !== "all" ? `Class: ${cls}` : "", search.trim() ? `Search: "${search.trim()}"` : ""].filter(Boolean).join("  ·  ");
-      doc.text(filters, 40, top + 28);
-      doc.text(`Generated ${new Date().toLocaleString()}`, 40, top + 41);
-      doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(20);
-      doc.text(`Updated: ${sum.completed}     Not updated: ${sum.pending}     Total: ${sum.total}`, 40, top + 60);
-
-      autoTable(doc, {
-        startY: top + 72,
-        margin: { left: 40, right: 40, bottom: 34 },
-        head: [["#", "Student", "Username", "Class", "Phone", "Profile"]],
-        body: rows.map((s, i) => [i + 1, s.name || "—", s.username || "—", s.studentClass || "—", s.phone || "—", s.profileCompleted ? "Updated" : "NOT updated"]),
-        styles: { fontSize: 8.5, cellPadding: 4, overflow: "linebreak" },
-        headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: "bold" },
-        alternateRowStyles: { fillColor: [248, 250, 252] },
-        columnStyles: { 0: { cellWidth: 26 } },
-        didParseCell: (h) => {
-          if (h.section === "body" && h.column.index === 5) {
-            h.cell.styles.fontStyle = "bold";
-            h.cell.styles.textColor = h.cell.raw === "Updated" ? [22, 101, 52] : [185, 28, 28];
-          }
-        },
-        didDrawPage: () => {
-          doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(140);
-          doc.text(`Page ${doc.internal.getNumberOfPages()}`, W - 70, H - 16);
-        },
-      });
-      if (!rows.length) { doc.setFontSize(10); doc.setTextColor(110); doc.text("No students match this selection.", 40, top + 90); }
+      // Update 19: house-style PDF (server-drawn, registered LS-); browser copy when offline.
+      const filters = [TAB_TITLE[status], cls !== "all" ? `Class: ${cls}` : "", search.trim() ? `Search: "${search.trim()}"` : ""].filter(Boolean).join(" · ");
       const day = new Date().toISOString().slice(0, 10);
-      doc.save(`profile-status-${status}-${day}.pdf`);
+      await downloadTablesPdf({
+        title: "Profile update status", orientation: "portrait", filename: `profile-status-${status}-${day}.pdf`,
+        subtitle: `${filters} · Updated ${sum.completed}, not updated ${sum.pending}, total ${sum.total}`,
+        sections: [{ head: ["#", "Student", "Username", "Class", "Phone", "Profile"], body: rows.map((s, i) => [i + 1, s.name || "—", s.username || "—", s.studentClass || "—", s.phone || "—", s.profileCompleted ? "Updated" : "NOT updated"]) }],
+      });
     } catch (err) {
       setError(err?.response?.data?.message || "Could not create the PDF");
     } finally { setExporting(false); }

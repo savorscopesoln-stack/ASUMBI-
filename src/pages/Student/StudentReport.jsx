@@ -2,9 +2,8 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { sortSubjectsByCode } from "../../utils/subjectOrder";
 import API, { resolveFileUrl, isReportLinkPath } from "../../api";
 import { confirmOfficialDownload } from "../../utils/officialDownload";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
 import QRCode from "../../utils/QRCode";
+import { downloadServerPdf } from "../../utils/serverPdf";
 import {
   ResponsiveContainer,
   BarChart,
@@ -98,7 +97,7 @@ function useReportGlobalStyles() {
           .sr-page-chrome { background: #ffffff !important; padding: 0 !important; }
           .no-print { display: none !important; }
 
-          /* PDF export (html2canvas) captures live screen DOM, not
+          /* (Historic: the old screen-capture PDF export) captures live screen DOM, not
              print media, so @media print above doesn't hide
              .no-print elements (e.g. the screen-only chart) on its
              own — this class is toggled on the sheet only while
@@ -194,30 +193,6 @@ const BADGE_COLORS = [
 // configured band's label.
 // Round to 1 decimal place, dropping trailing float noise (e.g. 74.3000001).
 const round2 = (n) => Math.floor(Number(n) + 1e-9);
-
-/* ================= ANTI-FORGERY: DETERMINISTIC CHECKSUM =================
-   A small FNV-1a style hash used purely to derive a printed, human
-   re-typeable verification code (and a stable document ID) from the
-   student's own result fields. It is NOT cryptographic security —
-   it's a tamper-evidence aid: if any field it's derived from is
-   altered on a photocopy/edit, the printed code stops matching a
-   re-computation done from the visible fields, which is enough to
-   flag a report card for a manual check against the source system. */
-function checksumHash(input) {
-  let h = 0x811c9dc5;
-  const str = String(input);
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(36).toUpperCase();
-}
-function formatCode(raw, groupSize = 4) {
-  const clean = raw.replace(/[^A-Z0-9]/g, "");
-  const groups = [];
-  for (let i = 0; i < clean.length; i += groupSize) groups.push(clean.slice(i, i + groupSize));
-  return groups.join("-");
-}
 
 const getScoreBadgeStyle = (score, gradingSystem) => {
   const bands = gradingSystem?.gradeBands?.length ? gradingSystem.gradeBands : [];
@@ -418,7 +393,6 @@ export default function StudentReport() {
      chart, average, highest/lowest and position calc all consistent
      with what the admin picked, instead of showing a full-subject
      average next to a partial-subject table. */
-  const reportSubjectIds = school?.reportSubjects;
   // Nothing picked under "Report card marks" -> the report card stays blank.
   const reportBlank = source.mode === "none";
   const visibleSubjects = useMemo(() => {
@@ -561,14 +535,10 @@ export default function StudentReport() {
         if (b.subjectNumber == null) return -1;
         return a.subjectNumber - b.subjectNumber || a.originalIndex - b.originalIndex;
       })
-      .map(({ originalIndex, subjectNumber, ...subject }) => subject);
+      .map((x) => { const subject = { ...x }; delete subject.originalIndex; delete subject.subjectNumber; return subject; });
   }, [visibleMarks, visibleSubjects]);
 
 
-  const chartData = useMemo(
-    () => subjectMap.filter((s) => s.score !== null).map((s) => ({ subject: s.subject, score: s.score })),
-    [subjectMap]
-  );
 
   const highestSubject = useMemo(() => {
     const valid = subjectMap.filter((s) => s.score !== null);
@@ -639,31 +609,12 @@ export default function StudentReport() {
   const hasResults = marks.length > 0
     || (source.mode !== "none" && (source.subjects || []).length > 0 && (!!source.registered || (source.subjects || []).some((x) => x.over)));
 
-  /* ================= ANTI-FORGERY: VERIFICATION CODE + DOCUMENT ID =================
-     Printed on the sheet (header meta + footer security strip) and
-     embedded in the QR payload. Anyone checking a physical/PDF copy
-     can re-derive this from the visible fields — if the printed code
-     doesn't match what the source system computes for that student,
-     exam and average, the document has been altered since issue. */
-  const verificationCode = useMemo(() => {
-    const seed = [admissionNo, examName, analytics.avg, analytics.result, studentClass, classPosition].join("|");
-    return formatCode(checksumHash(seed));
-  }, [admissionNo, examName, analytics.avg, analytics.result, studentClass, classPosition]);
-
-  const documentId = useMemo(() => {
-    const seed = [school?.schoolName, admissionNo, examName].join("|");
-    return `DOC-${checksumHash(seed).slice(0, 8)}`;
-  }, [school?.schoolName, admissionNo, examName]);
-
-  // Purely visual "security strip" of bars derived from the same
-  // checksum — mimics a barcode look next to the QR code so the
-  // footer reads like other tamper-evident certificates. It is not a
-  // scannable barcode; the QR code remains the actual verification
-  // payload.
-  const securityBars = useMemo(() => {
-    const digits = checksumHash(verificationCode + documentId).split("");
-    return digits.map((c) => 2 + (parseInt(c, 36) % 5));
-  }, [verificationCode, documentId]);
+  /* ================= VERIFICATION (update 17) =================
+     The old browser-computed "checksum" is gone. The official PDF is drawn
+     by the server (Savannah house style, seal, security features) and
+     registered: the server answers with a real document number and
+     verification code, shown here after a download. */
+  const [issued, setIssued] = useState(null); // { docNo, code, url }
 
   /* ================= ONE-PAGE FIT =================
      The sheet is exactly one A4 page (210mm × 297mm, overflow hidden).
@@ -682,27 +633,73 @@ export default function StudentReport() {
     if (h * fit > A4_HEIGHT_PX + 1) setFit(Math.max(0.55, A4_HEIGHT_PX / h));
   });
 
-  /* ================= PDF DOWNLOAD =================
-     Always exactly one PDF page. The report card is an A4 document,
-     so the target is 210mm × 297mm; if the captured content is
-     slightly taller than 297mm (extra subjects, longer remarks,
-     etc.) it's scaled down to fit the page in full rather than
-     spilling onto a second page — a single-page document is more
-     useful here than a second page holding a sliver of content.
-     The on-screen-only chart is hidden for this capture (see
-     ".sr-exporting .no-print" above) so it never eats into that
-     page budget in the first place.
+  /* Update 19: the html2canvas page capture is gone (Phase 5 of the report overhaul). The PDF is drawn
+     by the server from the record (see buildCard below and /api/documents/report-card). */
+  /* The card exactly as this page shows it, for the server-drawn PDF. The server checks every mark
+     against the record and takes the learner's name, class and positions from the database. */
+  const buildCard = () => {
+    const maxPts = hasPoints ? maxPointsPerSubject(gradingSystem) : 0;
+    const rows = subjectMap.map((s) => {
+      const valid = s.score !== null && s.score !== undefined;
+      const splitSpare = !!s.splitGroup && subjectMap.some((o) => o.splitGroup === s.splitGroup && o.score !== null && o.score !== undefined);
+      const notRequired = s.optional || splitSpare || isOptionalSubject(s.subject);
+      const g = valid ? getGradeForScore(s.score, gradingSystem) : null;
+      const cells = valid ? cellFor(s.score) : null;
+      return {
+        name: s.split && s.paperLabel ? `${s.subject} (${s.paperLabel})` : s.subject,
+        code: s.code || "",
+        score: valid ? Number(s.score) : null,
+        note: valid ? "" : notRequired ? "—" : "AB",
+        grade: valid ? (legacy ? getScoreBadgeStyle(s.score, gradingSystem).text : cells.c3) : "",
+        points: valid && hasPoints && g && g.points != null && g.points !== "" ? Number(g.points) : null,
+        remark: valid ? (legacy ? getRemarkForScore(s.score, gradingSystem) : cells.c5) : notRequired ? "" : "Did not attempt this assessment",
+        optional: !!s.optional,
+      };
+    });
+    const signers = signatories.length > 0
+      ? signatories.map((x) => ({ title: x.title || "Approved by", name: [x.name, x.title].filter(Boolean).join(", "), text: "" }))
+      : [{ title: (dean || principal || signatory)?.title || "Approved by", name: (dean || principal || signatory)?.name || "", text: "" }];
+    const blocks = [];
+    if (ratedItems) {
+      if (ratedItems.competencies.length) blocks.push({ heading: "Core competencies", items: ratedItems.competencies.map((x) => [x.label, x.level || "—"]) });
+      if (ratedItems.values.length) blocks.push({ heading: "Values", items: ratedItems.values.map((x) => [x.label, x.level || "—"]) });
+      if (ratedItems.pcis.length) blocks.push({ heading: "Pertinent and contemporary issues", items: ratedItems.pcis.map((x) => [x.label, x.level || "—"]) });
+    }
+    if (showCbet) blocks.push({ heading: "Units: theory / practical", items: cbetUnits.units.slice(0, 14).map((u) => [`${u.subjectCode ? `${u.subjectCode} ` : ""}${u.subjectName || "Unit"}`, `${u.theoryWeight > 0 ? floorMark(u.theory) : "n/a"} / ${u.theoryWeight < 100 ? floorMark(u.practical) : "n/a"}`]) });
+    const teacherRemark = compNotes.teacher_remark ? [{ title: `${T.classTeacher || "Class teacher"}'s remarks`, name: "", text: compNotes.teacher_remark }] : [];
+    const blank = reportBlank || hasCrnm;
+    return {
+      title: "Report Form",
+      learner: { name: user.name || student?.name || "", admissionNo: String(student?.admissionNo || user.admissionNo || ""), className: studentClass, details: yearOfStudy ? [["Year of study", String(yearOfStudy)]] : [] },
+      photoUrl: student?.photoUrl || user.photoUrl || null,
+      exam: { name: examName, year: String(school?.academicYear || school?.currentYear || new Date().getFullYear()) },
+      labels: { subject: cols.subject, grade: cols.c3, points: profile.pointsHeader || "Points", remark: cols.c5, classPosition: "Class position", overallPosition: legacy ? "Overall position" : "Overall position" },
+      maxPoints: maxPts,
+      subjects: rows,
+      summary: {
+        mean: blank ? null : analytics.avg,
+        grade: analytics.grade.grade || analytics.grade.label || "",
+        result: analytics.result || "",
+        totalMarks: blank ? null : analytics.totalMarks,
+        maxMarks: analytics.maximumMarks || null,
+        totalPoints: hasPoints && !blank ? analytics.totalPoints : null,
+        maxPoints: hasPoints ? analytics.maxPoints : null,
+        assessed: analytics.assessedCount,
+      },
+      showPositions: !!profile.showPositions,
+      insights: [
+        highestSubject ? ["Best", `${highestSubject.subject} ${Math.floor(highestSubject.score)}`] : null,
+        lowestSubject && lowestSubject !== highestSubject ? [lowestSubject.score < passMark ? "Focus next" : "Lowest", `${lowestSubject.subject} ${Math.floor(lowestSubject.score)}`] : null,
+        [`${T.subjects || "Subjects"} assessed`, `${analytics.assessedCount} · ${analytics.competentCount} at or above ${passMark}`],
+      ].filter(Boolean),
+      blocks,
+      remarks: [...teacherRemark, ...signers].slice(0, 4),
+      generalRemark: reportBlank ? "" : (generalRemarks || ""),
+      scale: scaleKey || "",
+      side: [],
+    };
+  };
 
-     Screen display runs at a scaled-down size for readability, so
-     export first flips the sheet back to true scale(1), waits for
-     web fonts to finish loading and two animation frames for layout
-     to settle, captures, then restores scale.
-
-     Previously this only waited two rAF ticks with no font check —
-     if the Google Fonts (Playfair Display / Inter) hadn't finished
-     loading yet, html2canvas would rasterize with the fallback
-     system font mid-swap, which is what produced the thin/"washed
-     out" look in the exported PDF versus the on-screen preview. */
   const downloadPDF = async () => {
     // A report form needs the student's photo on file — ask them to upload one first.
     if (photoMissing) { setPhotoNotice(true); return; }
@@ -710,76 +707,21 @@ export default function StudentReport() {
     setDownloadNote("");
     if (!(await confirmOfficialDownload(setDownloadNote))) return;
     setIsExporting(true);
-
-    if (document.fonts && document.fonts.ready) {
-      try {
-        await document.fonts.ready;
-      } catch (e) {
-        // Font loading API not fully supported — fall through and
-        // rely on the animation-frame + timeout delay below.
+    try {
+      const safeName = String(user.name || "Student").trim().replace(/\s+/g, "_").replace(/[^\w-]/g, "");
+      const out = await downloadServerPdf("/documents/report-card", { card: buildCard() }, `${safeName}_ReportCard.pdf`);
+      if (out.ok) {
+        setIssued({ docNo: out.docNo, code: out.code, url: out.url });
+        recordDownload("pdf");
+      } else if (out.code === "MARKS_CHANGED") {
+        setDownloadNote(out.message);
+        retry();
+      } else {
+        setDownloadNote(out.message);
       }
+    } finally {
+      setIsExporting(false);
     }
-    await new Promise((r) => requestAnimationFrame(r));
-    await new Promise((r) => requestAnimationFrame(r));
-    // Small extra settle time after switching back to scale(1) and
-    // hiding the .no-print chart, so layout has fully reflowed.
-    await new Promise((r) => setTimeout(r, 80));
-
-    const input = reportRef.current;
-
-    // html2canvas builds an actual <canvas> at (content size × scale).
-    // A fixed scale of 3 is fine for a short report, but once the sheet
-    // is tall (many subjects, no longer clipped — see the comment above)
-    // that canvas can cross a browser's internal size ceiling (mobile
-    // Safari in particular tops out around ~16 million total pixels).
-    // Past that ceiling the browser hands back a blank white canvas with
-    // no error at all — which is exactly what "downloads a blank PDF"
-    // looks like. Scale down automatically for tall content so this
-    // never happens, while still using 3x for the common case.
-    const MAX_CANVAS_DIMENSION = 14000; // stay under ~16k browser edge limits
-    const MAX_CANVAS_AREA = 16000000; // stay under the ~16MP iOS Safari ceiling
-    const contentWidth = input.scrollWidth || input.offsetWidth || 1;
-    const contentHeight = input.scrollHeight || input.offsetHeight || 1;
-    let captureScale = 3;
-    captureScale = Math.min(captureScale, MAX_CANVAS_DIMENSION / Math.max(contentWidth, contentHeight));
-    captureScale = Math.min(captureScale, Math.sqrt(MAX_CANVAS_AREA / (contentWidth * contentHeight)));
-    captureScale = Math.max(1, Math.min(captureScale, 3));
-
-    const canvas = await html2canvas(input, {
-      scale: captureScale,
-      useCORS: true,
-      backgroundColor: "#ffffff",
-      windowWidth: input.scrollWidth,
-      windowHeight: input.scrollHeight,
-      scrollY: -window.scrollY,
-      logging: false,
-      imageTimeout: 15000,
-    });
-    const imgData = canvas.toDataURL("image/png");
-    const pdf = new jsPDF("p", "mm", "a4");
-    const pdfWidth = 210;
-    const pdfHeight = 297;
-    const naturalWidth = pdfWidth;
-    const naturalHeight = (canvas.height * naturalWidth) / canvas.width;
-
-    // Fit-to-page: only shrink (never stretch) when the natural
-    // height overruns one A4 page. Width scales down to match so
-    // the image never distorts, and stays centred horizontally.
-    const fitScale = naturalHeight > pdfHeight ? pdfHeight / naturalHeight : 1;
-    const renderWidth = naturalWidth * fitScale;
-    const renderHeight = naturalHeight * fitScale;
-    const xOffset = (pdfWidth - renderWidth) / 2;
-
-    pdf.addImage(imgData, "PNG", xOffset, 0, renderWidth, renderHeight, "", "FAST");
-
-    // Dynamic, professional filename — never leaves a literal
-    // "undefined" in the saved file name if the student's name is
-    // missing for some reason.
-    const safeName = String(user.name || "Student").trim().replace(/\s+/g, "_").replace(/[^\w-]/g, "");
-    pdf.save(`${safeName}_ReportCard.pdf`);
-    recordDownload("pdf");
-
-    setIsExporting(false);
   };
 
   /* ================= PRINT (unchanged) ================= */
@@ -977,10 +919,10 @@ export default function StudentReport() {
                   phone re-scan cannot resolve it. */}
               <div className="srx-micro" aria-hidden="true">
                 {Array.from({ length: 6 }).map((_, i) => (
-                  <span key={i}>{documentId} • AUTHENTIC ORIGINAL DOCUMENT • DO NOT PHOTOCOPY • </span>
+                  <span key={i}>{issued?.docNo || school?.schoolName || "Doravo Core"} • AUTHENTIC ORIGINAL DOCUMENT • DO NOT PHOTOCOPY • </span>
                 ))}
               </div>
-              <p className="srx-verify-head">VERIFY: {verificationCode}</p>
+              {issued?.code && <p className="srx-verify-head">VERIFY: {issued.code}</p>}
 
               {/* ══ STUDENT INFORMATION ══ */}
               <section className="srx-sec">
@@ -1302,18 +1244,7 @@ export default function StudentReport() {
               <footer className="srx-foot">
                 <div className="srx-qr">
                   <div className="srx-qr-frame">
-                    <QRCode
-                      value={JSON.stringify({
-                        name: user.name,
-                        admissionNo,
-                        class: studentClass,
-                        average: analytics.avg,
-                        grade: analytics.grade.label,
-                        documentId,
-                        verificationCode,
-                      })}
-                      size={58}
-                    />
+                    {issued?.url ? <QRCode value={issued.url} size={58} /> : <div style={{ width: 58, height: 58 }} aria-hidden="true" />}
                   </div>
                   <p><IconScan size={10} /> Scan to verify</p>
                 </div>
@@ -1323,12 +1254,11 @@ export default function StudentReport() {
                     It is valid without a handwritten signature unless otherwise indicated by the institution.
                   </p>
                   <p className="srx-credits">Generated via the Doravo Core Student Portal</p>
-                  {/* ── ANTI-FORGERY: verification code + security strip ── */}
+                  {/* ── VERIFICATION (update 17): a real, server-registered code ── */}
                   <div className="srx-security">
-                    <div className="srx-bars" aria-hidden="true">
-                      {securityBars.map((w, i) => <span key={i} style={{ width: w }} />)}
-                    </div>
-                    <p>Doc ID {documentId} &nbsp;·&nbsp; Verification Code <strong>{verificationCode}</strong></p>
+                    <p>{issued?.code
+                      ? <>Document {issued.docNo} &nbsp;·&nbsp; Verification Code <strong>{issued.code}</strong></>
+                      : "The verification code and QR code are printed on the downloaded PDF."}</p>
                   </div>
                 </div>
                 <div className="srx-result">
@@ -1358,7 +1288,7 @@ export default function StudentReport() {
    The printed report card's palette now follows the school's chosen
    Report Theme (School Settings → Report Theme) instead of a fixed
    maroon. A theme only supplies 4 colors (primary, onPrimary, zebra,
-   rule — see backend/utils/reportThemes.js), so lighten() derives the
+   rule — see backend/utils/reportThemes.js), so withAlpha() derives the
    soft tinted text (tagline/subtitle/labels on the header band) that
    used to be hard-coded maroon-specific hex values like #fecaca. */
 function hexToRgb(hex) {
@@ -1366,11 +1296,6 @@ function hexToRgb(hex) {
   const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
   const int = parseInt(full, 16) || 0x7f1d1d;
   return { r: (int >> 16) & 255, g: (int >> 8) & 255, b: int & 255 };
-}
-function lighten(hex, amt) {
-  const { r, g, b } = hexToRgb(hex);
-  const mix = (c) => Math.round(c + (255 - c) * amt);
-  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
 }
 function withAlpha(hex, alpha) {
   const { r, g, b } = hexToRgb(hex);

@@ -1,8 +1,6 @@
 import React, { useEffect, useState, useMemo } from "react";
 import API from "../api";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
-import { getSchoolInfo, drawSchoolHeader } from "../utils/schoolInfo";
+import { downloadTablesPdf } from "../utils/pdfExport";
 import { CalendarCheck, RefreshCw, Download, Search, CheckCircle2, XCircle, Clock, Users } from "lucide-react";
 import {
   Screen, PageHeader, MetricStrip, Panel, Button, Badge, EmptyState, Skeleton,
@@ -75,25 +73,15 @@ export default function AttendanceReport() {
   const classes = ["ALL", ...new Set(students.map((s) => s.studentClass).filter(Boolean))];
   const pct = (n) => (summary.total ? `${Math.round((n / summary.total) * 100)}% of class` : "—");
 
+  // Update 19: the house-style register (server-drawn, registered LS-); browser copy when offline.
   const downloadPDF = async () => {
-    const school = await getSchoolInfo();
-    const doc = new jsPDF();
-    const top = drawSchoolHeader(doc, school, { margin: 14, top: 10, color: [139, 30, 45] });
-    doc.setFontSize(14);
-    doc.setFont("helvetica", "bold");
-    doc.text("ATTENDANCE REGISTER", 14, top + 4);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.text(`Date: ${date}  |  Session: ${session}  |  Class: ${classFilter === "ALL" ? "All classes" : classFilter}`, 14, top + 11);
-
-    autoTable(doc, {
-      startY: top + 17,
-      head: [["#", "Name", "Admission No", "Class", "Status"]],
-      body: filteredStudents.map((s, i) => [i + 1, s.name, s.admissionNo, s.studentClass, getStatus(s.id)]),
-      headStyles: { fillColor: [139, 30, 45] },
-    });
-
-    doc.save(`Attendance_${date}_${session}.pdf`);
+    try {
+      await downloadTablesPdf({
+        title: "Attendance register", orientation: "portrait", filename: `Attendance_${date}_${session}.pdf`,
+        subtitle: `${date} · ${session} session · ${classFilter === "ALL" ? "All classes" : classFilter} · ${summary.present} present, ${summary.absent} absent, ${summary.late} late of ${summary.total}`,
+        sections: [{ head: ["#", "Name", "Admission no.", "Class", "Status"], body: filteredStudents.map((s, i) => [i + 1, s.name, s.admissionNo, s.studentClass, getStatus(s.id)]) }],
+      });
+    } catch { /* already fell back to the browser copy */ }
   };
 
   return (

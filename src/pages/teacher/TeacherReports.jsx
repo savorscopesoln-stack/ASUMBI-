@@ -1,11 +1,9 @@
-import React, { useEffect, useMemo, useState, useRef } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { sortSubjectsByCode } from "../../utils/subjectOrder";
 import { round2, fmt2 } from "../../utils/format";
 import API from "../../api";
 import { confirmOfficialDownload } from "../../utils/officialDownload";
-import html2canvas from "html2canvas";
-import QRCode from "../../utils/QRCode";
-import jsPDF from "jspdf";
+import { renderDocumentStrict as renderDocument } from "../../utils/serverPdf";
 import useSchoolSettings from "../../hooks/useSchoolSettings";
 import useGradingSystem from "../../hooks/useGradingSystem";
 import useInstitutionProfile from "../../hooks/useInstitutionProfile";
@@ -92,7 +90,6 @@ export default function TeacherReports() {
   const [examId, setExamId] = useState("");
   const [combined, setCombined] = useState(null);
 
-  const reportRef = useRef();
 
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const teacherSubject = user.subject;
@@ -305,16 +302,40 @@ const insights = useMemo(() => {
     // Official report: a teacher on the 30-day app sign-in confirms it's them first (update 8).
     setDownloadNote("");
     if (!(await confirmOfficialDownload(setDownloadNote))) return;
-    if (!reportRef.current) return;
-    const canvas = await html2canvas(reportRef.current, {
-      scale: 3,
-      useCORS: true,
-      backgroundColor: "#ffffff",
-    });
-
-    const pdf = new jsPDF("p", "mm", "a4");
-    pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, 210, 297);
-    pdf.save(`${(activeSubject === ALL_SUBJECTS ? "all-subjects" : activeSubject) || "subject"}-report.pdf`);
+    if (!reports.length) return;
+    // Update 18: drawn by the server in the house style, with the seal and a registered code (TS-).
+    try {
+      const gradeHead = profile.isTtc ? "Grade" : (profile.gradeHeader || (profile.isCbet ? "Rating" : "Level"));
+      const examLabel = assessmentName ? `${assessmentName}${view === "exam" ? " (all papers combined)" : ""}` : "";
+      const signs = ["Class teacher", "Head of department", ...(signatories.length ? signatories.map((x) => x.title) : [principal?.title || "Principal"])].slice(0, 6);
+      const keyText = (gradingSystem?.gradeBands?.length ? [...gradingSystem.gradeBands].sort((x, y) => y.minScore - x.minScore) : []).map((g) => `${g.minScore}+ ${g.label}`).join("  ·  ");
+      const sections = [
+        { fields: [["Teacher", user.name || "—"], ["Subject", subjectLabel || "—"], [view === "exam" ? "Examination" : "Assessment", examLabel || "—"], [profile.isTtc ? "Students" : profile.terms.learner + "s", String(analytics.total || 0)]], fieldColumns: 2 },
+        { heading: "At a glance", stats: [
+          { label: "Class average", value: `${fmt2(analytics.avg)}%`, sub: `Grade ${getGrade(analytics.avg)}` },
+          { label: "Pass rate", value: `${analytics.passRate || 0}%`, sub: `Pass mark ${passMark}` },
+          { label: "Highest", value: fmt2(analytics.highest) },
+          { label: "Lowest", value: fmt2(analytics.lowest) },
+        ], statsPerRow: 4 },
+      ];
+      if (showPositions && ranked.length >= 3) sections.push({ heading: "Top performers", podium: ranked.slice(0, 3).map((r) => ({ name: r.student?.name || "—", value: `${fmt2(r.avg)}%`, sub: String(r.grade || "") })) });
+      if (gradeStats.length) sections.push({ heading: "Grade distribution", bars: { items: gradeStats.map((g) => ({ label: String(g.name), value: g.students })), unit: "" } });
+      sections.push({ heading: "Insights", text: insights.map((it) => `• ${it.text}`).join("\n") });
+      sections.push({ heading: showPositions ? "Class list by score" : "Class list", columns: [
+        { key: "no", header: showPositions ? "#" : "No.", align: "right" }, { key: "name", header: `${profile.isTtc ? "Student" : profile.terms.learner} name` },
+        { key: "score", header: "Score", align: "right" }, { key: "grade", header: gradeHead },
+      ], rows: sheetRows.map((r, i) => ({ no: i + 1, name: r.student?.name || "—", score: fmt2(r.avg), grade: r.grade })) });
+      if (keyText) sections.push({ heading: "Grading key", text: keyText });
+      sections.push({ signatures: signs });
+      await renderDocument({
+        type: "teacher-report", title: "Subject performance report", examinationName: examLabel, landscape: false,
+        subtitle: `${subjectLabel || "Subject"} · ${user.name || "Teacher"}`,
+        lines: [["Subject", subjectLabel || null], ["Teacher", user.name || null], ["Class average", `${fmt2(analytics.avg)}%`]],
+        sections, filename: `${(activeSubject === ALL_SUBJECTS ? "all-subjects" : activeSubject) || "subject"}-report`,
+      });
+    } catch (e) {
+      setDownloadNote(e?.message || "The PDF could not be created. Try again.");
+    }
   };
 
   const hasData = reports.length > 0;
@@ -428,7 +449,7 @@ const insights = useMemo(() => {
 
       <Panel title="Official report" desc="This sheet is what Download PDF saves." Icon={FileText}>
         <div className="trp-sheet-wrap" data-no-export>
-          <div ref={reportRef} className="trp-sheet">
+          <div className="trp-sheet">
             <div className="trp-wm">{shortName} OFFICIAL</div>
             <div className="trp-body">
               <div className="trp-head">
@@ -484,9 +505,7 @@ const insights = useMemo(() => {
                   : <div><span />{principal?.title || "Principal"}</div>}
               </div>
 
-              <div className="trp-qr">
-                <QRCode value={JSON.stringify({ teacher: user.name, subject: subjectLabel, exam: assessmentName || null, avg: analytics.avg, students: analytics.total })} size={110} />
-              </div>
+              <p className="trp-key" style={{ fontSize: 11, color: "#666" }}>Preview. The downloaded PDF carries the school seal, a QR code and a verification code.</p>
             </div>
           </div>
         </div>

@@ -10,7 +10,7 @@ import { Panel, MetricStrip, Button, Badge, EmptyState, Skeleton, Tabs } from ".
 import BrandLogo from "../../components/fees/BrandLogo";
 import ManualPaymentForm from "./ManualPaymentForm";
 import {
-  FEES_BASE, kes, fmtDate, fmtDateTime, todayISO, errMsg, downloadReceipt, PAYMENT_STATUS, FEATURE_LABELS, displayPhone,
+  FEES_BASE, kes, fmtDate, fmtDateTime, todayISO, errMsg, downloadReceipt, downloadStatement, PAYMENT_STATUS, FEATURE_LABELS, displayPhone,
 } from "../../utils/studentFees";
 
 const CSS = `
@@ -205,7 +205,10 @@ export default function StudentFeeStatement({ studentId, onClose, notify }) {
       <Panel
         title="Statement"
         Icon={FileText}
-        actions={<Tabs tabs={[{ key: "payments", label: "Payments", count: d.payments.length }, { key: "charges", label: "Fee items", count: d.charges.length }]} value={tab} onChange={(k) => { setTab(k); setRowAction(null); }} />}
+        actions={<>
+          <Button size="sm" Icon={Download} onClick={() => downloadStatement({ admin: true, studentId, name: d.student?.name }).catch((e) => notify(errMsg(e), "error"))}>PDF</Button>
+          <Tabs tabs={[{ key: "payments", label: "Payments", count: d.payments.length }, { key: "charges", label: "Fee items", count: d.charges.length }]} value={tab} onChange={(k) => { setTab(k); setRowAction(null); }} />
+        </>}
         bodyStyle={{ padding: 0 }}
       >
         {tab === "payments" ? (

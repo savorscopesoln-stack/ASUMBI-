@@ -97,6 +97,8 @@ import {
   ReportDownload,
   GuardianView,
   VerifyReceipt,
+  VerifyDocument,
+  IssuedDocuments,
   PublicFeeStructure,
   Admissions,
   GuardianLinks,
@@ -493,6 +495,7 @@ export default function App() {
       <Route path="/g/:school/:secret" element={<GuardianView />} />
       {/* RECEIPT VERIFICATION — anyone scanning the QR on a fee receipt (no login): genuine or not + minimal details */}
       <Route path="/verify/receipt/:school/:code?" element={<VerifyReceipt />} />
+      <Route path="/verify/doc/:school/:code?" element={<VerifyDocument />} />
       <Route path="/f/:school/:code" element={<PublicFeeStructure />} />
 
       {/* UNAUTHORIZED */}
@@ -760,6 +763,16 @@ export default function App() {
             page="Reports"
           >
             <Reports />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Update 19: register of issued documents (search, check, revoke). The API is admin only. */}
+      <Route
+        path="/issued-documents"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN]} page="Reports">
+            <IssuedDocuments />
           </ProtectedRoute>
         }
       />

@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import API from "../api";
+import { downloadTablesPdf } from "../utils/pdfExport";
+const prettyHead = (h) => String(h).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
 import * as XLSX from "xlsx";
 import {
   Search, ChevronDown, Download, Printer, Pencil, Save, X,
@@ -273,120 +275,20 @@ export default function Students() {
     XLSX.writeFile(wb, "students_records.xlsx");
   };
 
-  /* ================= PRINT ================= */
-  const handlePrint = () => {
-
-    const filters = `
-      Year: ${yearFilter.join(", ") || "All"} |
-      Gender: ${genderFilter.join(", ") || "All"} |
-      Class: ${streamFilter.join(", ") || "All"} |
-      Status: ${statusFilter.join(", ") || "All"}
-    `;
-
-    const printHeaders = visibleHeaders.filter(
-      (h) => h !== "createdAt"
-    );
-
-    const tableHTML = `
-      <html>
-      <head>
-        <title>Students Report</title>
-
-        <style>
-          body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-            padding: 40px;
-            color: #334155;
-          }
-
-          h2 {
-            text-align: center;
-            color: #0f172a;
-            font-weight: 700;
-            margin-bottom: 5px;
-          }
-
-          .meta-info {
-            text-align: center;
-            font-size: 14px;
-            color: #64748b;
-            margin-bottom: 30px;
-            padding-bottom: 15px;
-            border-bottom: 1px dashed #cbd5e1;
-          }
-
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 10px;
-          }
-
-          th, td {
-            border: 1px solid #e2e8f0;
-            padding: 10px 12px;
-            font-size: 13px;
-            text-align: left;
-          }
-
-          th {
-            background: #f2f2f2;
-            color: #111;
-            font-weight: 600;
-            font-size: 12px;
-          }
-
-          tr:nth-child(even) {
-            background: #f8fafc;
-          }
-        </style>
-      </head>
-
-      <body>
-
-        <h2>Students</h2>
-        <div class="meta-info">
-          <strong>Filters:</strong> ${filters}
-        </div>
-
-        <table>
-          <thead>
-            <tr>
-              ${printHeaders
-                .map((h) => `<th>${h}</th>`)
-                .join("")}
-            </tr>
-          </thead>
-
-          <tbody>
-            ${filteredData()
-              .map(
-                (row) => `
-                  <tr>
-                    ${printHeaders
-                      .map(
-                        (h) =>
-                          `<td>${row[h] || ""}</td>`
-                      )
-                      .join("")}
-                  </tr>
-                `
-              )
-              .join("")}
-          </tbody>
-
-        </table>
-
-      </body>
-      </html>
-    `;
-
-    const win = window.open("", "_blank");
-
-    win.document.write(tableHTML);
-
-    win.document.close();
-
-    win.print();
+  /* ================= PRINT =================
+     Update 19: a PDF in the house style (server-drawn and registered, LS-; the browser makes the
+     classic copy when offline). The old printout wrote names straight into a new window's HTML. */
+  const handlePrint = async () => {
+    const printHeaders = visibleHeaders.filter((h) => h !== "createdAt");
+    const filters = [`Year: ${yearFilter.join(", ") || "All"}`, `Gender: ${genderFilter.join(", ") || "All"}`, `Class: ${streamFilter.join(", ") || "All"}`, `Status: ${statusFilter.join(", ") || "All"}`].join(" · ");
+    const data = filteredData();
+    try {
+      await downloadTablesPdf({
+        title: "Students", subtitle: `${data.length} record(s) · ${filters}`, filename: "students",
+        orientation: printHeaders.length > 6 ? "landscape" : "portrait",
+        sections: [{ head: printHeaders.map(prettyHead), body: data.map((row) => printHeaders.map((h) => String(row[h] ?? ""))) }],
+      });
+    } catch { /* downloadTablesPdf already fell back to the browser copy */ }
   };
 
   const rows = filteredData();

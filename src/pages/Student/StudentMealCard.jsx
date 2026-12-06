@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import API from "../../api";
+import { downloadServerGet } from "../../utils/serverPdf";
 import { CreditCard, UtensilsCrossed, CalendarDays, ShieldAlert, Printer, KeyRound, CheckCircle2, Circle } from "lucide-react";
 import { Screen, PageHeader, Panel, Badge, Button, EmptyState } from "../../components/dashboard/DashboardKit";
 
@@ -97,7 +98,14 @@ export default function StudentMealCard() {
     }
   };
 
-  const handlePrint = () => window.print();
+  // Update 19: a house-style PDF drawn by the server and registered (ID-), instead of printing the page.
+  const [printing, setPrinting] = useState(false);
+  const handlePrint = async () => {
+    setPrinting(true);
+    try { await downloadServerGet(`/meals/my/${userId}/card.pdf`, "Meal-card.pdf"); }
+    catch (e) { alert(e.message || "The meal card could not be created."); }
+    finally { setPrinting(false); }
+  };
 
   const header = (actions) => (
     <PageHeader title="Meal card" desc="Your dining card, balance and today's meal codes." Icon={UtensilsCrossed} actions={actions} />
@@ -147,8 +155,8 @@ export default function StudentMealCard() {
       <style>{MEAL_CSS}</style>
       {header(
         <span className="hide-on-print">
-          <Button Icon={Printer} onClick={handlePrint} disabled={!isActive} title={isActive ? undefined : "Only an active card can be printed"}>
-            Print or save as PDF
+          <Button Icon={Printer} onClick={handlePrint} loading={printing} disabled={!isActive} title={isActive ? undefined : "Only an active card can be printed"}>
+            Download card (PDF)
           </Button>
         </span>
       )}

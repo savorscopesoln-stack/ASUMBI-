@@ -2,8 +2,8 @@ import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import API from "../../api";
 import EvidenceGallery from "../../components/eassessment/EvidenceGallery";
-import jsPDF from "jspdf";
-import { getSchoolInfo, drawSchoolHeader } from "../../utils/schoolInfo";
+import { downloadTablesPdf } from "../../utils/pdfExport";
+import { renderDocumentStrict } from "../../utils/serverPdf";
 import {
   Inbox, Search, X, RefreshCw, Lock, Unlock, CheckCircle2, Clock, FileDown, Download,
   ChevronUp, ChevronDown, ChevronsUpDown, AlertTriangle, Layers, Sigma, Percent,
@@ -301,25 +301,14 @@ export default function TeacherSubmissions() {
   const exportSelected = async () => {
     const targets = submissions.filter(s => selectedIds.has(s.id));
     if (!targets.length) { showToast("Select at least one submission.", "error"); return; }
-    const school = await getSchoolInfo();
-    const doc = new jsPDF();
-    const top = drawSchoolHeader(doc, school, { margin: 20, top: 12 });
-    doc.setFontSize(15);
-    doc.setFont("helvetica", "bold");
-    doc.text("Submissions report", 20, top + 6);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(11);
-    let y = top + 18;
-    targets.forEach((s, i) => {
-      // break BEFORE writing a row, so the last row never leaves a blank page behind
-      if (y > 275) { doc.addPage(); y = 20; }
-      doc.text(
-        `${i + 1}. ${s.student_name || s.student_id}  |  Score: ${s.score ?? "Pending"}  |  Status: ${s.status || "Submitted"}`,
-        20, y
-      );
-      y += 10;
-    });
-    doc.save(`bulk_report_assessment_${assessmentId}.pdf`);
+    // Update 19: house-style PDF (server-drawn, registered LS-); browser copy when offline.
+    try {
+      await downloadTablesPdf({
+        title: "Submissions report", subtitle: `Assessment ${assessmentId} · ${targets.length} submission(s)`, orientation: "portrait",
+        filename: `bulk_report_assessment_${assessmentId}.pdf`,
+        sections: [{ head: ["#", "Student", "Score", "Status", "Submitted"], body: targets.map((t, i) => [i + 1, t.student_name || t.student_id, t.score ?? "Pending", t.status || "Submitted", t.submitted_at ? new Date(t.submitted_at).toLocaleString() : "—"]) }],
+      });
+    } catch { /* already fell back to the browser copy */ }
     showToast(`Exported ${targets.length} submissions.`);
   };
   const isRemarkCompleted = (sub) =>
@@ -338,24 +327,24 @@ export default function TeacherSubmissions() {
     }
   };
 
+  // Update 19: one learner's assessment report, drawn by the server in the house style with the
+  // seal and a registered verification code (RS-).
   const downloadReport = async (s) => {
-    const school = await getSchoolInfo();
-    const doc = new jsPDF();
-    const top = drawSchoolHeader(doc, school, { margin: 20, top: 12 });
-    doc.setFontSize(16);
-    doc.setFont("helvetica", "bold");
-    doc.text("Assessment Report", 20, top + 8);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(12);
-    const b = top + 26;
-    doc.text(`Student:       ${s.student_name || s.student_id}`, 20, b);
-    doc.text(`Submission ID: ${s.id}`,                           20, b + 12);
-    doc.text(`Score:         ${s.score ?? "Not Marked"}`,        20, b + 24);
-    doc.text(`Status:        ${s.status || "Submitted"}`,        20, b + 36);
-    doc.text(`Submitted:     ${s.submitted_at ? new Date(s.submitted_at).toLocaleString() : "—"}`, 20, b + 48);
-    if (s.remark_reason) doc.text(`Remark Reason: ${s.remark_reason}`, 20, b + 60);
-    doc.save(`submission_${s.id}.pdf`);
-    showToast("PDF downloaded.");
+    const name = s.student_name || `Student #${s.student_id}`;
+    try {
+      await renderDocumentStrict({
+        type: "result-slip", title: "Assessment report", subtitle: name, landscape: false, holderName: name,
+        ref: `submission:${s.id}`, filename: `submission_${s.id}.pdf`,
+        lines: [["Learner", name], ["Assessment", String(assessmentId)], ["Score", String(s.score ?? "Not marked")]],
+        sections: [
+          { heading: "Submission", fields: [["Learner", name], ["Submission ID", String(s.id)], ["Score", String(s.score ?? "Not marked")], ["Status", s.status || "Submitted"], ["Submitted", s.submitted_at ? new Date(s.submitted_at).toLocaleString() : "—"], ...(s.remark_reason ? [["Remark reason", s.remark_reason]] : [])], fieldColumns: 2 },
+          { signatures: ["Subject teacher"] },
+        ],
+      });
+      showToast("PDF downloaded.");
+    } catch (e) {
+      showToast(e.message || "The PDF could not be created.", "error");
+    }
   };
 
   const studentLabel = (sub) => sub.student_name || `Student #${sub.student_id}`;

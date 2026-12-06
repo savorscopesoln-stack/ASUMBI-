@@ -146,7 +146,7 @@ export const MORE_GUIDES = [
       { to: [{ button: "Reshuffle" }, { heading: "Timetables", hint: true }], act: "look", title: "Reshuffle",
         body: "Reshuffle keeps the same lessons but finds new periods for the ones that are not locked. Undo reshuffle goes back." },
       { to: [{ button: "Download" }, { button: "This class" }, { heading: "Timetables", hint: true }], act: "look", title: "Print",
-        body: "Download makes a PDF of one class, every class, every teacher or the master timetable (a contents page, then one full page per class or teacher), or a CSV file." },
+        body: "Download makes a PDF of the timetable you are viewing, or a CSV file. Under All you get every class, every teacher or every room in one PDF: a contents page, then one full page each." },
       { to: [{ button: "Publish" }, { heading: "Timetables", hint: true }], act: "click", final: true, title: "Publish",
         body: "Press Publish when the timetable is right. Teachers and students then see it under My timetable. Unpublish takes it back." },
     ] },
@@ -249,6 +249,16 @@ export const MORE_GUIDES = [
       { to: { field: "Academic year" }, act: "choose", title: "Years", body: "Choose one year, or all years for the full history." },
       { to: { button: "Download PDF" }, act: "click", final: true, title: "Download", body: "Press Download PDF, or Download Excel for a spreadsheet." },
       { to: { tab: "Whole class" }, act: "click", safe: true, title: "A whole class", body: "Whole class makes the reports of every learner in a class in one file." },
+    ] },
+
+  { id: "issued-documents", portal: "admin", cat: "Exams & results", icon: "ShieldCheck", route: "/issued-documents",
+    title: "Check or revoke an official document", summary: "Every report card, receipt, certificate and permit the school printed, with its verification code.",
+    steps: [
+      { go: "/issued-documents" },
+      { to: { field: "Type" }, act: "choose", title: "Type", body: "Show one kind of document, for example report cards or certificates, or all of them." },
+      { to: { field: "Search" }, act: "type", example: "Achieng", title: "Search", body: "Type a document number, a verification code, a title or part of a learner's name, then press Search." },
+      { to: { css: "table.dc-table" }, act: "look", title: "The register", body: "Every printed document has a number and a verification code. Valid means anyone who scans its QR code sees it as genuine. Press Check to see exactly what they see." },
+      { to: { css: "table.dc-table" }, act: "look", final: true, title: "Revoke a wrong copy", body: "If a document was printed with a mistake, press Revoke, give the reason and confirm. Anyone who checks that copy now sees REVOKED and your reason. Print a corrected copy afterwards." },
     ] },
 
   { id: "competency-ratings", portal: "admin", cat: "Exams & results", icon: "Award", route: "/competencies",

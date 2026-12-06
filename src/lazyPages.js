@@ -101,6 +101,8 @@ export const ReportLink = lazyPage(() => import("./pages/ReportLink"));
 export const ReportDownload = lazyPage(() => import("./pages/ReportDownload"));
 export const GuardianView = lazyPage(() => import("./pages/lms/GuardianView"));
 export const VerifyReceipt = lazyPage(() => import("./pages/VerifyReceipt"));
+export const VerifyDocument = lazyPage(() => import("./pages/VerifyDocument")); // update 16: public document check
+export const IssuedDocuments = lazyPage(() => import("./pages/IssuedDocuments")); // update 19: register of issued documents
 export const PublicFeeStructure = lazyPage(() => import("./pages/PublicFeeStructure"));
 export const Admissions = lazyPage(() => import("./pages/Admissions"));
 export const GuardianLinks = lazyPage(() => import("./pages/lms/GuardianLinks"));

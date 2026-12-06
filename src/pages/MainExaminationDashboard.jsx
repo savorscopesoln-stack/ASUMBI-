@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import API, { resolveFileUrl } from "../api";
+import { downloadServerGet } from "../utils/serverPdf";
 import { useTheme } from "../context/ThemeContext";
 import {
   ArrowLeft, RefreshCw, Plus, Pencil, Trash2, Link2, CalendarRange, Users,
@@ -1059,6 +1060,18 @@ function TimetableTab({ id, subjects, examination, onChanged, showToast }) {
     }
   };
 
+  // Update 19: the house-style PDF from the existing /reports/timetable/pdf export (same data as
+  // on screen, verification code and seal). Falls back to printing the page if the server is unreachable.
+  const [printingTt, setPrintingTt] = useState(false);
+  const printTimetable = async () => {
+    setPrintingTt(true);
+    try { await downloadServerGet(`/main-exams/${id}/reports/timetable/pdf`, `exam-timetable-${id}.pdf`); }
+    catch (e) {
+      if (e?.result?.status) showToast(e.message || "Could not create the timetable PDF", "error");
+      else window.print();
+    } finally { setPrintingTt(false); }
+  };
+
   const unpublish = async () => {
     if (!(await askConfirm("Revert this timetable to draft? Subjects that haven't started yet will go back to draft and stop being schedule-driven until you publish again."))) return;
     try {
@@ -1083,7 +1096,7 @@ function TimetableTab({ id, subjects, examination, onChanged, showToast }) {
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <ViewToggle view={view} onChange={setView} />
-          <ActionButton icon={<Printer size={14} />} onClick={() => window.print()}>Print</ActionButton>
+          <ActionButton icon={<Printer size={14} />} onClick={printTimetable} disabled={printingTt}>{printingTt ? "Preparing…" : "Timetable PDF"}</ActionButton>
           {examination?.status === "draft" && (
             <ActionButton primary icon={<CheckCircle2 size={14} />} onClick={publish} disabled={publishing}>
               {publishing ? "Publishing…" : "Publish Timetable"}

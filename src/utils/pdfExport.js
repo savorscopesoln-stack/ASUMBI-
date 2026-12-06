@@ -2,6 +2,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { getSchoolInfo, drawSchoolHeader } from "./schoolInfo";
 import { pdfText, pdfCell } from "./pdfText";
+import { renderDocument, tablesToSpec } from "./serverPdf";
 
 /* =========================================================================
    pdfExport — the school's table report (every admin table export, plus the
@@ -20,8 +21,8 @@ import { pdfText, pdfCell } from "./pdfText";
    everything else is ink and greys, so it photocopies cleanly.
    No coloured bands or one-sided accent stripes (UI_RULES §1).
 
-   API unchanged:
-     downloadTablesPdf({ title, subtitle, sections, filename, orientation, schoolName })
+   API unchanged (update 18 adds local: true to force the browser copy):
+     downloadTablesPdf({ title, subtitle, sections, filename, orientation, schoolName, local })
      sections: [{ heading?, note?, head: string[], body: (string|number|{content})[][] }]
 ========================================================================= */
 
@@ -112,8 +113,18 @@ const isCountSubtitle = (s) => /\b\d+\s+(records?|rows?|requests?|items?|entries
  * sections: [{ heading?, note?, head: string[], body: (string|number)[][] }]
  */
 export async function downloadTablesPdf({
-  title, subtitle, sections, filename, orientation = "landscape", schoolName,
+  title, subtitle, sections, filename, orientation = "landscape", schoolName, local = false,
 }) {
+  /* Update 18: staff exports are drawn by the server in the Savannah house style, with the seal
+     and a registered verification code (LS-). Offline, for learners (not staff) or if the server
+     cannot make it, the browser draws the classic letterhead PDF below, exactly as before. */
+  if (!local) {
+    const spec = tablesToSpec({ title, subtitle, sections, filename, orientation });
+    if (spec) {
+      const r = await renderDocument(spec, filename ? String(filename) : `${slug(title)}.pdf`);
+      if (r.ok) return r;
+    }
+  }
   const school = await getSchoolInfo();
   // Plain helvetica only draws Windows-1252: see pdfText.js (ĩ/ũ/✓ used to garble the whole line).
   const safeTitle = pdfText(title || "Report");

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import API from "../api";
+import { downloadTablesPdf } from "../utils/pdfExport";
 import useSchoolSettings from "../hooks/useSchoolSettings";
-import { schoolInfoFromSettings, schoolHeaderHtml } from "../utils/schoolInfo";
+import { schoolInfoFromSettings } from "../utils/schoolInfo";
 import {
   DoorOpen, LogIn, LogOut, CheckCircle2, XCircle, Printer, IdCard, RefreshCw, Users,
 } from "lucide-react";
@@ -256,49 +257,19 @@ export default function GatePage() {
     win.document.close();
   };
 
-  const printReport = () => {
-    const win = window.open("", "", "width=1100,height=900");
-    const body = rows.map((r) => `
-      <tr>
-        <td>${r.student_name || "—"}</td>
-        <td>${r.admissionNo || "—"}</td>
-        <td>${r.studentClass || "—"}</td>
-        <td>${r.leave_type || "—"}</td>
-        <td>${fmtTime(r.exit_time)}</td>
-        <td>${fmtTime(r.reentry_time)}</td>
-        <td>${r.gate_status === "returned" ? "Returned" : r.gate_status === "out" ? "Out" : "—"}</td>
-      </tr>
-    `).join("");
-
-    win.document.write(`
-      <html>
-        <head>
-          <title>Gate Report — ${date}</title>
-          <style>
-            body { font-family: Arial, sans-serif; padding: 24px; color: #111; }
-            h1 { font-size: 18px; margin-bottom: 2px; }
-            p { color: #555; margin-top: 0; }
-            table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
-            th, td { border: 1px solid #ccc; padding: 8px 10px; text-align: left; }
-            th { background: #f2f2f2; }
-          </style>
-        </head>
-        <body>
-          ${schoolHeaderHtml(schoolInfo, "#111")}
-          <h1>Gate Report</h1>
-          <p>${date} — ${rows.length} record(s)</p>
-          <table>
-            <thead>
-              <tr><th>Student</th><th>Admission No</th><th>Class</th><th>Leave Type</th><th>Exit</th><th>Re-entry</th><th>Status</th></tr>
-            </thead>
-            <tbody>${body || "<tr><td colspan=7>No records for this day.</td></tr>"}</tbody>
-          </table>
-          <script>window.print();</script>
-        </body>
-      </html>
-    `);
-    win.document.close();
+  // Update 19: the day's gate report is a house-style PDF (server-drawn and registered, LS-;
+  // browser copy when offline). The 80 mm pass above stays a thermal-printer slip.
+  const printReport = async () => {
+    const st = (r) => (r.gate_status === "returned" ? "Returned" : r.gate_status === "out" ? "Out" : "—");
+    try {
+      await downloadTablesPdf({
+        title: "Gate report", subtitle: `${date} · ${rows.length} record(s)`, filename: `gate-report-${date}`, orientation: "landscape",
+        sections: [{ head: ["Student", "Admission no.", "Class", "Leave type", "Exit", "Re-entry", "Status"],
+          body: rows.map((r) => [r.student_name || "—", r.admissionNo || "—", r.studentClass || "—", r.leave_type || "—", fmtTime(r.exit_time), fmtTime(r.reentry_time), st(r)]) }],
+      });
+    } catch { /* already fell back to the browser copy */ }
   };
+
 
   const counts = useMemo(() => ({
     out: rows.filter((r) => r.gate_status === "out").length,

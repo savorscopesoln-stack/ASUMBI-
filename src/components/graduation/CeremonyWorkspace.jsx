@@ -20,6 +20,7 @@ import {
 import API, { resolveFileUrl } from "../../api";
 import { Panel, Button, Badge, EmptyState, MetricStrip, Tabs, Switch, Skeleton } from "../dashboard/DashboardKit";
 import { downloadPdf, downloadCsv } from "../../utils/tableExport";
+import { renderDocumentStrict } from "../../utils/serverPdf";
 
 const STEPS = [
   { key: "draft", label: "Preparing" },
@@ -630,7 +631,28 @@ function Lists({ view, act, askConfirm, school, onCompleted }) {
   const sub = `${c.name} · Class of ${c.graduation_year}${which === "final" ? ` · published ${day(c.final_published_at)}` : which === "tentative" ? ` · published ${day(c.tentative_published_at)}` : ""} · ${rows.length} student(s)`;
   const table = { head: ["#", "Name", "Admission no.", "Class", "Mean", "Grade"], body: rows.map((x, i) => [i + 1, x.name, x.admission_no || "", x.student_class || "", x.marks?.mean != null ? `${x.marks.mean}%` : "", x.marks?.grade || ""]) };
 
-  const printList = () => {
+  /* Update 19: the official list is a house-style PDF drawn by the server (seal, QR code,
+     registered LS- number, registrar and principal signature lines; tentative lists carry the
+     notice). The old browser printout is kept only for when the server cannot be reached. */
+  const [printing, setPrinting] = useState(false);
+  const printList = async () => {
+    setPrinting(true);
+    try {
+      await renderDocumentStrict({
+        type: "list", title, subtitle: sub, examinationName: c.name, landscape: false, filename: title,
+        lines: [["Ceremony", c.name], ["Class of", String(c.graduation_year || "")], ["List", which], ["Students", String(rows.length)]],
+        sections: [
+          ...(which === "tentative" ? [{ text: "TENTATIVE: subject to change before the final list. Report any error to the registrar." }] : []),
+          { columns: table.head.map((h, i) => ({ key: `c${i}`, header: h, ...(i === 0 || i === 4 ? { align: "right" } : {}) })), rows: table.body.map((r) => Object.fromEntries(r.map((v, i) => [`c${i}`, v]))) },
+          { signatures: ["Registrar", "Principal"] },
+        ],
+      });
+    } catch (e) {
+      if (!e?.result?.offline) { window.alert(e.message || "The PDF could not be created."); return; }
+      printListLocal();
+    } finally { setPrinting(false); }
+  };
+  const printListLocal = () => {
     const win = window.open("", "_blank");
     if (!win) return;
     const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
@@ -662,7 +684,7 @@ function Lists({ view, act, askConfirm, school, onCompleted }) {
           ))}
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Button Icon={Printer} disabled={!rows.length} onClick={printList}>Print</Button>
+          <Button Icon={Printer} disabled={!rows.length} loading={printing} onClick={printList}>Signed list (PDF)</Button>
           <Button disabled={!rows.length} onClick={() => downloadPdf({ title, subtitle: sub, ...table, filename: title })}>PDF</Button>
           <Button disabled={!rows.length} onClick={() => downloadCsv({ title, subtitle: sub, ...table, filename: title })}>CSV</Button>
         </div>

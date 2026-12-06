@@ -1,9 +1,7 @@
-import React, { useEffect, useMemo, useState, useRef } from "react";
-import API, { resolveFileUrl } from "../../api";
+import React, { useEffect, useMemo, useState } from "react";
+import API from "../../api";
 import { confirmOfficialDownload } from "../../utils/officialDownload";
-import useSchoolSettings from "../../hooks/useSchoolSettings";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
+import { renderDocumentStrict as renderDocument } from "../../utils/serverPdf";
 import {
   ResponsiveContainer, BarChart, XAxis, YAxis, Tooltip, Bar, Cell, CartesianGrid, ReferenceLine,
 } from "recharts";
@@ -54,8 +52,6 @@ export default function TeacherReports() {
   const [isPrinting, setIsPrinting] = useState(false);
   const [downloadNote, setDownloadNote] = useState("");
 
-  const reportRef = useRef();
-  const { settings: school } = useSchoolSettings();
 
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const teacherSubject = user.subject || "";
@@ -171,32 +167,31 @@ export default function TeacherReports() {
     if (!(await confirmOfficialDownload(setDownloadNote))) return;
     try {
       setIsPrinting(true);
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      const canvas = await html2canvas(reportRef.current, {
-        scale: 2.5,
-        backgroundColor: "#ffffff",
-        useCORS: true,
-        logging: false,
+      // Update 18: server-drawn in the house style, with the seal and a registered code (TS-).
+      await renderDocument({
+        type: "teacher-report", title: "Subject performance report", examinationName: selectedAssessment?.title || "", landscape: false,
+        subtitle: `${activeSubject || "Subject"} · ${user.name || "Teacher"}`,
+        lines: [["Subject", activeSubject || null], ["Teacher", user.name || null], ["Class mean", `${analytics.avg}%`]],
+        filename: `${(activeSubject || "subject").replace(/\s+/g, "_")}_report`,
+        sections: [
+          { fields: [["Teacher", user.name || "—"], ["Subject", activeSubject || "—"], ["Assessment", selectedAssessment?.title || "—"], ["Students", String(analytics.total)]], fieldColumns: 2 },
+          { heading: "At a glance", stats: [
+            { label: "Class mean", value: `${analytics.avg}%`, sub: getGrade(analytics.avg) },
+            { label: "Pass rate", value: `${analytics.passRate}%`, sub: `${analytics.passed} of ${analytics.total} passed` },
+            { label: "Highest", value: `${analytics.highest}%`, sub: ranked[0]?.student?.name || undefined },
+            { label: "Lowest", value: `${analytics.lowest}%` },
+          ], statsPerRow: 4 },
+          ...(ranked.length >= 3 ? [{ heading: "Top performers", podium: ranked.slice(0, 3).map((r) => ({ name: r.student?.name || "—", value: `${r.avg}%`, sub: r.grade })) }] : []),
+          { heading: "Grade distribution", bars: { items: distribution.map((g) => ({ label: `${g.key} (${g.range})`, value: g.count })), unit: "" } },
+          { heading: "Class list by score", columns: [
+            { key: "no", header: "#", align: "right" }, { key: "name", header: "Student" }, { key: "adm", header: "Admission no." },
+            { key: "score", header: "Score %", align: "right" }, { key: "grade", header: "Grade" },
+          ], rows: ranked.map((r, i) => ({ no: i + 1, name: r.student?.name || "Unknown student", adm: r.student?.admissionNo || "—", score: r.avg, grade: r.grade })) },
+          { signatures: ["Subject teacher", "Head of department", "Registrar"] },
+        ],
       });
-      const imgData = canvas.toDataURL("image/png");
-      const pdf = new jsPDF("p", "mm", "a4");
-      const imgWidth = 210;
-      const pageHeight = 297;
-      const imgHeight = (canvas.height * imgWidth) / canvas.width;
-      let heightLeft = imgHeight;
-      let position = 0;
-
-      pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
-      heightLeft -= pageHeight;
-      while (heightLeft > 1) { // never add a page for a sliver
-        position = heightLeft - imgHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
-        heightLeft -= pageHeight;
-      }
-      pdf.save(`${(activeSubject || "subject").replace(/\s+/g, "_")}_report.pdf`);
     } catch (err) {
-      console.error("PDF export failed:", err);
+      setDownloadNote(err?.message || "The PDF could not be created. Try again.");
     } finally {
       setIsPrinting(false);
     }
@@ -380,70 +375,6 @@ export default function TeacherReports() {
         </>
       )}
 
-      {/* Off-screen template captured into the PDF. Fixed colours on purpose so the
-          document looks the same whether the app is in light or dark mode. */}
-      <div style={printStyles.hiddenWrapper} aria-hidden="true" data-no-export>
-        <div ref={reportRef} style={printStyles.page}>
-          <div style={printStyles.header}>
-            {school?.logoUrl && (
-              <img src={resolveFileUrl(school.logoUrl)} alt="" crossOrigin="anonymous" style={{ width: 54, height: 54, objectFit: "contain", marginBottom: 6 }} />
-            )}
-            {school?.governmentLogoUrl && (
-              <img src={resolveFileUrl(school.governmentLogoUrl)} alt="" crossOrigin="anonymous" style={{ position: "absolute", top: 0, right: 0, width: 54, height: 54, objectFit: "contain" }} />
-            )}
-            <h2 style={printStyles.collegeTitle}>{(school?.schoolName || "").toUpperCase()}</h2>
-            {school?.motto && <p style={{ ...printStyles.collegeMeta, fontStyle: "italic" }}>"{school.motto}"</p>}
-            <p style={printStyles.collegeMeta}>
-              {[school?.address, school?.phone && `Tel: ${school.phone}`, school?.email && `Email: ${school.email}`, school?.website].filter(Boolean).join(" | ")}
-            </p>
-            <div style={printStyles.divider} />
-            <h3 style={printStyles.reportTitle}>SUBJECT PERFORMANCE REPORT</h3>
-            <p style={printStyles.dateLabel}><b>Date:</b> {new Date().toLocaleDateString("en-GB")}</p>
-          </div>
-
-          <div style={printStyles.metaGrid}>
-            <div><b>Teacher:</b> {user.name || "—"}</div>
-            <div><b>Subject:</b> {activeSubject || "—"}</div>
-            <div><b>Assessment:</b> {selectedAssessment?.title || "—"}</div>
-            <div><b>Students:</b> {analytics.total}</div>
-            <div><b>Class mean:</b> {analytics.avg}%</div>
-            <div><b>Pass rate:</b> {analytics.passRate}%</div>
-          </div>
-
-          <table style={printStyles.table} data-no-export>
-            <thead>
-              <tr>
-                <th style={printStyles.th}>#</th>
-                <th style={{ ...printStyles.th, textAlign: "left" }}>Student</th>
-                <th style={printStyles.th}>Admission No.</th>
-                <th style={printStyles.th}>Score</th>
-                <th style={printStyles.th}>Grade</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ranked.map((r, i) => (
-                <tr key={i} style={{ pageBreakInside: "avoid" }}>
-                  <td style={printStyles.td}>{i + 1}</td>
-                  <td style={{ ...printStyles.td, textAlign: "left", fontWeight: 600 }}>{r.student?.name || "Unknown student"}</td>
-                  <td style={printStyles.td}>{r.student?.admissionNo || "—"}</td>
-                  <td style={printStyles.td}>{r.avg}%</td>
-                  <td style={{ ...printStyles.td, fontWeight: 600 }}>{r.grade}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <div style={printStyles.signatures}>
-            {["Subject Teacher", "Head of Department", "Registrar"].map((t) => (
-              <div key={t} style={printStyles.sigBlock}>
-                <div style={printStyles.sigLine} />
-                <p style={printStyles.sigTitle}>{t}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
       <style>{TEACHER_CSS}</style>
     </div>
   );
@@ -461,31 +392,3 @@ const TEACHER_CSS = `
 .td-rank[data-top='true'] { background: var(--primary-solid); color: #fff; }
 @media (max-width: 640px) { .td-controls, .td-controls .dc-field { width: 100%; } }
 `;
-
-const printStyles = {
-  hiddenWrapper: { position: "absolute", left: "-9999px", top: 0, width: "210mm" },
-  page: {
-    background: "#ffffff", color: "#0f172a", padding: "25mm 20mm", boxSizing: "border-box",
-    fontFamily: "'Helvetica Neue', Helvetica, Arial, sans-serif", position: "relative",
-  },
-  header: { textAlign: "center", position: "relative", marginBottom: "24px" },
-  collegeTitle: { fontSize: "20pt", fontWeight: "800", margin: "0 0 6px 0", color: "#0f172a", letterSpacing: "-0.01em" },
-  collegeMeta: { fontSize: "10pt", color: "#475569", margin: 0, fontWeight: "500" },
-  divider: { height: "1px", background: "#cbd5e1", margin: "18px 0 16px 0" },
-  reportTitle: { fontSize: "12pt", fontWeight: "700", letterSpacing: "0.06em", margin: "0 0 6px 0", color: "#8B1E2D" },
-  dateLabel: { fontSize: "9.5pt", margin: 0, color: "#475569" },
-  metaGrid: {
-    display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", background: "#f8fafc",
-    padding: "14px 18px", borderRadius: "6px", marginBottom: "24px", fontSize: "10pt", border: "1px solid #e2e8f0",
-  },
-  table: { width: "100%", borderCollapse: "collapse", marginBottom: "40px" },
-  th: {
-    background: "#0f172a", color: "#ffffff", padding: "10px 14px", fontSize: "9.5pt", fontWeight: "700",
-    textTransform: "uppercase", letterSpacing: "0.04em", textAlign: "center",
-  },
-  td: { padding: "11px 14px", fontSize: "10pt", borderBottom: "1px solid #e2e8f0", color: "#334155", textAlign: "center" },
-  signatures: { display: "flex", justifyContent: "space-between", marginTop: "60px" },
-  sigBlock: { width: "52mm", textAlign: "center" },
-  sigLine: { height: "1px", background: "#94a3b8", marginBottom: "8px" },
-  sigTitle: { fontSize: "9pt", color: "#475569", margin: 0, fontWeight: "600" },
-};

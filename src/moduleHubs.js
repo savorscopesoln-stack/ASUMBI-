@@ -48,6 +48,7 @@ export const ADMIN_HUBS = [
       { label: "Reports", page: "Reports", route: "/reports" },
       { label: "Report centre", page: "Reports", route: "/report-centre" },
       { label: "Progress reports", page: "Reports", route: "/progress-reports" },
+      { label: "Issued documents", page: "Reports", route: "/issued-documents", fullAdmin: true }, // update 19: admin / module admin only
       // needs: shown only for institution types that use it (utils/institutionProfile.js profileAllowsTab).
       { label: "Competencies & values", page: "Reports", route: "/competencies", needs: "competencies" },
       { label: "CBET mark sheet", page: "Reports", route: "/cbet-marks", needs: "cbet" },

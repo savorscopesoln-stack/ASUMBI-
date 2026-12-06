@@ -24,7 +24,6 @@ import { applyShareToNew } from "../components/eassessment/lmsShareApi";
 import { downloadTablesPdf } from "../utils/pdfExport";
 import { downloadCsv, objectsToTable } from "../utils/tableExport";
 import ExportButtons from "../components/ExportButtons";
-import { getSchoolInfo, drawSchoolHeader } from "../utils/schoolInfo";
 import EvidenceGallery from "../components/eassessment/EvidenceGallery";
 import { getGradeForScore, getPassMark, DEFAULT_GRADING_SYSTEM } from "../utils/grading";
 import useInstitutionProfile from "../hooks/useInstitutionProfile";
@@ -4034,59 +4033,30 @@ function downloadSessionsCsv(rows, filename) {
   return downloadCsv({ title: "Device Sessions", subtitle: `${rows.length} device(s)`, head, body, filename: String(filename).replace(/\.csv$/i, "") });
 }
 
-// PDF report of device sessions (landscape A4) — one table per group, coloured by group.
+// PDF report of device sessions: one table per group. Update 19: the house style (server-drawn,
+// registered LS-), with the classic browser PDF when offline.
 async function downloadSessionsPdf(rows, filename, title = "Device Sessions") {
-  const [{ default: jsPDF }, atMod] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
-  const autoTable = atMod.default || atMod.autoTable;
-  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
-  const W = doc.internal.pageSize.getWidth();
-  const rgb = { active: [22, 163, 74], locked: [220, 38, 38], not_started: [100, 116, 139], submitted: [37, 99, 235] };
-  const school = await getSchoolInfo();
-  const top = drawSchoolHeader(doc, school, { margin: 40, top: 24 });
-  doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.setTextColor(20);
-  doc.text(title, 40, top + 12);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(110);
-  doc.text(`Generated ${new Date().toLocaleString()}  ·  ${rows.length} device${rows.length === 1 ? "" : "s"}`, 40, top + 27);
-
-  // summary counts in group colours
-  let x = 40;
-  GROUPS.forEach((g) => {
-    const n = rows.filter((r) => r.group === g.key).length;
-    doc.setFont("helvetica", "bold"); doc.setFontSize(18); doc.setTextColor(...rgb[g.key]);
-    doc.text(String(n), x, top + 54);
-    doc.setFontSize(9); doc.text(g.title.toUpperCase(), x + doc.getTextWidth(String(n)) + 6, top + 54);
-    x += 130;
-  });
-
-  let y = top + 70;
-  GROUPS.forEach((g) => {
+  const when = (d) => (d ? new Date(d).toLocaleString() : "");
+  const counts = GROUPS.map((g) => `${rows.filter((r) => r.group === g.key).length} ${g.title.toLowerCase()}`).join(" · ");
+  const sections = GROUPS.map((g) => {
     const list = rows.filter((r) => r.group === g.key);
-    if (!list.length) return;
-    const c = rgb[g.key];
-    autoTable(doc, {
-      startY: y,
-      margin: { left: 40, right: 40 },
-      head: [[{ content: `${g.title} (${list.length})`, colSpan: 7, styles: { fillColor: c, textColor: 255, fontSize: 10 } }],
-        ["Student", "Class", "Assessment", "Step", g.key === "locked" ? "Lock reason" : "Time / Status", "Device", "Photos"]],
+    if (!list.length) return null;
+    return {
+      heading: `${g.title} (${list.length})`,
+      head: ["Student", "Class", "Assessment", "Step", g.key === "locked" ? "Lock reason" : "Time / Status", "Device", "Photos"],
       body: list.map((r) => [
         r.student_name || `#${r.student_id}`, r.student_class || "—", r.assessment_title || "—",
         `${r.step}/4 ${STEP_NAMES[(r.step || 1) - 1]}`,
-        g.key === "locked" ? `${r.lock_reason || "No reason recorded"}${r.locked_at ? " (" + new Date(r.locked_at).toLocaleString() + ")" : ""}`
-          : g.key === "submitted" ? `${r.auto_submitted ? "Auto-submitted" : "By student"}${r.submitted_at ? " · " + new Date(r.submitted_at).toLocaleString() : ""}`
+        g.key === "locked" ? `${r.lock_reason || "No reason recorded"}${r.locked_at ? ` (${when(r.locked_at)})` : ""}`
+          : g.key === "submitted" ? `${r.auto_submitted ? "Auto-submitted" : "By student"}${r.submitted_at ? ` · ${when(r.submitted_at)}` : ""}`
           : g.key === "active" ? `${timeLeftText(r)} · ${r.connection === "online" ? "Online" : "No signal"}` : (r.step_label || "—"),
         r.device_label || "—", r.photo_count || 0,
       ]),
-      styles: { fontSize: 8, cellPadding: 4, overflow: "linebreak" },
-      headStyles: { fillColor: [241, 245, 249], textColor: 40, fontStyle: "bold" },
-      alternateRowStyles: { fillColor: [250, 250, 252] },
-      didDrawPage: () => {
-        doc.setFontSize(8); doc.setTextColor(140);
-        doc.text(`Page ${doc.internal.getNumberOfPages()}`, W - 70, doc.internal.pageSize.getHeight() - 18);
-      },
-    });
-    y = doc.lastAutoTable.finalY + 18;
-  });
-  doc.save(filename);
+    };
+  }).filter(Boolean);
+  try {
+    await downloadTablesPdf({ title, subtitle: `${rows.length} device${rows.length === 1 ? "" : "s"} · ${counts}`, filename, orientation: "landscape", sections: sections.length ? sections : [{ head: ["Student"], body: [] }] });
+  } catch { /* already fell back to the browser copy */ }
 }
 
 function DeviceSessionsPanel({ sessions, saving, onUnlock, onBulkUnlock, onStop, onSubmit, onBulkStop, onBulkSubmit, onCancelResit, onPhotos }) {

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import API from "../../api";
-import useSchoolSettings from "../../hooks/useSchoolSettings";
-import { schoolInfoFromSettings } from "../../utils/schoolInfo";
+import { downloadServerGet } from "../../utils/serverPdf";
 import {
   DoorOpen, CheckCircle2, Clock, Archive, Printer, AlertTriangle, Inbox, FileEdit, Siren, KeyRound, Send, X,
 } from "lucide-react";
@@ -44,10 +43,7 @@ const LV_CSS = `
 @media (max-width: 640px) { .lv-row { flex-direction: column; } }
 `;
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
 export default function StudentLeaveOut() {
-  const { settings: schoolSettings } = useSchoolSettings();
   const user = JSON.parse(localStorage.getItem("user") || "{}");
 
   const [form, setForm] = useState({ reason: "", date: "", time: "", leave_type: "short_stay" });
@@ -133,93 +129,17 @@ export default function StudentLeaveOut() {
   };
 
   /* ================= PRINT =================
-     A plain, printer-friendly permit: neutral greys, full outlines only. */
-  const printLeave = (l) => {
-    const sch = schoolInfoFromSettings(schoolSettings);
-    const schoolTitle = sch.name || "School";
-    const schoolLogo = sch.logoUrl || "";
-    const govLogo = sch.governmentLogoUrl || "";
-    const schoolSub = sch.contactLine || "";
-    const win = window.open("", "", "width=1100,height=900");
-    if (!win) {
-      showToast("Allow pop-ups for this site to print the permit.", "error");
-      return;
-    }
-
-    const expected = new Date(new Date(l.approved_at).getTime() + l.duration * 60000);
-    const permitId = `LP-${l.id}-${Date.now().toString().slice(-6)}`;
-    const verifyCode = l.gate_code || btoa(`${l.id}-${l.student_id}-${l.approved_at}`).slice(0, 12);
-
-    const rows = [
-      ["Student name", user.name || "N/A"],
-      ["Admission number", user.admissionNo || user.id || "N/A"],
-      ["Reason for leave", l.reason],
-      ["Leave type", typeLabel(l.leave_type)],
-      ["Approved duration", formatDuration(l.duration)],
-      ["Approved at", new Date(l.approved_at).toLocaleString()],
-      ["Expected return", expected.toLocaleString()],
-      ["Approved by", l.is_admin_granted ? l.granted_by_name : l.final_approver_name],
-    ].filter(([, v]) => v);
-
-    win.document.write(`<!doctype html>
-<html><head><title>Leave permit ${esc(permitId)}</title>
-<style>
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 32px; background: #fff; color: #111; font-family: Inter, -apple-system, "Segoe UI", Arial, sans-serif; font-size: 13px; }
-  .sheet { max-width: 800px; margin: 0 auto; border: 1px solid #999; }
-  .head { display: flex; align-items: center; gap: 16px; padding: 20px 24px; border-bottom: 1px solid #999; }
-  .logo { width: 64px; height: 64px; object-fit: contain; }
-  .school { flex: 1; text-align: center; }
-  .school h1 { margin: 0; font-size: 20px; font-weight: 600; }
-  .school p { margin: 4px 0 0; color: #444; }
-  .title { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 24px; background: #f2f2f2; border-bottom: 1px solid #999; }
-  .title h2 { margin: 0; font-size: 15px; font-weight: 600; }
-  .title span { color: #444; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 10px 24px; border-bottom: 1px solid #ddd; vertical-align: top; }
-  th { width: 34%; font-weight: 600; color: #444; }
-  .status { margin: 20px 24px; padding: 12px 16px; border: 1px solid #999; display: flex; justify-content: space-between; gap: 16px; }
-  .status b { font-weight: 600; }
-  .code { font-family: "Courier New", monospace; font-size: 20px; font-weight: 600; letter-spacing: 4px; }
-  .notice { margin: 0 24px 8px; color: #444; line-height: 1.6; }
-  .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; padding: 36px 24px 24px; }
-  .sign { border-top: 1px solid #999; padding-top: 6px; text-align: center; color: #444; }
-  .foot { border-top: 1px solid #999; padding: 12px 24px; color: #444; font-size: 11.5px; text-align: center; }
-  @media print { body { padding: 0; } .sheet { border: 0; } }
-</style></head>
-<body>
-  <div class="sheet">
-    <div class="head">
-      ${schoolLogo ? `<img class="logo" src="${esc(schoolLogo)}" alt="" />` : ""}
-      <div class="school">
-        <h1>${esc(schoolTitle)}</h1>
-        ${schoolSub ? `<p>${esc(schoolSub)}</p>` : ""}
-      </div>
-      ${govLogo ? `<img class="logo" src="${esc(govLogo)}" alt="" />` : ""}
-    </div>
-    <div class="title">
-      <h2>Student leave permit</h2>
-      <span>Permit ${esc(permitId)} &middot; Issued ${esc(new Date().toLocaleDateString())}</span>
-    </div>
-    <table>
-      ${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}
-    </table>
-    <div class="status">
-      <div><b>Status: approved</b><br/>The student may leave the institution within the approved duration.</div>
-      <div style="text-align:right"><span style="color:#444">Gate code</span><br/><span class="code">${esc(verifyCode)}</span></div>
-    </div>
-    <p class="notice">This permit is generated by the school management system. Any alteration, copy or misuse makes it invalid. It must be shown on request and is valid only within the approved duration.</p>
-    <div class="signs">
-      <div class="sign">Student signature</div>
-      <div class="sign">Dean of students</div>
-      <div class="sign">Official stamp</div>
-    </div>
-    <div class="foot">${esc(schoolTitle)} &middot; Leave management</div>
-  </div>
-</body></html>`);
-
-    win.document.close();
-    win.print();
+     Update 19: the permit is drawn by the server from the leave record, in the house style, with
+     the seal, a QR code and a registered verification code (LO-). The gate code is printed on it. */
+  const [printingId, setPrintingId] = useState(null);
+  const printLeave = async (l) => {
+    setPrintingId(l.id);
+    try {
+      const r = await downloadServerGet(`/leave-outs/${l.id}/permit.pdf`, `Leave-permit-LP-${l.id}.pdf`);
+      showToast(r.code ? `Permit saved. Verification code ${r.code}.` : "Permit saved.");
+    } catch (e) {
+      showToast(e.message || "The permit could not be created.", "error");
+    } finally { setPrintingId(null); }
   };
 
   /* ================= FILTERS =================
@@ -278,7 +198,7 @@ export default function StudentLeaveOut() {
                     <div className="lv-code"><KeyRound size={12} /> Gate code <b>{l.gate_code}</b></div>
                   )}
                 </div>
-                <Button size="sm" Icon={Printer} onClick={() => printLeave(l)} style={{ whiteSpace: "nowrap" }}>Print permit</Button>
+                <Button size="sm" Icon={Printer} onClick={() => printLeave(l)} loading={printingId === l.id} style={{ whiteSpace: "nowrap" }}>Permit (PDF)</Button>
               </div>
             ))}
           </Panel>

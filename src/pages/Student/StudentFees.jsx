@@ -16,7 +16,7 @@ import {
 } from "../../components/dashboard/DashboardKit";
 import {
   FEES_BASE, kes, fmtDate, fmtDateTime, normalizeKePhone, displayPhone, fillAccount, errMsg,
-  downloadReceipt, PAYMENT_STATUS, INTENT_STATUS, FEATURE_LABELS, clearFeeAccessCache,
+  downloadReceipt, downloadStatement, PAYMENT_STATUS, INTENT_STATUS, FEATURE_LABELS, clearFeeAccessCache,
 } from "../../utils/studentFees";
 
 const CSS = `
@@ -266,7 +266,10 @@ export default function StudentFees() {
         title="Fees"
         Icon={Wallet}
         desc={`${data.student?.name || ""}${realAdmNo ? ` · ${realAdmNo}` : ""}${data.student?.studentClass ? ` · ${data.student.studentClass}` : ""}`}
-        actions={<Button Icon={RefreshCw} onClick={() => load({ quiet: true })}>Refresh</Button>}
+        actions={<>
+          <Button Icon={Download} onClick={async () => { try { await downloadStatement({ name: data?.student?.name }); } catch (e) { showToast(errMsg(e, "Couldn't download the statement."), "error"); } }}>Statement (PDF)</Button>
+          <Button Icon={RefreshCw} onClick={() => load({ quiet: true })}>Refresh</Button>
+        </>}
       />
 
       {access.locked && (

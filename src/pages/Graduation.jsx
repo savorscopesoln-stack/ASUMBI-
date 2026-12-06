@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import API, { resolveFileUrl } from "../api";
+import API from "../api";
+import { downloadServerPdf } from "../utils/serverPdf";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import { GraduationCap, Printer, Search, Users, CheckSquare, Layers, ChevronLeft, ChevronRight, AlertTriangle, CalendarCheck } from "lucide-react";
 import {
@@ -10,18 +11,6 @@ import CeremonyWorkspace from "../components/graduation/CeremonyWorkspace";
 const PAGE_SIZE = 20;
 const idOf = (g) => g.id ?? g._id;
 
-const LETTER_CSS = `
-  @page { size: A4 portrait; margin: 18mm; }
-  body { font-family: "Times New Roman", serif; color: #111; }
-  .page { padding: 25px 40px; }
-  .page + .page { page-break-before: always; }
-  .header { text-align: center; border-bottom: 1px solid #999; padding-bottom: 12px; margin-bottom: 20px; position: relative; }
-  .header h1 { margin: 8px 0 4px; font-size: 20px; letter-spacing: .02em; }
-  .header h3 { margin: 10px 0 0; font-size: 14px; letter-spacing: .08em; }
-  .content { font-size: 15px; line-height: 1.9; text-align: justify; }
-  .footer { margin-top: 40px; text-align: right; }
-`;
-
 /* Students → Graduation
      Ceremonies  prospective graduates, requirements, clearance, gowns, tentative and final lists
      Graduates   graduate records and completion letters (unchanged) */
@@ -30,7 +19,7 @@ export default function Graduation() {
 }
 
 function GraduationInner() {
-  const { settings: school, getOfficial } = useSchoolSettings();
+  const { settings: school } = useSchoolSettings();
   const askConfirm = useConfirm();
   const [view, setView] = useState("ceremonies");
 
@@ -112,36 +101,17 @@ function GraduationInner() {
   const toggleChip = (setter) => (value) =>
     setter((p) => (p.includes(value) ? p.filter((x) => x !== value) : [...p, value]));
 
-  const letterBody = (g) => `
-    <div class="page">
-      <div class="header">
-        ${school?.logoUrl ? `<img src="${resolveFileUrl(school.logoUrl)}" alt="" style="width:60px;height:60px;object-fit:contain;" />` : ""}
-        ${school?.governmentLogoUrl ? `<img src="${resolveFileUrl(school.governmentLogoUrl)}" alt="" style="position:absolute;top:0;right:0;width:60px;height:60px;object-fit:contain;" />` : ""}
-        <h1>${(school?.schoolName || "").toUpperCase()}</h1>
-        ${[school?.address, school?.phone && `Tel: ${school.phone}`, school?.email].filter(Boolean).length ? `<p style="font-size:12px;color:#444;margin:2px 0;">${[school?.address, school?.phone && `Tel: ${school.phone}`, school?.email].filter(Boolean).join(" | ")}</p>` : ""}
-        <h3>COMPLETION LETTER</h3>
-      </div>
-      <div class="content">
-        <p>Dear <b>${g.name}</b>,</p>
-        <p>This is to certify that you were a registered student at ${school?.schoolName || "the institution"} under the approved academic programme.</p>
-        <p>You completed all required academic units, teaching practice and institutional assessments prescribed by the curriculum.</p>
-        <p>This letter confirms your completion in the year <b>${g.graduationYear}</b>, having met all academic and administrative requirements.</p>
-        <p>The college congratulates you and wishes you every success.</p>
-      </div>
-      <div class="footer">
-        <p><b>${getOfficial("principal")?.name || "Principal"}</b></p>
-        <p>_____________________</p>
-        <p>Principal</p>
-      </div>
-    </div>`;
-
-  const printLetters = (list) => {
+  /* Update 19: completion certificates are drawn by the server from the graduate records, in the
+     house style, one page per graduate with its own seal, QR code and registered CT- code. */
+  const [printing, setPrinting] = useState(false);
+  const printLetters = async (list) => {
     if (!list.length) { notify("Select at least one graduate", "error"); return; }
-    const win = window.open("", "_blank");
-    if (!win) { notify("Your browser blocked the print window. Allow pop-ups for this site and try again.", "error"); return; }
-    win.document.write(`<html><head><title>Completion letters</title><style>${LETTER_CSS}</style></head><body>${list.map(letterBody).join("")}</body></html>`);
-    win.document.close();
-    win.print();
+    if (list.length > 400) { notify("At most 400 certificates at a time. Filter by class or year and print in parts.", "error"); return; }
+    setPrinting(true);
+    const r = await downloadServerPdf("/graduation/completion-certificates.pdf", { ids: list.map(idOf) }, `Completion-certificates-${list.length}.pdf`);
+    setPrinting(false);
+    if (r.ok) notify(list.length === 1 ? "Certificate downloaded." : `${list.length} certificates downloaded.`);
+    else notify(r.message || "The certificates could not be created.", "error");
   };
 
   return (
@@ -150,10 +120,10 @@ function GraduationInner() {
       <PageHeader
         title="Graduation"
         Icon={GraduationCap}
-        desc="Prospective graduates, requirements, clearance and gowns, the tentative and final lists, graduate records and completion letters."
+        desc="Prospective graduates, requirements, clearance and gowns, the tentative and final lists, graduate records and completion certificates."
         actions={view === "graduates" ? (
-          <Button variant="primary" Icon={Printer} onClick={() => printLetters(selected)} disabled={!selected.length}>
-            Print letters{selected.length ? ` (${selected.length})` : ""}
+          <Button variant="primary" Icon={Printer} onClick={() => printLetters(selected)} loading={printing} disabled={!selected.length}>
+            Certificates{selected.length ? ` (${selected.length})` : ""}
           </Button>
         ) : null}
       />
@@ -240,7 +210,7 @@ function GraduationInner() {
                           <td>{g.studentClass || "—"}</td>
                           <td className="dc-num">{g.graduationYear || "—"}</td>
                           <td onClick={(e) => e.stopPropagation()}>
-                            <Button size="sm" variant="ghost" Icon={Printer} onClick={() => printLetters([g])}>Letter</Button>
+                            <Button size="sm" variant="ghost" Icon={Printer} onClick={() => printLetters([g])} disabled={printing}>Certificate</Button>
                           </td>
                         </tr>
                       );

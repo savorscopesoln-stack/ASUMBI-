@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Award } from "lucide-react";
 import API from "../../api";
+import { downloadServerGet } from "../../utils/serverPdf";
 import UpgradePrompt from "../../components/UpgradePrompt";
 import { errText, isModuleNotLicensed } from "./lmsUtil";
 import { C, LmsPage, Notice, Pager, Skeleton, useAsk, withConfirm } from "./lmsKit";
@@ -43,6 +44,14 @@ function Certificates({ base }) {
     catch (e) { setRes(null); setMsg({ ok: false, text: errText(e, dryRun ? "Could not check who qualifies." : "Could not issue the certificates. Nothing was changed.") }); }
     setBusy(false);
   };
+  // update 19: the printable certificate (house style, seal, QR code, registered CT- number)
+  const [pdfId, setPdfId] = useState(null);
+  const pdf = async (c) => {
+    setPdfId(c.id); setMsg(null);
+    try { await downloadServerGet(`${base}/certificates/${c.id}/pdf`, "Certificate.pdf"); }
+    catch (e) { setMsg({ ok: false, text: e.message || "Could not create the certificate." }); }
+    finally { setPdfId(null); }
+  };
   const revoke = async () => {
     const reason = (revoking.reason || "").trim();
     if (!reason) { setMsg({ ok: false, text: "Write a reason before revoking (up to 300 characters)." }); return; }
@@ -83,7 +92,7 @@ function Certificates({ base }) {
                     <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={revoke}>Revoke certificate</button>{" "}
                     <button type="button" className="dc-btn dc-btn-secondary" onClick={() => setRevoking(null)}>Cancel</button>
                   </span>
-                ) : <>{" "}<button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" aria-label={`Revoke certificate for ${c.name || "learner"}`} onClick={() => { setMsg(null); setRevoking({ id: c.id, reason: "" }); }}>Revoke</button></>}
+                ) : <>{" "}<button type="button" className="dc-btn dc-btn-secondary" disabled={pdfId === c.id} aria-label={`Certificate PDF for ${c.name || "learner"}`} onClick={() => pdf(c)}>{pdfId === c.id ? "Preparing…" : "PDF"}</button>{" "}<button type="button" className="dc-btn dc-btn-secondary lms-btn-danger" aria-label={`Revoke certificate for ${c.name || "learner"}`} onClick={() => { setMsg(null); setRevoking({ id: c.id, reason: "" }); }}>Revoke</button></>}
               </li>
             ))}
           </ul>

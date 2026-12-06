@@ -3,6 +3,7 @@ import { Link, NavLink, useParams, useSearchParams } from "react-router-dom";
 import { EmptyState } from "../../components/dashboard/DashboardKit";
 import { BookOpen, Lock } from "lucide-react";
 import API from "../../api";
+import { downloadServerGet } from "../../utils/serverPdf";
 import UpgradePrompt from "../../components/UpgradePrompt";
 import { errText, isModuleNotLicensed } from "./lmsUtil";
 import { C, LmsPage, Notice, Skeleton } from "./lmsKit";
@@ -24,6 +25,33 @@ const TICK_MS = 30000;
 const STATUS_TEXT = { completed: "Completed", in_progress: "In progress", not_started: "Not started" };
 
 const STU_BACK = { to: "/student/courses", label: "My courses" };
+
+/* Update 19: when the learner holds an ACTIVE completion certificate for this course, offer the
+   printable copy (house style, seal, QR code). Shows nothing otherwise, and nothing on any error. */
+function CertificateBanner({ base }) {
+  const [cert, setCert] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let live = true;
+    API.get(`${base}/certificate`).then((r) => { if (live) setCert(r.data?.certificate || null); }).catch(() => {});
+    return () => { live = false; };
+  }, [base]);
+  if (!cert) return null;
+  const download = async () => {
+    setBusy(true); setErr("");
+    try { await downloadServerGet(`${base}/certificate.pdf`, "Certificate.pdf"); }
+    catch (e) { setErr(e.message || "Could not create the certificate."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div role="status" className="lms-box" style={{ margin: "8px 0 14px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+      <span>You have earned the certificate for this course{cert.grade ? ` (${cert.grade})` : ""}.</span>
+      <button type="button" className="dc-btn dc-btn-primary" disabled={busy} onClick={download}>{busy ? "Preparing…" : "Download certificate"}</button>
+      {err && <span style={{ color: C.warn }}>{err}</span>}
+    </div>
+  );
+}
 
 export default function CoursePlayer() {
   const { courseId } = useParams();
@@ -96,6 +124,7 @@ export default function CoursePlayer() {
   return (
     <LmsPage back={STU_BACK} title="Lessons" Icon={BookOpen}>
       <nav className="lms-subnav" aria-label="Course sections"><NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/learn`} end>Lessons</NavLink><NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/assignments`}>Assignments</NavLink><NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/quizzes`}>Quizzes</NavLink>{pathsOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/paths`}>Learning paths</NavLink>}{outcomesOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/outcomes`}>My outcomes</NavLink>}{discussionsOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/discussions`}>Discussions</NavLink>}{discussionsOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/peer-review`}>Peer review</NavLink>}{discussionsOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/help`}>Help</NavLink>}{queue && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/offline`}>Offline lessons</NavLink>}</nav>
+      {!offlineMode && <CertificateBanner base={base} />}
       {offlineMode && <div role="status" className="lms-box" style={{ margin: "8px 0 14px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}><span>Offline: showing lessons saved on this device.</span><button type="button" className="dc-btn dc-btn-secondary" onClick={loadAll}>Go online</button></div>}
       {!offlineMode && <div className="lms-box" style={{ margin: "8px 0 14px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 220px" }}>

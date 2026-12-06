@@ -50,6 +50,15 @@ await t("teachers master: one page per teacher", async () => {
   const { doc, model } = await M.buildMasterDoc({ project, placements, rows: "teacher", school: info });
   ok(doc.getNumberOfPages() === model.contentsPages + project.teachers.length, `pages ${doc.getNumberOfPages()}`);
 });
+await t("rooms master (the All: Rooms button): contents page + one page per room, each room's lessons on its page", async () => {
+  const { project, placements } = school(6);
+  const rooms = [{ id: "R0", name: "Lab A" }, { id: "R1", name: "Room 12" }, { id: "R2", name: "Hall" }];
+  project.lessons.forEach((l, i) => { l.roomId = rooms[i % 3].id; });
+  const { doc, model } = await M.buildMasterDoc({ project: { ...project, rooms }, placements, rows: "room", school: info });
+  ok(doc.getNumberOfPages() === model.contentsPages + 3, `pages ${doc.getNumberOfPages()}`);
+  rooms.forEach((r, i) => ok(pageText(doc, model.contentsPages + i + 1).includes(`(${r.name})`), `${r.name} missing on its page`));
+  ok(model.sheets.every((m) => m.periodsPerWeek > 0), "every room sheet has lessons");
+});
 await t("70 classes: contents run over more than one page, numbers still match", async () => {
   const { project, placements } = school(70);
   const { doc, model } = await M.buildMasterDoc({ project, placements, rows: "class", school: info });

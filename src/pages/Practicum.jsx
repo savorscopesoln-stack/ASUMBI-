@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import jsPDF from "jspdf";
-import html2canvas from "html2canvas";
+import { renderDocumentStrict as renderDocument } from "../utils/serverPdf";
 import {
   ClipboardCheck, LayoutDashboard, Database, Shuffle, Send, CalendarDays, UserCheck, FileText, History,
   Mail, Search, Plus, Pencil, Trash2, Save, X, Check, Download, FileDown, Printer, RotateCcw, Wand2,
@@ -8,7 +7,7 @@ import {
 } from "lucide-react";
 import API from "../api";
 import useSchoolSettings from "../hooks/useSchoolSettings";
-import { getSchoolInfo, schoolInfoFromSettings, schoolHeaderHtml } from "../utils/schoolInfo";
+import { schoolInfoFromSettings, schoolHeaderHtml } from "../utils/schoolInfo";
 import { getStoredUser } from "../permissions";
 import { downloadCsv as downloadLetterheadCsv } from "../utils/tableExport";
 import ExportButtons from "../components/ExportButtons";
@@ -827,41 +826,51 @@ function PracticumInner() {
     addLog("Print", `Printed: ${logLabel || elementId}.`, "info");
   };
 
-  const downloadPDF = async (elementId, filename, logLabel) => {
-    const el = document.getElementById(elementId);
-    if (!el) return;
+  /* Update 18: both PDFs are drawn by the server in the house style (seal, QR code and a
+     registered TP- code) instead of a screenshot of the page. */
+  const downloadPDF = async (kind, filename, logLabel) => {
     notify("Generating PDF…");
-    let headerEl = null;
-    if (!el.querySelector(".letter")) {
-      headerEl = document.createElement("div");
-      headerEl.innerHTML = schoolHeaderHtml(await getSchoolInfo());
-      el.insertBefore(headerEl, el.firstChild);
-    }
-    let canvas;
     try {
-      canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
-    } finally {
-      if (headerEl) headerEl.remove();
+      const session = reportSession?.title || "";
+      let spec;
+      if (kind === "report") {
+        spec = {
+          type: "practicum", title: "Practicum session report", examinationName: session, landscape: true,
+          subtitle: [reportSession?.term, reportSession?.date?.slice(0, 10)].filter(Boolean).join(" · "),
+          lines: [["Session", session || null], ["Learners", String(filteredPivoted.length)]],
+          sections: [{
+            columns: [
+              { key: "region", header: "Region" }, { key: "school", header: "School" }, { key: "student", header: "Student" }, { key: "teacher", header: "Teacher" },
+              ...[1, 2, 3, 4, 5, 6].map((n) => ({ key: `a${n}`, header: `A${n}`, align: "center" })),
+              { key: "avg", header: "Average", align: "right" }, { key: "done", header: "Done", align: "right" },
+            ],
+            rows: filteredPivoted.map((x) => {
+              const r = { region: x.regionName, school: x.schoolName, student: x.studentName, teacher: x.teacherName, avg: x.average ?? "–", done: `${x.completed}/6` };
+              [1, 2, 3, 4, 5, 6].forEach((n) => { r[`a${n}`] = x.assessments.find((y) => y.number === n)?.score ?? "–"; });
+              return r;
+            }),
+          }, { signatures: ["Practicum coordinator", "Dean of studies"] }],
+        };
+      } else {
+        const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+        const sections = [];
+        groupedLetters.filter((g) => g.students.length).forEach((g) => {
+          sections.push({ pageBreakBefore: true, heading: `RE: Practicum student assignment${session ? `: ${session}` : ""}`,
+            fields: [["To", g.teacher.name], ["Date", today], ["Research day", g.teacher.researchDay || "—"], ["Students", String(g.students.length)]], fieldColumns: 2 });
+          sections.push({ text: `Dear ${g.teacher.name},\n\nYou have been officially assigned the following students for practicum supervision under ${schoolName || "the institution"}${g.teacher.researchDay ? `. Your standing research day is ${g.teacher.researchDay}` : ""}. Assessments 1 to 6 are due across the course of the term.`,
+            columns: [{ key: "no", header: "No.", align: "right" }, { key: "student", header: "Student" }, { key: "school", header: "School" }, { key: "region", header: "Region" }],
+            rows: g.students.map((x, i) => ({ no: i + 1, student: x.studentName, school: x.schoolName, region: x.regionName })) });
+          sections.push({ text: "You are expected to supervise, mentor and assess the students professionally throughout the practicum period, in line with institutional guidelines.\n\nYours faithfully,", signatures: [`Practicum coordinator, ${schoolShort || "the institution"}`] });
+        });
+        if (!sections.length) return;
+        spec = { type: "practicum", title: "Practicum letters", examinationName: session, landscape: false,
+          subtitle: `${sections.length / 3} letter(s)`, lines: [["Session", session || null], ["Letters", String(sections.length / 3)]], sections };
+      }
+      await renderDocument({ ...spec, filename: filename || "practicum-report" });
+      addLog("Export", `Downloaded PDF: ${logLabel || filename || "practicum-report"}.`, "info");
+    } catch (e) {
+      notify(e?.message || "The PDF could not be created.", "error");
     }
-    const imgData = canvas.toDataURL("image/png");
-    const pdf = new jsPDF("p", "mm", "a4");
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    const imgWidth = pageWidth;
-    const imgHeight = (canvas.height * imgWidth) / canvas.width;
-
-    let heightLeft = imgHeight;
-    let position = 0;
-    pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
-    heightLeft -= pageHeight;
-    while (heightLeft > 0) {
-      position = heightLeft - imgHeight;
-      pdf.addPage();
-      pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
-      heightLeft -= pageHeight;
-    }
-    pdf.save(`${filename || "practicum-report"}.pdf`);
-    addLog("Export", `Downloaded PDF: ${logLabel || filename || "practicum-report"}.`, "info");
   };
 
   const exportCSV = () => {
@@ -1775,7 +1784,7 @@ function PracticumInner() {
                     {searchBox}
                     <Button Icon={Download} onClick={exportCSV} disabled={!pivoted.length}>CSV</Button>
                     <Button Icon={Download} onClick={exportFullRosterCSV} title="Every teacher with their trainees and schools">Full roster</Button>
-                    <Button Icon={FileDown} onClick={() => downloadPDF("report-print-area", reportSession?.title, "session report")} disabled={!pivoted.length}>PDF</Button>
+                    <Button Icon={FileDown} onClick={() => downloadPDF("report", reportSession?.title, "session report")} disabled={!pivoted.length}>PDF</Button>
                     <Button Icon={Printer} onClick={() => printSection("report-print-area", "session report")} disabled={!pivoted.length}>Print</Button>
                   </>
                 )}
@@ -1931,8 +1940,8 @@ function PracticumInner() {
           backLabel="Close"
           actions={
             <>
-              <Button Icon={FileDown} onClick={() => downloadPDF("letter-print-area", "practicum-letters", "practicum letters")} disabled={!lettersCount}>Download PDF</Button>
-              <Button variant="primary" Icon={Printer} onClick={() => printSection("letter-print-area", "practicum letters")} disabled={!lettersCount}>Print</Button>
+              <Button variant="primary" Icon={FileDown} onClick={() => downloadPDF("letters", "practicum-letters", "practicum letters")} disabled={!lettersCount}>Download PDF</Button>
+              <Button Icon={Printer} onClick={() => printSection("letter-print-area", "practicum letters")} disabled={!lettersCount}>Quick print</Button>
             </>
           }
         >

@@ -90,6 +90,21 @@ export async function downloadReceipt(paymentId, { admin = false, receiptNo } = 
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
 
+/** Download the official fee statement PDF (update 17): every charge and payment with a running balance,
+    registered with a verification code. Student: own account; admin: any learner. */
+export async function downloadStatement({ admin = false, studentId, name } = {}) {
+  const url = admin ? `${FEES_BASE}/admin/students/${studentId}/statement.pdf` : `${FEES_BASE}/me/statement.pdf`;
+  const res = await API.get(url, { responseType: "blob" });
+  const blob = res.data instanceof Blob ? res.data : new Blob([res.data], { type: "application/pdf" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `Fee-statement-${String(name || "learner").replace(/[^\w.-]+/g, "-")}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  return { docNo: res.headers?.["x-doc-no"] || null, code: res.headers?.["x-doc-code"] || null };
+}
+
 /* ---------- fee locks (student side) ---------- */
 
 /** Student route → lock feature key (must match LOCKABLE_FEATURES on the backend).

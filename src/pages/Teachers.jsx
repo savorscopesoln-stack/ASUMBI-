@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import API from "../api";
+import { downloadTablesPdf } from "../utils/pdfExport";
+const prettyHead = (h) => String(h).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
 import * as XLSX from "xlsx";
 import {
   Search, ChevronDown, Download, Printer, Pencil, Save, X,
@@ -226,51 +228,16 @@ export default function Teachers() {
     XLSX.writeFile(wb, "teachers.xlsx");
   };
 
-  const handlePrint = () => {
-    const html = `
-      <html>
-      <head>
-        <title>Teachers Report</title>
-        <style>
-          body { font-family: Inter, -apple-system, sans-serif; padding: 28px; color: #111; }
-          h2 { font-size: 18px; font-weight: 600; margin: 0; }
-          p { font-size: 12px; color: #555; margin: 4px 0 0; }
-          table { width: 100%; border-collapse: collapse; margin-top: 18px; }
-          th, td { border-bottom: 1px solid #ddd; padding: 8px 10px; font-size: 12.5px; text-align: left; }
-          th { background: #f2f2f2; font-weight: 600; border-bottom-color: #999; }
-        </style>
-      </head>
-      <body>
-        <h2>Teachers</h2>
-        <p>${filteredData().length} records · printed ${new Date().toLocaleString()}</p>
-        <table>
-          <thead>
-            <tr>
-              ${visibleHeaders.map((h) => `<th>${h}</th>`).join("")}
-            </tr>
-          </thead>
-          <tbody>
-            ${filteredData()
-              .map(
-                (r) => `
-                  <tr>
-                    ${visibleHeaders
-                      .map((h) => `<td>${r[h] ?? ""}</td>`)
-                      .join("")}
-                  </tr>
-                `
-              )
-              .join("")}
-          </tbody>
-        </table>
-      </body>
-      </html>
-    `;
-
-    const win = window.open("", "_blank");
-    win.document.write(html);
-    win.document.close();
-    win.print();
+  // Update 19: a PDF in the house style (server-drawn and registered, LS-; browser copy when offline).
+  const handlePrint = async () => {
+    const data = filteredData();
+    try {
+      await downloadTablesPdf({
+        title: "Teachers", subtitle: `${data.length} record(s)`, filename: "teachers",
+        orientation: visibleHeaders.length > 6 ? "landscape" : "portrait",
+        sections: [{ head: visibleHeaders.map(prettyHead), body: data.map((r) => visibleHeaders.map((h) => String(r[h] ?? ""))) }],
+      });
+    } catch { /* already fell back to the browser copy */ }
   };
 
   /* ================= SUBJECTS ================= */
