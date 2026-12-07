@@ -36,10 +36,10 @@ Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked
 - Standard: Adds exams, learning and campus life. 5,000 SMS a month.
 - Premium: Everything, including offline exams and AI marking. 20,000 SMS a month.
 
-## Apps (version 1.0.0; install steps: https://www.doravocore.co.ke/#download)
-- [Doravo Core for Android](https://www.doravocore.co.ke/downloads/Doravo-Core.apk): Android 7.0 or newer, 0.2 MB
-- [Doravo Core for Windows](https://drive.usercontent.google.com/download?id=1y8JSaXedmiYljYCXQ5p0UM8HCxuosmzI&export=download): 64-bit Windows 10 or 11, 100 MB
-- [Doravo Core portable](https://drive.usercontent.google.com/download?id=1ZdYbvyfJal_NQe2TzB9KKrwOxOpKCZbW&export=download): 64-bit Windows 10 or 11, 99 MB
+## Apps (version 1.2.0; install steps: https://www.doravocore.co.ke/#download)
+- [Doravo Core for Android](https://github.com/savorscopesoln-stack/doravo-apps/releases/latest/download/Doravo-Core.apk): Android 7.0 or newer, 0.2 MB
+- [Doravo Core for Windows](https://github.com/savorscopesoln-stack/doravo-apps/releases/latest/download/Doravo-Core-Setup.exe): 64-bit Windows 10 or 11, 100 MB
+- [Doravo Core portable](https://github.com/savorscopesoln-stack/doravo-apps/releases/latest/download/Doravo-Core-Portable.exe): 64-bit Windows 10 or 11, 99 MB
 - iPhone, iPad and Mac: open the school's Doravo link and use Install now (no download)
 
 ## Contact

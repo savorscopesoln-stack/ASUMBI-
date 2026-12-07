@@ -79,27 +79,18 @@
           "value": "public, max-age=86400, stale-while-revalidate=604800"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/app-updates/:platform(android|windows)/:file",
+      "destination": "https://github.com/savorscopesoln-stack/doravo-apps/releases/latest/download/:file",
+      "permanent": false
     },
     {
-      "source": "/downloads/(.*)\\.apk",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/vnd.android.package-archive"
-        },
-        {
-          "key": "Content-Disposition",
-          "value": "attachment"
-        },
-        {
-          "key": "Cache-Control",
-          "value": "no-cache, max-age=0, must-revalidate"
-        },
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        }
-      ]
+      "source": "/downloads/:file(Doravo-Core\\.apk|Doravo-Core-Setup\\.exe|Doravo-Core-Portable\\.exe)",
+      "destination": "https://github.com/savorscopesoln-stack/doravo-apps/releases/latest/download/:file",
+      "permanent": false
     }
   ],
   "rewrites": [
