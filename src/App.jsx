@@ -165,6 +165,7 @@ import OfflineStatus from "./components/OfflineStatus";
 import ExamModeGate from "./components/ExamModeGate";
 import OfflineSchoolBar from "./components/OfflineSchoolBar";
 import InstallBanner from "./components/InstallBanner";
+import AppUpdateBanner from "./components/AppUpdateBanner";
 
 /* =========================================================
    STUDENT
@@ -180,7 +181,7 @@ import StudentLayout from "./pages/Student/StudentLayout";
 import TeacherLayout from "./pages/teacher/TeacherLayout";
 import AdminLayout from "./components/dashboard/AdminLayout";
 import TrialBanner from "./components/TrialBanner";
-import { clearSignedInData } from "./utils/deviceKeep";
+import { signOut } from "./utils/signOut";
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
 const AttendanceCheckin = React.lazy(() => import("./pages/AttendanceCheckin"));
@@ -277,13 +278,16 @@ const ProtectedRoute = ({
     );
   }
 
+  // Update 31: a page of another role (an old link, or Back into a page of the person signed in before)
+  // opens this person's own home page instead of "Unauthorized Access". /unauthorized only when home itself is this page.
   if (
     allowedRoles.length > 0 &&
     !allowedRoles.includes(role)
   ) {
+    const home = getDefaultRoute(user);
     return (
       <Navigate
-        to="/unauthorized"
+        to={home && home !== window.location.pathname ? home : "/unauthorized"}
         replace
       />
     );
@@ -320,9 +324,10 @@ const ProtectedRoute = ({
     pageKeys.length &&
     !pageKeys.some((k) => hasPage(user, k))
   ) {
+    const home = getDefaultRoute(user);
     return (
       <Navigate
-        to="/unauthorized"
+        to={home && home !== window.location.pathname ? home : "/unauthorized"}
         replace
       />
     );
@@ -394,12 +399,19 @@ const Unauthorized = () => {
           this page.
         </p>
 
+        {isLoggedIn() && getDefaultRoute(getUser()) !== "/unauthorized" && (
+          <button
+            style={{ ...styles.logoutBtn, marginRight: 10, background: "transparent", color: "inherit", border: "1px solid currentColor" }}
+            onClick={() => navigate(getDefaultRoute(getUser()), { replace: true })}
+          >
+            My home page
+          </button>
+        )}
+
         <button
           style={styles.logoutBtn}
           onClick={() => {
-            clearSignedInData(); // keeps the device's exam-mode schedule and offline key (utils/deviceKeep.js)
-
-            navigate("/login");
+            signOut(); // update 31: one sign-out for every role (utils/signOut.js)
           }}
         >
           Logout
@@ -440,6 +452,8 @@ export default function App() {
     <OfflineSchoolBar />
     {/* "Install the Doravo app" line on phones: one "Install now" button; Android installs, iPhone/iPad shows the two Safari taps (update 10) */}
     <InstallBanner />
+    {/* update 30: apps older than 1.2.0 cannot update themselves: one line asks to install the new version once */}
+    <AppUpdateBanner />
     <ReauthPanel />
     <AutoTableExport />
     <TrialBanner />
