@@ -19,12 +19,18 @@
                    "look"   just explains; Next moves on
           safe     Show me may press it itself (opening a tab or a form, never saving anything)
           final    the button that saves / sends: Doravo points at it but the person presses it
+          open     (update 29) a press that opens a page outside the menu, e.g. open: "/main-exams/:id"
+                   (":x" = any one part of the address, "*" = the rest). Started on that page, the
+                   guide skips the steps that only lead there (guideEngine.js leadSkip).
+     pages    (optional, update 29) other pages the guide is about, so the NavBar's Guides button
+              offers it under "For this page" there too (same patterns as open)
    Plain words, like the manual. Examples are clearly samples and nothing is ever saved for the
    person: every guide stops at the final button and leaves it to them.
    scripts/test-guides.mjs checks every guide (ids, pages, steps) on every build.
 ========================================================================= */
 
 import { MORE_GUIDES } from "./guidesMore.js"; // update 14: LMS, timetabling, practicum and the other pages
+import { DEEP_GUIDES, MORE_PAGES } from "./guidesDeep.js"; // update 29: pages reached from inside other pages
 
 /* ------------------------------------------------------------------ shared tour steps */
 const tour = (portal) => [
@@ -201,7 +207,7 @@ const FIRST_GUIDES = [
     title: "Read the examination analysis", summary: "Charts, rankings, who needs support and every analysis report for one main examination.",
     steps: [
       { go: "/main-exams" },
-      { to: [{ css: ".dc-card-link" }], act: "click", safe: true, title: "Open an examination", body: "Press the examination you want to analyse." },
+      { to: [{ css: ".dc-card-link" }], act: "click", safe: true, open: "/main-exams/:id", title: "Open an examination", body: "Press the examination you want to analyse." },
       { to: { tab: "Analytics" }, act: "click", safe: true, title: "Analytics", body: "Open the Analytics tab. Everything on it is worked out from the marks, rounded down like every report." },
       { to: [{ css: "select[aria-label='Class']" }], act: "look", title: "One class or all",
         body: "Look at all classes or one class. Every chart, list and download then follows your choice." },
@@ -564,12 +570,14 @@ const FIRST_GUIDES = [
     ] },
 ];
 
-export const GUIDES = [...FIRST_GUIDES, ...MORE_GUIDES];
+export const GUIDES = [...FIRST_GUIDES, ...MORE_GUIDES, ...DEEP_GUIDES].map((g) => (
+  MORE_PAGES[g.id] ? { ...g, pages: [...(g.pages || []), ...MORE_PAGES[g.id]] } : g
+));
 
 export const GUIDE_BY_ID = Object.fromEntries(GUIDES.map((g) => [g.id, g]));
 
 export const CATEGORY_ORDER = {
-  admin: ["Getting started", "Students", "Staff & users", "Exams & results", "Learning (LMS)", "Timetables", "Professional documents", "Teaching practice", "Attendance & boarding", "Fees", "Messages", "Settings"],
+  admin: ["Getting started", "Students", "Staff & users", "Exams & results", "Learning (LMS)", "Timetables", "Professional documents", "Teaching practice", "Attendance & boarding", "Fees", "Messages", "Settings", "My account"],
   teacher: ["Getting started", "Courses (LMS)", "Marks & reports", "Attendance", "Exams", "Professional documents", "Timetable", "My account"],
   student: ["Getting started", "Learning (LMS)", "Results", "Exams", "Timetable", "Attendance", "Fees", "Boarding", "Voting", "My account"],
 };

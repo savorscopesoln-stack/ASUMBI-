@@ -21,7 +21,7 @@ import { ArrowLeft, ArrowRight, X, Play, Pause, MousePointerClick, Keyboard, Nav
 import { GUIDE_BY_ID } from "./guides";
 import { guideState, useGuideState, GUIDES_ROUTE } from "./guideState";
 import {
-  findTarget, navPlan, resolveNav, onRoute, tap, typeInto, chooseOption, isEmptyField, exampleValue,
+  findTarget, navPlan, resolveNav, onRoute, leadSkip, tap, typeInto, chooseOption, isEmptyField, exampleValue,
 } from "./guideEngine";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -79,7 +79,8 @@ export default function GuideOverlay() {
   useEffect(() => {
     if (!step || st?.done) { elRef.current = null; return undefined; } // nothing is drawn while done (see showMarks)
     // already on the page this step opens -> nothing to do
-    if (step.go && onRoute(pathname, step.go)) { const t = setTimeout(next, 250); return () => clearTimeout(t); }
+    // or (update 29) a page outside the menu that this step only leads to is already open
+    if ((step.go && onRoute(pathname, step.go)) || leadSkip(guide.steps, stepIndex, pathname)) { const t = setTimeout(next, 250); return () => clearTimeout(t); }
     const started = Date.now();
     const specs = list(step.to).map((s) => ({ within: step.within, ...s }));
     const look = () => {
@@ -100,7 +101,7 @@ export default function GuideOverlay() {
     look();
     const t = setInterval(look, 350);
     return () => clearInterval(t);
-  }, [step, plan, pathname, st?.done, next]);
+  }, [step, plan, pathname, st?.done, next, guide, stepIndex]);
 
   /* ---------------------------------------------------------- follow the target as the page moves */
   const [rect, setRect] = useState(null);

@@ -10,16 +10,17 @@
      student  Open on the course card, then the "Course sections" bar at the top of the course
 ========================================================================= */
 
+/* `open` (update 29): the page the step opens, so a guide started on that page skips getting there */
 /* a chip on the teacher's course card, e.g. chip("assignments", "Assignments") */
 const chip = (k, label) => [{ css: `.lms-chip-link[href$="/${k}"]` }, { button: label, within: "main" }];
 /* a link in the student's "Course sections" bar */
 const sub = (k, label) => [{ css: `.lms-subnav-link[href$="/${k}"]` }, { button: label, within: "main" }];
 
 const openChip = (k, label, extra = "") => ({
-  to: chip(k, label), act: "click", safe: true, title: `Open ${label}`,
+  to: chip(k, label), act: "click", safe: true, open: `/teacher/courses/:id/${k}`, title: `Open ${label}`,
   body: `Each course card has three rows of links: Teach, Engage and Insight. Press ${label} on the course you want.${extra ? ` ${extra}` : ""}`,
 });
-const openCourse = { to: { button: "Open", within: "main" }, act: "click", safe: true, title: "Open the course",
+const openCourse = { to: { button: "Open", within: "main" }, act: "click", safe: true, open: "/student/courses/:id/learn", title: "Open the course",
   body: "Press Open on the course. The bar at the top of the course takes you to its lessons, assignments, quizzes and more." };
 
 export const MORE_GUIDES = [
@@ -703,7 +704,7 @@ export const MORE_GUIDES = [
     title: "Hand in an assignment", summary: "Write your answer, add files and hand in before the due date.",
     steps: [
       { go: "/student/courses" },
-      { to: [{ css: "main a.dc-btn[href$=\"/assignments\"]" }, { button: "Assignments", within: "main" }], act: "click", safe: true, title: "Assignments",
+      { to: [{ css: "main a.dc-btn[href$=\"/assignments\"]" }, { button: "Assignments", within: "main" }], act: "click", safe: true, open: "/student/courses/:id/assignments", title: "Assignments",
         body: "Press Assignments on the course card." },
       { to: { css: ".lms-item-link" }, act: "click", safe: true, title: "Open the assignment", body: "Press the assignment's title. The due date is next to it." },
       { to: { field: "Your answer" }, act: "type", example: "The child spent most of the time building with blocks…", title: "Your answer",
@@ -719,7 +720,7 @@ export const MORE_GUIDES = [
     steps: [
       { go: "/student/courses" },
       openCourse,
-      { to: sub("quizzes", "Quizzes"), act: "click", safe: true, title: "Quizzes", body: "Press Quizzes in the course bar." },
+      { to: sub("quizzes", "Quizzes"), act: "click", safe: true, open: "/student/courses/:id/quizzes", title: "Quizzes", body: "Press Quizzes in the course bar." },
       { to: { css: ".lms-item-link" }, act: "click", safe: true, title: "Open the quiz", body: "Press the quiz's title." },
       { to: { heading: "Your attempts", hint: true }, act: "look", title: "Before you start", body: "Check the time limit and how many attempts you have. Your earlier attempts and marks are listed." },
       { to: { button: "Start quiz" }, act: "click", final: true, title: "Start", body: "Press Start quiz when you are ready. The timer starts at once and the quiz is handed in when time runs out." },
@@ -730,7 +731,7 @@ export const MORE_GUIDES = [
     steps: [
       { go: "/student/courses" },
       openCourse,
-      { to: sub("help", "Help"), act: "click", safe: true, title: "Help", body: "Press Help in the course bar." },
+      { to: sub("help", "Help"), act: "click", safe: true, open: "/student/courses/:id/help", title: "Help", body: "Press Help in the course bar." },
       { to: { field: "Your question" }, act: "type", example: "I don't understand question 3 of the week 1 check.", title: "Your question", body: "Type your question." },
       { to: { button: "Send question" }, act: "click", final: true, title: "Send", body: "Press Send question. The answer appears under My questions." },
       { go: "/student/courses" },

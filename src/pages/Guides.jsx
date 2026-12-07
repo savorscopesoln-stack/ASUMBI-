@@ -10,21 +10,21 @@
    Player: guides/GuideOverlay.jsx. Texts: guides/guides.js.
 ========================================================================= */
 import React, { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Award, BarChart3, Bell, BookOpen, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ChefHat, ChevronDown, ClipboardList, Compass, DoorOpen, FileSpreadsheet, FileText, FolderDown, Globe, GraduationCap, HelpCircle, IdCard, KeyRound, Landmark, Layers, LayoutGrid, Library, LifeBuoy, LineChart, Link2, ListChecks, Lock, Mail, MapPin, Megaphone, MessageSquare, MonitorCheck, MousePointerClick, NotebookPen, PenSquare, Play, Receipt, Route, ScanLine, School, Search, Send, Settings, ShieldCheck, Sparkles, Table2, Trophy, UserCheck, UserPlus, UserRound, Users, Utensils, Vote, Wallet, WifiOff, X,
+  Award, BarChart3, Bell, BookOpen, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ChefHat, ChevronDown, ClipboardList, Compass, DoorOpen, FileSpreadsheet, Fingerprint, FileText, FolderDown, Globe, GraduationCap, HelpCircle, IdCard, KeyRound, Landmark, Layers, LayoutGrid, Library, LifeBuoy, LineChart, Link2, ListChecks, Lock, Mail, MapPin, Megaphone, MessageSquare, MonitorCheck, MousePointerClick, NotebookPen, PenLine, PenSquare, Play, Receipt, Route, ScanLine, School, Search, Send, Settings, ShieldCheck, Sparkles, Table2, Target, Trophy, UserCheck, UserPlus, UserRound, Users, Utensils, Vote, Wallet, WifiOff, X,
 } from "lucide-react";
 import { Screen, PageHeader, EmptyState } from "../components/dashboard/DashboardKit";
 import { GUIDES, GUIDE_BY_ID, CATEGORY_ORDER, guideMinutes } from "../guides/guides";
 import { guideState, useGuideState, portalForRole } from "../guides/guideState";
-import { navPlan, norm } from "../guides/guideEngine";
+import { navPlan, norm, guideCovers, startsOn } from "../guides/guideEngine";
 import { HUBS_BY_PORTAL, tabTarget } from "../moduleHubs";
 import useHubAccess from "../hooks/useHubAccess";
 import useGuidesEnabled from "../guides/useGuidesEnabled";
 import useInstitutionProfile from "../hooks/useInstitutionProfile";
 import { profileAllowsTab } from "../utils/institutionProfile";
 
-const ICONS = { Award, BarChart3, Bell, BookOpen, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ChefHat, ClipboardList, Compass, DoorOpen, FileSpreadsheet, FileText, FolderDown, Globe, GraduationCap, HelpCircle, IdCard, KeyRound, Landmark, Layers, LayoutGrid, Library, LineChart, Link2, ListChecks, Lock, Mail, MapPin, Megaphone, MessageSquare, MonitorCheck, NotebookPen, PenSquare, Receipt, Route, ScanLine, School, Search, Send, Settings, ShieldCheck, Sparkles, Table2, Trophy, UserCheck, UserPlus, UserRound, Users, Utensils, Vote, Wallet, WifiOff };
+const ICONS = { Award, BarChart3, Bell, BookOpen, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ChefHat, ClipboardList, Compass, DoorOpen, FileSpreadsheet, Fingerprint, FileText, FolderDown, Globe, GraduationCap, HelpCircle, IdCard, KeyRound, Landmark, Layers, LayoutGrid, Library, LineChart, Link2, ListChecks, Lock, Mail, MapPin, Megaphone, MessageSquare, MonitorCheck, NotebookPen, PenLine, PenSquare, Receipt, Route, ScanLine, School, Search, Send, Settings, ShieldCheck, Sparkles, Table2, Target, Trophy, UserCheck, UserPlus, UserRound, Users, Utensils, Vote, Wallet, WifiOff };
 const readUser = () => { try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; } };
 const lc = (s) => String(s || "").toLowerCase().replace(/\/+$/, "");
 
@@ -46,7 +46,9 @@ export default function Guides() {
   const user = readUser();
   const portal = portalForRole(user?.role) || "admin";
   const [params, setParams] = useSearchParams();
-  const from = params.get("from") || "";
+  const navigate = useNavigate();
+  const fromRaw = params.get("from") || "";
+  const from = /^\/(?!\/)/.test(fromRaw) ? fromRaw : ""; // an address inside Doravo only
   const running = useGuideState();
   const { canSee } = useHubAccess(portal);
   const switched = useGuidesEnabled(portal); // Finance can switch the guides off per school (update 12)
@@ -62,6 +64,9 @@ export default function Guides() {
   }), [portal, canSee, profile, switched.on]);
 
   const start = (g, mode) => guideState.start(g.id, mode, g.portal);
+  /* "For this page" (update 29): go straight back to the page the person came from when the guide
+     can start there (also a page outside the menu, e.g. one examination or one course's gradebook) */
+  const startHere = (g, mode) => { start(g, mode); if (startsOn(g, from)) navigate(from); };
 
   // ?play=<id>&mode=auto|guide starts a guide straight away (once)
   useEffect(() => {
@@ -88,7 +93,7 @@ export default function Guides() {
   const words = norm(q).split(" ").filter(Boolean);
   const hay = (g) => norm([g.title, g.summary, g.cat, ...g.steps.map((s) => `${s.title || ""} ${s.body || ""}`)].join(" "));
   const shown = mine.filter((g) => (cat === "All" || g.cat === cat) && words.every((w) => hay(g).includes(w)));
-  const here = from && !q && cat === "All" ? mine.filter((g) => lc(g.route) === lc(from) || g.steps.some((s) => s.go && lc(s.go) === lc(from))) : [];
+  const here = from && !q && cat === "All" ? mine.filter((g) => guideCovers(g, from)) : [];
   const groups = (CATEGORY_ORDER[portal] || []).map((c) => [c, shown.filter((g) => g.cat === c)]).filter(([, l]) => l.length);
 
   const card = (g, keyPrefix = "") => {
@@ -106,8 +111,8 @@ export default function Guides() {
         </div>
         <div className="gd-meta">{g.steps.length} steps · about {guideMinutes(g)} min{playing ? " · playing now" : ""}</div>
         <div className="gd-buttons">
-          <button type="button" className="gd-btn is-primary" onClick={() => start(g, "auto")}><Play size={15} /> Show me</button>
-          <button type="button" className="gd-btn" onClick={() => start(g, "guide")}><MousePointerClick size={15} /> Guide me</button>
+          <button type="button" className="gd-btn is-primary" onClick={() => (keyPrefix ? startHere : start)(g, "auto")}><Play size={15} /> Show me</button>
+          <button type="button" className="gd-btn" onClick={() => (keyPrefix ? startHere : start)(g, "guide")}><MousePointerClick size={15} /> Guide me</button>
           <button type="button" className="gd-btn is-ghost" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : keyPrefix + g.id)}>
             Steps <ChevronDown size={15} style={{ transform: isOpen ? "rotate(180deg)" : "none", transition: "transform .2s" }} />
           </button>

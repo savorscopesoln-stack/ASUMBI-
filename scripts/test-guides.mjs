@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { GUIDES, GUIDE_BY_ID, CATEGORY_ORDER, guideMinutes } from "../src/guides/guides.js";
 import { HUBS_BY_PORTAL, tabTarget } from "../src/moduleHubs.js";
+import { matchPage, leadSkip, guideCovers, startsOn } from "../src/guides/guideEngine.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = (f) => fs.readFileSync(path.join(here, "..", "src", f), "utf8");
@@ -133,6 +134,102 @@ test("update 14: LMS, timetabling, teaching practice and the other pages each ha
   assert.ok(lmsT.length >= 12, `only ${lmsT.length} teacher LMS guides`);
   for (const k of ["lessons", "enrolments", "assignments", "marking", "quizzes", "questions", "rubrics", "gradebook", "announcements", "discussions", "groups", "peer-review", "paths", "reports", "attention", "help"]) {
     assert.ok(lmsT.some((g) => g.steps.some((s) => [].concat(s.to || []).some((x) => x.css === `.lms-chip-link[href$="/${k}"]`))), `no teacher guide opens the ${k} chip`);
+  }
+});
+
+/* ---------------------------------------------------------------- update 29: pages outside the menu */
+// every route in App.jsx as a full pattern ("/teacher/courses/:courseId/gradebook"); the relative ones sit in the /teacher and /student blocks
+const APP_ROUTES = (() => {
+  const lines = src("App.jsx").split("\n");
+  const at = (p) => lines.findIndex((l) => l.includes(`path="${p}"`));
+  const tStart = at("/teacher"), sStart = at("/student");
+  const out = [];
+  lines.forEach((l, i) => {
+    for (const m of l.matchAll(/path="([^"]+)"/g)) {
+      const p = m[1];
+      if (p.startsWith("/")) out.push(p);
+      else if (p !== "*") out.push(`${i > sStart ? "/student" : i > tStart ? "/teacher" : ""}/${p}`);
+    }
+  });
+  return out;
+})();
+const isAppPage = (pattern) => {
+  const want = pattern.replace(/\/\*$/, "").toLowerCase().split("/").map((x) => (x.startsWith(":") ? ":" : x)).join("/");
+  return APP_ROUTES.some((r) => {
+    const have = r.toLowerCase().split("/").map((x) => (x.startsWith(":") ? ":" : x)).join("/");
+    return pattern.endsWith("/*") ? have.startsWith(`${want}/`) : have === want;
+  });
+};
+
+test("update 29: page patterns match like App.jsx routes", () => {
+  assert.ok(matchPage("/main-exams/12", "/main-exams/:id"));
+  assert.ok(matchPage("/Main-Exams/12/", "/main-exams/:id"), "case and a trailing slash don't matter");
+  assert.ok(!matchPage("/main-exams", "/main-exams/:id"));
+  assert.ok(!matchPage("/main-exams/12/print", "/main-exams/:id"));
+  assert.ok(matchPage("/teacher/courses/5/gradebook?x=1", "/teacher/courses/:id/gradebook"));
+  assert.ok(!matchPage("/teacher/courses/5/lessons", "/teacher/courses/:id/gradebook"));
+  assert.ok(matchPage("/student/courses/5/quizzes/9", "/student/courses/:id/*"));
+  assert.ok(!matchPage("/student/courses/5", "/student/courses/:id/*"), "* needs at least one more part");
+  assert.ok(!matchPage("/x", ""));
+});
+
+test("update 29: 'open' and 'pages' name real pages; an open step is a safe press", () => {
+  for (const g of GUIDES) {
+    g.steps.forEach((s, i) => {
+      if (!s.open) return;
+      const where = `${g.id} step ${i + 1}`;
+      assert.equal(typeof s.open, "string", where);
+      assert.ok(isAppPage(s.open), `${where}: open ${s.open} is not a route in App.jsx`);
+      assert.ok(s.act === "click" && s.safe && !s.final, `${where}: an open step is a safe click`);
+      assert.ok(!s.go, `${where}: go and open don't mix`);
+    });
+    if (g.pages != null) {
+      assert.ok(Array.isArray(g.pages) && g.pages.length, `${g.id}: pages is a list`);
+      for (const p of g.pages) assert.ok(isAppPage(p), `${g.id}: page ${p} is not a route in App.jsx`);
+    }
+  }
+});
+
+test("update 29: a guide started on its own page skips only the steps that lead there", () => {
+  const G = (id) => GUIDES.find((g) => g.id === id);
+  const results = G("main-exam-results");
+  assert.ok(leadSkip(results.steps, 0, "/main-exams/12") && leadSkip(results.steps, 1, "/main-exams/12"), "menu + open the examination are skipped");
+  assert.ok(!leadSkip(results.steps, 2, "/main-exams/12"), "the Results tab is not");
+  assert.ok(!leadSkip(results.steps, 1, "/main-exams"), "on the list the examination still has to be opened");
+  assert.ok(!leadSkip(results.steps, 0, "/teacher/courses/1/gradebook"));
+  const certs = G("t-lms-certificates"); // two pages deep: course card -> gradebook -> certificates
+  assert.ok([0, 1, 2].every((i) => leadSkip(certs.steps, i, "/teacher/courses/4/certificates")));
+  assert.ok(leadSkip(certs.steps, 1, "/teacher/courses/4/gradebook") && !leadSkip(certs.steps, 2, "/teacher/courses/4/gradebook"));
+  const quiz = G("t-lms-quiz"); // its first chip is Questions: on the Quizzes page it starts from My courses
+  assert.ok(!leadSkip(quiz.steps, 0, "/teacher/courses/4/quizzes") && leadSkip(quiz.steps, 0, "/teacher/courses/4/questions"));
+  assert.ok(guideCovers(quiz, "/teacher/courses/4/quizzes"), "but it is still offered on the Quizzes page");
+  assert.ok(startsOn(results, "/main-exams/12") && startsOn(results, "/main-exams") && !startsOn(quiz, "/teacher/courses/4/quizzes"));
+  // student course pages: the course bar is only on the lesson player, so a guide skips the course bar only on its own page
+  const sQuiz = G("s-quiz");
+  assert.ok(guideCovers(sQuiz, "/student/courses/3/quizzes/8") && !guideCovers(sQuiz, "/student/courses/3/learn"));
+  assert.ok([0, 1, 2].every((i) => leadSkip(sQuiz.steps, i, "/student/courses/3/quizzes")) && !leadSkip(sQuiz.steps, 3, "/student/courses/3/quizzes"));
+  assert.ok(!leadSkip(sQuiz.steps, 0, "/student/courses/3/help"), "another course page starts from My courses");
+  assert.match(src("guides/GuideOverlay.jsx"), /leadSkip\(guide\.steps, stepIndex, pathname\)/);
+  assert.match(src("pages/Guides.jsx"), /guideCovers\(g, from\)/);
+  assert.match(src("pages/Guides.jsx"), /if \(startsOn\(g, from\)\) navigate\(from\)/);
+});
+
+test("update 29: the pages reached from inside other pages each have a guide under 'For this page'", () => {
+  const need = {
+    admin: ["/main-exams/7", "/admin-e-assessments", "/admin-e-assessments/7/questions", "/lms/department", "/lms/guardian", "/profile"],
+    teacher: ["/teacher/e-assessments/7/questions", "/teacher/e-assessments/7/submissions", "/teacher/e-assessments/7/all-questions-marking",
+      "/teacher/e-assessments/marking/7", "/teacher/department", ...["lessons", "enrolments", "assignments", "marking", "questions", "quizzes", "quizzes/2/attempts",
+        "quizzes/2/results", "rubrics", "gradebook", "certificates", "announcements", "help", "discussions", "groups", "peer-review", "paths", "outcomes", "reports",
+        "attention"].map((k) => `/teacher/courses/7/${k}`)],
+    student: ["/student/dashboard", "/student/e-assessments/7/result", ...["learn", "assignments", "assignments/3", "quizzes", "quizzes/3", "paths", "outcomes",
+      "discussions", "help", "peer-review", "offline"].map((k) => `/student/courses/7/${k}`)],
+  };
+  for (const [portal, pages] of Object.entries(need)) for (const p of pages) {
+    assert.ok(GUIDES.some((g) => g.portal === portal && guideCovers(g, p)), `${portal}: no guide for ${p}`);
+  }
+  // the main examination's tabs each have their own guide
+  for (const tab of ["Subjects", "Timetable", "Candidates", "Results", "Analytics", "Reports", "Settings", "Audit log"]) {
+    assert.ok(GUIDES.some((g) => g.route === "/main-exams" && g.steps.some((s) => [].concat(s.to || []).some((x) => x.tab === tab))), `no guide opens the ${tab} tab`);
   }
 });
 

@@ -22,7 +22,7 @@
    Getting to a page is planned from moduleHubs.js, the same file the sidebar is built from:
    navPlan("admin", "/registration") -> { hub: "Students", tab: "Registration" }.
 ========================================================================= */
-import { HUBS_BY_PORTAL, tabTarget } from "../moduleHubs";
+import { HUBS_BY_PORTAL, tabTarget } from "../moduleHubs.js";
 
 export const norm = (s) => String(s || "").replace(/\s+/g, " ").replace(/[…]/g, "").trim().toLowerCase();
 const list = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
@@ -184,6 +184,52 @@ export function navPlan(portal, route) {
 }
 
 export const onRoute = (pathname, route) => lc(pathname) === lc(String(route).split("?")[0]);
+
+/* ---------------------------------------------------------------- pages outside the menu (update 29)
+   A pattern names a page the way App.jsx does: "/main-exams/:id", "/teacher/courses/:id/gradebook".
+   ":x" matches any one part of the address, a final "*" matches one or more parts. */
+export function matchPage(pathname, pattern) {
+  if (!pattern) return false;
+  const parts = (s) => String(s || "").split(/[?#]/)[0].toLowerCase().split("/").filter(Boolean);
+  const a = parts(pathname), b = parts(pattern);
+  for (let i = 0; i < b.length; i += 1) {
+    if (b[i] === "*") return a.length > i;
+    if (a[i] == null) return false;
+    if (b[i].startsWith(":")) continue;
+    if (a[i] !== b[i]) return false;
+  }
+  return a.length === b.length;
+}
+
+/* Step i can be skipped because the person is already where it leads: it is one of the guide's
+   first "get there" steps ({ go } or a press with `open`) and the page one of those opens is open now.
+   (A started-on-the-page guide then begins at the first thing to do on that page.) */
+export function leadSkip(steps, i, pathname) {
+  let k = 0;
+  while (k < steps.length && (steps[k].go || steps[k].open)) k += 1;
+  if (i >= k) return false;
+  for (let j = i; j < k; j += 1) if (steps[j].open && matchPage(pathname, steps[j].open)) return true;
+  return false;
+}
+
+/* the page a guide is about when it is outside the menu: the last page its first "get there" steps open */
+function leadPage(steps) {
+  let page = null;
+  for (const s of steps) { if (!(s.go || s.open)) break; if (s.open) page = s.open; }
+  return page;
+}
+
+/* is this guide about the page at `pathname`? (the Guides page's "For this page" list) */
+export function guideCovers(g, pathname) {
+  if (!pathname) return false;
+  if (lc(g.route) === lc(pathname)) return true;
+  const lead = leadPage(g.steps);
+  return g.steps.some((s) => s.go && onRoute(pathname, s.go)) || (!!lead && matchPage(pathname, lead))
+    || (g.pages || []).some((p) => matchPage(pathname, p));
+}
+
+/* can the guide start right on that page (instead of first walking there from the menu)? */
+export const startsOn = (g, pathname) => !!pathname && ((g.steps[0]?.go && onRoute(pathname, g.steps[0].go)) || leadSkip(g.steps, 0, pathname));
 
 /* What to press next to reach the page (the phone menu button, the module, then the page).
    Returns { el, label, why } or null when nothing in the sidebar can be seen. */
