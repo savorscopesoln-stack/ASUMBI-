@@ -64,50 +64,56 @@ export const PHONE_APP = {
   ],
 };
 
-/* ---------------- downloadable apps (update 25) ----------------
-   Every download link lives here. To move a file (for example to GitHub Releases or the school's own server)
-   change only its href. Windows files are on Google Drive because each is about 100 MB; when a new version is
-   released, upload it to Drive and put its file ID here (update 28: 1.1.0 files have new IDs). */
-const DRIVE_DL = (id) => `https://drive.usercontent.google.com/download?id=${id}&export=download`;
-export const APP_VERSION = "1.1.0";
+/* ---------------- downloadable apps (update 25; update 30: GitHub Releases) ----------------
+   Every download link lives here. The files are on GitHub Releases (savorscopesoln-stack/doravo-apps); the
+   links always give the newest release, so nothing here changes when a new version is published
+   (apps/release/publish.mjs). The installed apps update themselves from the same release.
+   /downloads/Doravo-Core.apk on this site forwards to the same file (vercel.json), for old links. */
+export const APP_RELEASES = "https://github.com/savorscopesoln-stack/doravo-apps/releases/latest/download";
+export const APP_VERSION = "1.3.0";   // shown until GitHub answers; then the page shows the versions in the newest GitHub release (1.3.0)
+/** The first app version that updates itself. Older apps are asked to install the new version once. */
+export const APP_SELF_UPDATING = "1.2.0";
 export const APP_DOWNLOADS = [
   {
     id: "android", icon: "phoneLock", platform: "Android", title: "Doravo Core for Android",
     needs: "Android 7.0 or newer", size: "0.2 MB", file: "Doravo-Core.apk",
-    href: "/downloads/Doravo-Core.apk", mirror: DRIVE_DL("1m0CL27nYwNyDTY9VjvSitWCWtcqle8ld"),
+    href: `${APP_RELEASES}/Doravo-Core.apk`,
     button: "Download for Android",
     steps: [
       "Open this page on the phone and tap Download for Android. If Chrome warns that the file can harm the device, tap Download anyway.",
       "Open Doravo-Core.apk from the notification, or from Files, then Downloads.",
       "If the phone says it is not allowed to install apps from this source, tap Settings, turn on Allow from this source, then go back.",
       "Tap Install, then Open, and sign in with the username and password from your school. If Play Protect asks, tap More details, then Install anyway.",
+      "From now on the app updates itself: new versions download while you use it and install when you leave it.",
     ],
   },
   {
     id: "windows", icon: "monitor", platform: "Windows", title: "Doravo Core for Windows",
-    needs: "64-bit Windows 10 or 11", size: "100 MB", file: `Doravo-Core-Setup-${APP_VERSION}.exe`,
-    href: DRIVE_DL("1WK066pTJO2GXSgJrGbrAEzT1FgeDduR2"),
+    needs: "64-bit Windows 10 or 11", size: "100 MB", file: "Doravo-Core-Setup.exe",
+    href: `${APP_RELEASES}/Doravo-Core-Setup.exe`,
     button: "Download the installer",
     steps: [
-      "Click Download the installer. Google Drive says it cannot scan a file this size for viruses: click Download anyway.",
-      `Open Doravo-Core-Setup-${APP_VERSION}.exe from Downloads. If the browser says the file is not commonly downloaded, choose Keep.`,
+      "Click Download the installer.",
+      "Open Doravo-Core-Setup.exe from Downloads. If the browser says the file is not commonly downloaded, choose Keep.",
       "If Windows shows Windows protected your PC, click More info, then Run anyway.",
       "Choose Only for me, click Next and Install, then Finish. Doravo Core opens and stays in the Start menu and on the desktop.",
+      "From now on it updates itself: new versions download while Doravo is open and install when you close it.",
     ],
   },
   {
     id: "portable", icon: "save", platform: "Windows, no installing", title: "Doravo Core portable",
-    needs: "64-bit Windows 10 or 11", size: "99 MB", file: `Doravo-Core-${APP_VERSION}-portable.exe`,
-    href: DRIVE_DL("1HTBULk3buIFZj-lUwfUqEWpcuXXAyfdy"),
+    needs: "64-bit Windows 10 or 11", size: "99 MB", file: "Doravo-Core-Portable.exe",
+    href: `${APP_RELEASES}/Doravo-Core-Portable.exe`,
     button: "Download portable",
     steps: [
-      "Click Download portable, then Download anyway on the Google Drive page.",
-      `Put Doravo-Core-${APP_VERSION}-portable.exe on the desktop, in a folder or on a flash disk. Nothing is installed and no administrator password is needed.`,
+      "Click Download portable.",
+      "Put Doravo-Core-Portable.exe on the desktop, in a folder or on a flash disk. Nothing is installed and no administrator password is needed.",
       "Double-click it to open Doravo Core. If Windows protected your PC appears, click More info, then Run anyway. It takes a few seconds longer to open than the installed app.",
+      "It updates itself too: the new version is downloaded while it is open and replaces the file when you close it.",
     ],
   },
 ];
-export const APPS_INTRO = "The Doravo Core apps open your school's Doravo sign-in in their own window, with no browser bar. Everything inside is the same Doravo you use in a browser, kept up to date by Doravo, so the apps never need updating for new features. Files you download, such as report cards and receipts, are saved in Downloads, in a folder called Doravo.";
+export const APPS_INTRO = "The Doravo Core apps open your school's Doravo sign-in in their own window, with no browser bar. Everything inside is the same Doravo you use in a browser, kept up to date by Doravo, so new features arrive at once. The apps also update themselves: a new app version downloads while you use it and installs when you close it. Files you download, such as report cards and receipts, are saved in Downloads, in a folder called Doravo.";
 export const APPS_NOTE = "On an iPhone, iPad or Mac there is nothing to download: open your school's Doravo link in Safari, Chrome or Edge and use Install now, as shown above. The Windows apps are not yet signed with a paid Microsoft certificate, which is why Windows asks you to confirm the first time.";
 
 /* ---------------- modules (cards on the home page; each with a page) ---------------- */
@@ -240,7 +246,8 @@ export const FAQ_GROUPS = [
     ["How do staff and students learn to use Doravo Core?", "Doravo Core shows them. Press Guides at the top of any page and pick a task, such as admitting a student, entering marks, sending an SMS to parents or asking for leave. Show me plays it on the real screens: a pointer moves to each button and field and examples are typed in. Guide me points at each step and waits while the person does it. Guides never save anything for you, and each school also gets the full printed user manual."],
     ["Can students and teachers install Doravo Core as an app?", "Yes. Android phones and Windows computers can download the Doravo Core app from the Download the apps section of doravocore.co.ke. On any phone or computer you can also open the school's Doravo link and tap Install now on the line at the top of the page; on an iPhone or iPad Safari then asks for two taps, Share and Add to Home Screen. Both kinds of app show the same Doravo and update themselves."],
     ["How do I install the Doravo Core app on Android?", "Open doravocore.co.ke on the phone, go to Download the apps and tap Download for Android. Open Doravo-Core.apk from the notification, allow installs from this source if the phone asks, then tap Install and Open. It needs Android 7.0 or newer and is about 0.2 MB."],
-    ["How do I install Doravo Core on a Windows computer?", "Go to Download the apps on doravocore.co.ke and click Download the installer, then Download anyway on the Google Drive page. Open the Doravo-Core-Setup file; if Windows shows Windows protected your PC, click More info, then Run anyway. Choose Only for me and Install. For a computer where you cannot install programs, download the portable version and double-click it. Both need 64-bit Windows 10 or 11."],
+    ["Do the Doravo Core apps update themselves?", "Yes. New Doravo features appear in the apps at once, because the apps show the live Doravo site. When the app itself gets a new version, it downloads in the background while you use the app and installs when you close it (on Android: when you leave the app). On Android the phone asks once to allow Doravo to install updates. Apps from before version 1.2.0 show a line asking you to install the new version once."],
+    ["How do I install Doravo Core on a Windows computer?", "Go to Download the apps on doravocore.co.ke and click Download the installer. Open the Doravo-Core-Setup file; if Windows shows Windows protected your PC, click More info, then Run anyway. Choose Only for me and Install. For a computer where you cannot install programs, download the portable version and double-click it. Both need 64-bit Windows 10 or 11. Both versions update themselves when Doravo is closed."],
     ["What works without internet in the Doravo app?", "The timetable, notifications, released results and report card, fee balance and statement, leave status and attendance history open with no internet, showing when they were last updated. Payments, changes and exams need the internet. Everything refreshes automatically when the phone reconnects."],
     ["Can the school office keep working when the internet is down?", "Yes. The admin approves the office computers that should work offline, and each one keeps a copy of what the person signed in on it may see: students, classes, attendance, marks and exams, report cards, timetables, fees, boarding, leave and notifications. With no internet, staff keep working and their changes wait on that computer, then go out by themselves when the internet is back. If someone changed the same register or mark sheet online in the meantime, nothing is overwritten: the admin chooses which version to keep. M-Pesa and card payments, a first sign-in and sitting exams still need the internet."],
     ["How long do students and teachers stay signed in?", "Thirty days on their own phone, and every use online starts the 30 days again. Paying fees, voting, changing contact details, saving marks, downloading an official report and starting an exam ask for the password, fingerprint or face again, as does anything done more than 12 hours after the password was last entered."],
@@ -296,7 +303,7 @@ export const ORG = () => ({
 export const APP = () => ({
   "@type": "SoftwareApplication", "@id": `${SITE_URL}/#app`, name: "Doravo Core", alternateName: "DoravoCore",
   applicationCategory: "EducationalApplication", applicationSubCategory: "School management system", operatingSystem: "Web browser, Android 7.0 or newer (app), Windows 10 and 11 (app), iPhone, iPad and macOS (installable web app)",
-  downloadUrl: [`${SITE_URL}/downloads/Doravo-Core.apk`, APP_DOWNLOADS[1].href], softwareVersion: APP_VERSION,
+  downloadUrl: [APP_DOWNLOADS[0].href, APP_DOWNLOADS[1].href], softwareVersion: APP_VERSION,
   description: DEFINITION, url: `${SITE_URL}/`, image: OG_IMAGE, publisher: { "@id": `${SITE_URL}/#org` },
   countriesSupported: "KE", inLanguage: "en",
   audience: { "@type": "EducationalAudience", educationalRole: ["administrator", "teacher", "student"] },
