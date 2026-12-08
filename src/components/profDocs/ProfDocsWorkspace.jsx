@@ -7,6 +7,7 @@ import API from "../../api";
 import { Screen, PageHeader, Panel, EmptyState, Skeleton, Button, Badge, Tabs, MetricStrip, ConfirmProvider, useConfirm } from "../dashboard/DashboardKit";
 import { downloadServerGet } from "../../utils/serverPdf";
 import LessonApproaches from "./LessonApproaches";
+import { designGroups, designGrades, designOptionLabel } from "../../utils/designGroups";
 import { plural, STATUS_TONE, STATUS_LABEL, listToText, textToList, parseOutline, toOutline, capacityNote, docTitle, fmtDate } from "./profDocsUtil";
 
 /* =========================================================================
@@ -264,7 +265,7 @@ function NewLessonPlan({ meta, onCreated, onCancel }) {
                 <Field label="Curriculum design">
                   <select className="dc-select" value={designKey} onChange={(e) => loadDesign(e.target.value)}>
                     <option value="">Choose a design…</option>
-                    {library.map((d) => <option key={d.key} value={d.key}>{d.subject}{d.grade != null ? ` · Grade ${d.grade}` : d.level ? ` · ${d.level}` : ""}{d.origin === "school" ? " (school)" : ""}</option>)}
+                    {designGroups(library).map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{d.subject}{d.origin === "school" ? " (school)" : ""}</option>)}</optgroup>)}
                   </select>
                 </Field>
                 <Field label={`Topic (${w.subStrand ? w.subStrand.toLowerCase() : "sub strand"})`}>
@@ -420,7 +421,7 @@ function NewScheme({ meta, onCreated, onCancel }) {
           <Field label={meta.library ? "Design (KICD library or your school's own)" : "Your school's syllabus design"}>
             <select className="dc-select" value={designKey} onChange={(e) => loadDesign(e.target.value)}>
               <option value="">Choose…</option>
-              {library.map((d) => <option key={d.key} value={d.key}>{d.grade ? `Grade ${d.grade} · ` : d.system === "dte" ? `DTE ${d.category ? `${d.category.toLowerCase()} · ` : "· "}` : d.level ? `${d.level} · ` : ""}{d.subject} ({d.origin === "school" ? "school" : "KICD"}, {d.lessons} {d.system === "dte" ? "hours" : "lessons"})</option>)}
+              {designGroups(library).map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{designOptionLabel(d)}</option>)}</optgroup>)}
             </select>
           </Field>
           {library.length === 0 && <p className="pd-muted">No designs yet. {meta.library ? "" : "International and TVET institutions add their own syllabus under Curriculum library; "}ask your head of department to add the design.</p>}
@@ -747,6 +748,7 @@ function LibraryView({ meta }) {
   const askConfirm = useConfirm();
   const [list, setList] = useState(null);
   const [q, setQ] = useState("");
+  const [gradeF, setGradeF] = useState("");
   const [open, setOpen] = useState(null);
   const [edit, setEdit] = useState(null);
   const [error, setError] = useState("");
@@ -784,17 +786,29 @@ function LibraryView({ meta }) {
       </Panel>
     );
   }
-  const shown = (list || []).filter((d) => !q || `${d.subject} ${d.grade || ""} ${d.level || ""} ${d.category || ""}`.toLowerCase().includes(q.toLowerCase()));
+  const grades = designGrades(list);
+  const shown = (list || []).filter((d) => (!gradeF || String(d.grade) === gradeF) && (!q || `${d.subject} ${d.grade || ""} ${d.level || ""} ${d.category || ""}`.toLowerCase().includes(q.toLowerCase())));
   return (
     <Panel title="Curriculum library" Icon={Library}
-      desc={meta.library && meta.formatKey === "dte" ? "KICD Diploma in Teacher Education (Pre-Primary and Primary) curriculum designs: professional courses and content-and-pedagogy subjects, Years 1 to 3, time in hours (one lesson is one hour). Your college's own designs sit alongside; a college copy replaces the KICD design for your tutors." : meta.library ? "KICD curriculum designs (rationalised 2024, Grades 1 to 9; Senior School Grade 10) and your school's own designs. A school copy replaces the KICD design for your teachers." : "Your school's syllabus designs. Add each subject's units and topics once; teachers then build schemes from them."}
+      desc={meta.library && meta.formatKey === "dte" ? "KICD Diploma in Teacher Education (Pre-Primary and Primary) curriculum designs: professional courses and content-and-pedagogy subjects, Years 1 to 3, time in hours (one lesson is one hour). Your college's own designs sit alongside; a college copy replaces the KICD design for your tutors." : meta.library ? "KICD curriculum designs: rationalised 2024 for Grades 1 to 9, and Senior School Grades 10, 11 and 12 (all 39 subjects in every pathway: Core, STEM, Social Sciences, Arts & Sports Science), plus your school's own designs. A school copy replaces the KICD design for your teachers." : "Your school's syllabus designs. Add each subject's units and topics once; teachers then build schemes from them."}
       actions={canEdit ? <Button size="sm" variant="primary" Icon={Plus} onClick={() => setEdit({})}>Add a design</Button> : null}>
       {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
-      <input className="dc-input" placeholder={meta.formatKey === "dte" ? "Search course or category" : "Search subject or grade"} value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 12 }} />
+      <div className="pd-actions" style={{ marginBottom: 12, flexWrap: "wrap" }}>
+        <input className="dc-input" placeholder={meta.formatKey === "dte" ? "Search course or category" : "Search subject, grade or pathway"} value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: "1 1 220px" }} />
+        {grades && (
+          <select className="dc-select" value={gradeF} onChange={(e) => setGradeF(e.target.value)} aria-label="Grade" style={{ flex: "0 0 auto", width: "auto" }}>
+            <option value="">All grades</option>
+            {grades.map((g) => <option key={g} value={String(g)}>Grade {g}{g >= 10 ? " (Senior)" : g >= 7 ? " (Junior)" : ""}</option>)}
+          </select>
+        )}
+      </div>
       {!list && !error && <Skeleton h={160} />}
       {list && shown.length === 0 && <EmptyState Icon={Library} title="No designs" hint={canEdit ? "Add your first design." : "Your head of department adds the designs."} />}
+      {designGroups(shown).map((g) => (
+      <div key={g.label}>
+      <div className="pd-strand" style={{ marginTop: 10 }}>{g.label} <span className="pd-muted">· {g.items.length}</span></div>
       <div className="pd-grid">
-        {shown.map((d) => (
+        {g.items.map((d) => (
           <button key={d.key} type="button" className="pd-comment" style={{ textAlign: "left", cursor: "pointer", background: "var(--card)", color: "var(--text)" }} onClick={() => view(d.key)}>
             <div className="pd-muted">{d.grade ? `Grade ${d.grade}` : d.system === "dte" ? `DTE · ${d.category || "Course"}` : d.level || "School"} · {d.origin === "school" ? "School design" : "KICD"}</div>
             <b>{d.subject}</b>
@@ -802,6 +816,8 @@ function LibraryView({ meta }) {
           </button>
         ))}
       </div>
+      </div>
+      ))}
     </Panel>
   );
 }

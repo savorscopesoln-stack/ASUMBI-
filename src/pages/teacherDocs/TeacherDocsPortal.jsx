@@ -9,6 +9,7 @@ import { tokenApi, hasToken, saveToken, dropToken, errText, fmtDay, money } from
 import { saveBlob } from "../../utils/serverPdf";
 import { SchemeTable, LessonPlanForm, PROF_DOCS_CSS } from "../../components/profDocs/ProfDocsWorkspace";
 import { parseOutline, capacityNote } from "../../components/profDocs/profDocsUtil";
+import { designGroups } from "../../utils/designGroups";
 
 /* =========================================================================
    DORAVO TEACHER DOCS (update 40)  /schemes, /schemes/my, /schemes/doc/:id
@@ -81,9 +82,26 @@ export default function TeacherDocsPortal() {
   );
 }
 
+/* Update 42: the rules Doravo Finance has switched on, in plain words (empty when none are on). */
+function ruleLines(meta, fm) {
+  const r = meta.rules || {};
+  const k = fm ? { scheme: fm.kinds.scheme.toLowerCase(), record: fm.kinds.record.toLowerCase(), plan: fm.kinds.lesson_plan.toLowerCase(), lesson: fm.format.words.lesson.toLowerCase() }
+    : { scheme: "scheme of work", record: "record of work", plan: "lesson plan", lesson: "lesson" };
+  const out = [];
+  if (r.recordNeedsPaidScheme) out.push(`A ${k.record} is made from a ${k.scheme} you have paid for: unlock the ${k.scheme} first.`);
+  if (r.recordMinLessons > 0) out.push(`A ${k.record} needs at least ${r.recordMinLessons} ${k.lesson}s (breaks and revision / catch-up rows do not count).`);
+  if (r.lessonPlanMinBuy > 1) out.push(`${k.plan.charAt(0).toUpperCase() + k.plan.slice(1)}s are paid for ${r.lessonPlanMinBuy} at a time (${money((meta.prices?.lesson_plan || 0) * r.lessonPlanMinBuy)}). Plans you have not made yet unlock as soon as you make them.`);
+  return out;
+}
+
+const planPriceText = (meta, credits) => (credits > 0 ? `${credits} prepaid left`
+  : meta.rules?.lessonPlanMinBuy > 1 && meta.prices.lesson_plan > 0 ? `${money(meta.prices.lesson_plan)} each, in sets of ${meta.rules.lessonPlanMinBuy}` : money(meta.prices.lesson_plan));
+
 /* ---------------- landing ---------------- */
 function Home({ meta, signedIn, onStart }) {
   const p = meta.prices || {};
+  const rules = ruleLines(meta);
+  const setSize = meta.rules?.lessonPlanMinBuy > 1 ? meta.rules.lessonPlanMinBuy : 1;
   return (
     <>
       <section className="td-hero">
@@ -99,9 +117,10 @@ function Home({ meta, signedIn, onStart }) {
       {!meta.enabled && <Note tone="bad">Payments are paused for a moment. You can still prepare and preview documents.</Note>}
       <div className="td-prices">
         {[["scheme", "Scheme of work", "A whole term, week by week", ClipboardList], ["record", "Record of work", "Made from your scheme in one click", BookOpen], ["lesson_plan", "Lesson plan", "From any lesson of your scheme, or any topic", NotebookPen]].map(([k, t, d, icon]) => (
-          <div key={k} className="td-price">{React.createElement(icon, { size: 20 })}<b>{t}</b><span className="td-amount">{money(p[k])}</span><span className="td-muted">{d}</span></div>
+          <div key={k} className="td-price">{React.createElement(icon, { size: 20 })}<b>{t}</b><span className="td-amount">{money(p[k])}{k === "lesson_plan" && setSize > 1 && p[k] > 0 ? " each" : ""}</span><span className="td-muted">{k === "lesson_plan" && setSize > 1 && p[k] > 0 ? `Sold in sets of ${setSize} (${money(p[k] * setSize)})` : d}</span></div>
         ))}
       </div>
+      {rules.length > 0 && <Note><b>Good to know:</b><ul className="td-rules">{rules.map((x) => <li key={x}>{x}</li>)}</ul></Note>}
       <Panel title="How it works" Icon={ListChecks}>
         <ol className="td-steps">
           <li><b>Create your account</b> with your phone number and your school's name (printed on every document).</li>
@@ -253,6 +272,12 @@ function useLibrary(api, type, enabled) {
   if (!enabled) return [];
   return got.type === type ? got.list : null;
 }
+/** Recommended designs, grouped "Grade 11 · STEM" when the list spans grades or Senior School pathways (update 41). */
+function DesignOptions({ list }) {
+  const groups = designGroups(list);
+  if (groups.length < 2) return list.map((d) => <option key={d.key} value={d.key}>{designLabel(d)}</option>);
+  return groups.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{d.subject} ({d.lessons} {d.system === "dte" ? "hours" : "lessons"})</option>)}</optgroup>);
+}
 const designLabel = (d) => `${d.grade ? `Grade ${d.grade} · ` : d.category ? `${d.category} · ` : ""}${d.subject} (${d.lessons} ${d.system === "dte" ? "hours" : "lessons"})`;
 const OUTLINE_HELP = "## Strand name\n- Sub strand / topic name (4)\n* Specific learning outcome\n+ Learning experience\n? Key inquiry question";
 
@@ -335,7 +360,7 @@ function NewScheme({ api, meta, me, onSaved }) {
             <Field label="Curriculum design">
               <select className="dc-select" value={designKey} onChange={(e) => loadDesign(e.target.value)}>
                 <option value="">Choose…</option>
-                {lib.filter((d) => d.recommended).map((d) => <option key={d.key} value={d.key}>{designLabel(d)}</option>)}
+                <DesignOptions list={lib.filter((d) => d.recommended)} />
                 {lib.some((d) => !d.recommended) && <optgroup label="Other grades">{lib.filter((d) => !d.recommended).map((d) => <option key={d.key} value={d.key}>{designLabel(d)}</option>)}</optgroup>}
               </select>
             </Field>
@@ -437,7 +462,7 @@ function NewPlan({ api, meta, me, onSaved }) {
           <Field label="Curriculum design (optional)">
             <select className="dc-select" value={designKey} onChange={(e) => loadDesign(e.target.value)} disabled={lib === null}>
               <option value="">{lib === null ? "Loading…" : "None: I type the topic"}</option>
-              {(lib || []).filter((d) => d.recommended).map((d) => <option key={d.key} value={d.key}>{designLabel(d)}</option>)}
+              <DesignOptions list={(lib || []).filter((d) => d.recommended)} />
             </select>
           </Field>
         )}
@@ -514,7 +539,8 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
       </div>
       {error && <Note tone="bad">{error}</Note>}
       {msg && <Note tone="good">{msg}</Note>}
-      {!paid && <PayBox key={me?.phone || "no-phone"} api={api} meta={meta} me={me} doc={d} lockedCount={data.lockedCount} onPaid={() => { setMsg("Payment received. Your document is unlocked: edit it and download it below."); load(); }} />}
+      {!paid && data.blocked && <Note tone="bad">🔒 {data.blocked}</Note>}
+      {!paid && !data.blocked && <PayBox key={me?.phone || "no-phone"} api={api} meta={meta} me={me} doc={d} lockedCount={data.lockedCount} bundle={data.bundle} onPaid={(o) => { setMsg(o?.prepaid ? "Unlocked with a lesson plan you already paid for." : data.bundle ? `Payment received. ${data.bundle.docs.length} lesson plan${data.bundle.docs.length === 1 ? " is" : "s are"} unlocked${data.bundle.credits ? ` and the next ${data.bundle.credits} you make unlock by themselves` : ""}.` : "Payment received. Your document is unlocked: edit it and download it below."); load(); }} />}
       <Panel title={d.title} Icon={KIND_ICON[d.kind] || FileText} desc={`${fm.format.label} · ${d.className} · Term ${d.term}, ${d.year}`}
         actions={paid ? (
           <div className="pd-actions">
@@ -530,10 +556,12 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
         </div>
         {d.kind === "scheme" && (
           <div className="pd-actions" style={{ marginBottom: 10 }}>
-            <Button size="sm" Icon={BookOpen} loading={busy === "record"} onClick={() => make("record", {}, "record")}>Make the {fm.kinds.record.toLowerCase()} ({money(meta.prices.record)})</Button>
-            <span className="td-muted td-small">Press <b>Plan</b> on a {lessonWord} for its {fm.kinds.lesson_plan.toLowerCase()} ({money(meta.prices.lesson_plan)}).</span>
+            <Button size="sm" Icon={BookOpen} loading={busy === "record"} disabled={!!(meta.rules?.recordNeedsPaidScheme && !paid)} onClick={() => make("record", {}, "record")}>Make the {fm.kinds.record.toLowerCase()} ({money(meta.prices.record)})</Button>
+            <span className="td-muted td-small">Press <b>Plan</b> on a {lessonWord} for its {fm.kinds.lesson_plan.toLowerCase()} ({planPriceText(meta, data.planCredits)}).</span>
           </div>
         )}
+        {d.kind === "scheme" && meta.rules?.recordNeedsPaidScheme && !paid && <Note>🔒 Unlock this {fm.kinds.scheme.toLowerCase()} first: a {fm.kinds.record.toLowerCase()} is made from a {fm.kinds.scheme.toLowerCase()} you have paid for.</Note>}
+        {d.kind === "scheme" && meta.rules?.recordMinLessons > 0 && <p className="td-muted td-small">A {fm.kinds.record.toLowerCase()} needs at least {meta.rules.recordMinLessons} {lessonWord}s (breaks and revision / catch-up rows do not count).</p>}
         {!paid && data.lockedCount > 0 && <p className="td-muted td-small">🔒 {data.lockedCount} {lessonWord}s open in full after payment. Editing the {lessonWord}s is available once unlocked.</p>}
         {d.kind === "lesson_plan"
           ? <LessonPlanForm meta={fm} plan={body} editable={paid} onChange={(v) => { setBody(v); setDirty(true); }} />
@@ -549,7 +577,7 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
 }
 
 /* M-Pesa: STK prompt, then poll the order every 4 s for up to 3 minutes (the callback marks it paid). */
-function PayBox({ api, meta, me, doc, lockedCount, onPaid }) {
+function PayBox({ api, meta, me, doc, lockedCount, bundle, onPaid }) {
   const [phone, setPhone] = useState(localPhone(me?.phone));
   const [order, setOrder] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -574,24 +602,39 @@ function PayBox({ api, meta, me, doc, lockedCount, onPaid }) {
     try {
       const r = await api.post(`/doc-shop/app/docs/${doc.id}/pay`, { phone });
       setOrder({ ...r.data, id: r.data.orderId });
-      if (r.data.status === "paid") onPaid();
+      if (r.data.status === "paid") onPaid(r.data);
       else if (!r.data.manual) poll(r.data.orderId, Date.now());
     } catch (e) { setError(errText(e)); }
     setBusy(false);
   };
   const recheck = () => { if (order?.id) { setOrder((o) => ({ ...o, slow: false })); poll(order.id, Date.now()); } };
   const waiting = order && order.status === "pending" && !order.manual;
+  const amount = bundle ? bundle.amount : doc.price;
+  const planWord = (meta.formats[doc.format]?.kinds.lesson_plan || "Lesson plan").toLowerCase();
   return (
     <div className="td-pay">
       <div className="td-pay-head">
         <Lock size={18} />
-        <div><b>Unlock this {kindName(meta, doc).toLowerCase()} for {money(doc.price)}</b><span className="td-muted td-small">Full content{lockedCount ? ` (${lockedCount} more ${meta.formats[doc.format]?.format.words.lesson.toLowerCase() || "lesson"}s)` : ""}, editing, and PDF / Word / Excel downloads, as many times as you need.</span></div>
+        {bundle ? (
+          <div><b>Unlock {bundle.size} {planWord}s for {money(bundle.amount)}</b><span className="td-muted td-small">{planWord.charAt(0).toUpperCase() + planWord.slice(1)}s are paid for {bundle.size} at a time ({money(bundle.unitPrice)} each). Full content, editing, and PDF / Word / Excel downloads.</span></div>
+        ) : (
+          <div><b>Unlock this {kindName(meta, doc).toLowerCase()} for {money(doc.price)}</b><span className="td-muted td-small">Full content{lockedCount ? ` (${lockedCount} more ${meta.formats[doc.format]?.format.words.lesson.toLowerCase() || "lesson"}s)` : ""}, editing, and PDF / Word / Excel downloads, as many times as you need.</span></div>
+        )}
       </div>
+      {bundle && (
+        <div className="td-small" style={{ margin: "0 0 10px" }}>
+          This payment covers:
+          <ul className="td-rules">
+            {bundle.docs.map((x) => <li key={x.id}>{x.id === doc.id ? <b>{x.title} (this one)</b> : x.title}</li>)}
+            {bundle.credits > 0 && <li>{bundle.credits} more {planWord}{bundle.credits === 1 ? "" : "s"} you make later: {bundle.credits === 1 ? "it unlocks" : "they unlock"} as soon as you make {bundle.credits === 1 ? "it" : "them"}.</li>}
+          </ul>
+        </div>
+      )}
       {error && <Note tone="bad">{error}</Note>}
       {!waiting && !(order && order.manual) && (
         <div className="td-pay-row">
           <Field label="M-Pesa number"><input className="dc-input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" /></Field>
-          <Button variant="primary" Icon={Smartphone} loading={busy} disabled={!phone.trim() || !meta.enabled} onClick={pay}>Pay {money(doc.price)} with M-Pesa</Button>
+          <Button variant="primary" Icon={Smartphone} loading={busy} disabled={!phone.trim() || !meta.enabled} onClick={pay}>Pay {money(amount)} with M-Pesa</Button>
         </div>
       )}
       {order && order.status === "failed" && <Note tone="bad">{order.failureReason || "The payment did not go through."} You can try again.</Note>}
@@ -687,6 +730,7 @@ const CSS = `
 .td-doc-main > span { display: grid; gap: 2px; min-width: 0; } .td-doc-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .td-doc-main svg { color: #1f6f43; flex: 0 0 auto; } .td-doc-side { display: inline-flex; align-items: center; gap: 6px; }
 .td-pay { padding: 14px; border-radius: 14px; border: 2px solid #1f6f43; background: rgba(31,111,67,.05); margin-bottom: 14px; }
+.td-rules { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; }
 .td-pay-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; } .td-pay-head > div { display: grid; gap: 2px; } .td-pay-head svg { color: #1f6f43; margin-top: 2px; }
 .td-pay-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; } .td-pay-row .dc-field { min-width: 220px; }
 `;

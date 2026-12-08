@@ -119,7 +119,7 @@ function Orders({ api, notify }) {
           <table className="dc-table" aria-label="Teacher Docs orders">
             <thead><tr><th>Ref</th><th>Date</th><th>Teacher</th><th>Phone</th><th>Document</th><th>Amount</th><th>Status</th><th>Receipt</th><th>Actions</th></tr></thead>
             <tbody>{d.orders.map((o) => (
-              <tr key={o.id}><td>{o.ref}</td><td>{fmtWhen(o.paidAt || o.at)}</td><td>{o.customer?.name || "—"}</td><td>{o.phone || "—"}</td><td>{o.title}<Muted>{KIND[o.kind]}</Muted></td><td>{money(o.amount)}</td>
+              <tr key={o.id}><td>{o.ref}</td><td>{fmtWhen(o.paidAt || o.at)}</td><td>{o.customer?.name || "—"}</td><td>{o.phone || "—"}</td><td>{o.title}<Muted>{KIND[o.kind]}{o.quantity > 1 ? ` · set of ${o.quantity}${o.status === "paid" && o.credits > 0 ? `, ${o.credits} prepaid not used yet` : ""}` : ""}</Muted></td><td>{money(o.amount)}</td>
                 <td><Badge tone={TONE[o.status]}>{o.status}</Badge>{o.manual && o.status === "pending" ? <Muted>manual payment</Muted> : null}{o.failureReason && o.status !== "paid" ? <Muted>{o.failureReason}</Muted> : null}{o.refundReason ? <Muted>{o.refundReason}</Muted> : null}</td>
                 <td>{o.receipt || "—"}{o.confirmedBy ? <Muted>by {o.confirmedBy}</Muted> : null}</td>
                 <td>
@@ -153,7 +153,7 @@ function Customers({ api, notify }) {
           <table className="dc-table" aria-label="Teacher Docs customers">
             <thead><tr><th>Name</th><th>Phone</th><th>School</th><th>Level</th><th>Documents</th><th>Paid</th><th>Joined</th><th>Last sign-in</th><th>Status</th><th /></tr></thead>
             <tbody>{d.customers.map((c) => (
-              <tr key={c.id}><td>{c.name}<Muted>{c.email}</Muted></td><td>0{String(c.phone).slice(-9)}</td><td>{c.schoolName || "—"}</td><td>{c.schoolType}</td><td>{c.docs}</td><td>{money(c.spent)}</td><td>{fmtDay(c.joined)}</td><td>{fmtDay(c.lastLogin)}</td>
+              <tr key={c.id}><td>{c.name}<Muted>{c.email}</Muted></td><td>0{String(c.phone).slice(-9)}</td><td>{c.schoolName || "—"}</td><td>{c.schoolType}</td><td>{c.docs}{c.planCredits > 0 ? <Muted>{c.planCredits} prepaid lesson plan{c.planCredits === 1 ? "" : "s"}</Muted> : null}</td><td>{money(c.spent)}</td><td>{fmtDay(c.joined)}</td><td>{fmtDay(c.lastLogin)}</td>
                 <td><Badge tone={c.status === "active" ? "success" : "danger"}>{c.status}</Badge></td>
                 <td style={{ whiteSpace: "nowrap" }}><Button size="sm" variant="ghost" Icon={KeyRound} onClick={() => reset(c)}>Reset password</Button><Button size="sm" variant="ghost" Icon={c.status === "active" ? Ban : Undo2} onClick={() => flip(c)}>{c.status === "active" ? "Suspend" : "Restore"}</Button></td></tr>
             ))}</tbody>
@@ -176,7 +176,7 @@ function SettingsEditor({ api, notify, initial }) {
   const price = (k, v) => setS((x) => ({ ...x, prices: { ...x.prices, [k]: v } }));
   const save = async () => {
     setBusy(true);
-    try { const r = await api.put("/doc-shop/desk/settings", { ...s, prices: Object.fromEntries(Object.entries(s.prices).map(([k, v]) => [k, Number(v)])), previewRows: Number(s.previewRows) }); setS(r.data.settings); notify("Saved. New prices apply to documents not yet paid."); } catch (e) { notify(errText(e), "error"); }
+    try { const r = await api.put("/doc-shop/desk/settings", { ...s, prices: Object.fromEntries(Object.entries(s.prices).map(([k, v]) => [k, Number(v)])), previewRows: Number(s.previewRows), recordMinLessons: Number(s.recordMinLessons) || 0, lessonPlanMinBuy: Number(s.lessonPlanMinBuy) || 1, recordNeedsPaidScheme: !!s.recordNeedsPaidScheme }); setS(r.data.settings); notify("Saved. New prices apply to documents not yet paid."); } catch (e) { notify(errText(e), "error"); }
     setBusy(false);
   };
   return (
@@ -188,6 +188,13 @@ function SettingsEditor({ api, notify, initial }) {
         <Field label="Manual payment instructions" hint="Shown when the M-Pesa prompt is not available, e.g. Pay to Paybill 123456."><input className="dc-input" value={s.manualPay || ""} onChange={(e) => setS({ ...s, manualPay: e.target.value })} maxLength={300} /></Field>
       </div>
       <Row style={{ margin: "12px 0" }}><Switch checked={!!s.enabled} onChange={(v) => setS({ ...s, enabled: !!v })} label="Accept payments" /><span>Accept payments {s.enabled ? "(on)" : "(paused: teachers can preview but not pay)"}</span></Row>
+      <h4 style={{ margin: "16px 0 6px" }}>Rules for records of work and lesson plans</h4>
+      <Muted>All off by default. Teachers see each rule that is on, in plain words, before they pay.</Muted>
+      <Row style={{ margin: "10px 0" }}><Switch checked={!!s.recordNeedsPaidScheme} onChange={(v) => setS({ ...s, recordNeedsPaidScheme: !!v })} label="Record of work needs a paid scheme" /><span>A record of work can only be made from a scheme of work the teacher has generated <b>and paid for</b> {s.recordNeedsPaidScheme ? "(on)" : "(off)"}</span></Row>
+      <div className="dc-form-2">
+        <Field label="Minimum lessons in a record of work" hint="0 = no minimum. Breaks and revision / catch-up rows do not count."><input className="dc-input" type="number" min={0} max={300} value={s.recordMinLessons ?? 0} onChange={(e) => setS({ ...s, recordMinLessons: e.target.value })} /></Field>
+        <Field label="Lesson plans per payment" hint="1 = one at a time. E.g. 5: teachers pay for 5 plans at once; plans not made yet unlock as they are made."><input className="dc-input" type="number" min={1} max={50} value={s.lessonPlanMinBuy ?? 1} onChange={(e) => setS({ ...s, lessonPlanMinBuy: e.target.value })} /></Field>
+      </div>
       <Button variant="primary" loading={busy} onClick={save}>Save</Button>
     </Panel>
   );

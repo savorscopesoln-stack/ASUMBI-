@@ -190,7 +190,8 @@ API.interceptors.response.use(
     if (isWrite(error.config)) apiCache.invalidateAfterWrite(error.config?.url || "");
     // A background prefetch that is refused (403 for a page this user can't open, 401, …) must
     // stay silent: no logout, no redirect. Only a real user action may trigger those.
-    if (error.config?.prefetch) return Promise.reject(error);
+    // Update 41 fix: the same for `background` calls (e.g. the app's notification sign-up after login).
+    if (error.config?.prefetch || error.config?.background) return Promise.reject(error);
 
     const status = error.response?.status;
     if (status && status < 500) markOnline(); // a 502/503/504 page from the host is not the school server answering

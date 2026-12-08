@@ -854,7 +854,7 @@ export const MORE_GUIDES = [
         body: "Add the teachers who approve documents and, if you like, the subjects each one reviews. Nobody reviews their own documents; the office can review everything." },
       { to: { field: "Reviewer title on documents" }, act: "look", title: "Title on the stamp", body: "The title printed on the approval stamp, for example HoD Mathematics or Deputy Principal (Academics)." },
       { to: { tab: "Curriculum library" }, act: "click", safe: true, title: "Curriculum library",
-        body: "The KICD designs built in (Grades 1 to 10; the 24 DTE courses in a teacher training college). Press Add a design for a subject the library lacks, such as a Cambridge, IB or TVET unit; your copy replaces the KICD design for your teachers." },
+        body: "The KICD designs built in (Grades 1 to 12, including all 39 Senior School subjects for Grades 10, 11 and 12; the 24 DTE courses in a teacher training college). Press Add a design for a subject the library lacks, such as a Cambridge, IB or TVET unit; your copy replaces the KICD design for your teachers." },
       { to: { tab: "Submission report" }, act: "look", final: true, title: "Submission report",
         body: "Every teaching assignment for the term with its scheme, record and lesson plans. Not submitted lists the teachers to follow up; download it as PDF or Excel." },
     ] },

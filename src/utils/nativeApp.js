@@ -53,11 +53,13 @@ const STAMP = "dv:app-notify";
 const REREGISTER_MS = 30 * 24 * 3600 * 1000;
 let busy = null;
 /* Signed in inside an app: ask the server for a device token once per sign-in (again after 30 days). */
-export function registerAppNotifications({ storage = typeof localStorage !== "undefined" ? localStorage : null, now = Date.now(), post = (p, b) => API.post(p, b) } = {}) {
+export function registerAppNotifications({ storage = typeof localStorage !== "undefined" ? localStorage : null, now = Date.now(), post = (p, b) => API.post(p, b, { background: true }) } = {}) {
   if (busy) return busy;
   const user = getUser();
   const platform = appPlatform();
   if (!platform || !supports("notifications") || !user || user.examOnly) return Promise.resolve({ ok: false, reason: "not-needed" });
+  // Update 41 fix: Doravo Finance (and any platform account) has no school user id, so no notification feed.
+  if (user.id === null || user.id === undefined || String(user.role || "").toLowerCase() === "finance") return Promise.resolve({ ok: false, reason: "not-needed" });
   const api = apiBaseUrl();
   if (!/^https:\/\//.test(api)) return Promise.resolve({ ok: false, reason: "no-https" });
   const who = `${user.tenant || ""}|${user.role || ""}|${user.id ?? user.username ?? ""}`;

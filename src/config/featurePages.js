@@ -388,13 +388,13 @@ const PAGES = [
   {
     slug: "professional-documents",
     title: "Schemes of Work and Lesson Plans Generator (KICD CBE and DTE) | Doravo Core",
-    desc: "Make schemes of work, lesson plans and records of work in the official format from the KICD curriculum designs, Grades 1 to 10 and the DTE, with HoD approval.",
+    desc: "Make schemes of work, lesson plans and records of work in the official format from the KICD curriculum designs, Grades 1 to 12 (every Senior School subject) and the DTE, with HoD approval.",
     kicker: "Professional documents",
     h1: "Schemes, lesson plans and records of work, in the right format, in minutes.",
     lede: "Teachers pick a subject and the sub strands for the term; Doravo lays out the scheme of work week by week from the KICD curriculum design, turns any lesson into a lesson plan with the outcomes, inquiry question and activities filled in, and keeps the record of work. The head of department comments, returns or approves, and every document prints with the school letterhead.",
     question: "How does Doravo Core make schemes of work and lesson plans?",
-    answer: "Doravo Core builds them from the official curriculum designs. The KICD designs for Grades 1 to 10 and the 24 Diploma in Teacher Education (DTE) courses are built in, and international and TVET schools add their own syllabus once. A scheme is laid out over the term's weeks and breaks; each lesson becomes a timed lesson plan in the format of your school type, and Doravo suggests research-backed ways to teach it, such as worked examples, the 5E inquiry cycle or teaching at the right level, with a ready procedure you can use in one tap.",
-    facts: [["Included", "Core, every plan"], ["Formats", "KICD CBE, DTE, CDACC CBET, KNEC, Cambridge, Edexcel, IB, American"], ["Designs", "KICD Grades 1 to 10 and the DTE, built in"], ["Approval", "Head of department or deputy"]],
+    answer: "Doravo Core builds them from the official curriculum designs. The KICD designs for Grades 1 to 12 (all 39 Senior School subjects in Grades 10, 11 and 12) and the 24 Diploma in Teacher Education (DTE) courses are built in, and international and TVET schools add their own syllabus once. A scheme is laid out over the term's weeks and breaks; each lesson becomes a timed lesson plan in the format of your school type, and Doravo suggests research-backed ways to teach it, such as worked examples, the 5E inquiry cycle or teaching at the right level, with a ready procedure you can use in one tap.",
+    facts: [["Included", "Core, every plan"], ["Formats", "KICD CBE, DTE, CDACC CBET, KNEC, Cambridge, Edexcel, IB, American"], ["Designs", "KICD Grades 1 to 12 and the DTE, built in"], ["Approval", "Head of department or deputy"]],
     highlights: [
       ["Scheme of work in minutes", "Tick the sub strands; the weeks, lessons, outcomes, experiences, resources and assessment are filled in and fit the term.", "calendar"],
       ["Lesson plans from any lesson", "One tap turns a scheme row into a lesson plan whose step times add up to the real lesson length.", "pen"],
