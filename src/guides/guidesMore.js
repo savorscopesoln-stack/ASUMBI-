@@ -854,7 +854,7 @@ export const MORE_GUIDES = [
         body: "Add the teachers who approve documents and, if you like, the subjects each one reviews. Nobody reviews their own documents; the office can review everything." },
       { to: { field: "Reviewer title on documents" }, act: "look", title: "Title on the stamp", body: "The title printed on the approval stamp, for example HoD Mathematics or Deputy Principal (Academics)." },
       { to: { tab: "Curriculum library" }, act: "click", safe: true, title: "Curriculum library",
-        body: "The KICD designs built in (Grades 1 to 10). Press Add a design for a subject the library lacks, such as a Cambridge, IB or TVET unit; your copy replaces the KICD design for your teachers." },
+        body: "The KICD designs built in (Grades 1 to 10; the 24 DTE courses in a teacher training college). Press Add a design for a subject the library lacks, such as a Cambridge, IB or TVET unit; your copy replaces the KICD design for your teachers." },
       { to: { tab: "Submission report" }, act: "look", final: true, title: "Submission report",
         body: "Every teaching assignment for the term with its scheme, record and lesson plans. Not submitted lists the teachers to follow up; download it as PDF or Excel." },
     ] },
@@ -942,6 +942,33 @@ export const MORE_GUIDES = [
         body: "Choose the subject and class you teach, and the term." },
       { to: { tab: ["From the curriculum", "From my scheme of work", "Blank"] }, act: "look", final: true, title: "Where to start from",
         body: "From the curriculum fills the outcomes, inquiry questions and activities of a topic. From my scheme of work uses one lesson of your scheme. Blank gives the empty form of your school's format. Press Start the lesson plan: it opens as a draft to edit and submit." },
+    ] },
+
+  /* update 36: research-backed approaches inside a lesson plan; the DTE library for colleges */
+  { id: "t-profdocs-approaches", portal: "teacher", cat: "Professional documents", icon: "Sparkles", route: "/teacher/professional-documents",
+    title: "Get better ways to teach a lesson", summary: "Research-backed approaches for a lesson plan, with a timed procedure you can use in one tap.",
+    steps: [
+      { go: "/teacher/professional-documents" },
+      { to: { tab: "Lesson plans" }, act: "click", safe: true, title: "Open a lesson plan",
+        body: "Open the Lesson plans tab and press Open on a draft lesson plan (or make one with New lesson plan)." },
+      { to: { button: ["Suggest approaches", "Refresh"], hint: true }, act: "look", title: "Suggest approaches",
+        body: "Above the plan, press Suggest approaches. Doravo reads the topic, the outcomes and the class level and picks up to four ways to teach it, such as worked examples, the 5E inquiry cycle, concrete-pictorial-abstract or teaching at the right level." },
+      { to: { heading: "Better approaches for this lesson", hint: true }, act: "look", title: "Why and the evidence",
+        body: "Each approach says why it fits this lesson and links to the research behind it, then gives the organisation, a quick check for understanding, how to support or stretch learners and a procedure timed to your lesson length." },
+      { to: { button: ["Use this approach", "Save"], hint: true }, act: "look", final: true, title: "Use it",
+        body: "Press Use this approach to put its steps and guidance into your plan. Edit anything you like, then press Save. Nothing changes until you save." },
+    ] },
+
+  { id: "t-profdocs-dte", portal: "teacher", cat: "Professional documents", icon: "Library", route: "/teacher/professional-documents",
+    title: "Scheme a DTE course (colleges)", summary: "Teacher training colleges: the 24 KICD DTE designs, timed in hours, ready to scheme.",
+    steps: [
+      { go: "/teacher/professional-documents" },
+      { to: { tab: "Curriculum library" }, act: "click", safe: true, title: "The DTE library",
+        body: "In a teacher training college the library holds the 24 KICD Diploma in Teacher Education designs: professional courses and content-and-pedagogy subjects, each with its hours." },
+      { to: { field: ["Search course or category", "Search subject or grade"] }, act: "look", title: "Find a course",
+        body: "Search by course name or by category (Professional, or Content and pedagogy). Open a course to read its strands, sub strands, outcomes and experiences." },
+      { to: { button: "New scheme of work" }, act: "look", final: true, title: "Scheme it",
+        body: "Press New scheme of work, choose the course and tick the sub strands for the term. One lesson is one hour, so the hours of each sub strand become its lessons." },
     ] },
 
   { id: "t-dashboard-overview", portal: "teacher", cat: "Getting started", icon: "BarChart3", route: "/teacher/dashboard",
