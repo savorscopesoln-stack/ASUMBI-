@@ -31,7 +31,8 @@ export default function LessonApproaches({ meta, doc, plan, onApply, confirm }) 
         strand: p.fields.strand, subStrand: p.fields.subStrand || (doc.title || "").replace(/^[^:]*:\s*/, "").replace(/\s*\(.*$/, ""),
         slo: sec.slo || [], exp: [], kiq: sec.kiq || [], resources: sec.resources || "",
         // experiences live in the steps of a generated plan; send them so the suggestions reuse the design's activities
-        ...(Array.isArray(p.steps) ? { exp: p.steps.map((s) => s.activity || s.learner || s.trainee || "").filter((t) => t && t.length > 12).slice(1, -1).flatMap((t) => t.split(/;\s+/)) } : {}),
+        // update 38: a CBE / DTE plan lists its ASK experiences in their own section; use those first
+        ...((sec.exp || []).length ? { exp: sec.exp } : Array.isArray(p.steps) ? { exp: p.steps.map((s) => s.activity || s.learner || s.trainee || "").filter((t) => t && t.length > 12).slice(1, -1).flatMap((t) => t.split(/;\s+/)) } : {}),
       });
       setState({ list: r.data.approaches || [], minutes: r.data.minutes, error: "", busy: false });
       setOpen((r.data.approaches || [])[0]?.key || null);
