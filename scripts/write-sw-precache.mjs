@@ -1,7 +1,7 @@
 /* Writes dist/sw-precache.json: the list of public app files of this release (code, styles, fonts, app icons)
    that public/lms-sw.js saves on a student's or teacher's phone so every screen opens with no internet
    (update 9). Public build files only: nothing under /api, /uploads, /templates or /offline-exams. */
-import { readdirSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { readdirSync, statSync, writeFileSync, existsSync, copyFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { createHash } from "node:crypto";
 
@@ -18,6 +18,12 @@ function walk(dir, out = []) {
 }
 
 if (!existsSync(DIST)) { console.error("write-sw-precache: dist/ not found (run vite build first)"); process.exit(1); }
+// update 39: vercel.json sends every in-app route to /app.html (written by prerender-landing.mjs). Never deploy without it:
+// if that step did not write it, the full index.html stands in (bigger, but every screen still opens).
+if (!existsSync(join(DIST, "app.html")) && existsSync(join(DIST, "index.html"))) {
+  copyFileSync(join(DIST, "index.html"), join(DIST, "app.html"));
+  console.warn("write-sw-precache: dist/app.html was missing, copied index.html");
+}
 const files = walk(DIST).filter((f) => KEEP.test(f) && !SKIP.test(f)).sort();
 const bytes = files.reduce((n, f) => n + statSync(join(DIST, f)).size, 0);
 const version = createHash("sha256").update(files.join("\n")).digest("hex").slice(0, 12);

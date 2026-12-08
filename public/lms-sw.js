@@ -27,7 +27,8 @@ function shellWaitMs(conn) {
   return SHELL_WAIT_MS;
 }
 var CORE = ["/manifest.webmanifest", "/assets/favicon-192.png", "/assets/app-icon-192.png", "/assets/apple-touch-icon.png"];
-var SHELL_KEY = "/index.html";
+var SHELL_KEY = "/index.html"; // the cache key every saved shell is kept under
+var APP_SHELL = "/app.html";
 var NEVER = /^\/(api|uploads|socket\.io|lms-feed|offline-exams|templates|downloads)(\/|$)/; // downloads: app files always come from the network
 var ASSET = /^\/(assets\/[^?#]+\.(js|css)|fonts\/[^?#]+\.(woff2?|ttf|otf))$/i;
 var STATIC = /^\/((assets|payment-brands)\/[^?#]+\.(svg|png|jpe?g|webp|gif|ico)|favicon\.(ico|svg)|icons\.svg|manifest\.webmanifest)$/i;
@@ -115,7 +116,9 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
 /* index.html + the code and styles it loads + the app icons. */
 function saveShell() {
   return caches.open(CACHE).then(function (c) {
-    return fetch(SHELL_KEY, { cache: "no-store" }).then(function (res) {
+    // update 39: the small app shell (/app.html, the same file the site serves for in-app screens); /index.html
+    // also carries the whole pre-rendered home page. Older deployments without app.html fall back to index.html.
+    return fetch(APP_SHELL, { cache: "no-store" }).then(function (r) { return cacheable(r) ? r : fetch(SHELL_KEY, { cache: "no-store" }); }).then(function (res) {
       if (!cacheable(res)) return null;
       return res.clone().text().then(function (html) {
         var files = CORE.slice(); var re = /(?:src|href)="(\/assets\/[^"?#]+\.(?:js|css))"/g; var m;

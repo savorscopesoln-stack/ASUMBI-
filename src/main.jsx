@@ -13,6 +13,7 @@ import { getDefaultRoute } from "./permissions";
 import { nativeSignedIn, registerAppNotifications, tellApiBase, inApp } from "./utils/nativeApp";
 import { isLoggedIn } from "./utils/auth";
 import { settled } from "./utils/navProgress";
+import { savePrerenderedHtml } from "./utils/prerendered";
 
 // Update 31: the apps' loading screen stays until the first page has opened WITH its data (utils/navProgress.js).
 if (typeof window !== "undefined") window.__doravoSettled = () => settled();
@@ -24,6 +25,8 @@ const session = installSessionHistory({
   onSignedIn: () => { nativeSignedIn(); registerAppNotifications(); },
 });
 
+// update 39: keep the pre-rendered public page to show while its code downloads (components/PrerenderedFallback.jsx)
+savePrerenderedHtml();
 if (!session?.leaving) ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <ThemeProvider>

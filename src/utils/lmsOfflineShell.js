@@ -1,3 +1,4 @@
+import { isWeak } from "./netQuality";
 /* Registers the app shell cache (public/lms-sw.js, D-129). Only in a production build on a secure origin. Since Dec 2026 main.jsx registers it
    for every visitor (it caches public app files only, never school data); useOfflineQueue still calls it for licensed learners, which is a no-op
    once started. Fails quietly: no service worker support or a failed registration just means no cache. */
@@ -37,6 +38,7 @@ export function saveAppFilesForOffline({ force = false, timeoutMs = 120000 } = {
   appFilesJob = (async () => {
     try {
       if (!offlineShellSupported()) return { ok: false, reason: "unsupported" };
+      if (!force && isWeak()) return { ok: false, reason: "weak" }; // update 39: wait for a better line
       await registerOfflineShell();
       const reg = await navigator.serviceWorker.ready;
       const worker = reg.active;

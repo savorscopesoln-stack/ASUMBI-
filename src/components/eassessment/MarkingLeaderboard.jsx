@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import API from "../../api";
 import { downloadTablesPdf } from "../../utils/pdfExport";
 import { RefreshCw, Download, Trophy, Timer, Flag, Users, CheckCircle2 } from "lucide-react";
+import { startPoll } from "../../utils/smartPoll";
 
 /* Marking leaderboard — shared by the admin "Marking" tab and the teacher page.
    Everyone sees the same board: each teacher's allocation, marking progress,
@@ -98,8 +99,7 @@ export default function MarkingLeaderboard({ title = "Marking Leaderboard" }) {
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    const iv = setInterval(() => { if (!document.hidden) load(true); }, 30000);
-    return () => clearInterval(iv);
+    return startPoll(() => load(true), 30000);
   }, [load]);
 
   // the assessment picker must keep listing every assessment even while one is selected

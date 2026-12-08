@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import { Clock, Lock, LogOut } from "lucide-react";
 import API from "../api";
 import { signOut as signOutEverywhere } from "../utils/signOut";
+import { startPoll } from "../utils/smartPoll";
 
 /* Trial-period countdown for the institution's own staff.
 
@@ -129,8 +130,8 @@ export default function TrialBanner() {
       }
     };
     load();
-    const iv = setInterval(load, REFRESH_MS);
-    return () => { alive = false; clearInterval(iv); };
+    const stop = startPoll(load, REFRESH_MS);
+    return () => { alive = false; stop(); };
   }, [signedIn, role]);
 
   useEffect(() => {

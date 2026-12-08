@@ -13,6 +13,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Radio, ShieldBan, Save, Search, Trash2, History, UserX, RefreshCw, Landmark, Plus } from "lucide-react";
 import API from "../../api";
 import { Button, Badge, Switch, ProgressBar, EmptyState } from "../dashboard/DashboardKit";
+import { startPoll } from "../../utils/smartPoll";
 
 const errMsg = (err, fallback) => err?.response?.data?.message || fallback;
 const fmtWhen = (d) => (d ? new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—");
@@ -363,8 +364,8 @@ export function LiveCount({ electionId, live }) {
       .then((r) => { if (alive) { setData(r.data); setError(""); } })
       .catch((err) => { if (alive) setError(errMsg(err, "Could not load the live count")); });
     load();
-    if (live) timer = setInterval(load, 5000);
-    return () => { alive = false; if (timer) clearInterval(timer); };
+    if (live) timer = startPoll(load, 5000);
+    return () => { alive = false; if (timer) timer(); };
   }, [electionId, live]);
 
   if (error) return <div className="dc-inline" data-tone="warning">{error}</div>;

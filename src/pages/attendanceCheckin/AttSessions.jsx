@@ -6,6 +6,7 @@ import { Plus, CalendarCheck, RefreshCw, ChevronLeft, ChevronRight, X, AlertTria
 import API from "../../api";
 import { Panel, Button, Badge, EmptyState, Skeleton, Switch } from "../../components/dashboard/DashboardKit";
 import { ATT_BASE, STATE, PERIODS, errMsg, todayISO, addDaysISO, localToIso, timeOf, fmtDate, classesLabel, attGet } from "../../utils/attendanceCheckin";
+import { startPoll } from "../../utils/smartPoll";
 
 const CSS = `
 .as-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
@@ -174,8 +175,7 @@ export default function AttSessions({ notify, go, params, me }) {
     attGet(`${ATT_BASE}/settings`).then((r) => setSettings(r.data)).catch(() => {});
   }, []);
   useEffect(() => {
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
+    return startPoll(load, 15000);
   }, [load]);
 
   const rows = useMemo(() => {

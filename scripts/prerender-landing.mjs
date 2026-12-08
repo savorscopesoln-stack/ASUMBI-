@@ -65,7 +65,11 @@ function setHead(html, { title, desc, url, image, jsonld, css }) {
     `<meta name="twitter:title" content="${attr(title)}" />`,
     `<meta name="twitter:description" content="${attr(desc)}" />`,
     `<meta name="twitter:image" content="${attr(image)}" />`,
-    `<link rel="stylesheet" href="${FONTS}" />`,
+    // update 39 (slow internet): the headline fonts load without holding up the page. This file is also the shell
+    // of every in-app screen, and a blocking stylesheet from another server delayed every first paint on a weak line;
+    // display=swap shows the system font first and swaps when the font arrives.
+    `<link rel="preload" as="style" href="${FONTS}" onload="this.onload=null;this.rel='stylesheet'" />`,
+    `<noscript><link rel="stylesheet" href="${FONTS}" /></noscript>`,
     jsonScript(jsonld),
     css ? `<style id="landing-tokens">${css}</style>` : "",
   ].filter(Boolean).join("\n    ");
@@ -182,6 +186,10 @@ try {
 
   if (!PUBLIC_ONLY && fs.existsSync(path.join(dist, "index.html"))) {
     const shell = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+    // update 39 (slow internet): the plain app shell for every in-app screen (/login, /teacher, /students ...).
+    // index.html carries the whole pre-rendered home page (~225 KB); vercel.json now sends app routes to this
+    // small file instead, so opening the app no longer downloads the marketing page first.
+    fs.writeFileSync(path.join(dist, "app.html"), shell); // `vite build` just wrote this shell, before any page was rendered into it
     const { LANDING_CSS } = await vite.ssrLoadModule("/src/config/landingStyles.js");
     const css = LANDING_CSS.replace(/@import url\([^)]*\);\s*/, "");
     const { StaticRouter } = await import("react-router-dom");

@@ -6,6 +6,7 @@ import {
 import {
   Screen, PageHeader, Panel, Tabs, Badge, Button, EmptyState, Toast, PageOverlay, ProgressBar,
 } from "../../components/dashboard/DashboardKit";
+import { startPoll } from "../../utils/smartPoll";
 
 const TABS = [
   { key: "elections", label: "Elections", Icon: Landmark },
@@ -608,8 +609,8 @@ function StudentLiveView({ electionId, live }) {
       .then((r) => { if (alive) setData(r.data); })
       .catch((err) => { if (alive) setData(err?.response?.data?.show ? err.response.data : { show: "none", message: err?.response?.data?.message || "The live count is not available." }); });
     load();
-    if (live) timer = setInterval(load, 8000);
-    return () => { alive = false; if (timer) clearInterval(timer); };
+    if (live) timer = startPoll(load, 8000);
+    return () => { alive = false; if (timer) timer(); };
   }, [electionId, live]);
 
   if (!data) return null;

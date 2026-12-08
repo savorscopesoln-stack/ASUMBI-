@@ -10,6 +10,7 @@ import {
   Toast, Tabs, PageOverlay, ProgressBar, ConfirmProvider, useConfirm, initials as toInitials,
 } from "../components/dashboard/DashboardKit";
 import { VotingSettingsTab, BlacklistTab, LiveCount } from "../components/voting/VotingAdmin";
+import { startPoll } from "../utils/smartPoll";
 
 const STAGES = [
   "DRAFT", "APPLICATIONS_OPEN", "APPLICATIONS_CLOSED",
@@ -1101,8 +1102,8 @@ function VotingResultsTab({ electionId, election }) {
     let interval;
     const loadProgress = () => API.get(`/student-council/elections/${electionId}/progress`).then((r) => setProgress(r.data)).catch(() => {});
     loadProgress();
-    if (live) interval = setInterval(loadProgress, 5000);
-    return () => interval && clearInterval(interval);
+    if (live) interval = startPoll(loadProgress, 5000);
+    return () => interval && interval();
   }, [electionId, live]);
 
   useEffect(() => {

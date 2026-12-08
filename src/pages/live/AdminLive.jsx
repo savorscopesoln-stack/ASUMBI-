@@ -5,6 +5,7 @@ import API from "../../api";
 import { Screen, PageHeader, Panel, MetricStrip, Tabs, EmptyState, StatusCard, PageOverlay, Button, Badge } from "../../components/dashboard/DashboardKit";
 import { LiveUiStyles, SessionBadge, RoomBadge, AttendanceView } from "../../components/live/LiveParts";
 import { errText, fmtWhen, fmtDay } from "../../components/live/liveUtil";
+import { startPoll } from "../../utils/smartPoll";
 
 /* /live — the school office's view of Live Classes (update 35, module "live").
    Every school classroom, the lessons of the last 60 days with attendance, and "Observe" to sit in on a
@@ -18,7 +19,7 @@ export default function AdminLive() {
   const [att, setAtt] = useState(null);
   const [filter, setFilter] = useState("");
   const load = useCallback(() => API.get("/live/school/overview").then((r) => { setD(r.data); setError(""); }).catch((e) => setError(errText(e))), []);
-  useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); return startPoll(load, 60000); }, [load]);
 
   if (att) {
     return (

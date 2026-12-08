@@ -20,6 +20,7 @@ import API from "../../api";
 import { Panel, Button, Badge, EmptyState, Skeleton } from "./DashboardKit";
 import { TrendChart, Bars, Donut, Ring, ActionTile } from "./DashCharts";
 import { TONE, SERIES, BAND_COLOURS, scoreTone, ksh, kshShort, shortDay, weekday, DASH_CHART_CSS } from "./dashChartUtil";
+import { startPoll } from "../../utils/smartPoll";
 
 const APPROVAL_ICON = {
   "Leave requests": DoorOpen, "Profile changes": UserRoundCog, "Documents to review": FileText,
@@ -55,8 +56,7 @@ export default function AdminInsights({ canSee = () => true }) {
   }, []);
   useEffect(() => {
     load();
-    const t = setInterval(() => { if (document.visibilityState === "visible") load(true); }, 120000);
-    return () => clearInterval(t);
+    return startPoll(() => load(true), 120000);
   }, [load]);
 
   if (failed && !data) return null;

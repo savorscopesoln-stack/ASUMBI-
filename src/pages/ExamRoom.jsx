@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import API from "../api";
 import { Screen, PageHeader, Button, Badge, Panel, MetricStrip, EmptyState, Skeleton } from "../components/dashboard/DashboardKit";
+import { startPoll } from "../utils/smartPoll";
 
 const BASE = "/offline-exams/invigilate";
 const REFRESH_MS = 30000;
@@ -151,8 +152,7 @@ export default function ExamRoom() {
   // Answers arrive as laptops reconnect: refresh while the page is open and visible.
   useEffect(() => {
     if (!roomId) return undefined;
-    const t = setInterval(() => { if (document.visibilityState === "visible") load(true); }, REFRESH_MS);
-    return () => clearInterval(t);
+    return startPoll(() => load(true), REFRESH_MS);
   }, [roomId, load]);
 
   const papers = useMemo(() => data?.papers || [], [data]);

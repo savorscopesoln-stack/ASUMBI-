@@ -34,6 +34,7 @@ import {
   useDashboardStyles, PageHeader, Tabs, Toast, Button, MetricStrip, ThemeToggle as KitThemeToggle,
   PageOverlay, ConfirmProvider, useConfirm,
 } from "../components/dashboard/DashboardKit";
+import { startPoll } from "../utils/smartPoll";
 
 /* Design tokens come from DashboardKit (useDashboardStyles), which sets the
    shared palette on :root for light and dark. Kept as a no-op so older call
@@ -340,17 +341,13 @@ function AdminEAssessmentsPage() {
   // Device Locks tab: refresh quietly so a fresh lock (and its reason) shows up without a manual reload.
   useEffect(() => {
     if (activeTab !== 4) return;
-    let busy = false; // never start a poll while the previous one is still running
-    const iv = setInterval(async () => {
-      if (busy || (typeof document !== "undefined" && document.hidden)) return;
-      busy = true;
+    // update 39: startPoll never overlaps, pauses while hidden/offline and waits longer on a weak line
+    return startPoll(async () => {
       try {
         const r = await API.get("/e-assessments/admin/exam-sessions");
         setExamSessions(extract(r));
       } catch { /* try again next tick */ }
-      finally { busy = false; }
     }, 20000);
-    return () => clearInterval(iv);
   }, [activeTab]);
 
   /* ═══════════════════════════════════════════════════════════
@@ -4315,8 +4312,8 @@ function LiveActivityModal({ sess, saving, onClose, onStop, onSubmit, onUnlock }
       }
     };
     load();
-    const t = setInterval(load, 5000);
-    return () => { alive = false; clearInterval(t); };
+    const stop = startPoll(load, 5000);
+    return () => { alive = false; stop(); };
   }, [sess.id, sess.status]);
 
   const live = data?.session || sess;

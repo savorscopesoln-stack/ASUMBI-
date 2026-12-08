@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import API from "../../api";
+import { startPoll } from "../../utils/smartPoll";
 
 /* Live countdown to the marking deadline an admin set for this assessment
    (E-Assessments > Marking > Deadline). Shows nothing when no deadline is set.
@@ -43,8 +44,8 @@ export default function MarkingDeadlineBanner({ assessmentId, style }) {
         .catch(() => {});
     };
     load();
-    const resync = setInterval(load, RESYNC_MS);
-    return () => { alive = false; clearInterval(resync); };
+    const stop = startPoll(load, RESYNC_MS);
+    return () => { alive = false; stop(); };
   }, [assessmentId]);
 
   useEffect(() => {

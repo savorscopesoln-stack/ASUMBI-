@@ -3,6 +3,7 @@ import API from "../../api";
 import { downloadServerGet } from "../../utils/serverPdf";
 import { CreditCard, UtensilsCrossed, CalendarDays, ShieldAlert, Printer, KeyRound, CheckCircle2, Circle } from "lucide-react";
 import { Screen, PageHeader, Panel, Badge, Button, EmptyState } from "../../components/dashboard/DashboardKit";
+import { startPoll } from "../../utils/smartPoll";
 
 const STATUS_META = {
   active: { label: "Active", tone: "success" },
@@ -64,8 +65,7 @@ export default function StudentMealCard() {
     if (!userId) return;
     load();
     loadDailyCodes();
-    const interval = setInterval(() => { load(); loadDailyCodes(); }, 5000);
-    return () => clearInterval(interval);
+    return startPoll(() => Promise.all([load(), loadDailyCodes()]), 5000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 

@@ -9,6 +9,7 @@ import { ConfirmProvider, useConfirm } from "../dashboard/DashboardKit";
 import Whiteboard from "./Whiteboard";
 import NotesStage from "./NotesStage";
 import { TOPIC, encodeMsg, makeDecoder, uid, boardKey, boardLabel, REACTIONS, PEN_COLORS, fmtClock, fmtWhen, errText, personKind, roleText, fmtSize } from "./liveUtil";
+import { startPoll } from "../../utils/smartPoll";
 
 /* =========================================================================
    THE LIVE CLASSROOM (update 35)
@@ -99,8 +100,7 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
   });
   useEffect(() => {
     if (phase !== "lobby" || !info || info.canJoin || isHost) return undefined;
-    const t = setInterval(load, 8000);
-    return () => clearInterval(t);
+    return startPoll(load, 8000);
   }, [phase, info, isHost, load]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
 
@@ -297,7 +297,7 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
   }, [api, sessionId, info?.role]);
   useEffect(() => {
     if (phase !== "in") return undefined;
-    const t = setInterval(heartbeat, 30000);
+    const t = setInterval(heartbeat, 30000); // presence: steady on purpose, also while the tab is hidden
     return () => clearInterval(t);
   }, [phase, heartbeat]);
   useEffect(() => () => { try { roomRef.current?.disconnect(); } catch { /* ignore */ } }, []);

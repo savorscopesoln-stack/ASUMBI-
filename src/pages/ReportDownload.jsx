@@ -6,6 +6,7 @@ import TeacherReportsHub from "../components/TeacherReportsHub";
 import DownloadBranding from "../components/DownloadBranding";
 import { ArrowRight, CheckCircle2, AlertTriangle, Info, LogOut, Lock, UserRound, Camera, FileDown, CalendarClock } from "lucide-react";
 import { Screen, Button } from "../components/dashboard/DashboardKit";
+import { startPoll } from "../utils/smartPoll";
 
 /* =========================================================================
    REPORT DOWNLOAD  —  /report-download   (public, no portal login)
@@ -68,8 +69,7 @@ export default function ReportDownload() {
   // Re-check open / closed every 20s on the first step so the page switches by itself.
   useEffect(() => {
     if (step !== "verify") return undefined;
-    const t = setInterval(loadInfo, 20000);
-    return () => clearInterval(t);
+    return startPoll(loadInfo, 20000);
   }, [step]);
 
   const showError = (err, fallback) => {

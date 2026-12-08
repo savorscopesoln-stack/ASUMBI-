@@ -4,8 +4,9 @@ import { Smartphone, Monitor, Download, ChevronDown } from "lucide-react";
 import { installBannerState, INSTALL_STEPS, BANNER_HIDE_KEY, BANNER_HIDE_DAYS } from "../utils/pwaInstall";
 import { isLongSessionUser } from "../utils/appSession";
 import { saveAppFilesForOffline } from "../utils/lmsOfflineShell";
+import { isWeak } from "../utils/netQuality";
 import { readExamMode, examModeActive } from "../utils/examMode";
-import { APP_RELEASES } from "../config/landingContent";
+import { APP_RELEASES } from "../config/appReleases";
 
 /* =========================================================
    APP BANNER (update 9; update 36: the real apps, no "install this page")
@@ -59,8 +60,9 @@ const APP = {
 const APP_FILES_TRY = "dv:app-files-try";
 function appFilesDue(now = Date.now()) {
   try {
-    const c = navigator.connection;
-    if (c && (c.saveData || /(^|-)2g$/.test(String(c.effectiveType || "")))) return false;
+    // update 39: also on 3G / a slow line the app really sees (utils/netQuality.js): ~8 MB of app files would
+    // fill the line and slow every screen. It is tried again on a later screen once the line is better.
+    if (isWeak()) return false;
   } catch { /* unknown connection: go on */ }
   try {
     const v = JSON.parse(sessionStorage.getItem(APP_FILES_TRY) || "null");

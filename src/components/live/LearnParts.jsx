@@ -6,6 +6,7 @@ import { Button, EmptyState, StatusCard, Badge, Panel, PageOverlay } from "../da
 import { Field } from "../market/marketShared";
 import { LiveUiStyles, ClassCard, SessionBadge, Stars, RecapView, CalendarLink } from "./LiveParts";
 import { errText, fmtWhen, fmtDay, money, untilText, BILLING_LABEL, SUBJECTS } from "./liveUtil";
+import { startPoll } from "../../utils/smartPoll";
 
 /* Live Classes for learners (update 35): the public catalogue, one class page (enrol, M-Pesa, trial
    lesson, join, recap, rating) and "my classes". Used by the public /learn portal (learner login) and by
@@ -222,7 +223,7 @@ export function MyClasses({ api, onOpenClass, onJoin, onBrowse }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState("");
   const load = useCallback(() => api.get("/live/my/classes").then((r) => { setD(r.data); setError(""); }).catch((e) => setError(errText(e))), [api]);
-  useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); return startPoll(load, 30000); }, [load]);
   if (error) return <StatusCard error title="Could not load your classes" message={error} />;
   if (!d) return <StatusCard loading title="Loading your classes…" />;
   const all = [...(d.school || []).map((r) => ({ ...r, _school: true })), ...(d.public || [])];

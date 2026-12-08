@@ -9,6 +9,7 @@ import { Panel, Button, Badge, MetricStrip, EmptyState, Skeleton, PageOverlay } 
 import LiveQr from "../../components/attendance/LiveQr";
 import AttPhoto from "../../components/attendance/AttPhoto";
 import { ATT_BASE, STATUS, STATE, METHOD, errMsg, timeOf, fmtDate, classesLabel, metres, attGet } from "../../utils/attendanceCheckin";
+import { startPoll } from "../../utils/smartPoll";
 
 const CSS = `
 .ad-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -112,8 +113,7 @@ export default function AttSessionDetail({ sessionId, notify, go }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!d || d.summary.state === "closed") return undefined;
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    return startPoll(load, 5000);
   }, [d, load]);
 
   const onQrState = useCallback((st) => { if (d && st !== d.summary.state) load(); }, [d, load]);

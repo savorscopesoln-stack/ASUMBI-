@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import API from "../api";
 import { nativeBadge } from "../utils/nativeApp";
+import { startPoll } from "../utils/smartPoll";
 
 /* Polls GET /api/notifications/unread-count so a sidebar/header Bell
    icon can show a live badge. Any page can pause its own polling by
@@ -24,8 +25,7 @@ export default function useUnreadNotifications(intervalMs = 20000) {
 
   useEffect(() => {
     refresh();
-    const id = setInterval(refresh, intervalMs);
-    return () => clearInterval(id);
+    return startPoll(refresh, intervalMs);
   }, [refresh, intervalMs]);
 
   return { count, refresh };

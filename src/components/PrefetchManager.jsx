@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { warmBackend } from "../api";
 import { prefetchRoute, prefetchAfterLogin } from "../utils/routePrefetch";
+import { isWeak } from "../utils/netQuality";
 
 /* Mounted once in App. Renders nothing; it only starts work early:
      • wakes a sleeping backend while the visitor is still on the landing/login page
@@ -22,6 +23,9 @@ export default function PrefetchManager() {
       return href.startsWith("/") && !href.startsWith("//") ? href : null;
     };
     const onHover = (e) => {
+      // update 39: on a weak line a mouse sweeping over a menu must not start a download per item;
+      // a touch / keyboard focus (real intent, just before the click) still warms the page
+      if (e.pointerType !== "touch" && isWeak()) return;
       const href = hrefOf(e);
       if (!href) return;
       clearTimeout(timer);

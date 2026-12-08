@@ -7,6 +7,9 @@ import { createOfflineSchool, onlineOnly as offlineOnlineOnly, serverDown, OFFLI
 import { idbBackend } from "./utils/lmsOfflinePacks";
 import { trackRequests } from "./utils/navProgress";
 import { signOut } from "./utils/signOut";
+import { observe as observeNet, isWeak as netIsWeak } from "./utils/netQuality";
+import { shouldRetryRead, RETRY_WAIT_MS, isJsonGet } from "./utils/readRetry";
+export { shouldRetryRead, RETRY_WAIT_MS };
 
 // ================================
 // BASE URL
@@ -109,6 +112,11 @@ API.interceptors.request.use(
       req.headers.Authorization = `Bearer ${token}`;
     }
 
+    // Update 39 (slow internet): time every request for utils/netQuality.js, and give data reads a ceiling so a
+    // connection that died silently (phone moved to another mast) ends with a message instead of a spinner forever.
+    req._t0 = Date.now();
+    if (isJsonGet(req) && !req.timeout) req.timeout = netIsWeak() ? 150000 : 90000;
+
     // Only exam traffic needs it — keeps every other request unchanged.
     if (String(req.url || "").startsWith("/e-assessments")) {
       const dev = clientDeviceHeader();
@@ -137,6 +145,14 @@ API.interceptors.request.use(
 // ================================
 const isWrite = (cfg) => !["get", "head", "options"].includes(String(cfg?.method || "get").toLowerCase());
 
+/* Update 39: how long the server took, for utils/netQuality.js. Data reads only: a file download or upload is
+   slow because it is big, not because the line is weak. */
+const timeAnswer = (cfg, answered) => {
+  if (!cfg || !cfg._t0 || !isJsonGet(cfg)) return;
+  observeNet(answered ? Date.now() - cfg._t0 : null);
+};
+
+
 /* The installed app's sliding sign-in (utils/appSession.js) counts 30 days from the last time the
    server answered; throttled so it is one small write per minute at most. */
 let lastOnlineWrite = 0;
@@ -149,6 +165,7 @@ const markOnline = () => {
 
 API.interceptors.response.use(
   (res) => {
+    if (!res.offlineQueued) timeAnswer(res.config, true);
     // A successful write may have changed data other screens cached — drop what could be stale.
     if (isWrite(res.config)) apiCache.invalidateAfterWrite(res.config?.url || "");
     if (res.offlineQueued) return res; // waiting in this computer's outbox: the server has not answered
@@ -157,6 +174,13 @@ API.interceptors.response.use(
     return res;
   },
   (error) => {
+    if (error.code !== "ERR_CANCELED") timeAnswer(error.config, !!error.response);
+    if (shouldRetryRead(error, typeof navigator === "undefined" || navigator.onLine !== false)) {
+      const cfg = error.config;
+      const wait = RETRY_WAIT_MS[Math.min(cfg._retries || 0, RETRY_WAIT_MS.length - 1)];
+      cfg._retries = (cfg._retries || 0) + 1;
+      return new Promise((resolve) => setTimeout(resolve, wait)).then(() => API.request(cfg));
+    }
     // Update 10, offline school: the server can't be reached, so a change made on an approved computer waits
     // in its outbox (sent when the internet is back) instead of failing.
     if (error.config?._offlineOp && !error.config._offlineReplay && isWrite(error.config) && serverDown(error)) {

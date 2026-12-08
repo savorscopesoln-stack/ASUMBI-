@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startPoll } from "../../utils/smartPoll";
 
 /* =========================================================================
    AiMarkingPanel — teacher marking dashboard, AI cost preview (Phase 3) and
@@ -144,8 +145,7 @@ export default function AiMarkingPanel({
   // keep progress fresh while anything is still running
   useEffect(() => {
     if (method !== "ai" || !jobs.some((j) => ["pending", "reserved", "processing"].includes(j.status))) return undefined;
-    const t = setInterval(loadJobs, 8000);
-    return () => clearInterval(t);
+    return startPoll(loadJobs, 8000);
   }, [method, jobs, loadJobs]);
 
   // any change to the selection invalidates the previous quote (and its idempotency key)

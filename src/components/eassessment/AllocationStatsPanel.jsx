@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import API from "../../api";
+import { startPoll } from "../../utils/smartPoll";
 
 /* Allocated-responses stats + top-3 board, shown on the marking pages.
 
@@ -90,8 +91,8 @@ export default function AllocationStatsPanel({ assessmentId, queue = [], markedC
       }
     };
     load();
-    const iv = setInterval(load, REFRESH_MS);
-    return () => { alive = false; clearInterval(iv); };
+    const stop = startPoll(load, REFRESH_MS);
+    return () => { alive = false; stop(); };
   }, [assessmentId]);
 
   const top3 = useMemo(() => {

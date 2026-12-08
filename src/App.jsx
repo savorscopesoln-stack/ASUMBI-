@@ -164,8 +164,10 @@ import { ExamThemeScope } from "./context/ThemeContext";
    AUTH
 ========================================================= */
 import Login from "./pages/Login";
-import Landing from "./pages/Landing";
-import FeaturePage, { PlansPage } from "./pages/FeaturePage";
+// update 39 (slow internet): the public pages are their own downloads now, so a signed-in teacher or student does not
+// download the marketing pages every time the app opens. Their pre-rendered HTML stays on screen while the code arrives.
+import { lazyPage } from "./utils/lazyPage";
+import PrerenderedFallback from "./components/PrerenderedFallback";
 import ForcePasswordChange from "./pages/ForcePasswordChange";
 import BiometricPrompt from "./components/BiometricPrompt";
 import ReauthPanel from "./components/ReauthPanel";
@@ -190,6 +192,9 @@ import TeacherLayout from "./pages/teacher/TeacherLayout";
 import AdminLayout from "./components/dashboard/AdminLayout";
 import TrialBanner from "./components/TrialBanner";
 import { signOut } from "./utils/signOut";
+const Landing = lazyPage(() => import("./pages/Landing"));
+const FeaturePage = lazyPage(() => import("./pages/FeaturePage"));
+const PlansPage = lazyPage(() => import("./pages/FeaturePage").then((m) => ({ default: m.PlansPage })));
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
 const AttendanceCheckin = React.lazy(() => import("./pages/AttendanceCheckin"));
@@ -490,14 +495,14 @@ export default function App() {
               replace
             />
           ) : (
-            <Landing />
+            <Suspense fallback={<PrerenderedFallback />}><Landing /></Suspense>
           )
         }
       />
 
       {/* Public marketing pages, one per module, plus plans (prerendered for search and AI engines). */}
-      <Route path="/features/:slug" element={<FeaturePage />} />
-      <Route path="/plans" element={<PlansPage />} />
+      <Route path="/features/:slug" element={<Suspense fallback={<PrerenderedFallback />}><FeaturePage /></Suspense>} />
+      <Route path="/plans" element={<Suspense fallback={<PrerenderedFallback />}><PlansPage /></Suspense>} />
 
       {/* LOGIN */}
       <Route

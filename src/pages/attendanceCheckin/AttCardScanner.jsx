@@ -9,6 +9,7 @@ import {
 import API from "../../api";
 import { Panel, Button, Badge, EmptyState, Skeleton, Switch } from "../../components/dashboard/DashboardKit";
 import { ATT_BASE, STATUS, errMsg, errCode, todayISO, timeOf, classesLabel, normalizeUid, frameToJpeg, cameraError, attGet } from "../../utils/attendanceCheckin";
+import { startPoll } from "../../utils/smartPoll";
 
 const CSS = `
 .cs-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 20px; align-items: start; }
@@ -106,8 +107,7 @@ export default function AttCardScanner({ notify, go, params }) {
   }, [sessionId]);
   useEffect(() => {
     loadDetail();
-    const t = setInterval(loadDetail, 10000);
-    return () => clearInterval(t);
+    return startPoll(loadDetail, 10000);
   }, [loadDetail]);
 
   /* ---- camera (optional) ---- */

@@ -20,19 +20,16 @@ import * as P from "../lazyPages";
 import { prefetchGet } from "../api";
 import { isNever } from "./apiCache";
 import { getDefaultRoute } from "../permissions";
+import { isWeak } from "./netQuality";
 
 const readUser = () => { try { return JSON.parse(localStorage.getItem("user") || "{}") || {}; } catch { return {}; } };
 const hasToken = () => { try { return !!localStorage.getItem("token"); } catch { return false; } };
 // short fingerprint of the token (memory only), so per-login state never keeps the token itself
 const tokenTag = () => { try { const t = localStorage.getItem("token") || ""; let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return `${t.length}.${h}`; } catch { return "-"; } };
 
-/* Respect data-saver and very slow connections. */
-const constrained = () => {
-  try {
-    const c = navigator.connection;
-    return !!c && (c.saveData === true || /(^|-)2g$/.test(String(c.effectiveType || "")));
-  } catch { return false; }
-};
+/* Respect data saver and slow lines: 2G / 3G, a long round trip, or slow answers the app really sees
+   (update 39, utils/netQuality.js). "Get ready" downloads would only compete with what the person is waiting for. */
+const constrained = () => { try { return isWeak(); } catch { return false; } };
 
 const recordsOf = (type) => ["/records", { params: { type, page: 1, limit: 500 } }];
 

@@ -2,7 +2,7 @@
    From version 1.2.0 the apps update themselves (apps/README-APPS.md, "In-app updates").
    Apps older than that cannot, so the website, which they show, asks their users to install the new
    version once. Pure functions: tested in scripts/test-offline-pack.mjs. */
-import { APP_DOWNLOADS, APP_SELF_UPDATING, APP_VERSION } from "../config/landingContent.js";
+import { APP_DOWNLOADS, APP_SELF_UPDATING, APP_VERSION } from "../config/appReleases.js";
 
 /** "DoravoApp/1.1.0 (Android)" at the end of the user agent -> { version, platform } or null. */
 export function appFromUserAgent(ua) {

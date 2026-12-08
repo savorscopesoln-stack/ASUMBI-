@@ -17,6 +17,7 @@ import {
   Skeleton, Toast, greeting, longDate,
 } from "../components/dashboard/DashboardKit";
 import AdminInsights from "../components/dashboard/AdminInsights";
+import { startPoll } from "../utils/smartPoll";
 
 /* The sidebar and top bar come from components/dashboard/AdminLayout.jsx (shared by every admin page). */
 const ROUTES = {
@@ -152,8 +153,7 @@ function Dashboard() {
   useEffect(() => {
     loadStats();
     fetchGraduated();
-    const interval = setInterval(loadStats, 5000);
-    return () => clearInterval(interval);
+    return startPoll(loadStats, 5000);
   }, [loadStats]);
 
   // "students"/"teachers"/"users" stay lowercase (the bulk-import endpoint expects them);
