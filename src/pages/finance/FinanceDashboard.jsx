@@ -10,6 +10,7 @@ import AiFinanceAnalyticsPanel from "../../components/aiMarking/AiFinanceAnalyti
 import TrialPanel from "../../components/finance/TrialPanel";
 import MarketDesk from "../../components/market/MarketDesk";
 import LiveDesk from "../../components/live/LiveDesk";
+import TeacherDocsDesk from "../../components/teacherDocs/TeacherDocsDesk";
 import PageAccessPanel from "../../components/finance/PageAccessPanel";
 import ModulesPanel from "../../components/finance/ModulesPanel";
 import InstitutionTypePanel from "../../components/finance/InstitutionTypePanel";
@@ -566,6 +567,8 @@ function FinanceDashboardPage() {
           ? "Contributors marketplace: verify contributors, review every item, orders, refunds and monthly payouts."
           : platformView === "live"
           ? "Live Classes: public classes, M-Pesa orders, refunds, monthly teacher payouts and the commission."
+          : platformView === "tdocs"
+          ? "Teacher Docs: schemes of work, records and lesson plans bought by independent teachers at /schemes. Orders, refunds, prices."
           : platformView
           ? "AI marking cost, charges and margin across every institution."
           : selected
@@ -642,6 +645,18 @@ function FinanceDashboardPage() {
               <span className="fin-inst-sub">Classes, orders, payouts, commission</span>
             </span>
           </button>
+          {/* Update 40: Doravo Teacher Docs desk (schemes / records / lesson plans sold to independent teachers). */}
+          <button
+            type="button"
+            className={`fin-inst${platformView === "tdocs" ? " is-active" : ""}`}
+            onClick={() => { setPlatformView("tdocs"); setMessage(null); }}
+          >
+            <span className="fin-inst-icon"><FileText size={15} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span className="fin-inst-name">Teacher Docs</span>
+              <span className="fin-inst-sub">Schemes and lesson plans sold, prices</span>
+            </span>
+          </button>
 
           <label className="dc-field" style={{ margin: "12px 0 8px" }}>
             <span className="dc-input-wrap" style={{ position: "relative" }}>
@@ -706,6 +721,7 @@ function FinanceDashboardPage() {
 
           {platformView === "market" && <MarketDesk api={API} />}
           {platformView === "live" && <LiveDesk api={API} />}
+          {platformView === "tdocs" && <TeacherDocsDesk api={API} />}
 
           {platformView === true && (
             <Panel title="AI marking — all institutions" Icon={BarChart3}>

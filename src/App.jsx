@@ -138,6 +138,7 @@ import {
   StudentLive,
   LiveRoomPage,
   LearnPortal,
+  TeacherDocsPortal,
   TeacherMarkingLeaderboard,
   ExamRoom,
   Invigilation,
@@ -535,6 +536,10 @@ export default function App() {
       <Route path="/learn/my" element={<LearnPortal />} />
       <Route path="/learn/class/:id" element={<LearnPortal />} />
       <Route path="/learn/room/:id" element={<LiveRoomPage audience="public" />} />
+      {/* update 40: Doravo Teacher Docs, public (own login, not the school one) */}
+      <Route path="/schemes" element={<TeacherDocsPortal />} />
+      <Route path="/schemes/my" element={<TeacherDocsPortal />} />
+      <Route path="/schemes/doc/:id" element={<TeacherDocsPortal />} />
 
       {/* UNAUTHORIZED */}
       <Route

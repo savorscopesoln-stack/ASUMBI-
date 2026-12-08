@@ -143,6 +143,8 @@ export const TeacherLive = lazyPage(() => import("./pages/live/TeacherLive"));
 export const StudentLive = lazyPage(() => import("./pages/live/StudentLive"));
 export const LiveRoomPage = lazyPage(() => import("./pages/live/LiveRoomPage"));
 export const LearnPortal = lazyPage(() => import("./pages/live/LearnPortal"));
+// update 40: Doravo Teacher Docs (public shop for schemes of work, records and lesson plans)
+export const TeacherDocsPortal = lazyPage(() => import("./pages/teacherDocs/TeacherDocsPortal"));
 export const TeacherMarkingLeaderboard = lazyPage(() => import("./pages/teacher/TeacherMarkingLeaderboard"));
 export const Fees = lazyPage(() => import("./pages/Fees"));
 export const StudentFees = lazyPage(() => import("./pages/Student/StudentFees"));

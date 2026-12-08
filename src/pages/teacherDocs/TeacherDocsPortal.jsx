@@ -1,0 +1,692 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  FileText, LogIn, LogOut, UserRound, Plus, NotebookPen, ClipboardList, Receipt, Lock, Unlock, Download, Save, Trash2, ArrowLeft,
+  ListChecks, Smartphone, CheckCircle2, AlertTriangle, BookOpen, Sparkles, FileType2, FileSpreadsheet, GraduationCap, Wallet, Clock3,
+} from "lucide-react";
+import { Screen, Button, Tabs, Panel, EmptyState, StatusCard, Badge, PasswordField, ConfirmProvider, PageOverlay, Skeleton, useConfirm } from "../../components/dashboard/DashboardKit";
+import { tokenApi, hasToken, saveToken, dropToken, errText, fmtDay, money } from "../../components/live/liveUtil";
+import { saveBlob } from "../../utils/serverPdf";
+import { SchemeTable, LessonPlanForm, PROF_DOCS_CSS } from "../../components/profDocs/ProfDocsWorkspace";
+import { parseOutline, capacityNote } from "../../components/profDocs/profDocsUtil";
+
+/* =========================================================================
+   DORAVO TEACHER DOCS (update 40)  /schemes, /schemes/my, /schemes/doc/:id
+   Any teacher (no Doravo school needed) creates an account, generates a scheme of work, record of work
+   or lesson plan for their level, previews it free and pays per document with M-Pesa to unlock editing
+   and the PDF / Word / Excel files. Backend: /api/doc-shop (public, app, desk).
+   The login is separate from school logins (own token key), like the Live Classes learner portal.
+========================================================================= */
+
+export const DOCS_KEY = "teacher_docs_token";
+const KIND_ICON = { scheme: ClipboardList, record: BookOpen, lesson_plan: NotebookPen };
+const kindName = (meta, doc) => meta?.formats?.[doc.format]?.kinds?.[doc.kind] || { scheme: "Scheme of work", record: "Record of work", lesson_plan: "Lesson plan" }[doc.kind];
+const localPhone = (p) => (p ? `0${String(p).slice(-9)}` : "");
+const filenameFrom = (cd, fallback) => { const m = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(cd || ""); try { return m ? decodeURIComponent(m[1] || m[2]) : fallback; } catch { return fallback; } };
+
+function Field({ label, hint, children, full }) {
+  return <label className={`dc-field${full ? " is-full" : ""}`}><span className="dc-field-label">{label}</span>{children}{hint && <span className="td-muted td-small">{hint}</span>}</label>;
+}
+const Note = ({ tone, children }) => <div className="td-note" data-tone={tone}>{tone === "bad" ? <AlertTriangle size={16} /> : tone === "good" ? <CheckCircle2 size={16} /> : <Sparkles size={16} />}<span>{children}</span></div>;
+
+export default function TeacherDocsPortal() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { id } = useParams();
+  const [signedIn, setSignedIn] = useState(() => hasToken(DOCS_KEY));
+  const api = useMemo(() => tokenApi(DOCS_KEY, () => setSignedIn(false)), []);
+  const [meta, setMeta] = useState(null);
+  const [metaError, setMetaError] = useState("");
+  const [meRaw, setMe] = useState(null);
+  const me = signedIn ? meRaw : null;
+  const [gate, setGate] = useState(false);
+  const page = id ? "doc" : location.pathname.startsWith("/schemes/my") ? "my" : "home";
+
+  const fetchMeta = useCallback(() => api.get("/doc-shop/public/meta").then((r) => { setMeta(r.data); setMetaError(""); }).catch((e) => setMetaError(errText(e))), [api]);
+  useEffect(() => { fetchMeta(); }, [fetchMeta]);
+  const loadMeta = () => { setMetaError(""); fetchMeta(); };
+  const loadMe = useCallback(() => (signedIn ? api.get("/doc-shop/app/me").then((r) => setMe(r.data.customer)).catch(() => {}) : Promise.resolve()), [api, signedIn]);
+  useEffect(() => { loadMe(); }, [loadMe]);
+  useEffect(() => { document.title = "Schemes of work, records and lesson plans | Doravo Teacher Docs"; }, []);
+
+  const onToken = (t, customer) => { saveToken(DOCS_KEY, t); setSignedIn(true); setMe(customer || null); setGate(false); navigate("/schemes/my"); };
+  const signOut = () => { dropToken(DOCS_KEY); setSignedIn(false); setMe(null); navigate("/schemes"); };
+
+  return (
+    <ConfirmProvider>
+      <style>{PROF_DOCS_CSS}</style>
+      <style>{CSS}</style>
+      <header className="td-top">
+        <button type="button" className="td-brand" onClick={() => navigate("/schemes")}><span className="td-logo"><FileText size={18} /></span><span><b>Doravo</b> Teacher Docs</span></button>
+        <nav className="td-nav">
+          {signedIn && <button type="button" className={page !== "home" ? "on" : ""} onClick={() => navigate("/schemes/my")}><ClipboardList size={15} /> <span>My documents</span></button>}
+          {signedIn ? <button type="button" onClick={signOut}><LogOut size={15} /> <span>Sign out</span></button> : <button type="button" className="cta" onClick={() => setGate(true)}><LogIn size={15} /> <span>Sign in</span></button>}
+        </nav>
+      </header>
+      {gate && !signedIn ? (
+        <PageOverlay title="Your Teacher Docs account" Icon={UserRound} onClose={() => setGate(false)} desc="For any teacher in Kenya. Your school name is printed on your documents.">
+          {meta ? <Gate api={api} meta={meta} onToken={onToken} /> : <StatusCard loading title="Loading…" />}
+        </PageOverlay>
+      ) : (
+        <Screen>
+          {metaError && !meta && <StatusCard error title="Could not reach Doravo" message={metaError}><Button onClick={loadMeta}>Try again</Button></StatusCard>}
+          {!meta && !metaError && <Skeleton h={220} />}
+          {meta && page === "home" && <Home meta={meta} signedIn={signedIn} onStart={() => (signedIn ? navigate("/schemes/my") : setGate(true))} />}
+          {meta && page !== "home" && !signedIn && <EmptyState Icon={LogIn} title="Sign in to see your documents"><Button variant="primary" onClick={() => setGate(true)}>Sign in</Button></EmptyState>}
+          {meta && page === "my" && signedIn && <Mine api={api} meta={meta} me={me} reloadMe={loadMe} onOpen={(docId) => navigate(`/schemes/doc/${docId}`)} />}
+          {meta && page === "doc" && signedIn && <DocView key={id} api={api} meta={meta} me={me} id={id} onBack={() => navigate("/schemes/my")} onOpen={(docId) => navigate(`/schemes/doc/${docId}`)} />}
+        </Screen>
+      )}
+    </ConfirmProvider>
+  );
+}
+
+/* ---------------- landing ---------------- */
+function Home({ meta, signedIn, onStart }) {
+  const p = meta.prices || {};
+  return (
+    <>
+      <section className="td-hero">
+        <h1>Schemes of work, records of work and lesson plans in minutes.</h1>
+        <p>Pick your learning area and class. Doravo fills the scheme from the KICD curriculum design: strands, sub strands, outcomes, inquiry questions, experiences, resources and assessment, week by week. Preview it free, pay with M-Pesa, edit and download.</p>
+        <div className="td-points">
+          <span><GraduationCap size={15} /> CBE Grades 1–12 and DTE from the KICD designs</span>
+          <span><FileType2 size={15} /> PDF, Word and Excel</span>
+          <span><Wallet size={15} /> Pay per document with M-Pesa</span>
+        </div>
+        <div style={{ marginTop: 16 }}><Button variant="primary" Icon={signedIn ? ClipboardList : Sparkles} onClick={onStart}>{signedIn ? "Open my documents" : "Create a free account"}</Button></div>
+      </section>
+      {!meta.enabled && <Note tone="bad">Payments are paused for a moment. You can still prepare and preview documents.</Note>}
+      <div className="td-prices">
+        {[["scheme", "Scheme of work", "A whole term, week by week", ClipboardList], ["record", "Record of work", "Made from your scheme in one click", BookOpen], ["lesson_plan", "Lesson plan", "From any lesson of your scheme, or any topic", NotebookPen]].map(([k, t, d, icon]) => (
+          <div key={k} className="td-price">{React.createElement(icon, { size: 20 })}<b>{t}</b><span className="td-amount">{money(p[k])}</span><span className="td-muted">{d}</span></div>
+        ))}
+      </div>
+      <Panel title="How it works" Icon={ListChecks}>
+        <ol className="td-steps">
+          <li><b>Create your account</b> with your phone number and your school's name (printed on every document).</li>
+          <li><b>Generate.</b> Choose the curriculum design and the sub strands for the term; Doravo spreads them over the weeks and leaves out half-term.</li>
+          <li><b>Preview free.</b> See the first {meta.previewRows} lessons in full and the outline of the rest.</li>
+          <li><b>Pay with M-Pesa</b> to unlock the whole document: edit any cell, then download the PDF, Word or Excel file as many times as you need.</li>
+        </ol>
+      </Panel>
+      <Panel title="Levels and formats" Icon={GraduationCap} style={{ marginTop: 14 }}>
+        <div className="td-levels">
+          {meta.types.map((t) => <div key={t.key}><b>{t.label}</b><span className="td-muted td-small">{t.formatLabel} · {t.library ? "filled from the KICD design" : "from your own topics, or blank"}</span></div>)}
+        </div>
+      </Panel>
+      <p className="td-muted td-small" style={{ marginTop: 16 }}>At a Doravo school? Your school portal already has Professional Documents for free; this shop is for teachers on their own.{meta.supportPhone ? ` Help: ${meta.supportPhone}.` : ""}</p>
+    </>
+  );
+}
+
+/* ---------------- sign up / sign in ---------------- */
+function Gate({ api, meta, onToken }) {
+  const [mode, setMode] = useState("signup");
+  const [f, setF] = useState({ name: "", phone: "", email: "", password: "", schoolName: "", schoolType: "junior", tscNo: "", terms: false });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  async function submit(e) {
+    e.preventDefault(); setBusy(true); setError("");
+    try {
+      const r = mode === "signup" ? await api.post("/doc-shop/public/signup", f) : await api.post("/doc-shop/public/login", { phone: f.phone, password: f.password });
+      onToken(r.data.token, r.data.customer);
+    } catch (err) { setError(errText(err)); } finally { setBusy(false); }
+  }
+  return (
+    <div style={{ maxWidth: 640 }}>
+      <Tabs value={mode} onChange={(m) => { setMode(m); setError(""); }} tabs={[{ key: "signup", label: "Create an account" }, { key: "login", label: "I have an account" }]} />
+      {error && <div style={{ marginTop: 12 }}><Note tone="bad">{error}</Note></div>}
+      <form onSubmit={submit} className="dc-form-2" style={{ marginTop: 14 }}>
+        {mode === "signup" && <Field label="Your full name"><input className="dc-input" value={f.name} onChange={(e) => set("name", e.target.value)} maxLength={120} required autoComplete="name" /></Field>}
+        <Field label="Phone number" hint={mode === "signup" ? "You sign in with it. M-Pesa prompts go to it." : undefined}><input className="dc-input" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0712 345 678" required autoComplete="tel" /></Field>
+        <PasswordField id="td-pw" label="Password" value={f.password} onChange={(e) => set("password", e.target.value)} autoComplete={mode === "signup" ? "new-password" : "current-password"} hint={mode === "signup" ? "At least 8 characters with letters and numbers" : undefined} />
+        {mode === "signup" && (
+          <>
+            <Field label="School name" hint="Printed at the top of your documents. You can change it later."><input className="dc-input" value={f.schoolName} onChange={(e) => set("schoolName", e.target.value)} maxLength={160} /></Field>
+            <Field label="I teach in"><select className="dc-select" value={f.schoolType} onChange={(e) => set("schoolType", e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
+            <Field label="Email (optional)"><input className="dc-input" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></Field>
+            <Field label="TSC number (optional)"><input className="dc-input" value={f.tscNo} onChange={(e) => set("tscNo", e.target.value)} maxLength={20} /></Field>
+            <label className="td-check is-full"><input type="checkbox" checked={f.terms} onChange={(e) => set("terms", e.target.checked)} /> <span>I accept Doravo's terms. Documents are generated from the KICD curriculum designs and I check them before use; payments are made to Doravo by M-Pesa.</span></label>
+          </>
+        )}
+        <div className="is-full"><Button type="submit" variant="primary" loading={busy} Icon={LogIn}>{mode === "signup" ? "Create account" : "Sign in"}</Button></div>
+      </form>
+      {mode === "login" && <p className="td-muted td-small">Forgot your password? Call Doravo{meta.supportPhone ? ` on ${meta.supportPhone}` : ""} from the phone number of your account.</p>}
+    </div>
+  );
+}
+
+/* ---------------- signed in ---------------- */
+function Mine({ api, meta, me, reloadMe, onOpen }) {
+  const [tab, setTab] = useState("docs");
+  return (
+    <>
+      <h1 className="td-h1">Hello{me?.name ? `, ${me.name.split(" ")[0]}` : ""} 👋</h1>
+      <div style={{ marginBottom: 14 }}>
+        <Tabs value={tab} onChange={setTab} tabs={[
+          { key: "docs", label: "My documents", Icon: FileText },
+          { key: "scheme", label: "New scheme of work", Icon: Plus },
+          { key: "plan", label: "New lesson plan", Icon: NotebookPen },
+          { key: "orders", label: "Payments", Icon: Receipt },
+          { key: "account", label: "Account", Icon: UserRound },
+        ]} />
+      </div>
+      {tab === "docs" && <DocList api={api} meta={meta} onOpen={onOpen} onNew={() => setTab("scheme")} />}
+      {tab === "scheme" && me && <NewScheme api={api} meta={meta} me={me} onSaved={onOpen} />}
+      {tab === "plan" && me && <NewPlan api={api} meta={meta} me={me} onSaved={onOpen} />}
+      {(tab === "scheme" || tab === "plan") && !me && <Skeleton h={160} />}
+      {tab === "orders" && <Orders api={api} />}
+      {tab === "account" && me && <Account key={JSON.stringify(me)} api={api} meta={meta} me={me} onSaved={reloadMe} />}
+    </>
+  );
+}
+
+function DocList({ api, meta, onOpen, onNew }) {
+  const ask = useConfirm();
+  const [list, setList] = useState(null);
+  const [error, setError] = useState("");
+  const load = useCallback(() => api.get("/doc-shop/app/docs").then((r) => setList(r.data.docs || [])).catch((e) => setError(errText(e))), [api]);
+  useEffect(() => { load(); }, [load]);
+  const remove = async (d) => {
+    if (!(await ask(`Delete "${d.title}"?${d.paid ? " You paid for it; deleting cannot be undone." : ""}`, { danger: true, confirmLabel: "Delete" }))) return;
+    try { await api.delete(`/doc-shop/app/docs/${d.id}`); load(); } catch (e) { setError(errText(e)); }
+  };
+  if (error && !list) return <StatusCard error title="Could not load your documents" message={error} />;
+  if (!list) return <Skeleton h={140} />;
+  if (!list.length) return <EmptyState Icon={FileText} title="No documents yet" hint="Start with a scheme of work: records of work and lesson plans are made from it in one click."><Button variant="primary" Icon={Plus} onClick={onNew}>New scheme of work</Button></EmptyState>;
+  return (
+    <div className="td-docs">
+      {error && <Note tone="bad">{error}</Note>}
+      {list.map((d) => {
+        return (
+          <div key={d.id} className="td-doc">
+            <button type="button" className="td-doc-main" onClick={() => onOpen(d.id)}>
+              {React.createElement(KIND_ICON[d.kind] || FileText, { size: 20 })}
+              <span><b>{d.title}</b><span className="td-muted td-small">{kindName(meta, d)} · {d.className} · Term {d.term}, {d.year} · {fmtDay(d.updated || d.created)}</span></span>
+            </button>
+            <span className="td-doc-side">
+              {d.paid ? <Badge tone="success"><Unlock size={12} /> Unlocked</Badge> : <Badge tone="warning"><Lock size={12} /> {money(d.price)}</Badge>}
+              <Button size="sm" variant="ghost" Icon={Trash2} onClick={() => remove(d)} aria-label={`Delete ${d.title}`} />
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* Level + subject + class + term: shared by both generators */
+function useBasics(meta, me, onType) {
+  const [type, setTypeRaw] = useState(me.schoolType || "junior");
+  const setType = (v) => { setTypeRaw(v); if (onType) onType(v); };
+  const [subject, setSubject] = useState("");
+  const [className, setClassName] = useState("");
+  const [term, setTerm] = useState(meta.defaultTerm.term);
+  const [year, setYear] = useState(meta.defaultTerm.year);
+  const t = meta.types.find((x) => x.key === type) || meta.types[0];
+  const fm = meta.formats[t.format];
+  return { type, setType, subject, setSubject, className, setClassName, term, setTerm, year, setYear, t, fm };
+}
+function BasicsFields({ b, meta, onTerm }) {
+  const w = b.fm.format.words;
+  const y0 = new Date().getFullYear();
+  return (
+    <div className="dc-form-2">
+      <Field label="Level"><select className="dc-select" value={b.type} onChange={(e) => b.setType(e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
+      <Field label={w.subject}><input className="dc-input" value={b.subject} onChange={(e) => b.setSubject(e.target.value)} maxLength={160} placeholder="e.g. Mathematics" /></Field>
+      <Field label={w.className} hint="As it should appear on the document"><input className="dc-input" value={b.className} onChange={(e) => b.setClassName(e.target.value)} maxLength={120} placeholder="e.g. Grade 7 East" /></Field>
+      <Field label="Term"><select className="dc-select" value={b.term} onChange={(e) => { b.setTerm(Number(e.target.value)); if (onTerm) onTerm(Number(e.target.value)); }}>{meta.terms.map((n) => <option key={n} value={n}>Term {n}</option>)}</select></Field>
+      <Field label="Year"><select className="dc-select" value={b.year} onChange={(e) => b.setYear(Number(e.target.value))}>{[y0 - 1, y0, y0 + 1].map((y) => <option key={y} value={y}>{y}</option>)}</select></Field>
+    </div>
+  );
+}
+function useLibrary(api, type, enabled) {
+  const [got, setGot] = useState({ type: null, list: [] });
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let live = true;
+    api.get("/doc-shop/app/library", { params: { type } }).then((r) => { if (live) setGot({ type, list: r.data.designs || [] }); }).catch(() => { if (live) setGot({ type, list: [] }); });
+    return () => { live = false; };
+  }, [api, type, enabled]);
+  if (!enabled) return [];
+  return got.type === type ? got.list : null;
+}
+const designLabel = (d) => `${d.grade ? `Grade ${d.grade} · ` : d.category ? `${d.category} · ` : ""}${d.subject} (${d.lessons} ${d.system === "dte" ? "hours" : "lessons"})`;
+const OUTLINE_HELP = "## Strand name\n- Sub strand / topic name (4)\n* Specific learning outcome\n+ Learning experience\n? Key inquiry question";
+
+function NewScheme({ api, meta, me, onSaved }) {
+  const b = useBasics(meta, me, resetForType);
+  const lib = useLibrary(api, b.type, b.t.library);
+  const [source, setSource] = useState(b.t.library ? "library" : "own");
+  const [designKey, setDesignKey] = useState("");
+  const [design, setDesign] = useState(null);
+  const [chosen, setChosen] = useState(() => new Set());
+  const [override, setOverride] = useState({});
+  const [outline, setOutline] = useState("");
+  const [weeks, setWeeks] = useState(meta.termWeeks[meta.defaultTerm.term] || 13);
+  const [perWeek, setPerWeek] = useState(5);
+  const [startWeek, setStartWeek] = useState(1);
+  const [breaks, setBreaks] = useState([]);
+  const [extra, setExtra] = useState({});
+  const [preview, setPreview] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const w = b.fm.format.words;
+  const lessonWord = w.lesson.toLowerCase();
+
+  function resetForType(type) {
+    const t = meta.types.find((x) => x.key === type);
+    setSource(t && t.library ? "library" : "own"); setDesignKey(""); setDesign(null); setPreview(null); setExtra({}); setChosen(new Set()); setOverride({});
+  }
+  const loadDesign = (key) => {
+    setDesignKey(key); setDesign(null); setPreview(null); setChosen(new Set()); setOverride({});
+    if (!key) return;
+    api.get(`/doc-shop/app/library/${encodeURIComponent(key)}`, { params: { type: b.type } }).then((r) => {
+      const d = r.data.design; setDesign(d);
+      if (d.lessonsPerWeek) setPerWeek(d.lessonsPerWeek);
+      if (!b.subject) b.setSubject(d.subject);
+    }).catch((e) => setError(errText(e)));
+  };
+  const allSubs = useMemo(() => (design ? design.strands.flatMap((s) => s.subs.map((sb) => String(sb.no))) : []), [design]);
+  const toggle = (no) => { setPreview(null); setChosen((prev) => { const n = new Set(prev); if (n.has(no)) n.delete(no); else n.add(no); return n; }); };
+  const parsed = useMemo(() => (source === "own" && outline.trim() ? parseOutline(outline) : null), [source, outline]);
+  const cap = source === "library" ? capacityNote({ design, chosen, override, weeks, perWeek, breaks }) : null;
+  const ready = b.subject.trim() && b.className.trim() && (source === "blank" || (source === "library" && chosen.size > 0) || (source === "own" && parsed && !parsed.errors.length));
+
+  const body = (save) => ({
+    type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, breaks, header: extra, save,
+    ...(source === "library" ? { designKey, subNos: allSubs.filter((n) => chosen.has(n)), lessonsOverride: override } : {}),
+    ...(source === "own" && parsed ? { design: { subject: b.subject, strands: parsed.strands, lessonsPerWeek: perWeek } } : {}),
+    ...(source === "blank" ? { blank: true } : {}),
+  });
+  const run = async (save) => {
+    setBusy(save ? "save" : "preview"); setError("");
+    try {
+      const r = await api.post("/doc-shop/app/generate/scheme", body(save));
+      if (save) { onSaved(r.data.id); return; }
+      setPreview(r.data);
+    } catch (e) { setError(errText(e)); }
+    setBusy(false);
+  };
+  const changeTerm = (n) => { setWeeks(meta.termWeeks[n] || 13); setPreview(null); };
+
+  return (
+    <Panel title={`New ${b.fm.kinds.scheme.toLowerCase()}`} Icon={Plus} desc={`${b.fm.format.label} · ${money(meta.prices.scheme)} to unlock after the free preview`}>
+      {error && <Note tone="bad">{error}</Note>}
+      <h3 className="pd-strand">1. Level, {w.subject.toLowerCase()} and {w.className.toLowerCase()}</h3>
+      <BasicsFields b={b} meta={meta} onTerm={changeTerm} />
+      {(b.fm.format.scheme.header || []).length > 0 && (
+        <div className="dc-form-2" style={{ marginTop: 8 }}>
+          {b.fm.format.scheme.header.map((h) => <Field key={h.key} label={`${h.label} (optional)`}><input className="dc-input" value={extra[h.key] || ""} onChange={(e) => setExtra((x) => ({ ...x, [h.key]: e.target.value }))} maxLength={600} /></Field>)}
+        </div>
+      )}
+
+      <h3 className="pd-strand">2. What to teach</h3>
+      <Tabs value={source} onChange={(s) => { setSource(s); setPreview(null); }} tabs={[
+        ...(b.t.library ? [{ key: "library", label: "KICD curriculum design" }] : []),
+        { key: "own", label: "Type my topics" },
+        { key: "blank", label: "Blank (I fill it)" },
+      ]} />
+      {source === "library" && (
+        <div style={{ marginTop: 10 }}>
+          {lib === null ? <Skeleton h={40} /> : (
+            <Field label="Curriculum design">
+              <select className="dc-select" value={designKey} onChange={(e) => loadDesign(e.target.value)}>
+                <option value="">Choose…</option>
+                {lib.filter((d) => d.recommended).map((d) => <option key={d.key} value={d.key}>{designLabel(d)}</option>)}
+                {lib.some((d) => !d.recommended) && <optgroup label="Other grades">{lib.filter((d) => !d.recommended).map((d) => <option key={d.key} value={d.key}>{designLabel(d)}</option>)}</optgroup>}
+              </select>
+            </Field>
+          )}
+          {design && (
+            <>
+              <p className="td-muted" style={{ marginTop: 8 }}>{design.edition}. Tick the {w.subStrand.toLowerCase()}s for this term in teaching order; change the number of {lessonWord}s if yours differs.</p>
+              <div className="pd-actions" style={{ margin: "6px 0" }}>
+                <Button size="sm" onClick={() => { setChosen(new Set(allSubs)); setPreview(null); }}>Tick all</Button>
+                <Button size="sm" onClick={() => { setChosen(new Set()); setPreview(null); }}>Clear</Button>
+              </div>
+              {design.strands.map((s) => (
+                <div key={s.no}>
+                  <div className="pd-strand">{s.no} {s.name}</div>
+                  <div className="pd-subs">
+                    {s.subs.map((sb) => (
+                      <div className="pd-sub" key={sb.no}>
+                        <input type="checkbox" checked={chosen.has(String(sb.no))} onChange={() => toggle(String(sb.no))} aria-label={`${sb.no} ${sb.name}`} />
+                        <span style={{ flex: 1 }}>{sb.no} {sb.name} <span className="pd-muted">· {sb.slo.length} outcomes</span></span>
+                        <input type="number" className="dc-input" min={1} max={60} value={override[sb.no] ?? sb.lessons} onChange={(e) => { setPreview(null); setOverride((o) => ({ ...o, [sb.no]: Number(e.target.value) || 1 })); }} aria-label={`Lessons for ${sb.name}`} />
+                        <span className="pd-muted">{design.system === "dte" ? "hours" : "lessons"}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+      {source === "own" && (
+        <div style={{ marginTop: 10 }}>
+          <Field label={`Your topics (one line each)`} full hint={`Start lines with: ## strand · - ${w.subStrand.toLowerCase()} (lessons) · * outcome · + experience · ? question`}>
+            <textarea className="dc-input dc-textarea" rows={10} value={outline} onChange={(e) => { setOutline(e.target.value); setPreview(null); }} placeholder={OUTLINE_HELP} />
+          </Field>
+          {parsed && parsed.errors.length > 0 && <Note tone="bad">{parsed.errors.slice(0, 3).join(" ")}</Note>}
+        </div>
+      )}
+      {source === "blank" && <p className="td-muted" style={{ marginTop: 10 }}>You get the {b.fm.format.label} table with the weeks and {lessonWord}s numbered; you type the rest after unlocking.</p>}
+
+      <h3 className="pd-strand">3. Weeks</h3>
+      <div className="dc-form-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))" }}>
+        <Field label={`Weeks in term ${b.term}`}><input className="dc-input" type="number" min={1} max={20} value={weeks} onChange={(e) => { setWeeks(Number(e.target.value) || 1); setPreview(null); }} /></Field>
+        <Field label={`${w.lesson}s per week`}><input className="dc-input" type="number" min={1} max={15} value={perWeek} onChange={(e) => { setPerWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
+        <Field label="Start in week"><input className="dc-input" type="number" min={1} max={weeks} value={startWeek} onChange={(e) => { setStartWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
+        <Field label="No-teaching weeks (e.g. 7)"><input className="dc-input" value={breaks.map((x) => x.week).join(", ")} onChange={(e) => { setPreview(null); setBreaks(e.target.value.split(/[,\s]+/).map(Number).filter((n) => n >= 1 && n <= 20).map((n) => ({ week: n, label: "Half-term break" }))); }} /></Field>
+      </div>
+      {cap && chosen.size > 0 && <p className="td-muted" style={{ color: cap.over ? "var(--warning)" : undefined }}>The ticked {w.subStrand.toLowerCase()}s need {cap.need} {lessonWord}s; this term has about {cap.have}. {cap.over ? "Those that do not fit are listed in the preview." : "Spare lessons become revision."}</p>}
+      <div className="pd-actions" style={{ marginTop: 10 }}>
+        <Button variant="primary" Icon={ListChecks} loading={busy === "preview"} disabled={!ready || !!busy} onClick={() => run(false)}>Preview free</Button>
+      </div>
+
+      {preview && (
+        <>
+          <h3 className="pd-strand">4. Preview</h3>
+          <p className="td-muted">{preview.summary.rows} rows{preview.summary.totalLessons ? ` · ${preview.summary.placedLessons} of ${preview.summary.totalLessons} ${lessonWord}s placed` : ""}{preview.summary.unplaced.length ? ` · not placed (next term): ${preview.summary.unplaced.map((u) => u.name).join(", ")}` : ""}. The first {meta.previewRows} {lessonWord}s are shown in full; 🔒 cells open after payment.</p>
+          <SchemeTable meta={b.fm} kind="scheme" rows={preview.rows.slice(0, Math.max(12, meta.previewRows + 4))} editable={false} />
+          {preview.rows.length > 12 && <p className="td-muted">…and {preview.rows.length - Math.max(12, meta.previewRows + 4)} more rows.</p>}
+          <div className="pd-actions" style={{ marginTop: 10 }}>
+            <Button variant="primary" Icon={Save} loading={busy === "save"} disabled={!!busy} onClick={() => run(true)}>Save to my documents</Button>
+            <span className="td-muted td-small">Saving is free. Unlock it for {money(preview.price)} when you are ready.</span>
+          </div>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function NewPlan({ api, meta, me, onSaved }) {
+  const b = useBasics(meta, me, resetForType);
+  const lib = useLibrary(api, b.type, b.t.library);
+  const [designKey, setDesignKey] = useState("");
+  const [design, setDesign] = useState(null);
+  const [subNo, setSubNo] = useState("");
+  const [topic, setTopic] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  function resetForType() { setDesignKey(""); setDesign(null); setSubNo(""); }
+  const loadDesign = (key) => {
+    setDesignKey(key); setDesign(null); setSubNo("");
+    if (!key) return;
+    api.get(`/doc-shop/app/library/${encodeURIComponent(key)}`, { params: { type: b.type } }).then((r) => { setDesign(r.data.design); if (!b.subject) b.setSubject(r.data.design.subject); }).catch((e) => setError(errText(e)));
+  };
+  const create = async () => {
+    setBusy(true); setError("");
+    try {
+      const r = await api.post("/doc-shop/app/lesson-plans", { type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, ...(design && subNo ? { designKey, subNo } : { topic }) });
+      onSaved(r.data.id);
+    } catch (e) { setError(errText(e)); setBusy(false); }
+  };
+  const w = b.fm.format.words;
+  return (
+    <Panel title={`New ${b.fm.kinds.lesson_plan.toLowerCase()}`} Icon={NotebookPen} desc={`${b.fm.format.label} · ${money(meta.prices.lesson_plan)} to unlock`}>
+      {error && <Note tone="bad">{error}</Note>}
+      <Note>Have a scheme of work here? Open it and press <b>Plan</b> on any {w.lesson.toLowerCase()}: the plan is filled from that row.</Note>
+      <BasicsFields b={b} meta={meta} />
+      <div className="dc-form-2" style={{ marginTop: 8 }}>
+        {b.t.library && (
+          <Field label="Curriculum design (optional)">
+            <select className="dc-select" value={designKey} onChange={(e) => loadDesign(e.target.value)} disabled={lib === null}>
+              <option value="">{lib === null ? "Loading…" : "None: I type the topic"}</option>
+              {(lib || []).filter((d) => d.recommended).map((d) => <option key={d.key} value={d.key}>{designLabel(d)}</option>)}
+            </select>
+          </Field>
+        )}
+        {design ? (
+          <Field label={w.subStrand}>
+            <select className="dc-select" value={subNo} onChange={(e) => setSubNo(e.target.value)}>
+              <option value="">Choose…</option>
+              {design.strands.map((s) => <optgroup key={s.no} label={`${s.no} ${s.name}`}>{s.subs.map((sb) => <option key={sb.no} value={sb.no}>{sb.no} {sb.name}</option>)}</optgroup>)}
+            </select>
+          </Field>
+        ) : (
+          <Field label={`Topic / ${w.subStrand.toLowerCase()}`}><input className="dc-input" value={topic} onChange={(e) => setTopic(e.target.value)} maxLength={200} placeholder="e.g. Fractions: adding unlike fractions" /></Field>
+        )}
+      </div>
+      <div className="pd-actions" style={{ marginTop: 10 }}>
+        <Button variant="primary" Icon={Sparkles} loading={busy} disabled={!b.subject.trim() || !b.className.trim() || (design ? !subNo : !topic.trim())} onClick={create}>Generate the lesson plan</Button>
+      </div>
+    </Panel>
+  );
+}
+
+/* ---------------- one document ---------------- */
+function DocView({ api, meta, me, id, onBack, onOpen }) {
+  const ask = useConfirm();
+  const [data, setData] = useState(null);
+  const [body, setBody] = useState(null);
+  const [header, setHeader] = useState({});
+  const [title, setTitle] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [msg, setMsg] = useState("");
+  const load = useCallback(() => api.get(`/doc-shop/app/docs/${id}`).then((r) => {
+    setData(r.data); setBody(r.data.doc.rows); setHeader(r.data.doc.header || {}); setTitle(r.data.doc.title); setDirty(false);
+  }).catch((e) => setError(errText(e))), [api, id]);
+  useEffect(() => { load(); }, [load]);
+  if (error && !data) return <StatusCard error title="Could not open the document" message={error}><Button Icon={ArrowLeft} onClick={onBack}>My documents</Button></StatusCard>;
+  if (!data) return <Skeleton h={260} />;
+  const d = data.doc;
+  const fm = meta.formats[d.format] || meta.formats.cbe;
+  const paid = d.paid;
+  const save = async () => {
+    setBusy("save"); setError(""); setMsg("");
+    try {
+      await api.put(`/doc-shop/app/docs/${d.id}`, { title, header, ...(paid ? { rows: body } : {}) });
+      setDirty(false); setMsg("Saved."); load();
+    } catch (e) { setError(errText(e)); }
+    setBusy("");
+  };
+  const make = async (path, payload, label) => {
+    if (dirty && !(await ask("You have unsaved changes. Leave without saving?", { confirmLabel: "Leave" }))) return;
+    setBusy(label); setError("");
+    try { const r = await api.post(`/doc-shop/app/docs/${d.id}/${path}`, payload); onOpen(r.data.id); } catch (e) { setError(errText(e)); setBusy(""); }
+  };
+  const download = async (fmt) => {
+    setBusy(fmt); setError("");
+    try {
+      const r = await api.get(`/doc-shop/app/docs/${d.id}/export/${fmt}`, { responseType: "blob", timeout: 120000 });
+      saveBlob(r.data, filenameFrom(r.headers?.["content-disposition"], `${d.title}.${fmt === "excel" ? "xlsx" : fmt}`));
+    } catch (e) {
+      let m = errText(e, "Could not create the file.");
+      try { if (e?.response?.data instanceof Blob) m = JSON.parse(await e.response.data.text()).message || m; } catch { /* keep */ }
+      setError(m);
+    }
+    setBusy("");
+  };
+  const lessonWord = fm.format.words.lesson.toLowerCase();
+  return (
+    <>
+      <div className="pd-actions" style={{ marginBottom: 10 }}>
+        <Button size="sm" Icon={ArrowLeft} onClick={async () => { if (!dirty || (await ask("Leave without saving your changes?", { confirmLabel: "Leave" }))) onBack(); }}>My documents</Button>
+        <Badge>{kindName(meta, d)}</Badge>
+        {paid ? <Badge tone="success"><Unlock size={12} /> Unlocked</Badge> : <Badge tone="warning"><Lock size={12} /> Preview</Badge>}
+      </div>
+      {error && <Note tone="bad">{error}</Note>}
+      {msg && <Note tone="good">{msg}</Note>}
+      {!paid && <PayBox key={me?.phone || "no-phone"} api={api} meta={meta} me={me} doc={d} lockedCount={data.lockedCount} onPaid={() => { setMsg("Payment received. Your document is unlocked: edit it and download it below."); load(); }} />}
+      <Panel title={d.title} Icon={KIND_ICON[d.kind] || FileText} desc={`${fm.format.label} · ${d.className} · Term ${d.term}, ${d.year}`}
+        actions={paid ? (
+          <div className="pd-actions">
+            <Button size="sm" Icon={Download} loading={busy === "pdf"} onClick={() => download("pdf")}>PDF</Button>
+            <Button size="sm" Icon={FileType2} loading={busy === "docx"} onClick={() => download("docx")}>Word</Button>
+            <Button size="sm" Icon={FileSpreadsheet} loading={busy === "excel"} onClick={() => download("excel")}>Excel</Button>
+          </div>
+        ) : null}>
+        <div className="dc-form-2" style={{ marginBottom: 10 }}>
+          <Field label="Title"><input className="dc-input" value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); }} maxLength={200} /></Field>
+          <Field label="School name on the document"><input className="dc-input" value={header.school || ""} onChange={(e) => { setHeader((h) => ({ ...h, school: e.target.value })); setDirty(true); }} maxLength={160} /></Field>
+          <Field label={fm.format.words.teacher}><input className="dc-input" value={header.teacher || ""} onChange={(e) => { setHeader((h) => ({ ...h, teacher: e.target.value })); setDirty(true); }} maxLength={120} /></Field>
+        </div>
+        {d.kind === "scheme" && (
+          <div className="pd-actions" style={{ marginBottom: 10 }}>
+            <Button size="sm" Icon={BookOpen} loading={busy === "record"} onClick={() => make("record", {}, "record")}>Make the {fm.kinds.record.toLowerCase()} ({money(meta.prices.record)})</Button>
+            <span className="td-muted td-small">Press <b>Plan</b> on a {lessonWord} for its {fm.kinds.lesson_plan.toLowerCase()} ({money(meta.prices.lesson_plan)}).</span>
+          </div>
+        )}
+        {!paid && data.lockedCount > 0 && <p className="td-muted td-small">🔒 {data.lockedCount} {lessonWord}s open in full after payment. Editing the {lessonWord}s is available once unlocked.</p>}
+        {d.kind === "lesson_plan"
+          ? <LessonPlanForm meta={fm} plan={body} editable={paid} onChange={(v) => { setBody(v); setDirty(true); }} />
+          : <SchemeTable meta={fm} kind={d.kind} rows={Array.isArray(body) ? body : []} editable={paid} onChange={(v) => { setBody(v); setDirty(true); }}
+              onLessonPlan={d.kind === "scheme" ? (i) => make("lesson-plan", { rowIndex: i }, "plan") : undefined} />}
+        <div className="pd-actions" style={{ marginTop: 12 }}>
+          <Button variant="primary" Icon={Save} loading={busy === "save"} disabled={!dirty} onClick={save}>Save changes</Button>
+          {!paid && <span className="td-muted td-small">You can change the title and names now; the {lessonWord}s unlock after payment.</span>}
+        </div>
+      </Panel>
+    </>
+  );
+}
+
+/* M-Pesa: STK prompt, then poll the order every 4 s for up to 3 minutes (the callback marks it paid). */
+function PayBox({ api, meta, me, doc, lockedCount, onPaid }) {
+  const [phone, setPhone] = useState(localPhone(me?.phone));
+  const [order, setOrder] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const timer = useRef(null);
+  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
+  useEffect(() => () => stop(), []);
+  const poll = (oid, started) => {
+    timer.current = setTimeout(async () => {
+      try {
+        const r = await api.get(`/doc-shop/app/orders/${oid}`);
+        setOrder((o) => ({ ...o, ...r.data }));
+        if (r.data.status === "paid") { stop(); onPaid(); return; }
+        if (r.data.status !== "pending") { stop(); return; }
+      } catch { /* weak network: keep trying */ }
+      if (Date.now() - started < 180000) poll(oid, started);
+      else setOrder((o) => ({ ...o, slow: true }));
+    }, 4000);
+  };
+  const pay = async () => {
+    stop(); setBusy(true); setError("");
+    try {
+      const r = await api.post(`/doc-shop/app/docs/${doc.id}/pay`, { phone });
+      setOrder({ ...r.data, id: r.data.orderId });
+      if (r.data.status === "paid") onPaid();
+      else if (!r.data.manual) poll(r.data.orderId, Date.now());
+    } catch (e) { setError(errText(e)); }
+    setBusy(false);
+  };
+  const recheck = () => { if (order?.id) { setOrder((o) => ({ ...o, slow: false })); poll(order.id, Date.now()); } };
+  const waiting = order && order.status === "pending" && !order.manual;
+  return (
+    <div className="td-pay">
+      <div className="td-pay-head">
+        <Lock size={18} />
+        <div><b>Unlock this {kindName(meta, doc).toLowerCase()} for {money(doc.price)}</b><span className="td-muted td-small">Full content{lockedCount ? ` (${lockedCount} more ${meta.formats[doc.format]?.format.words.lesson.toLowerCase() || "lesson"}s)` : ""}, editing, and PDF / Word / Excel downloads, as many times as you need.</span></div>
+      </div>
+      {error && <Note tone="bad">{error}</Note>}
+      {!waiting && !(order && order.manual) && (
+        <div className="td-pay-row">
+          <Field label="M-Pesa number"><input className="dc-input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" /></Field>
+          <Button variant="primary" Icon={Smartphone} loading={busy} disabled={!phone.trim() || !meta.enabled} onClick={pay}>Pay {money(doc.price)} with M-Pesa</Button>
+        </div>
+      )}
+      {order && order.status === "failed" && <Note tone="bad">{order.failureReason || "The payment did not go through."} You can try again.</Note>}
+      {order && order.status === "cancelled" && <Note tone="bad">The M-Pesa request was cancelled. You can try again.</Note>}
+      {waiting && !order.slow && <Note><Clock3 size={14} style={{ verticalAlign: "-2px" }} /> {order.message || "Check your phone and enter your M-Pesa PIN."} Waiting for M-Pesa… (order {order.accountRef || `DTD${order.id}`})</Note>}
+      {waiting && order.slow && <Note tone="bad">No answer from M-Pesa yet. If you paid, it will unlock as soon as M-Pesa confirms. <Button size="sm" onClick={recheck}>Check again</Button></Note>}
+      {order && order.manual && <Note>{order.message} When Doravo confirms your receipt the document unlocks here.</Note>}
+    </div>
+  );
+}
+
+function Orders({ api }) {
+  const [list, setList] = useState(null);
+  useEffect(() => { api.get("/doc-shop/app/orders").then((r) => setList(r.data.orders || [])).catch(() => setList([])); }, [api]);
+  if (!list) return <Skeleton h={120} />;
+  if (!list.length) return <EmptyState Icon={Receipt} title="No payments yet" />;
+  const TONE = { paid: "success", pending: "warning", failed: "danger", cancelled: "neutral", refunded: "info" };
+  return (
+    <div className="dc-table-wrap">
+      <table className="dc-table" aria-label="My payments">
+        <thead><tr><th>Date</th><th>Document</th><th>Amount</th><th>Status</th><th>M-Pesa receipt</th><th>Ref</th></tr></thead>
+        <tbody>{list.map((o) => <tr key={o.id}><td>{fmtDay(o.paidAt || o.at)}</td><td>{o.title}</td><td>{money(o.amount)}</td><td><Badge tone={TONE[o.status]}>{o.status}</Badge></td><td>{o.receipt || "—"}</td><td>{o.ref}</td></tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
+function Account({ api, meta, me, onSaved }) {
+  const [f, setF] = useState({ name: me.name || "", email: me.email || "", schoolName: me.schoolName || "", schoolType: me.schoolType || "junior", tscNo: me.tscNo || "" });
+  const [pw, setPw] = useState({ current: "", next: "" });
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState(null);
+  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  const save = async (e) => {
+    e.preventDefault(); setBusy("p"); setNote(null);
+    try { await api.put("/doc-shop/app/me", f); setNote(["good", "Saved. New documents use these details."]); onSaved(); } catch (er) { setNote(["bad", errText(er)]); }
+    setBusy("");
+  };
+  const change = async (e) => {
+    e.preventDefault(); setBusy("w"); setNote(null);
+    try { await api.post("/doc-shop/app/me/password", pw); setPw({ current: "", next: "" }); setNote(["good", "Password changed."]); } catch (er) { setNote(["bad", errText(er)]); }
+    setBusy("");
+  };
+  return (
+    <>
+      {note && <Note tone={note[0]}>{note[1]}</Note>}
+      <Panel title="My details" Icon={UserRound} desc={`Phone ${localPhone(me.phone)} (your sign-in; call Doravo to change it)`}>
+        <form onSubmit={save} className="dc-form-2">
+          <Field label="Full name"><input className="dc-input" value={f.name} onChange={(e) => set("name", e.target.value)} maxLength={120} /></Field>
+          <Field label="School name (printed on documents)"><input className="dc-input" value={f.schoolName} onChange={(e) => set("schoolName", e.target.value)} maxLength={160} /></Field>
+          <Field label="I teach in"><select className="dc-select" value={f.schoolType} onChange={(e) => set("schoolType", e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
+          <Field label="Email"><input className="dc-input" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
+          <Field label="TSC number"><input className="dc-input" value={f.tscNo} onChange={(e) => set("tscNo", e.target.value)} maxLength={20} /></Field>
+          <div className="is-full"><Button type="submit" variant="primary" Icon={Save} loading={busy === "p"}>Save</Button></div>
+        </form>
+      </Panel>
+      <Panel title="Change password" Icon={Lock} style={{ marginTop: 14 }}>
+        <form onSubmit={change} className="dc-form-2">
+          <PasswordField id="td-pw-cur" label="Current password" value={pw.current} onChange={(e) => setPw((p) => ({ ...p, current: e.target.value }))} />
+          <PasswordField id="td-pw-new" label="New password" value={pw.next} onChange={(e) => setPw((p) => ({ ...p, next: e.target.value }))} autoComplete="new-password" hint="At least 8 characters with letters and numbers" />
+          <div className="is-full"><Button type="submit" Icon={Lock} loading={busy === "w"} disabled={!pw.current || !pw.next}>Change password</Button></div>
+        </form>
+      </Panel>
+    </>
+  );
+}
+
+const CSS = `
+.td-top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px; background: var(--surface, #fff); border-bottom: 1px solid var(--border); }
+.td-brand { display: inline-flex; align-items: center; gap: 10px; background: none; border: 0; cursor: pointer; color: var(--text); font: inherit; font-size: 16px; }
+.td-logo { width: 32px; height: 32px; border-radius: 9px; background: #1f6f43; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.td-nav { display: flex; gap: 6px; } .td-nav button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.td-nav button.on { background: rgba(31,111,67,.1); color: #1f6f43; } .td-nav button.cta { background: #1f6f43; color: #fff; }
+@media (max-width: 640px) { .td-nav span { display: none; } }
+.td-hero { padding: 26px 22px; border-radius: 16px; margin-bottom: 16px; color: #fff; background: radial-gradient(circle at 85% 20%, rgba(255,255,255,.12), transparent 40%), linear-gradient(135deg, #1f6f43, #0f3b24 70%, #111827); }
+.td-hero h1 { margin: 0 0 8px; font-size: clamp(22px, 4vw, 32px); line-height: 1.15; } .td-hero p { margin: 0; max-width: 720px; opacity: .92; line-height: 1.55; }
+.td-hero .dc-btn-primary { background: #fff; color: #1f6f43; border-color: #fff; } .td-hero .dc-btn-primary:hover:not(:disabled) { background: #eef7f1; }
+.td-points { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; font-size: 13.5px; } .td-points span { display: inline-flex; align-items: center; gap: 6px; }
+.td-prices { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 14px; }
+.td-price { display: grid; gap: 4px; padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); } .td-price svg { color: #1f6f43; }
+.td-amount { font-size: 22px; font-weight: 700; color: #1f6f43; }
+.td-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.5; }
+.td-levels { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } .td-levels div { display: grid; gap: 2px; }
+.td-muted { color: var(--text-muted); } .td-small { font-size: 12.5px; }
+.td-h1 { margin: 4px 0 12px; font-size: 22px; }
+.td-note { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; font-size: 13.5px; background: var(--info-tint, rgba(37,99,235,.08)); border: 1px solid var(--border); }
+.td-note[data-tone=bad] { background: var(--danger-tint, rgba(220,38,38,.08)); } .td-note[data-tone=good] { background: var(--success-tint, rgba(22,163,74,.1)); }
+.td-note svg { flex: 0 0 auto; margin-top: 2px; }
+.td-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; } .is-full { grid-column: 1 / -1; }
+.td-docs { display: grid; gap: 8px; }
+.td-doc { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); }
+.td-doc-main { display: flex; gap: 12px; align-items: center; background: none; border: 0; text-align: left; cursor: pointer; color: var(--text); font: inherit; flex: 1; min-width: 0; }
+.td-doc-main > span { display: grid; gap: 2px; min-width: 0; } .td-doc-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-doc-main svg { color: #1f6f43; flex: 0 0 auto; } .td-doc-side { display: inline-flex; align-items: center; gap: 6px; }
+.td-pay { padding: 14px; border-radius: 14px; border: 2px solid #1f6f43; background: rgba(31,111,67,.05); margin-bottom: 14px; }
+.td-pay-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; } .td-pay-head > div { display: grid; gap: 2px; } .td-pay-head svg { color: #1f6f43; margin-top: 2px; }
+.td-pay-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; } .td-pay-row .dc-field { min-width: 220px; }
+`;

@@ -924,3 +924,6 @@ function Workspace({ portal }) {
 export default function ProfDocsWorkspace({ portal = "teacher" }) {
   return <ConfirmProvider><Workspace portal={portal} /></ConfirmProvider>;
 }
+
+/* Update 40: Doravo Teacher Docs (/schemes) shows the same tables to independent teachers. */
+export { SchemeTable, LessonPlanForm, CSS as PROF_DOCS_CSS };
