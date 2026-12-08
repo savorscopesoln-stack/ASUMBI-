@@ -818,7 +818,7 @@ export const MORE_GUIDES = [
       { to: { field: "No-teaching weeks (e.g. 7 or 7, 13)" }, act: "look", title: "Weeks",
         body: "Set the weeks in the term, lessons per week and any weeks with no teaching such as half term or exams. Weeks your school set are filled in already." },
       { to: { button: ["Prepare the scheme of work", "Prepare the learning plan", "Prepare the unit planner"] }, act: "look", title: "Prepare it",
-        body: "Press Prepare: every lesson gets its outcomes, inquiry questions, experiences, resources and assessment from the design. In CBE and DTE schemes every lesson has at least three learning experiences, one each for Knowledge, Skill and Attitude (ASK), labelled at the start of the line. Check it, then Save as draft." },
+        body: "Press Prepare: every lesson gets its outcomes, inquiry questions, experiences, resources and assessment from the design. In CBE and DTE schemes every lesson gets four to six learning experiences that build understanding, practise a skill and grow a value, drawn from a library so they do not repeat from lesson to lesson. Check it, then Save as draft." },
       { to: { button: ["Submit for approval", "Save as draft"] }, act: "look", final: true, title: "Send it for approval",
         body: "Open the saved scheme, edit any cell, press Save and then Submit for approval. Your head of department comments, returns it or approves it; the PDF then carries the approval stamp." },
     ] },

@@ -20,7 +20,8 @@ export const DEVICE_KEYS = ["doravo_exam_mode", "doravo_offline_computer"];
      doravo.lms.wipe.pending.v1    a sign-out's "delete the offline packs" mark (finished on the next load)
      doravo.lms.offline.v1.*       a learner's work still waiting to be sent: never thrown away; only the same
                                    person can send it (the key holds who it belongs to) */
-export const DEVICE_PREFS = ["theme", "dc-sidebar-collapsed", "doravo:app-release", "doravo_install_banner_hidden_until", "exam_device_id", "att_device_id", "doravo.lms.wipe.pending.v1"];
+/* Update 44: dv:app-mode, the Doravo app set up as the Teacher Docs app (utils/appMode.js), belongs to the device. */
+export const DEVICE_PREFS = ["theme", "dc-sidebar-collapsed", "doravo:app-release", "doravo_install_banner_hidden_until", "exam_device_id", "att_device_id", "doravo.lms.wipe.pending.v1", "dv:app-mode"];
 /* Update 36: the fingerprint / face sign-in offer (components/BiometricPrompt.jsx) remembers per account on this
    device "Don't show again" (doravo_bio_off_<role>_<id>) and "turned on here" (doravo_bio_done_…). Sign-out used to
    wipe them, so the offer came back at the next sign-in. They hold no personal data, only "1". */

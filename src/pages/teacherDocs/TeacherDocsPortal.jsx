@@ -3,13 +3,18 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   FileText, LogIn, LogOut, UserRound, Plus, NotebookPen, ClipboardList, Receipt, Lock, Unlock, Download, Save, Trash2, ArrowLeft,
   ListChecks, Smartphone, CheckCircle2, AlertTriangle, BookOpen, Sparkles, FileType2, FileSpreadsheet, GraduationCap, Wallet, Clock3,
+  Store, Monitor, Layers, ShieldCheck, Repeat2, Target,
 } from "lucide-react";
+import { APP_DOWNLOADS } from "../../config/appReleases";
+import { inDoravoApp, schemesMode } from "../../utils/appMode";
 import { Screen, Button, Tabs, Panel, EmptyState, StatusCard, Badge, PasswordField, ConfirmProvider, PageOverlay, Skeleton, useConfirm } from "../../components/dashboard/DashboardKit";
 import { tokenApi, hasToken, saveToken, dropToken, errText, fmtDay, money } from "../../components/live/liveUtil";
 import { saveBlob } from "../../utils/serverPdf";
 import { SchemeTable, LessonPlanForm, PROF_DOCS_CSS } from "../../components/profDocs/ProfDocsWorkspace";
 import { parseOutline, capacityNote } from "../../components/profDocs/profDocsUtil";
 import { designGroups } from "../../utils/designGroups";
+import ProtectedPreview from "./ProtectedPreview";
+import { UsagePolicy, PrivacyPolicy, POLICY_CSS } from "./TeacherDocsPolicies";
 
 /* =========================================================================
    DORAVO TEACHER DOCS (update 40)  /schemes, /schemes/my, /schemes/doc/:id
@@ -41,7 +46,7 @@ export default function TeacherDocsPortal() {
   const [meRaw, setMe] = useState(null);
   const me = signedIn ? meRaw : null;
   const [gate, setGate] = useState(false);
-  const page = id ? "doc" : location.pathname.startsWith("/schemes/my") ? "my" : "home";
+  const page = id ? "doc" : location.pathname.startsWith("/schemes/my") ? "my" : location.pathname.startsWith("/schemes/terms") ? "terms" : location.pathname.startsWith("/schemes/privacy") ? "privacy" : "home";
 
   const fetchMeta = useCallback(() => api.get("/doc-shop/public/meta").then((r) => { setMeta(r.data); setMetaError(""); }).catch((e) => setMetaError(errText(e))), [api]);
   useEffect(() => { fetchMeta(); }, [fetchMeta]);
@@ -57,10 +62,13 @@ export default function TeacherDocsPortal() {
     <ConfirmProvider>
       <style>{PROF_DOCS_CSS}</style>
       <style>{CSS}</style>
+      <style>{POLICY_CSS}</style>
       <header className="td-top">
         <button type="button" className="td-brand" onClick={() => navigate("/schemes")}><span className="td-logo"><FileText size={18} /></span><span><b>Doravo</b> Teacher Docs</span></button>
         <nav className="td-nav">
-          {signedIn && <button type="button" className={page !== "home" ? "on" : ""} onClick={() => navigate("/schemes/my")}><ClipboardList size={15} /> <span>My documents</span></button>}
+          {signedIn && <button type="button" className={page === "my" || page === "doc" ? "on" : ""} onClick={() => navigate("/schemes/my")}><ClipboardList size={15} /> <span>My documents</span></button>}
+          {/* update 44: the marketplace for teachers on their own (sell papers, live classes) */}
+          <button type="button" onClick={() => navigate("/contribute")} title="Sell your papers and live classes"><Store size={15} /> <span>Marketplace</span></button>
           {signedIn ? <button type="button" onClick={signOut}><LogOut size={15} /> <span>Sign out</span></button> : <button type="button" className="cta" onClick={() => setGate(true)}><LogIn size={15} /> <span>Sign in</span></button>}
         </nav>
       </header>
@@ -73,9 +81,12 @@ export default function TeacherDocsPortal() {
           {metaError && !meta && <StatusCard error title="Could not reach Doravo" message={metaError}><Button onClick={loadMeta}>Try again</Button></StatusCard>}
           {!meta && !metaError && <Skeleton h={220} />}
           {meta && page === "home" && <Home meta={meta} signedIn={signedIn} onStart={() => (signedIn ? navigate("/schemes/my") : setGate(true))} />}
-          {meta && page !== "home" && !signedIn && <EmptyState Icon={LogIn} title="Sign in to see your documents"><Button variant="primary" onClick={() => setGate(true)}>Sign in</Button></EmptyState>}
+          {meta && page === "terms" && <UsagePolicy meta={meta} />}
+          {meta && page === "privacy" && <PrivacyPolicy meta={meta} />}
+          {meta && (page === "my" || page === "doc") && !signedIn && <EmptyState Icon={LogIn} title="Sign in to see your documents"><Button variant="primary" onClick={() => setGate(true)}>Sign in</Button></EmptyState>}
           {meta && page === "my" && signedIn && <Mine api={api} meta={meta} me={me} reloadMe={loadMe} onOpen={(docId) => navigate(`/schemes/doc/${docId}`)} />}
           {meta && page === "doc" && signedIn && <DocView key={id} api={api} meta={meta} me={me} id={id} onBack={() => navigate("/schemes/my")} onOpen={(docId) => navigate(`/schemes/doc/${docId}`)} />}
+          {meta && <p className="td-muted td-small td-legal"><a href="/schemes/terms">Usage Policy</a> · <a href="/schemes/privacy">Data Collection and Protection Policy</a>{meta.supportPhone ? ` · Help: ${meta.supportPhone}` : ""}</p>}
         </Screen>
       )}
     </ConfirmProvider>
@@ -98,6 +109,49 @@ const planPriceText = (meta, credits) => (credits > 0 ? `${credits} prepaid left
   : meta.rules?.lessonPlanMinBuy > 1 && meta.prices.lesson_plan > 0 ? `${money(meta.prices.lesson_plan)} each, in sets of ${meta.rules.lessonPlanMinBuy}` : money(meta.prices.lesson_plan));
 
 /* ---------------- landing ---------------- */
+/* update 44: what every generated document carries (the selling points), shown on the landing page */
+const QUALITY = [
+  [Target, "Straight from the KICD design", "Strands, sub strands, specific learning outcomes and key inquiry questions as the current KICD curriculum designs give them (CBE Grades 1–12 and DTE), checked and cleaned."],
+  [Layers, "Rich learning experiences", "At least four activities in every lesson: understanding, practice and values, in that order, written the KICD way and fitted to your learning area."],
+  [Repeat2, "No copy-paste lessons", "A library of activities for every learning area means no two lessons in a scheme read the same, even in long sub strands."],
+  [BookOpen, "Resources and assessment per lesson", "Learning resources chosen for the learning area and assessment that moves from oral questions to observation, practical tasks and written work."],
+  [NotebookPen, "Complete lesson plans", "Outcomes, inquiry question, experiences, resources, organisation of learning, core competencies, values, PCIs, links to other areas, the lesson steps timed to your lesson length and an extended activity."],
+  [ShieldCheck, "Pay only for what you download", "Preview free. The M-Pesa prompt comes only when you press Download, and if a payment goes through but the document does not open, it unlocks on its own or you claim it with the M-Pesa code."],
+];
+
+function GetTheApp() {
+  const navigate = useNavigate();
+  const app = inDoravoApp();
+  if (app && schemesMode()) return null;
+  if (app) {
+    return (
+      <Panel title="Use this app for Teacher Docs only" Icon={Smartphone} style={{ marginTop: 14 }} desc="Open straight to your schemes and the marketplace every time, with nothing about a school.">
+        <Button variant="primary" Icon={CheckCircle2} onClick={() => navigate("/schemes?app=schemes")}>Make this my Teacher Docs app</Button>
+        <p className="td-muted td-small" style={{ marginTop: 8 }}>You can change back any time under Account.</p>
+      </Panel>
+    );
+  }
+  const list = APP_DOWNLOADS.filter((d) => d.id === "android" || d.id === "windows");
+  return (
+    <Panel title="Get the Teacher Docs app" Icon={Smartphone} style={{ marginTop: 14 }} desc="The Doravo app on your phone or computer, set up for schemes of work and the marketplace only. No school menus.">
+      <div className="td-apps">
+        {list.map((d) => (
+          <div key={d.id} className="td-app">
+            {d.id === "android" ? <Smartphone size={22} /> : <Monitor size={22} />}
+            <div><b>{d.platform}</b><span className="td-muted td-small">{d.needs} · {d.size}</span></div>
+            <a className="dc-btn dc-btn-primary" href={d.href} rel="noopener" download>{d.id === "android" ? "Download for Android" : "Download for Windows"}</a>
+          </div>
+        ))}
+      </div>
+      <ol className="td-steps" style={{ marginTop: 12 }}>
+        <li>Download and install the app (Android: open the file and tap Install; Windows: open the installer and click Install).</li>
+        <li>Open the app. On the first screen tap <b>Not at a Doravo school? Use this app for Teacher Docs</b>.</li>
+        <li>That's it: from then on the app opens straight to Teacher Docs and the marketplace. Already installed on Android? <a href="https://www.doravocore.co.ke/schemes?app=schemes">Open Teacher Docs in the app</a>.</li>
+      </ol>
+    </Panel>
+  );
+}
+
 function Home({ meta, signedIn, onStart }) {
   const p = meta.prices || {};
   const rules = ruleLines(meta);
@@ -106,13 +160,15 @@ function Home({ meta, signedIn, onStart }) {
     <>
       <section className="td-hero">
         <h1>Schemes of work, records of work and lesson plans in minutes.</h1>
-        <p>Pick your learning area and class. Doravo fills the scheme from the KICD curriculum design: strands, sub strands, outcomes, inquiry questions, experiences, resources and assessment, week by week. Preview it free, pay with M-Pesa, edit and download.</p>
+        <p>Pick your learning area and class. Doravo fills the scheme from the KICD curriculum design: strands, sub strands, outcomes, inquiry questions, varied learning experiences, resources and assessment, week by week. Preview it free, pay with M-Pesa only when you download, then edit and print.</p>
         <div className="td-points">
           <span><GraduationCap size={15} /> CBE Grades 1–12 and DTE from the KICD designs</span>
           <span><FileType2 size={15} /> PDF, Word and Excel</span>
           <span><Wallet size={15} /> Pay per document with M-Pesa</span>
         </div>
-        <div style={{ marginTop: 16 }}><Button variant="primary" Icon={signedIn ? ClipboardList : Sparkles} onClick={onStart}>{signedIn ? "Open my documents" : "Create a free account"}</Button></div>
+        <div style={{ marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Button variant="primary" Icon={signedIn ? ClipboardList : Sparkles} onClick={onStart}>{signedIn ? "Open my documents" : "Create a free account"}</Button>
+        </div>
       </section>
       {!meta.enabled && <Note tone="bad">Payments are paused for a moment. You can still prepare and preview documents.</Note>}
       <div className="td-prices">
@@ -121,18 +177,26 @@ function Home({ meta, signedIn, onStart }) {
         ))}
       </div>
       {rules.length > 0 && <Note><b>Good to know:</b><ul className="td-rules">{rules.map((x) => <li key={x}>{x}</li>)}</ul></Note>}
-      <Panel title="How it works" Icon={ListChecks}>
+      <h2 className="td-h2">What you get in every document</h2>
+      <div className="td-quality">
+        {QUALITY.map(([icon, t, d]) => <div key={t}>{React.createElement(icon, { size: 20 })}<b>{t}</b><span className="td-muted td-small">{d}</span></div>)}
+      </div>
+      <Panel title="How it works" Icon={ListChecks} style={{ marginTop: 14 }}>
         <ol className="td-steps">
           <li><b>Create your account</b> with your phone number and your school's name (printed on every document).</li>
           <li><b>Generate.</b> Choose the curriculum design and the sub strands for the term; Doravo spreads them over the weeks and leaves out half-term.</li>
           <li><b>Preview free.</b> See the first {meta.previewRows} lessons in full and the outline of the rest.</li>
-          <li><b>Pay with M-Pesa</b> to unlock the whole document: edit any cell, then download the PDF, Word or Excel file as many times as you need.</li>
+          <li><b>Pay only when you download.</b> Press Download and approve the M-Pesa prompt on your phone; the whole document unlocks: edit any cell and download the PDF, Word or Excel file as many times as you need.</li>
         </ol>
       </Panel>
+      <GetTheApp />
       <Panel title="Levels and formats" Icon={GraduationCap} style={{ marginTop: 14 }}>
         <div className="td-levels">
           {meta.types.map((t) => <div key={t.key}><b>{t.label}</b><span className="td-muted td-small">{t.formatLabel} · {t.library ? "filled from the KICD design" : "from your own topics, or blank"}</span></div>)}
         </div>
+      </Panel>
+      <Panel title="Sell your own papers" Icon={Store} style={{ marginTop: 14 }} desc="Write exams, assignments and question sets with marking schemes, or run live classes, and earn from schools across Kenya.">
+        <Button Icon={Store} onClick={() => { window.location.assign("/contribute"); }}>Open the marketplace</Button>
       </Panel>
       <p className="td-muted td-small" style={{ marginTop: 16 }}>At a Doravo school? Your school portal already has Professional Documents for free; this shop is for teachers on their own.{meta.supportPhone ? ` Help: ${meta.supportPhone}.` : ""}</p>
     </>
@@ -167,7 +231,7 @@ function Gate({ api, meta, onToken }) {
             <Field label="I teach in"><select className="dc-select" value={f.schoolType} onChange={(e) => set("schoolType", e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
             <Field label="Email (optional)"><input className="dc-input" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></Field>
             <Field label="TSC number (optional)"><input className="dc-input" value={f.tscNo} onChange={(e) => set("tscNo", e.target.value)} maxLength={20} /></Field>
-            <label className="td-check is-full"><input type="checkbox" checked={f.terms} onChange={(e) => set("terms", e.target.checked)} /> <span>I accept Doravo's terms. Documents are generated from the KICD curriculum designs and I check them before use; payments are made to Doravo by M-Pesa.</span></label>
+            <label className="td-check is-full"><input type="checkbox" checked={f.terms} onChange={(e) => set("terms", e.target.checked)} /> <span>I accept the <a href="/schemes/terms" target="_blank" rel="noopener noreferrer">Usage Policy</a> and the <a href="/schemes/privacy" target="_blank" rel="noopener noreferrer">Data Collection and Protection Policy</a>. Documents are generated from the KICD curriculum designs and I check them before use; I pay Doravo by M-Pesa only when I download.</span></label>
           </>
         )}
         <div className="is-full"><Button type="submit" variant="primary" loading={busy} Icon={LogIn}>{mode === "signup" ? "Create account" : "Sign in"}</Button></div>
@@ -495,6 +559,8 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
+  const [payFor, setPayFor] = useState(null); // the format the teacher wants to download (opens the payment)
+  const [claim, setClaim] = useState(null);
   const load = useCallback(() => api.get(`/doc-shop/app/docs/${id}`).then((r) => {
     setData(r.data); setBody(r.data.doc.rows); setHeader(r.data.doc.header || {}); setTitle(r.data.doc.title); setDirty(false);
   }).catch((e) => setError(errText(e))), [api, id]);
@@ -530,6 +596,20 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
     setBusy("");
   };
   const lessonWord = fm.format.words.lesson.toLowerCase();
+  // update 43: payment starts only when the teacher asks to download a locked document
+  const wantDownload = (fmt) => { setError(""); setMsg(""); if (paid) download(fmt); else setPayFor(fmt); };
+  const afterPay = async (o, fmt) => {
+    setPayFor(null);
+    setMsg(o?.prepaid ? "Unlocked with a lesson plan you already paid for. Your download is starting." : data.bundle ? `Payment received. ${data.bundle.docs.length} lesson plan${data.bundle.docs.length === 1 ? " is" : "s are"} unlocked${data.bundle.credits ? ` and the next ${data.bundle.credits} you make unlock by themselves` : ""}. Your download is starting.` : "Payment received. Your document is unlocked and the download is starting. You can download it again at any time.");
+    await load();
+    download(fmt);
+  };
+  const sendClaim = async () => {
+    setBusy("claim"); setError("");
+    try { const r = await api.post(`/doc-shop/app/docs/${d.id}/claim`, { receipt: claim }); setClaim(null); setMsg(r.data.message); load(); } catch (e) { setError(errText(e)); }
+    setBusy("");
+  };
+  const FMT_LABEL = { pdf: "PDF", docx: "Word", excel: "Excel" };
   return (
     <>
       <div className="pd-actions" style={{ marginBottom: 10 }}>
@@ -540,15 +620,35 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
       {error && <Note tone="bad">{error}</Note>}
       {msg && <Note tone="good">{msg}</Note>}
       {!paid && data.blocked && <Note tone="bad">🔒 {data.blocked}</Note>}
-      {!paid && !data.blocked && <PayBox key={me?.phone || "no-phone"} api={api} meta={meta} me={me} doc={d} lockedCount={data.lockedCount} bundle={data.bundle} onPaid={(o) => { setMsg(o?.prepaid ? "Unlocked with a lesson plan you already paid for." : data.bundle ? `Payment received. ${data.bundle.docs.length} lesson plan${data.bundle.docs.length === 1 ? " is" : "s are"} unlocked${data.bundle.credits ? ` and the next ${data.bundle.credits} you make unlock by themselves` : ""}.` : "Payment received. Your document is unlocked: edit it and download it below."); load(); }} />}
+      {!paid && !data.blocked && (
+        <div className="td-preview-bar">
+          <Lock size={16} />
+          <span><b>Free preview.</b> Pay {money(data.bundle ? data.bundle.amount : d.price)} only when you download{data.bundle ? ` (a set of ${data.bundle.size})` : ""}: press <b>PDF</b>, <b>Word</b> or <b>Excel</b>. The preview cannot be printed, copied or screenshotted.</span>
+          {claim === null
+            ? <button type="button" className="td-link" onClick={() => setClaim("")}>I paid, it is still locked</button>
+            : (
+              <span className="td-claim">
+                <input className="dc-input" value={claim} onChange={(e) => setClaim(e.target.value.toUpperCase())} placeholder="M-Pesa code, e.g. TKA1B2C3D4" maxLength={14} aria-label="M-Pesa code from the SMS" />
+                <Button size="sm" variant="primary" loading={busy === "claim"} disabled={claim.trim().length < 8} onClick={sendClaim}>Send to Doravo</Button>
+                <Button size="sm" variant="ghost" onClick={() => setClaim(null)}>Cancel</Button>
+              </span>
+            )}
+        </div>
+      )}
+      {payFor && !paid && (
+        <PageOverlay title={`Download as ${FMT_LABEL[payFor]}`} Icon={Download} onClose={() => setPayFor(null)} desc="Approve the M-Pesa prompt on your phone. The download starts as soon as M-Pesa confirms.">
+          <PayBox key={me?.phone || "no-phone"} api={api} meta={meta} me={me} doc={d} lockedCount={data.lockedCount} bundle={data.bundle} onPaid={(o) => afterPay(o, payFor)} />
+        </PageOverlay>
+      )}
       <Panel title={d.title} Icon={KIND_ICON[d.kind] || FileText} desc={`${fm.format.label} · ${d.className} · Term ${d.term}, ${d.year}`}
-        actions={paid ? (
+        actions={(
           <div className="pd-actions">
-            <Button size="sm" Icon={Download} loading={busy === "pdf"} onClick={() => download("pdf")}>PDF</Button>
-            <Button size="sm" Icon={FileType2} loading={busy === "docx"} onClick={() => download("docx")}>Word</Button>
-            <Button size="sm" Icon={FileSpreadsheet} loading={busy === "excel"} onClick={() => download("excel")}>Excel</Button>
+            {!paid && <span className="td-muted td-small" style={{ alignSelf: "center" }}>Download ({money(data.bundle ? data.bundle.amount : d.price)}):</span>}
+            <Button size="sm" Icon={paid ? Download : Lock} loading={busy === "pdf"} disabled={!paid && !!data.blocked} onClick={() => wantDownload("pdf")}>PDF</Button>
+            <Button size="sm" Icon={paid ? FileType2 : Lock} loading={busy === "docx"} disabled={!paid && !!data.blocked} onClick={() => wantDownload("docx")}>Word</Button>
+            <Button size="sm" Icon={paid ? FileSpreadsheet : Lock} loading={busy === "excel"} disabled={!paid && !!data.blocked} onClick={() => wantDownload("excel")}>Excel</Button>
           </div>
-        ) : null}>
+        )}>
         <div className="dc-form-2" style={{ marginBottom: 10 }}>
           <Field label="Title"><input className="dc-input" value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); }} maxLength={200} /></Field>
           <Field label="School name on the document"><input className="dc-input" value={header.school || ""} onChange={(e) => { setHeader((h) => ({ ...h, school: e.target.value })); setDirty(true); }} maxLength={160} /></Field>
@@ -563,10 +663,12 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
         {d.kind === "scheme" && meta.rules?.recordNeedsPaidScheme && !paid && <Note>🔒 Unlock this {fm.kinds.scheme.toLowerCase()} first: a {fm.kinds.record.toLowerCase()} is made from a {fm.kinds.scheme.toLowerCase()} you have paid for.</Note>}
         {d.kind === "scheme" && meta.rules?.recordMinLessons > 0 && <p className="td-muted td-small">A {fm.kinds.record.toLowerCase()} needs at least {meta.rules.recordMinLessons} {lessonWord}s (breaks and revision / catch-up rows do not count).</p>}
         {!paid && data.lockedCount > 0 && <p className="td-muted td-small">🔒 {data.lockedCount} {lessonWord}s open in full after payment. Editing the {lessonWord}s is available once unlocked.</p>}
-        {d.kind === "lesson_plan"
-          ? <LessonPlanForm meta={fm} plan={body} editable={paid} onChange={(v) => { setBody(v); setDirty(true); }} />
-          : <SchemeTable meta={fm} kind={d.kind} rows={Array.isArray(body) ? body : []} editable={paid} onChange={(v) => { setBody(v); setDirty(true); }}
-              onLessonPlan={d.kind === "scheme" ? (i) => make("lesson-plan", { rowIndex: i }, "plan") : undefined} />}
+        <ProtectedPreview active={!paid} watermark={`PREVIEW · ${me?.name || "Doravo Teacher Docs"} · ${localPhone(me?.phone)} · doravocore.co.ke`}>
+          {d.kind === "lesson_plan"
+            ? <LessonPlanForm meta={fm} plan={body} editable={paid} onChange={(v) => { setBody(v); setDirty(true); }} />
+            : <SchemeTable meta={fm} kind={d.kind} rows={Array.isArray(body) ? body : []} editable={paid} onChange={(v) => { setBody(v); setDirty(true); }}
+                onLessonPlan={d.kind === "scheme" ? (i) => make("lesson-plan", { rowIndex: i }, "plan") : undefined} />}
+        </ProtectedPreview>
         <div className="pd-actions" style={{ marginTop: 12 }}>
           <Button variant="primary" Icon={Save} loading={busy === "save"} disabled={!dirty} onClick={save}>Save changes</Button>
           {!paid && <span className="td-muted td-small">You can change the title and names now; the {lessonWord}s unlock after payment.</span>}
@@ -616,9 +718,9 @@ function PayBox({ api, meta, me, doc, lockedCount, bundle, onPaid }) {
       <div className="td-pay-head">
         <Lock size={18} />
         {bundle ? (
-          <div><b>Unlock {bundle.size} {planWord}s for {money(bundle.amount)}</b><span className="td-muted td-small">{planWord.charAt(0).toUpperCase() + planWord.slice(1)}s are paid for {bundle.size} at a time ({money(bundle.unitPrice)} each). Full content, editing, and PDF / Word / Excel downloads.</span></div>
+          <div><b>Pay {money(bundle.amount)} for {bundle.size} {planWord}s and download</b><span className="td-muted td-small">{planWord.charAt(0).toUpperCase() + planWord.slice(1)}s are paid for {bundle.size} at a time ({money(bundle.unitPrice)} each). Full content, editing, and PDF / Word / Excel downloads.</span></div>
         ) : (
-          <div><b>Unlock this {kindName(meta, doc).toLowerCase()} for {money(doc.price)}</b><span className="td-muted td-small">Full content{lockedCount ? ` (${lockedCount} more ${meta.formats[doc.format]?.format.words.lesson.toLowerCase() || "lesson"}s)` : ""}, editing, and PDF / Word / Excel downloads, as many times as you need.</span></div>
+          <div><b>Pay {money(doc.price)} to download this {kindName(meta, doc).toLowerCase()}</b><span className="td-muted td-small">You get the full document{lockedCount ? ` (${lockedCount} more ${meta.formats[doc.format]?.format.words.lesson.toLowerCase() || "lesson"}s)` : ""}, editing, and PDF / Word / Excel downloads, as many times as you need. Nothing is charged until you enter your M-Pesa PIN.</span></div>
         )}
       </div>
       {bundle && (
@@ -678,9 +780,35 @@ function Account({ api, meta, me, onSaved }) {
     try { await api.post("/doc-shop/app/me/password", pw); setPw({ current: "", next: "" }); setNote(["good", "Password changed."]); } catch (er) { setNote(["bad", errText(er)]); }
     setBusy("");
   };
+  // update 43: Data Protection Act rights: a copy of your data, and deleting the account
+  const [delPw, setDelPw] = useState("");
+  const [delOpen, setDelOpen] = useState(false);
+  const exportData = async () => {
+    setBusy("x"); setNote(null);
+    try {
+      const r = await api.get("/doc-shop/app/me/data");
+      saveBlob(new Blob([JSON.stringify(r.data, null, 2)], { type: "application/json" }), `doravo-teacher-docs-my-data-${new Date().toISOString().slice(0, 10)}.json`);
+    } catch (er) { setNote(["bad", errText(er)]); }
+    setBusy("");
+  };
+  const deleteAccount = async (e) => {
+    e.preventDefault(); setBusy("d"); setNote(null);
+    try {
+      await api.post("/doc-shop/app/me/delete", { password: delPw });
+      dropToken(DOCS_KEY);
+      window.location.assign("/schemes");
+    } catch (er) { setNote(["bad", errText(er)]); setBusy(""); }
+  };
   return (
     <>
       {note && <Note tone={note[0]}>{note[1]}</Note>}
+      {inDoravoApp() && (
+        <Panel title="This app" Icon={Smartphone} style={{ marginBottom: 14 }} desc={schemesMode() ? "This app shows Teacher Docs and the marketplace only." : "This app shows everything Doravo has, including the school sign-in."}>
+          {schemesMode()
+            ? <Button onClick={() => window.location.assign("/login?app=core")}>Use the full Doravo app (school sign-in)</Button>
+            : <Button variant="primary" onClick={() => window.location.assign("/schemes?app=schemes")}>Make this my Teacher Docs app</Button>}
+        </Panel>
+      )}
       <Panel title="My details" Icon={UserRound} desc={`Phone ${localPhone(me.phone)} (your sign-in; call Doravo to change it)`}>
         <form onSubmit={save} className="dc-form-2">
           <Field label="Full name"><input className="dc-input" value={f.name} onChange={(e) => set("name", e.target.value)} maxLength={120} /></Field>
@@ -697,6 +825,25 @@ function Account({ api, meta, me, onSaved }) {
           <PasswordField id="td-pw-new" label="New password" value={pw.next} onChange={(e) => setPw((p) => ({ ...p, next: e.target.value }))} autoComplete="new-password" hint="At least 8 characters with letters and numbers" />
           <div className="is-full"><Button type="submit" Icon={Lock} loading={busy === "w"} disabled={!pw.current || !pw.next}>Change password</Button></div>
         </form>
+      </Panel>
+      <Panel title="Your data" Icon={FileText} style={{ marginTop: 14 }} desc="Your rights under the Kenya Data Protection Act, 2019. See the Data Collection and Protection Policy.">
+        <div className="pd-actions" style={{ marginBottom: 10 }}>
+          <Button Icon={Download} loading={busy === "x"} onClick={exportData}>Download my data</Button>
+          <a className="td-link" href="/schemes/privacy">Data Collection and Protection Policy</a>
+          <a className="td-link" href="/schemes/terms">Usage Policy</a>
+        </div>
+        {!delOpen ? (
+          <Button variant="ghost" Icon={Trash2} onClick={() => setDelOpen(true)}>Delete my account</Button>
+        ) : (
+          <form onSubmit={deleteAccount} className="dc-form-2">
+            <div className="is-full"><Note tone="bad">This deletes all your documents and your personal details and cannot be undone. Paid documents will no longer be available to download. Payment records are kept (with your phone number hidden) because Kenyan tax law requires it.</Note></div>
+            <PasswordField id="td-del-pw" label="Type your password to confirm" value={delPw} onChange={(e) => setDelPw(e.target.value)} />
+            <div className="is-full pd-actions">
+              <Button type="submit" variant="danger" Icon={Trash2} loading={busy === "d"} disabled={!delPw}>Delete my account for good</Button>
+              <Button type="button" variant="ghost" onClick={() => { setDelOpen(false); setDelPw(""); }}>Cancel</Button>
+            </div>
+          </form>
+        )}
       </Panel>
     </>
   );
@@ -730,7 +877,21 @@ const CSS = `
 .td-doc-main > span { display: grid; gap: 2px; min-width: 0; } .td-doc-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .td-doc-main svg { color: #1f6f43; flex: 0 0 auto; } .td-doc-side { display: inline-flex; align-items: center; gap: 6px; }
 .td-pay { padding: 14px; border-radius: 14px; border: 2px solid #1f6f43; background: rgba(31,111,67,.05); margin-bottom: 14px; }
+.td-preview-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; margin-bottom: 12px; border-radius: 12px; border: 1px solid rgba(31,111,67,.25); background: rgba(31,111,67,.06); font-size: 13.5px; }
+.td-preview-bar > svg { color: #1f6f43; flex: none; } .td-preview-bar > span:first-of-type { flex: 1 1 320px; }
+.td-link { border: 0; background: none; padding: 0; color: #1f6f43; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.td-claim { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .td-claim .dc-input { width: 220px; }
+.td-legal { margin-top: 18px; text-align: center; } .td-legal a, .td-check a { color: #1f6f43; font-weight: 600; }
 .td-rules { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; }
 .td-pay-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; } .td-pay-head > div { display: grid; gap: 2px; } .td-pay-head svg { color: #1f6f43; margin-top: 2px; }
 .td-pay-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; } .td-pay-row .dc-field { min-width: 220px; }
+.td-h2 { margin: 22px 0 10px; font-size: 19px; }
+.td-quality { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.td-quality > div { display: grid; gap: 6px; align-content: start; padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); }
+.td-quality svg { color: #1f6f43; } .td-quality b { font-size: 15px; }
+.td-apps { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.td-app { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); }
+.td-app > svg { color: #1f6f43; flex: none; } .td-app > div { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.td-app a.dc-btn { text-decoration: none; white-space: nowrap; }
+@media (max-width: 520px) { .td-app { flex-wrap: wrap; } .td-app a.dc-btn { width: 100%; text-align: center; justify-content: center; } }
 `;

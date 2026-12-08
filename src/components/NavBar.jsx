@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, Home, LifeBuoy } from "lucide-react";
 import { getDefaultRoute } from "../permissions";
 import { isHiddenRoute } from "../utils/navbarRoutes";
+import { schemesMode } from "../utils/appMode";
 import { portalForRole, GUIDES_ROUTE } from "../guides/guideState";
 import useGuidesEnabled from "../guides/useGuidesEnabled";
 const readUser = () => { try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; } };
@@ -34,7 +35,8 @@ export default function NavBar() {
   const navigate = useNavigate();
 
   const user = hasToken() ? readUser() : null;
-  const visible = !!user && !user.examOnly && !isHiddenRoute(pathname);
+  // update 44: the Teacher Docs app (set up from /schemes) has its own top bar and no school pages
+  const visible = !!user && !user.examOnly && !isHiddenRoute(pathname) && !schemesMode();
 
   useEffect(() => {
     const root = document.documentElement;

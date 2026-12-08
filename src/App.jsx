@@ -174,6 +174,7 @@ import BiometricPrompt from "./components/BiometricPrompt";
 import ReauthPanel from "./components/ReauthPanel";
 import OfflineStatus from "./components/OfflineStatus";
 import ExamModeGate from "./components/ExamModeGate";
+import SchemesModeGate from "./components/SchemesModeGate";
 import OfflineSchoolBar from "./components/OfflineSchoolBar";
 import InstallBanner from "./components/InstallBanner";
 import AppUpdateBanner from "./components/AppUpdateBanner";
@@ -477,6 +478,8 @@ export default function App() {
     <Suspense fallback={<PageFallback />}>
     {/* update 10: exam mode sends students and signed-out visitors to the Take exam page (staff pass) */}
     <ExamModeGate>
+    {/* update 44: the Doravo app set up from /schemes shows Teacher Docs and the marketplace only */}
+    <SchemesModeGate>
     <Routes key={freshKey}>
 
       {/* ROOT — the marketing landing page for anyone not logged in yet.
@@ -539,6 +542,8 @@ export default function App() {
       {/* update 40: Doravo Teacher Docs, public (own login, not the school one) */}
       <Route path="/schemes" element={<TeacherDocsPortal />} />
       <Route path="/schemes/my" element={<TeacherDocsPortal />} />
+      <Route path="/schemes/terms" element={<TeacherDocsPortal />} />
+      <Route path="/schemes/privacy" element={<TeacherDocsPortal />} />
       <Route path="/schemes/doc/:id" element={<TeacherDocsPortal />} />
 
       {/* UNAUTHORIZED */}
@@ -1656,6 +1661,7 @@ export default function App() {
         }
       />
     </Routes>
+    </SchemesModeGate>
     </ExamModeGate>
     </Suspense>
     </>

@@ -9,6 +9,7 @@ import { prefetchAfterLogin } from "../utils/routePrefetch";
 import { passkeysAvailable, signInWithPasskey } from "../utils/passkey";
 import { PasswordField, Button, ThemeToggle, useDashboardStyles } from "../components/dashboard/DashboardKit";
 import LoginShowcase from "../components/auth/LoginShowcase";
+import { inDoravoApp } from "../utils/appMode";
 
 /*
   Hero photo: a PUBLIC path (not a static import) so a missing file
@@ -456,6 +457,12 @@ export default function Login() {
       )}
 
       <p className="dc-auth-foot">Forgot your password? Ask your school administrator to reset it.</p>
+      {/* update 44: in the Doravo app, a teacher on their own turns it into the Teacher Docs app (schemes + marketplace) */}
+      {inDoravoApp() && (
+        <a className="dc-auth-foot" href="/schemes?app=schemes" style={{ display: "block", marginTop: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", textDecoration: "none", color: "var(--text)" }}>
+          <b style={{ color: "#1f6f43" }}>Not at a Doravo school?</b> Use this app for Teacher Docs: schemes of work, records, lesson plans and the marketplace →
+        </a>
+      )}
           </div>
         </div>
       </main>
