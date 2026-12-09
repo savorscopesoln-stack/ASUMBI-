@@ -3,6 +3,7 @@ import {
   Landmark, Building2, Search, BarChart3, Coins, Lock, ShoppingCart, Radio, CheckCircle2, AlertTriangle, RefreshCw,
   LayoutGrid, FileText, BadgeCheck, Receipt, Undo2, History, ScrollText, Hourglass, GraduationCap, KeyRound, School,
   Wallet, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban, FileType2, Settings2,
+  PartyPopper,
 } from "lucide-react";
 import API from "../../api";
 import AiFinanceWalletPanel from "../../components/aiMarking/AiFinanceWalletPanel";
@@ -11,6 +12,7 @@ import TrialPanel from "../../components/finance/TrialPanel";
 import MarketDesk from "../../components/market/MarketDesk";
 import LiveDesk from "../../components/live/LiveDesk";
 import TeacherDocsDesk from "../../components/teacherDocs/TeacherDocsDesk";
+import FestiveDesk from "../../components/festive/FestiveDesk";
 import PageAccessPanel from "../../components/finance/PageAccessPanel";
 import ModulesPanel from "../../components/finance/ModulesPanel";
 import InstitutionTypePanel from "../../components/finance/InstitutionTypePanel";
@@ -19,6 +21,7 @@ import {
   Screen, PageHeader, Panel, Button, Badge, EmptyState, Skeleton, Tabs, MetricStrip, Toast,
   ConfirmProvider, useConfirm, useDashboardStyles, PageOverlay,
 } from "../../components/dashboard/DashboardKit";
+import PortalGuides from "../../guides/PortalGuides";
 
 /* =========================================================================
    DORAVO FINANCE DASHBOARD
@@ -569,6 +572,8 @@ function FinanceDashboardPage() {
           ? "Live Classes: public classes, M-Pesa orders, refunds, monthly teacher payouts and the commission."
           : platformView === "tdocs"
           ? "Teacher Docs: schemes of work, records and lesson plans bought by independent teachers at /schemes. Orders, refunds, prices."
+          : platformView === "festive"
+          ? "Festive themes: holiday greetings and decorations across the whole app, set automatically from the Kenyan calendar, and holiday posters to share."
           : platformView
           ? "AI marking cost, charges and margin across every institution."
           : selected
@@ -576,6 +581,8 @@ function FinanceDashboardPage() {
             : "Credits, invoices, payments and receipts for every institution."}
         actions={(
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {/* update 50: Finance guides (credits, invoices, modules, AI marking, Teacher Docs, marketplace) */}
+            <PortalGuides portal="finance" />
             <Button Icon={Settings2} onClick={openSettings} title="Logo, company, payment and signature details printed on invoices and receipts">
               Invoice &amp; receipt details
             </Button>
@@ -657,6 +664,18 @@ function FinanceDashboardPage() {
               <span className="fin-inst-sub">Schemes and lesson plans sold, prices</span>
             </span>
           </button>
+          {/* Update 51: festive themes (greeting line + decorations across the app) and holiday posters. */}
+          <button
+            type="button"
+            className={`fin-inst${platformView === "festive" ? " is-active" : ""}`}
+            onClick={() => { setPlatformView("festive"); setMessage(null); }}
+          >
+            <span className="fin-inst-icon"><PartyPopper size={15} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span className="fin-inst-name">Festive themes</span>
+              <span className="fin-inst-sub">Holiday greetings, decorations, posters</span>
+            </span>
+          </button>
 
           <label className="dc-field" style={{ margin: "12px 0 8px" }}>
             <span className="dc-input-wrap" style={{ position: "relative" }}>
@@ -722,6 +741,7 @@ function FinanceDashboardPage() {
           {platformView === "market" && <MarketDesk api={API} />}
           {platformView === "live" && <LiveDesk api={API} />}
           {platformView === "tdocs" && <TeacherDocsDesk api={API} />}
+          {platformView === "festive" && <FestiveDesk api={API} />}
 
           {platformView === true && (
             <Panel title="AI marking — all institutions" Icon={BarChart3}>

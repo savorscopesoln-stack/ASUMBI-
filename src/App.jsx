@@ -157,6 +157,7 @@ import NotInPlanPage from "./components/NotInPlanPage";
 import LmsErrorBoundary from "./components/LmsErrorBoundary";
 import NavBar from "./components/NavBar";
 import GuideHost from "./components/GuideHost";
+import FestiveLayer from "./festive/FestiveLayer";
 import AutoTableExport from "./components/AutoTableExport";
 
 import { ExamThemeScope } from "./context/ThemeContext";
@@ -459,6 +460,8 @@ export default function App() {
   return (
     <>
     <NavBar />
+    {/* update 51: festive greeting line + light decorations set by Finance (hidden on exam pages and in exam mode) */}
+    <FestiveLayer />
     {/* update 11: the interactive guide player (ring + pointer + step bar docked at the bottom) while a guide runs */}
     <GuideHost />
     {/* update 8: offline line + "Confirm it's you" panel (in the page flow, never a popup) */}

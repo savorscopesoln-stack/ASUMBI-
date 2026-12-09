@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   FileText, LogIn, LogOut, UserRound, Plus, NotebookPen, ClipboardList, Receipt, Lock, Unlock, Download, Save, Trash2, ArrowLeft,
   ListChecks, Smartphone, CheckCircle2, AlertTriangle, BookOpen, Sparkles, FileType2, FileSpreadsheet, GraduationCap, Wallet, Clock3,
-  Store, Monitor, Layers, ShieldCheck, Repeat2, Target,
+  Store, Monitor, Layers, ShieldCheck, Repeat2, Target, Check,
 } from "lucide-react";
 import { APP_DOWNLOADS } from "../../config/appReleases";
 import { inDoravoApp, schemesMode } from "../../utils/appMode";
@@ -15,6 +15,8 @@ import { parseOutline, capacityNote, sloOpenerOn, sloOpenerText } from "../../co
 import { designGroups } from "../../utils/designGroups";
 import ProtectedPreview from "./ProtectedPreview";
 import { UsagePolicy, PrivacyPolicy, POLICY_CSS } from "./TeacherDocsPolicies";
+import PortalGuides from "../../guides/PortalGuides";
+import StickyUnder from "../../components/StickyUnder";
 
 /* =========================================================================
    DORAVO TEACHER DOCS (update 40)  /schemes, /schemes/my, /schemes/doc/:id
@@ -34,21 +36,6 @@ function Field({ label, hint, children, full }) {
   return <label className={`dc-field${full ? " is-full" : ""}`}><span className="dc-field-label">{label}</span>{children}{hint && <span className="td-muted td-small">{hint}</span>}</label>;
 }
 const Note = ({ tone, children }) => <div className="td-note" data-tone={tone}>{tone === "bad" ? <AlertTriangle size={16} /> : tone === "good" ? <CheckCircle2 size={16} /> : <Sparkles size={16} />}<span>{children}</span></div>;
-
-/* update 47: tell sticky panel headers how tall the Teacher Docs top bar is */
-function StickyUnder({ target }) {
-  useLayoutEffect(() => {
-    const el = target.current;
-    if (!el || typeof ResizeObserver === "undefined") return undefined;
-    const root = document.documentElement;
-    const set = () => root.style.setProperty("--sticky-top", `${Math.ceil(el.getBoundingClientRect().height)}px`);
-    set();
-    const ro = new ResizeObserver(set);
-    ro.observe(el);
-    return () => { ro.disconnect(); root.style.removeProperty("--sticky-top"); };
-  }, [target]);
-  return null;
-}
 
 export default function TeacherDocsPortal() {
   const topRef = useRef(null); // update 47: panels with buttons stick just under this bar
@@ -76,31 +63,32 @@ export default function TeacherDocsPortal() {
 
   return (
     <ConfirmProvider>
-      <StickyUnder target={topRef} />
       <style>{PROF_DOCS_CSS}</style>
       <style>{CSS}</style>
       <style>{POLICY_CSS}</style>
       <header className="td-top" ref={topRef}>
         <button type="button" className="td-brand" onClick={() => navigate("/schemes")}><span className="td-logo"><FileText size={18} /></span><span><b>Doravo</b> Teacher Docs</span></button>
         <nav className="td-nav">
-          {signedIn && <button type="button" className={page === "my" || page === "doc" ? "on" : ""} onClick={() => navigate("/schemes/my")}><ClipboardList size={15} /> <span>My documents</span></button>}
+          {/* update 50: guides for Teacher Docs (generating schemes, lesson plans, paying, downloading) */}
+          <PortalGuides portal="docs" plain />
+          {signedIn && <button type="button" data-guide="td-my" className={page === "my" || page === "doc" ? "on" : ""} onClick={() => navigate("/schemes/my")}><ClipboardList size={15} /> <span>My documents</span></button>}
           {/* update 44: the marketplace for teachers on their own (sell papers, live classes) */}
           <button type="button" onClick={() => navigate("/contribute")} title="Sell your papers and live classes"><Store size={15} /> <span>Marketplace</span></button>
-          {signedIn ? <button type="button" onClick={signOut}><LogOut size={15} /> <span>Sign out</span></button> : <button type="button" className="cta" onClick={() => setGate(true)}><LogIn size={15} /> <span>Sign in</span></button>}
+          {signedIn ? <button type="button" onClick={signOut}><LogOut size={15} /> <span>Sign out</span></button> : <button type="button" className="cta" data-guide="td-signin" onClick={() => setGate(true)}><LogIn size={15} /> <span>Log in</span></button>}
         </nav>
       </header>
+      {/* after the bar, so its ref is set when this measures it (update 50) */}
+      <StickyUnder target={topRef} />
       {gate && !signedIn ? (
-        <PageOverlay title="Your Teacher Docs account" Icon={UserRound} onClose={() => setGate(false)} desc="For any teacher in Kenya. Your school name is printed on your documents.">
-          {meta ? <Gate api={api} meta={meta} onToken={onToken} /> : <StatusCard loading title="Loading…" />}
-        </PageOverlay>
+        meta ? <Gate api={api} meta={meta} start={gate === "signup" ? "signup" : "login"} onToken={onToken} onClose={() => setGate(false)} /> : <Screen><StatusCard loading title="Loading…" /></Screen>
       ) : (
         <Screen>
           {metaError && !meta && <StatusCard error title="Could not reach Doravo" message={metaError}><Button onClick={loadMeta}>Try again</Button></StatusCard>}
           {!meta && !metaError && <Skeleton h={220} />}
-          {meta && page === "home" && <Home meta={meta} signedIn={signedIn} onStart={() => (signedIn ? navigate("/schemes/my") : setGate(true))} />}
+          {meta && page === "home" && <Home meta={meta} signedIn={signedIn} onStart={() => (signedIn ? navigate("/schemes/my") : setGate("signup"))} />}
           {meta && page === "terms" && <UsagePolicy meta={meta} />}
           {meta && page === "privacy" && <PrivacyPolicy meta={meta} />}
-          {meta && (page === "my" || page === "doc") && !signedIn && <EmptyState Icon={LogIn} title="Sign in to see your documents"><Button variant="primary" onClick={() => setGate(true)}>Sign in</Button></EmptyState>}
+          {meta && (page === "my" || page === "doc") && !signedIn && <EmptyState Icon={LogIn} title="Log in to see your documents"><Button variant="primary" onClick={() => setGate(true)}>Log in</Button></EmptyState>}
           {meta && page === "my" && signedIn && <Mine api={api} meta={meta} me={me} reloadMe={loadMe} onOpen={(docId) => navigate(`/schemes/doc/${docId}`)} />}
           {meta && page === "doc" && signedIn && <DocView key={id} api={api} meta={meta} me={me} id={id} onBack={() => navigate("/schemes/my")} onOpen={(docId) => navigate(`/schemes/doc/${docId}`)} />}
           {meta && <p className="td-muted td-small td-legal"><a href="/schemes/terms">Usage Policy</a> · <a href="/schemes/privacy">Data Collection and Protection Policy</a>{meta.supportPhone ? ` · Help: ${meta.supportPhone}` : ""}</p>}
@@ -221,12 +209,15 @@ function Home({ meta, signedIn, onStart }) {
 }
 
 /* ---------------- sign up / sign in ---------------- */
-function Gate({ api, meta, onToken }) {
-  const [mode, setMode] = useState("signup");
+/* update 51: a light log-in screen in the style of the app's sign-in (dc-auth), log in first;
+   "Create an account" only for teachers with no account yet. */
+function Gate({ api, meta, start = "login", onToken, onClose }) {
+  const [mode, setMode] = useState(start);
   const [f, setF] = useState({ name: "", phone: "", email: "", password: "", schoolName: "", schoolType: "junior", tscNo: "", terms: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  const swap = (m) => { setMode(m); setError(""); window.scrollTo({ top: 0, behavior: "smooth" }); };
   async function submit(e) {
     e.preventDefault(); setBusy(true); setError("");
     try {
@@ -234,26 +225,48 @@ function Gate({ api, meta, onToken }) {
       onToken(r.data.token, r.data.customer);
     } catch (err) { setError(errText(err)); } finally { setBusy(false); }
   }
+  const signup = mode === "signup";
   return (
-    <div style={{ maxWidth: 640 }}>
-      <Tabs value={mode} onChange={(m) => { setMode(m); setError(""); }} tabs={[{ key: "signup", label: "Create an account" }, { key: "login", label: "I have an account" }]} />
-      {error && <div style={{ marginTop: 12 }}><Note tone="bad">{error}</Note></div>}
-      <form onSubmit={submit} className="dc-form-2" style={{ marginTop: 14 }}>
-        {mode === "signup" && <Field label="Your full name"><input className="dc-input" value={f.name} onChange={(e) => set("name", e.target.value)} maxLength={120} required autoComplete="name" /></Field>}
-        <Field label="Phone number" hint={mode === "signup" ? "You sign in with it. M-Pesa prompts go to it." : undefined}><input className="dc-input" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0712 345 678" required autoComplete="tel" /></Field>
-        <PasswordField id="td-pw" label="Password" value={f.password} onChange={(e) => set("password", e.target.value)} autoComplete={mode === "signup" ? "new-password" : "current-password"} hint={mode === "signup" ? "At least 8 characters with letters and numbers" : undefined} />
-        {mode === "signup" && (
-          <>
-            <Field label="School name" hint="Printed at the top of your documents. You can change it later."><input className="dc-input" value={f.schoolName} onChange={(e) => set("schoolName", e.target.value)} maxLength={160} /></Field>
-            <Field label="I teach in"><select className="dc-select" value={f.schoolType} onChange={(e) => set("schoolType", e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
-            <Field label="Email (optional)"><input className="dc-input" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></Field>
-            <Field label="TSC number (optional)"><input className="dc-input" value={f.tscNo} onChange={(e) => set("tscNo", e.target.value)} maxLength={20} /></Field>
-            <label className="td-check is-full"><input type="checkbox" checked={f.terms} onChange={(e) => set("terms", e.target.checked)} /> <span>I accept the <a href="/schemes/terms" target="_blank" rel="noopener noreferrer">Usage Policy</a> and the <a href="/schemes/privacy" target="_blank" rel="noopener noreferrer">Data Collection and Protection Policy</a>. Documents are generated from the KICD curriculum designs and I check them before use; I pay Doravo by M-Pesa only when I download.</span></label>
-          </>
-        )}
-        <div className="is-full"><Button type="submit" variant="primary" loading={busy} Icon={LogIn}>{mode === "signup" ? "Create account" : "Sign in"}</Button></div>
-      </form>
-      {mode === "login" && <p className="td-muted td-small">Forgot your password? Call Doravo{meta.supportPhone ? ` on ${meta.supportPhone}` : ""} from the phone number of your account.</p>}
+    <div className="td-auth">
+      <aside className="td-auth-side">
+        <div className="td-auth-brand"><span className="td-logo"><FileText size={18} /></span><span><b>Doravo</b> Teacher Docs</span></div>
+        <p className="td-auth-quote">Schemes of work, records of work and lesson plans from the KICD designs, ready in minutes.</p>
+        <ul className="td-auth-points">
+          <li><Check size={15} /> Preview free, pay by M-Pesa only when you download</li>
+          <li><Check size={15} /> Your school name printed on every document</li>
+          <li><Check size={15} /> CBE, DTE and more formats</li>
+        </ul>
+      </aside>
+      <div className="td-auth-main">
+        <div className="td-auth-top"><button type="button" className="td-auth-back" onClick={onClose}><ArrowLeft size={15} /> Back</button></div>
+        <div className={`td-auth-card${signup ? " is-wide" : ""}`}>
+          <div>
+            <h1 className="td-auth-title">{signup ? "Create your account" : "Log in"}</h1>
+            <p className="td-auth-desc">{signup ? "For any teacher in Kenya. It takes a minute." : "Use the phone number and password of your Teacher Docs account."}</p>
+          </div>
+          {error && <Note tone="bad">{error}</Note>}
+          <form onSubmit={submit} className={signup ? "dc-form-2" : "td-auth-form"}>
+            {signup && <Field label="Your full name"><input className="dc-input" value={f.name} onChange={(e) => set("name", e.target.value)} maxLength={120} required autoComplete="name" /></Field>}
+            <Field label="Phone number" hint={signup ? "You log in with it. M-Pesa prompts go to it." : undefined}><input className="dc-input" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0712 345 678" required autoComplete="tel" /></Field>
+            <PasswordField id="td-pw" label="Password" value={f.password} onChange={(e) => set("password", e.target.value)} autoComplete={signup ? "new-password" : "current-password"} hint={signup ? "At least 8 characters with letters and numbers" : undefined} />
+            {signup && (
+              <>
+                <Field label="School name" hint="Printed at the top of your documents. You can change it later."><input className="dc-input" value={f.schoolName} onChange={(e) => set("schoolName", e.target.value)} maxLength={160} /></Field>
+                <Field label="I teach in"><select className="dc-select" value={f.schoolType} onChange={(e) => set("schoolType", e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
+                <Field label="Email (optional)"><input className="dc-input" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></Field>
+                <Field label="TSC number (optional)"><input className="dc-input" value={f.tscNo} onChange={(e) => set("tscNo", e.target.value)} maxLength={20} /></Field>
+                <label className="td-check is-full"><input type="checkbox" checked={f.terms} onChange={(e) => set("terms", e.target.checked)} /> <span>I accept the <a href="/schemes/terms" target="_blank" rel="noopener noreferrer">Usage Policy</a> and the <a href="/schemes/privacy" target="_blank" rel="noopener noreferrer">Data Collection and Protection Policy</a>. Documents are generated from the KICD curriculum designs and I check them before use; I pay Doravo by M-Pesa only when I download.</span></label>
+              </>
+            )}
+            <div className="is-full"><Button type="submit" variant="primary" size="lg" className="td-auth-submit" loading={busy} Icon={signup ? UserRound : LogIn}>{signup ? "Create account" : "Log in"}</Button></div>
+          </form>
+          {!signup && <p className="td-muted td-small" style={{ margin: 0 }}>Forgot your password? Call Doravo{meta.supportPhone ? ` on ${meta.supportPhone}` : ""} from the phone number of your account.</p>}
+          <div className="td-auth-or"><span>{signup ? "Already have an account?" : "No account yet?"}</span></div>
+          {signup
+            ? <Button size="lg" className="td-auth-submit" data-guide="td-have-account" onClick={() => swap("login")}>Log in instead</Button>
+            : <Button size="lg" className="td-auth-submit" data-guide="td-new-account" onClick={() => swap("signup")}>Create an account</Button>}
+        </div>
+      </div>
     </div>
   );
 }
@@ -874,12 +887,39 @@ function Account({ api, meta, me, onSaved }) {
 }
 
 const CSS = `
-.td-top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px; background: var(--surface, #fff); border-bottom: 1px solid var(--border); }
+.td-top { position: sticky; top: var(--guide-dock-h, 0px); z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px; background: var(--surface, #fff); border-bottom: 1px solid var(--border); }
 .td-brand { display: inline-flex; align-items: center; gap: 10px; background: none; border: 0; cursor: pointer; color: var(--text); font: inherit; font-size: 16px; }
 .td-logo { width: 32px; height: 32px; border-radius: 9px; background: #1f6f43; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
 .td-nav { display: flex; gap: 6px; } .td-nav button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
 .td-nav button.on { background: rgba(31,111,67,.1); color: #1f6f43; } .td-nav button.cta { background: #1f6f43; color: #fff; }
-@media (max-width: 640px) { .td-nav span { display: none; } }
+@media (max-width: 640px) { .td-nav span { display: none; } .td-nav button.cta span { display: inline; } .td-nav button { padding: 0 10px; } .td-top { padding: 8px 10px; } }
+@media (max-width: 400px) { .td-brand > span:last-child { font-size: 14px; } .td-brand > span:last-child b { display: block; font-size: 12px; font-weight: 600; } .td-logo { width: 28px; height: 28px; } .td-nav { gap: 2px; } }
+.td-auth { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); min-height: calc(100vh - 57px); background: var(--card, #fff); }
+.td-auth-side { display: flex; flex-direction: column; gap: 22px; padding: 40px 40px; background: linear-gradient(160deg, #f1f8f3, #e3f1e8 60%, #d6ebdd); color: #173b28; border-right: 1px solid var(--border); }
+.td-auth-brand { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.td-auth-quote { margin: 0; font-size: 24px; line-height: 1.32; font-weight: 600; letter-spacing: -0.02em; max-width: 24ch; }
+.td-auth-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 14px; color: #2b5a40; }
+.td-auth-points li { display: flex; gap: 8px; align-items: flex-start; } .td-auth-points svg { flex: none; margin-top: 2px; color: #1f6f43; }
+.td-auth-main { display: flex; flex-direction: column; padding: 20px 32px 36px; }
+.td-auth-top { display: flex; justify-content: flex-start; min-height: 36px; }
+.td-auth-back { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13.5px; cursor: pointer; }
+.td-auth-back:hover { background: var(--hover, rgba(0,0,0,.05)); color: var(--text); }
+.td-auth-card { width: 100%; max-width: 400px; margin: auto; display: flex; flex-direction: column; gap: 16px; padding: 12px 0; }
+.td-auth-card.is-wide { max-width: 600px; }
+.td-auth-title { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.022em; }
+.td-auth-desc { margin: 6px 0 0; font-size: 14px; line-height: 1.55; color: var(--text-secondary); }
+.td-auth-form { display: flex; flex-direction: column; gap: 14px; }
+.td-auth .dc-input, .td-auth .dc-select { height: 44px; font-size: 16px; }
+.td-auth .td-auth-submit { width: 100%; justify-content: center; height: 46px; font-size: 14.5px; }
+.td-auth .dc-btn-primary { background: #1f6f43; border-color: #1f6f43; } .td-auth .dc-btn-primary:hover:not(:disabled) { background: #185a36; }
+.td-auth-or { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 13px; } .td-auth-or::before, .td-auth-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+@media (max-width: 860px) {
+  .td-auth { grid-template-columns: 1fr; min-height: 0; }
+  .td-auth-side { padding: 14px 18px; gap: 6px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .td-auth-brand, .td-auth-points { display: none; }
+  .td-auth-quote { font-size: 15px; max-width: none; font-weight: 500; }
+  .td-auth-main { padding: 8px 18px 28px; }
+}
 .td-hero { padding: 26px 22px; border-radius: 16px; margin-bottom: 16px; color: #fff; background: radial-gradient(circle at 85% 20%, rgba(255,255,255,.12), transparent 40%), linear-gradient(135deg, #1f6f43, #0f3b24 70%, #111827); }
 .td-hero h1 { margin: 0 0 8px; font-size: clamp(22px, 4vw, 32px); line-height: 1.15; } .td-hero p { margin: 0; max-width: 720px; opacity: .92; line-height: 1.55; }
 .td-hero .dc-btn-primary { background: #fff; color: #1f6f43; border-color: #fff; } .td-hero .dc-btn-primary:hover:not(:disabled) { background: #eef7f1; }

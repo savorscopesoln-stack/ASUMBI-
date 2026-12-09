@@ -990,6 +990,18 @@ export const MORE_GUIDES = [
         body: "Press New scheme of work, choose the course and tick the sub strands for the term. One lesson is one hour, so the hours of each sub strand become its lessons." },
     ] },
 
+  /* update 50: open, edit, download and print a document (PDF, Word, Excel) */
+  { id: "t-profdocs-download", portal: "teacher", cat: "Professional documents", icon: "FileText", route: "/teacher/professional-documents",
+    title: "Edit, download and print a document", summary: "Change any part of a scheme, lesson plan or record, save it and download PDF, Word or Excel.",
+    steps: [
+      { go: "/teacher/professional-documents" },
+      { to: { tab: "My documents" }, act: "click", safe: true, title: "My documents", body: "Your schemes of work, lesson plans and records of work." },
+      { to: { button: "Open" }, act: "click", safe: true, title: "Open a document", body: "Press Open on the document." },
+      { to: [{ css: ".pd-table" }, { css: "table" }], act: "look", title: "Edit it", body: "Press any cell and type. Approved documents are locked; your reviewer can return one for changes." },
+      { to: { button: "Save" }, act: "look", title: "Save", body: "Press Save in the bar at the top. It stays visible while you scroll." },
+      { to: { button: ["PDF", "Word", "Excel"] }, act: "look", final: true, title: "Download and print", body: "PDF for printing, Word to change the layout, Excel for the table. Your school's name and the approval stamp are printed on it." },
+    ] },
+
   /* update 47: course books, curriculum-design references and the "By the end of the lesson" opener */
   { id: "t-profdocs-refs", portal: "teacher", cat: "Professional documents", icon: "Library", route: "/teacher/professional-documents",
     title: "Course book, design references and the outcome opener", summary: "Cite the KICD-approved course book and design, and start outcomes with \"By the end of the lesson\".",

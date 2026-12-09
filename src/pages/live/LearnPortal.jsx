@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Radio, Search, BookOpen, LogOut, LogIn, UserRound, Bell, Receipt, GraduationCap, Wifi, Wallet, PenTool } from "lucide-react";
 import { Screen, Button, Tabs, Panel, EmptyState, StatusCard, Badge, PasswordField, ConfirmProvider, PageOverlay, TopActions } from "../../components/dashboard/DashboardKit";
 import { Field } from "../../components/market/marketShared";
 import { Catalog, ClassPage, MyClasses } from "../../components/live/LearnParts";
 import { LiveUiStyles } from "../../components/live/LiveParts";
+import PortalGuides from "../../guides/PortalGuides";
+import StickyUnder from "../../components/StickyUnder";
 import { tokenApi, hasToken, saveToken, dropToken, LEARNER_KEY, errText, fmtDay, money } from "../../components/live/liveUtil";
 
 /* =========================================================================
@@ -18,6 +20,7 @@ import { tokenApi, hasToken, saveToken, dropToken, LEARNER_KEY, errText, fmtDay,
    so it can never open a school API.
 ========================================================================= */
 export default function LearnPortal() {
+  const topRef = useRef(null); // update 50: sticky buttons stay under the top bar
   const navigate = useNavigate();
   const location = useLocation();
   const { id } = useParams();
@@ -40,14 +43,16 @@ export default function LearnPortal() {
     <ConfirmProvider>
       <LiveUiStyles />
       <style>{CSS}</style>
-      <header className="lp-top">
+      <header className="lp-top" ref={topRef}>
         <button type="button" className="lp-brand" onClick={() => navigate("/learn")}><span className="lp-logo"><Radio size={18} /></span><span><b>Doravo</b> Live Classes</span></button>
         <nav className="lp-nav">
-          <button type="button" className={page === "find" ? "on" : ""} onClick={() => navigate("/learn")}><Search size={15} /> <span>Find a class</span></button>
-          {signedIn && <button type="button" className={page === "my" ? "on" : ""} onClick={() => navigate("/learn/my")}><BookOpen size={15} /> <span>My classes</span>{me?.unread > 0 && <i>{me.unread}</i>}</button>}
-          {signedIn ? <button type="button" onClick={signOut}><LogOut size={15} /> <span>Sign out</span></button> : <button type="button" className="cta" onClick={() => setGate(true)}><LogIn size={15} /> <span>Sign in</span></button>}
+          <PortalGuides portal="learn" plain />
+          <button type="button" data-guide="lp-find" className={page === "find" ? "on" : ""} onClick={() => navigate("/learn")}><Search size={15} /> <span>Find a class</span></button>
+          {signedIn && <button type="button" data-guide="lp-my" className={page === "my" ? "on" : ""} onClick={() => navigate("/learn/my")}><BookOpen size={15} /> <span>My classes</span>{me?.unread > 0 && <i>{me.unread}</i>}</button>}
+          {signedIn ? <button type="button" onClick={signOut}><LogOut size={15} /> <span>Sign out</span></button> : <button type="button" className="cta" data-guide="lp-signin" onClick={() => setGate(true)}><LogIn size={15} /> <span>Sign in</span></button>}
         </nav>
       </header>
+      <StickyUnder target={topRef} />
       {gate && !signedIn ? (
         <PageOverlay title="Sign in to Doravo Live Classes" Icon={UserRound} onClose={() => setGate(false)} desc="One account for all your classes. Parents can create an account for their child.">
           <Gate api={api} onToken={onToken} />
@@ -195,7 +200,7 @@ function Gate({ api, onToken }) {
 }
 
 const CSS = `
-.lp-top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px; background: var(--surface, #fff); border-bottom: 1px solid var(--border); }
+.lp-top { position: sticky; top: var(--guide-dock-h, 0px); z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px; background: var(--surface, #fff); border-bottom: 1px solid var(--border); }
 .lp-brand { display: inline-flex; align-items: center; gap: 10px; background: none; border: 0; cursor: pointer; color: var(--text); font: inherit; font-size: 16px; }
 .lp-logo { width: 32px; height: 32px; border-radius: 9px; background: #8B1E2D; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
 .lp-nav { display: flex; gap: 6px; } .lp-nav button { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text); font: inherit; cursor: pointer; }

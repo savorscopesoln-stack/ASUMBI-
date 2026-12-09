@@ -19,6 +19,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, X, Play, Pause, MousePointerClick, Keyboard, Navigation, Wand2, RotateCcw, LayoutList, CheckCircle2, EyeOff } from "lucide-react";
 import { GUIDE_BY_ID } from "./guides";
+import { PORTAL_GUIDE_BY_ID } from "./guidesPortals";
+import { isStandalonePortal } from "./standalonePortals";
 import { guideState, useGuideState, GUIDES_ROUTE } from "./guideState";
 import {
   findTarget, navPlan, resolveNav, onRoute, leadSkip, tap, typeInto, chooseOption, isEmptyField, exampleValue,
@@ -33,7 +35,7 @@ const VERB = { click: "Press", type: "Type here", choose: "Choose", look: "Look 
 
 export default function GuideOverlay() {
   const st = useGuideState();
-  const guide = st ? GUIDE_BY_ID[st.id] : null;
+  const guide = st ? (GUIDE_BY_ID[st.id] || PORTAL_GUIDE_BY_ID[st.id] || null) : null;
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
@@ -47,7 +49,8 @@ export default function GuideOverlay() {
   const text = useMemo(() => {
     if (!step) return { title: "", body: "" };
     if (!step.go) return { title: step.title, body: step.body };
-    if (!plan) return { title: "Open the page", body: "Press Take me there to open it." };
+    // update 50: portals without the school menu write their own text for opening a page
+    if (!plan) return step.title ? { title: step.title, body: step.body || "" } : { title: "Open the page", body: "Press Take me there to open it." };
     const where = plan.tab ? `${plan.hub} › ${plan.tab}` : plan.hub;
     return {
       title: `Open ${where}`,
@@ -82,12 +85,15 @@ export default function GuideOverlay() {
     // or (update 29) a page outside the menu that this step only leads to is already open
     if ((step.go && onRoute(pathname, step.go)) || leadSkip(guide.steps, stepIndex, pathname)) { const t = setTimeout(next, 250); return () => clearTimeout(t); }
     const started = Date.now();
+    let lostAt = 0; // update 50: when a target seen on this step disappeared (it was just pressed: the page moved on)
     const specs = list(step.to).map((s) => ({ within: step.within, ...s }));
     const look = () => {
       let found = null;
       if (step.go) {
         const r = resolveNav(plan);
         if (r) found = { el: r.el, label: r.label };
+        // update 50: no menu (Teacher Docs, Live Classes …): the step names the button in the portal's own top bar
+        else if (!plan) for (const s of specs) { const el = findTarget(s); if (el) { found = { el }; break; } }
       } else {
         for (const s of specs) { const el = findTarget(s); if (el) { found = { el, hint: !!s.hint }; break; } }
       }
@@ -96,7 +102,9 @@ export default function GuideOverlay() {
         keySeq.current += 1;
         setTarget(found ? { ...found, key: keySeq.current } : null);
       }
-      setMissing(!found && Date.now() - started > MISSING_AFTER);
+      if (found) lostAt = -1; else if (lostAt === -1) lostAt = Date.now();
+      // never seen: missing after MISSING_AFTER; seen and gone (pressed, page changed): give it 4 s first
+      setMissing(!found && (lostAt > 0 ? Date.now() - lostAt > 4000 : Date.now() - started > MISSING_AFTER));
     };
     look();
     const t = setInterval(look, 350);
@@ -127,7 +135,7 @@ export default function GuideOverlay() {
     if (!el) return;
     const r = el.getBoundingClientRect();
     // update 47: the step bar is at the top now; keep the target below it (and below the top bars)
-    const topBars = Array.from(document.querySelectorAll(".dc-topbar, .dc-head[data-sticky='true']")).reduce((m, x) => Math.max(m, x.getBoundingClientRect().bottom), 0);
+    const topBars = Array.from(document.querySelectorAll(".dc-topbar, .dc-head[data-sticky='true'], .td-top, .lp-top")).reduce((m, x) => Math.max(m, x.getBoundingClientRect().bottom), 0);
     const topLimit = Math.max((dockRef.current?.offsetHeight || 140), topBars) + 12;
     const bottomLimit = window.innerHeight - 12;
     const sideways = r.left < 0 || r.right > window.innerWidth;
@@ -171,6 +179,7 @@ export default function GuideOverlay() {
 
   /* ---------------------------------------------------------- Show me: play by itself */
   const navTaps = useRef(0);
+  const pressed = useRef(""); // update 50: "guide:step" Show me has just pressed (its target may vanish: the page moved on)
   useEffect(() => { navTaps.current = 0; }, [stepIndex, st?.id]);
   useEffect(() => {
     if (!auto || !step) return undefined;
@@ -192,6 +201,8 @@ export default function GuideOverlay() {
         return;
       }
       if (!target) {
+        // the button Show me just pressed is gone (a new page or view opened): carry on at once
+        if (pressed.current === `${st?.id}:${stepIndex}`) { await sleep(700); if (!gone()) next(); return; }
         if (!missing) return; // still looking
         await sleep(2600); if (!gone()) next();
         return;
@@ -201,6 +212,7 @@ export default function GuideOverlay() {
       if (target.hint) {
         await sleep(readTime(step.body));
       } else if (step.act === "click" && step.safe && !step.final) {
+        pressed.current = `${st?.id}:${stepIndex}`;
         await tapEl(el); await sleep(900);
       } else if (step.act === "type" && step.example != null && isEmptyField(el)) {
         await typeInto(el, exampleValue(step.example), gone); await sleep(900);
@@ -212,7 +224,7 @@ export default function GuideOverlay() {
       if (!gone()) next();
     })();
     return () => { cancelled = true; };
-  }, [auto, step, stepIndex, target, missing, navigate, plan, tapEl, next]);
+  }, [auto, step, stepIndex, target, missing, navigate, plan, tapEl, next, st?.id]);
 
   /* ---------------------------------------------------------- Esc ends the guide */
   useEffect(() => {
@@ -296,7 +308,7 @@ export default function GuideOverlay() {
                 <p className="guide-body">{text.body}</p>
                 {missing && (
                   <p className="guide-missing"><EyeOff size={14} /> {step.go
-                    ? "I can't see this in your menu. Press Take me there to open the page."
+                    ? (plan ? "I can't see this in your menu. Press Take me there to open the page." : "Press Take me there to open the page.")
                     : "I can't see this on your screen yet. It shows once there is data, or your account may not have it. Press Next to carry on."}</p>
                 )}
                 {step.final && target && <p className="guide-note">In Show me, Doravo stops here: you press this button yourself when the details are right.</p>}
@@ -310,7 +322,7 @@ export default function GuideOverlay() {
                 {st.mode === "auto"
                   ? <button type="button" className="guide-btn" onClick={() => guideState.start(guide.id, "guide", guide.portal)}><MousePointerClick size={15} /> Guide me instead</button>
                   : <button type="button" className="guide-btn" onClick={() => guideState.start(guide.id, "auto", guide.portal)}><Play size={15} /> Show me instead</button>}
-                <button type="button" className="guide-btn" onClick={() => { guideState.stop(); navigate(GUIDES_ROUTE[guide.portal]); }}><LayoutList size={15} /> More guides</button>
+                <button type="button" className="guide-btn" onClick={() => { guideState.stop(); navigate(isStandalonePortal(guide.portal) ? `${pathname}?guides=1` : GUIDES_ROUTE[guide.portal]); }}><LayoutList size={15} /> More guides</button>
                 <button type="button" className="guide-btn is-primary" onClick={close}><CheckCircle2 size={15} /> Done</button>
               </>
             ) : (
