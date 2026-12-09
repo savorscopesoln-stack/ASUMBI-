@@ -3,7 +3,7 @@ import {
   Landmark, Building2, Search, BarChart3, Coins, Lock, ShoppingCart, Radio, CheckCircle2, AlertTriangle, RefreshCw,
   LayoutGrid, FileText, BadgeCheck, Receipt, Undo2, History, ScrollText, Hourglass, GraduationCap, KeyRound, School,
   Wallet, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban, FileType2, Settings2,
-  PartyPopper,
+  PartyPopper, Server,
 } from "lucide-react";
 import API from "../../api";
 import AiFinanceWalletPanel from "../../components/aiMarking/AiFinanceWalletPanel";
@@ -13,6 +13,7 @@ import MarketDesk from "../../components/market/MarketDesk";
 import LiveDesk from "../../components/live/LiveDesk";
 import TeacherDocsDesk from "../../components/teacherDocs/TeacherDocsDesk";
 import FestiveDesk from "../../components/festive/FestiveDesk";
+import SchoolsDesk from "../../components/schools/SchoolsDesk";
 import PageAccessPanel from "../../components/finance/PageAccessPanel";
 import ModulesPanel from "../../components/finance/ModulesPanel";
 import InstitutionTypePanel from "../../components/finance/InstitutionTypePanel";
@@ -572,6 +573,8 @@ function FinanceDashboardPage() {
           ? "Live Classes: public classes, M-Pesa orders, refunds, monthly teacher payouts and the commission."
           : platformView === "tdocs"
           ? "Teacher Docs: schemes of work, records and lesson plans bought by independent teachers at /schemes. Orders, refunds, prices."
+          : platformView === "schools"
+          ? "Schools: add a school's database without touching Render or restarting, suspend a school, and keep the login directory that makes sign-in fast."
           : platformView === "festive"
           ? "Festive themes: holiday greetings and decorations across the whole app, set automatically from the Kenyan calendar, and holiday posters to share."
           : platformView
@@ -664,6 +667,18 @@ function FinanceDashboardPage() {
               <span className="fin-inst-sub">Schemes and lesson plans sold, prices</span>
             </span>
           </button>
+          {/* Update 52: the central school list + login directory (scaling steps 1 and 2). */}
+          <button
+            type="button"
+            className={`fin-inst${platformView === "schools" ? " is-active" : ""}`}
+            onClick={() => { setPlatformView("schools"); setMessage(null); }}
+          >
+            <span className="fin-inst-icon"><Server size={15} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span className="fin-inst-name">Schools</span>
+              <span className="fin-inst-sub">Add school databases, login directory</span>
+            </span>
+          </button>
           {/* Update 51: festive themes (greeting line + decorations across the app) and holiday posters. */}
           <button
             type="button"
@@ -742,6 +757,7 @@ function FinanceDashboardPage() {
           {platformView === "live" && <LiveDesk api={API} />}
           {platformView === "tdocs" && <TeacherDocsDesk api={API} />}
           {platformView === "festive" && <FestiveDesk api={API} />}
+          {platformView === "schools" && <SchoolsDesk api={API} />}
 
           {platformView === true && (
             <Panel title="AI marking — all institutions" Icon={BarChart3}>

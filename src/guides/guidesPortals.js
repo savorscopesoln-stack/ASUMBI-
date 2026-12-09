@@ -312,6 +312,37 @@ export const PORTAL_GUIDES = [
       { to: { button: "Download PNG" }, act: "look", final: true, title: "Download", body: "Download PNG or JPG in HD (for example 2160 × 2160 px for square, 2480 × 3508 px for A4) and share it." },
     ] },
 
+  { id: "fin-schools", portal: "finance", cat: "Schools", icon: "Server",
+    title: "Add a school's database", summary: "Add a school without Render variables or a restart. Test the database, then add it.",
+    steps: [
+      FIN,
+      { to: { button: "Schools" }, act: "click", safe: true, title: "Schools", body: "Every school: the ones set on Render and the ones added here, with status and when each was last used." },
+      { to: { tab: "Add school" }, act: "click", safe: true, title: "Add school", body: "Create the empty database on Azure first. Type the name, key, server and database name." },
+      { to: { field: "School key" }, act: "look", title: "School key", body: "Small letters, numbers and _ only. It is filled in from the name and cannot be changed later." },
+      { to: { button: "Test connection" }, act: "look", title: "Test connection", body: "Checks the database before you save. Nothing is saved." },
+      { to: { tab: "Schools" }, act: "look", final: true, title: "Suspend or edit", body: "Press Suspend to stop a school signing in (nothing is deleted) and Turn on to undo it." },
+    ] },
+
+  { id: "fin-login-directory", portal: "finance", cat: "Schools", icon: "KeyRound",
+    title: "Keep sign-in fast: the login directory", summary: "Which school each username belongs to, so sign-in asks one school, not all.",
+    steps: [
+      FIN,
+      { to: { button: "Schools" }, act: "click", safe: true, title: "Schools", body: "Open the schools desk." },
+      { to: { tab: "Login directory" }, act: "click", safe: true, title: "Login directory", body: "How many usernames each school has in the directory and when it was last filled." },
+      { to: { button: "Fill for every school" }, act: "look", title: "Fill for every school", body: "Run it once after deploying update 52. Schools are read two at a time; you can leave the page." },
+      { to: { text: "Schools filled" }, act: "look", final: true, title: "It keeps itself up to date", body: "New people are added about a minute later, sign-in fixes missing names and every school is re-read daily." },
+    ] },
+
+  { id: "fin-mini-schools", portal: "finance", cat: "Schools", icon: "School",
+    title: "Mock school and mini schools", summary: "One school's database shows every school type, with the people already in it.",
+    steps: [
+      FIN,
+      { to: { button: "Schools" }, act: "click", safe: true, title: "Schools", body: "Open the schools desk." },
+      { to: { tab: "Mini schools" }, act: "click", safe: true, title: "Mini schools", body: "Pick the school to use. Type its key and press Make mock school. Nothing is deleted." },
+      { to: { field: "School" }, act: "look", title: "School", body: "Then press Add mini school: a name, a type (Primary, Junior, Senior, TVET, IB and more) and a motto." },
+      { to: { text: "Mini schools" }, act: "look", final: true, title: "People", body: "Press People to add teachers, students or office accounts. They see the mini school's name and type after signing in." },
+    ] },
+
   { id: "fin-issuer", portal: "finance", cat: "Credits and billing", icon: "Settings",
     title: "Invoice and receipt details, letterhead", summary: "Logo, company, KRA PIN, payment and signature details printed on every invoice.",
     steps: [
@@ -329,7 +360,7 @@ export const PORTAL_CATEGORY_ORDER = {
   docs: ["Getting started", "Schemes of work", "Lesson plans", "Paying and downloading", "Your account"],
   contribute: ["Getting started", "Selling papers", "Live classes"],
   learn: ["Finding a class", "Your classes"],
-  finance: ["Credits and billing", "Access and licensing", "AI marking", "Teacher Docs and marketplace", "Festive themes"],
+  finance: ["Credits and billing", "Access and licensing", "AI marking", "Teacher Docs and marketplace", "Festive themes", "Schools"],
 };
 
 export const portalGuideMinutes = (g) => Math.max(1, Math.round(g.steps.length * 0.3));
