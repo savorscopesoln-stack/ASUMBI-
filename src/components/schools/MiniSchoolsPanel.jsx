@@ -93,6 +93,7 @@ export default function MiniSchoolsPanel({ api, school, notify, confirm }) {
           <li><b>{school.name} stays as it is.</b> Its tables and data are never changed.</li>
           <li>Each mini school gets its <b>own key</b> and its <b>own copy of every table</b>, copied from {school.name} or empty, and set to the type you pick (Primary, Junior, Senior, TVET, TTC, Cambridge, IB and more).</li>
           <li>People sign in to a mini school as <b>username@key</b> with the same password.</li>
+          <li>An empty mini school comes with <b>admin@key</b>, password <b>123456</b>.</li>
           <li>When the trial is over, remove the mini school. Only its copy is deleted.</li>
         </ul>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -135,7 +136,7 @@ export default function MiniSchoolsPanel({ api, school, notify, confirm }) {
               </label>
               <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
                 <input type="radio" name="copyData" checked={!form.copyData} onChange={() => setForm({ ...form, copyData: false })} />
-                <span><b>Start empty</b>: all the tables, with only the master admin account.</span>
+                <span><b>Start empty</b>: all the tables, with one school admin: <b>admin@{form.key || "key"}</b>, password <b>123456</b>.</span>
               </label>
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
@@ -158,7 +159,9 @@ export default function MiniSchoolsPanel({ api, school, notify, confirm }) {
                   {m.motto && <Muted style={{ fontStyle: "italic" }}>“{m.motto}”</Muted>}
                   <div style={{ margin: "8px 0", fontSize: 13, display: "grid", gap: 2 }}>
                     <span><KeyRound size={13} style={{ verticalAlign: -2 }} /> Key <code>{m.key}</code> · {m.copyData ? `copied from ${school.key}` : "started empty"}</span>
-                    {m.status === "ready" && <span>Sign in as <b>username@{m.key}</b></span>}
+                    {m.status === "ready" && (m.copyData
+                      ? <span>Sign in as <b>username@{m.key}</b></span>
+                      : <span>Sign in as <b>admin@{m.key}</b>, password <b>123456</b></span>)}
                     {m.createdAt && <Muted>Made {fmtDay(m.createdAt)}{m.createdBy ? ` by ${m.createdBy}` : ""}</Muted>}
                   </div>
                   {busyNow && p && <Muted>{STEP[p.step] || "Working"}{p.step === "copy" && p.total ? `: table ${p.done} of ${p.total}` : "…"}</Muted>}

@@ -302,13 +302,13 @@ export const PORTAL_GUIDES = [
     ] },
 
   { id: "fin-posters", portal: "finance", cat: "Festive themes", icon: "Image",
-    title: "Download holiday posters", summary: "30 ready designs in 6 sizes for every festival. Edit the words, add a logo and download an HD PNG or JPG.",
+    title: "Download holiday posters", summary: "40 designs in 6 sizes for every festival, with a big Doravo logo. Edit the words, then download HD PNG or JPG.",
     steps: [
       FIN,
       { to: { button: "Festive themes" }, act: "click", safe: true, title: "Festive themes", body: "Open the festive themes desk." },
       { to: { tab: "Posters" }, act: "click", safe: true, title: "Posters", body: "The poster studio. It starts with today's or the next festival." },
       { to: { field: "Festival" }, act: "look", title: "Festival", body: "Pick the festival. The greeting and message change to match; edit them as you like." },
-      { to: { text: "30 designs" }, act: "look", title: "30 designs", body: "Press a design to use it. Filter by size: square, portrait, story, landscape, link banner or A4 print." },
+      { to: { text: "60 ready-made posters" }, act: "look", title: "60 ready-made posters", body: "Press a poster to use it. Press a size to see all 40 designs in that size: square, portrait, story, landscape, link banner or A4." },
       { to: { button: "Download PNG" }, act: "look", final: true, title: "Download", body: "Download PNG or JPG in HD (for example 2160 × 2160 px for square, 2480 × 3508 px for A4) and share it." },
     ] },
 
@@ -339,7 +339,7 @@ export const PORTAL_GUIDES = [
       FIN,
       { to: { button: "Schools" }, act: "click", safe: true, title: "Schools", body: "Open the schools desk." },
       { to: { tab: "Mini schools" }, act: "click", safe: true, title: "Mini schools", body: "Pick the school to use. Type its key and press Make mock school. Its own data is never changed." },
-      { to: { field: "School" }, act: "look", title: "School", body: "Press Add mini school: a name, a key and a type. Copy everything from the school, or start empty." },
+      { to: { field: "School" }, act: "look", title: "School", body: "Press Add mini school: a name, a key and a type. Copy everything from the school, or start empty. An empty one comes with admin@key, password 123456." },
       { to: { text: "Mini schools" }, act: "look", final: true, title: "Sign in", body: "People sign in as username@key with the same password. Remove the mini school when the trial is over." },
     ] },
 

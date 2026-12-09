@@ -1,14 +1,18 @@
 /* Festive themes (update 51): the poster maker's templates.
-   10 designs x 6 sizes. 30 ready-made presets are offered in Doravo Finance › Festive themes › Posters; any
+   40 designs x 6 sizes (update 56: 30 more designs in posterDesigns2.js, and a big Doravo logo and name on
+   every poster). 60 ready-made presets are offered in Doravo Finance › Festive themes › Posters; any
    design can also be switched to any size. Everything is vector (SVG), rendered to PNG / JPG in the browser
    at HD (social sizes at 2x, A4 at 300 dpi). Pure code: the tests render every preset for every festivity. */
 import { LOOKS, lookOf } from "./looks.js";
 import { hero, icon, sparkle, star5, rng, shade, gradients, kenyaFlag } from "./motifs.js";
 
-const { lin, rad } = gradients;
-const f = (n) => (Math.round(n * 100) / 100).toString();
-const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+import { f, FONTS, approxMeasure, block, gap, fstack as kitFstack, stack, rule, words, footer } from "./posterKit.js";
+import { DESIGNS2, D2, PLAN2 } from "./posterDesigns2.js";
 
+const { lin, rad } = gradients;
+export { FONTS, approxMeasure };
+let CLAMP = null; // set only while renderPoster re-draws one of the first 10 designs (synchronous)
+const fstack = (make, top, bottom, x, anchor) => kitFstack(make, top, CLAMP != null && bottom > CLAMP && top < CLAMP - 40 ? CLAMP : bottom, x, anchor);
 export const SIZES = {
   square: { w: 1080, h: 1080, scale: 2, label: "Square post", use: "Instagram, Facebook, WhatsApp" },
   portrait: { w: 1080, h: 1350, scale: 2, label: "Portrait post", use: "Instagram and Facebook feed" },
@@ -20,7 +24,7 @@ export const SIZES = {
 export const SIZE_IDS = Object.keys(SIZES);
 export const exportSize = (id) => { const s = SIZES[id] || SIZES.square; return { w: s.w * s.scale, h: s.h * s.scale }; };
 
-export const DESIGNS = [
+const DESIGNS1 = [
   { id: "royal", name: "Royal frame" },
   { id: "ribbon", name: "Ribbons" },
   { id: "bokeh", name: "Evening lights" },
@@ -39,106 +43,19 @@ const PLAN = {
   wave: ["banner", "landscape", "a4"],
 };
 /* The 30 ready-made posters, numbered 1 to 30: each design in three sizes. */
-export const PRESETS = [0, 1, 2].flatMap((k) => DESIGNS.map((d) => ({ design: d.id, size: PLAN[d.id][k] })))
-  .map((p, i) => ({ ...p, n: i + 1, name: `${DESIGNS.find((d) => d.id === p.design).name} · ${SIZES[p.size].label}` }));
+const PRESETS1 = [0, 1, 2].flatMap((k) => DESIGNS1.map((d) => ({ design: d.id, size: PLAN[d.id][k] })))
+  .map((p, i) => ({ ...p, n: i + 1, name: `${DESIGNS1.find((d) => d.id === p.design).name} · ${SIZES[p.size].label}` }));
+export const DESIGNS = [...DESIGNS1, ...DESIGNS2];
+/* update 56: 30 more designs (posterDesigns2.js), numbered 31 to 60, each shown in its best size.
+   Every design works in every size: the size buttons show all 40 designs in that size. */
+export const PRESETS = [
+  ...PRESETS1,
+  ...DESIGNS2.map((d, i) => ({ design: d.id, size: PLAN2[d.id], n: 31 + i, name: `${d.name} · ${SIZES[PLAN2[d.id]].label}` })),
+];
+/* the thumbnails for one size: every design in that size */
+export const presetsForSize = (size) => (size === "all" || !SIZES[size] ? PRESETS
+  : DESIGNS.map((d, i) => ({ design: d.id, size, n: i + 1, name: `${d.name} · ${SIZES[size].label}` })));
 
-/* ---------------- fonts and text fitting ---------------- */
-export const FONTS = {
-  display: { family: "'Playfair Display', Georgia, 'Times New Roman', serif", weight: 900, style: "normal", k: 0.6 },
-  italic: { family: "'Playfair Display', Georgia, serif", weight: 700, style: "italic", k: 0.53 },
-  script: { family: "'Great Vibes', 'Brush Script MT', cursive", weight: 400, style: "normal", k: 0.43 },
-  sans: { family: "Montserrat, 'Segoe UI', Arial, sans-serif", weight: 800, style: "normal", k: 0.68, kUp: 0.8 },
-  sansMed: { family: "Montserrat, 'Segoe UI', Arial, sans-serif", weight: 600, style: "normal", k: 0.6, kUp: 0.74 },
-};
-/* Rough widths when no browser is there to measure (tests); the browser passes a canvas measurer. */
-export function approxMeasure(text, font, size, spacing = 0, upper = false) {
-  const k = upper && font.kUp ? font.kUp : font.k;
-  return String(text).length * size * (k + spacing);
-}
-
-function partitions(words, k) {
-  if (k === 1) return [[words.join(" ")]];
-  const out = [];
-  for (let i = 1; i <= words.length - k + 1; i++) for (const rest of partitions(words.slice(i), k - 1)) out.push([words.slice(0, i).join(" "), ...rest]);
-  return out;
-}
-
-function fit(text, o, M) {
-  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return { lines: [], size: 0 };
-  const lh = o.lh || 1.12, maxLines = Math.min(o.maxLines || 3, words.length);
-  let best = null;
-  for (let k = 1; k <= maxLines; k++) {
-    let bestP = null;
-    for (const p of partitions(words, k)) {
-      const w = Math.max(...p.map((l) => M(o.upper ? l.toUpperCase() : l, o.font, 100, o.spacing || 0, o.upper) / 100));
-      if (!bestP || w < bestP.w) bestP = { p, w };
-    }
-    const size = Math.min(o.maxSize, o.maxW / bestP.w, o.maxH ? o.maxH / (1 + (k - 1) * lh) : Infinity);
-    const score = size * Math.pow(0.9, k - 1);
-    if (!best || score > best.score) best = { lines: bestP.p, size, score };
-  }
-  return { lines: best.lines, size: Math.max(o.minSize || 0, best.size) };
-}
-
-/* A text block: returns its height and a draw(yTop) function. */
-function block(text, o, M) {
-  const t = fit(text, o, M);
-  const lh = o.lh || 1.12;
-  const h = t.lines.length ? t.size * (0.98 + (t.lines.length - 1) * lh) : 0;
-  return {
-    h, size: t.size, lines: t.lines,
-    draw: (yTop, x, anchor = "middle") => (t.lines.length ? `<text x="${f(x)}" y="${f(yTop + t.size * 0.8)}" text-anchor="${anchor}" font-family="${esc(o.font.family)}" font-weight="${o.font.weight}" font-style="${o.font.style}" font-size="${f(t.size)}"${o.spacing ? ` letter-spacing="${f(o.spacing * t.size)}"` : ""} fill="${o.fill}"${o.op != null ? ` fill-opacity="${o.op}"` : ""}${o.filter ? ` filter="url(#${o.filter})"` : ""}>${t.lines.map((l, i) => `<tspan x="${f(x)}"${i ? ` dy="${f(t.size * lh)}"` : ""}>${esc(o.upper ? l.toUpperCase() : l)}</tspan>`).join("")}</text>` : ""),
-  };
-}
-const gap = (h) => ({ h, draw: () => "" });
-/* Lay out a column of words, shrinking it until it fits between top and bottom. */
-function fstack(make, top, bottom, x, anchor) {
-  let items = make(1);
-  for (let k = 0.94; k >= 0.5 && items.reduce((a, b) => a + b.h, 0) > bottom - top; k -= 0.06) items = make(k);
-  return stack(items, top, bottom, x, anchor);
-}
-function stack(items, top, bottom, x, anchor) {
-  const total = items.reduce((a, b) => a + b.h, 0);
-  let y = top + Math.max(0, (bottom - top - total) / 2);
-  let out = "";
-  for (const it of items) { out += it.draw(y, x, anchor); y += it.h; }
-  return out;
-}
-function rule(w, color, u, diamond = true) {
-  return { h: 34 * u, draw: (y, x, anchor) => {
-    const cx = anchor === "start" ? x + w / 2 : x, cy = y + 17 * u;
-    return `<path d="M${f(cx - w / 2)} ${f(cy)} L${f(cx - 14 * u)} ${f(cy)} M${f(cx + 14 * u)} ${f(cy)} L${f(cx + w / 2)} ${f(cy)}" stroke="${color}" stroke-width="${f(2.2 * u)}" stroke-linecap="round"/>`
-      + (diamond ? `<path d="M${f(cx)} ${f(cy - 8 * u)} L${f(cx + 8 * u)} ${f(cy)} L${f(cx)} ${f(cy + 8 * u)} L${f(cx - 8 * u)} ${f(cy)} Z" fill="${color}"/>` : "");
-  } };
-}
-
-function footer(T, x, y, anchor, color, u, op = 0.85) {
-  if (!T.brand || T.brand.show === false) return "";
-  const size = 24 * u, logo = T.brand.logo, ls = 38 * u;
-  const name = esc(T.brand.name || "Doravo Core"), site = T.brand.site ? ` · ${esc(T.brand.site)}` : "";
-  const textW = (String(T.brand.name || "Doravo Core").length + String(T.brand.site || "").length + 3) * size * 0.58;
-  const total = (logo ? ls + 12 * u : 0) + textW;
-  const x0 = anchor === "middle" ? x - total / 2 : anchor === "end" ? x - total : x;
-  return `<g opacity="${op}">${logo ? `<image href="${esc(logo)}" x="${f(x0)}" y="${f(y - ls * 0.72)}" width="${f(ls)}" height="${f(ls)}" preserveAspectRatio="xMidYMid meet"/>` : ""}`
-    + `<text x="${f(x0 + (logo ? ls + 12 * u : 0))}" y="${f(y)}" font-family="${esc(FONTS.sansMed.family)}" font-weight="600" font-size="${f(size)}" fill="${color}"><tspan font-weight="800">${name}</tspan>${site}</text></g>`;
-}
-
-/* the words on a poster */
-function words(T, L, u0, o0) {
-  const M = T.measure;
-  const sc = o0.scale || 1, u = u0 * sc;
-  const o = { ...o0, gMax: o0.gMax * sc };
-  const items = [];
-  if (o.kicker !== false && T.kicker) items.push(block(T.kicker, { font: FONTS.sansMed, maxSize: 30 * u * (o.k || 1), maxW: o.w, maxLines: 1, upper: true, spacing: 0.28, fill: o.kickerFill || L.gold }, M), gap(22 * u));
-  const g = block(T.greeting, { font: o.gFont || FONTS.display, maxSize: o.gMax, maxW: o.w, maxH: o.gH, maxLines: o.gLines || 3, lh: o.gLh || 1.05, upper: !!o.gUpper, fill: o.gFill, filter: o.gFilter, spacing: o.gSpacing || 0 }, M);
-  items.push(g);
-  if (o.rule !== false) items.push(gap(18 * u), rule(Math.min(o.w * 0.5, 300 * u), o.ruleFill || L.gold, u));
-  else items.push(gap(26 * u));
-  if (T.sub) items.push(gap(14 * u), block(T.sub, { font: FONTS.sansMed, maxSize: 34 * u * (o.s || 1), minSize: 15 * u, maxW: Math.min(o.w, 900 * u * (o.s || 1)), maxLines: 3, lh: 1.35, fill: o.subFill, op: o.subOp ?? 0.85 }, M));
-  if (T.from) items.push(gap(26 * u), block(T.from, { font: FONTS.italic, maxSize: 34 * u * (o.s || 1), maxW: o.w, maxLines: 2, lh: 1.25, fill: o.fromFill || L.gold }, M));
-  return items;
-}
 
 /* ---------------- the ten designs ---------------- */
 const D = {};
@@ -280,7 +197,7 @@ D.arch = (W, H, L, T, ctx, u, land) => {
 
 D.burst = (W, H, L, T, ctx, u, land) => {
   let s = `<rect width="${W}" height="${H}" fill="${rad(ctx, [[0, shade(L.deep, 0.18)], [1, L.deep2]], 0.5, 0.45, 0.75)}"/>`;
-  const R = Math.min(W, H) * (land ? 0.34 : 0.31), cx = W / 2, cy = land ? H * 0.46 : H * 0.42, n = 40, big = Math.hypot(W, H);
+  const R = Math.min(W, H) * (land ? 0.28 : 0.31), cx = W / 2, cy = land ? H * 0.36 : H * 0.42, n = 40, big = Math.hypot(W, H);
   for (let i = 0; i < n; i += 2) {
     const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2;
     s += `<path d="M${f(cx)} ${f(cy)} L${f(cx + Math.cos(a) * big)} ${f(cy + Math.sin(a) * big)} L${f(cx + Math.cos(b) * big)} ${f(cy + Math.sin(b) * big)} Z" fill="${L.gold}" opacity=".07"/>`;
@@ -356,7 +273,7 @@ D.wave = (W, H, L, T, ctx, u, land) => {
     s += footer(T, W - 60 * u, H - 40 * u, "end", "#FFFFFF", u, 0.9);
   } else {
     const hs = Math.min(W * 0.42, H * 0.24);
-    s += fstack((k) => words(T, L, u, { scale: k,  w: W * 0.84, gMax: 140 * u, gH: H * 0.24, gFill: L.deep, kickerFill: L.accent, subFill: L.ink, subOp: 0.72, fromFill: L.accent }), 90 * u, H * 0.48, W / 2, "middle");
+    s += fstack((k) => words(T, L, u, { scale: k,  w: W * 0.84, gMax: 140 * u, gH: H * 0.24, gFill: L.deep, kickerFill: L.accent, subFill: L.ink, subOp: 0.72, fromFill: L.accent }), 90 * u, H * 0.54 - hs / 2 - 20 * u, W / 2, "middle");
     s += hero(L.motif, W / 2, H * 0.54, hs, L, ctx, { shadow: ctx.filter("shadow") });
     s += footer(T, W / 2, H - 50 * u, "middle", "#FFFFFF", u, 0.9);
   }
@@ -373,7 +290,9 @@ export function renderPoster(opts) {
     kicker: opts.kicker === undefined ? L.kicker : opts.kicker,
     brand: opts.brand || { show: true, name: "Doravo Core", site: "doravocore.co.ke" },
     measure: opts.measure || approxMeasure,
+    W, H,
   };
+  const makeCtx = () => {
   let n = 0;
   const defs = [];
   const made = {};
@@ -386,13 +305,29 @@ export function renderPoster(opts) {
       if (kind === "shadow") defs.push(`<filter id="${id}" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="${f(10 * u)}" stdDeviation="${f(18 * u)}" flood-color="#000" flood-opacity=".28"/></filter>`);
       if (kind === "textShadow") defs.push(`<filter id="${id}" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="${f(5 * u)}" stdDeviation="${f(6 * u)}" flood-color="#000" flood-opacity=".35"/></filter>`);
       if (kind === "glow") defs.push(`<filter id="${id}" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="${f(14 * u)}" result="b"/><feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 .55 0" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`);
+      if (kind === "chipShadow") defs.push(`<filter id="${id}" x="-20%" y="-40%" width="140%" height="190%"><feDropShadow dx="0" dy="${f(6 * u)}" stdDeviation="${f(9 * u)}" flood-color="#000" flood-opacity=".25"/></filter>`);
+      if (kind === "softBlur") defs.push(`<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${f(60 * u)}"/></filter>`);
       if (kind === "blur") defs.push(`<filter id="${id}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${f(10 * u)}"/></filter>`);
       made[kind] = id;
       return id;
     },
   };
-  const draw = D[opts.design] || D.royal;
-  const body = draw(W, H, L, T, ctx, u, land);
+  return ctx;
+  };
+  const draw = D[opts.design] || D2[opts.design] || D.royal;
+  let ctx = makeCtx();
+  T.ctx = ctx;
+  CLAMP = null;
+  let body = draw(W, H, L, T, ctx, u, land);
+  /* update 56: the first 10 designs were drawn for a small footer line. The bigger brand chip records its top
+     edge (T.footTop); the words are then laid out again so they always end above it. */
+  if (D[opts.design] && T.footTop != null) {
+    ctx = makeCtx(); T.ctx = ctx;
+    CLAMP = T.footTop - 16 * u;
+    body = draw(W, H, L, T, ctx, u, land);
+    CLAMP = null;
+  }
+  const defs = ctx.defs;
   const grain = opts.grain ? (() => {
     const id = ctx.id("grain");
     defs.push(`<filter id="${id}"><feTurbulence type="fractalNoise" baseFrequency="${f(0.9 / Math.max(1, u))}" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope=".07"/></feComponentTransfer></filter>`);

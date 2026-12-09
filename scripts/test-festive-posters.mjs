@@ -1,5 +1,5 @@
 /* Update 51 — Festive poster studio: every preset x every look x every size renders a clean SVG. */
-import { renderPoster, PRESETS, SIZES, SIZE_IDS, DESIGNS, exportSize } from "../src/festive/posters.js";
+import { renderPoster, PRESETS, SIZES, SIZE_IDS, DESIGNS, exportSize, presetsForSize } from "../src/festive/posters.js";
 import { LOOK_IDS, LOOKS, lookOf } from "../src/festive/looks.js";
 import { festiveQuiet, hideKey, readCache, writeCache, particleCount, FESTIVE_CACHE_MS } from "../src/festive/festiveUtil.js";
 import fs from "fs";
@@ -18,11 +18,38 @@ function wellFormed(svg) {
   return st.length ? `unclosed <${st.at(-1)}>` : null;
 }
 
-t("30 presets over 10 designs; every preset size exists", () => {
-  ok(PRESETS.length === 30, `got ${PRESETS.length}`);
-  ok(DESIGNS.length === 10);
+t("60 presets over 40 designs (update 56: 30 more); every preset size exists; a size shows every design", () => {
+  ok(PRESETS.length === 60, `got ${PRESETS.length}`);
+  ok(DESIGNS.length === 40 && new Set(DESIGNS.map((d) => d.id)).size === 40, "40 different designs");
   for (const p of PRESETS) ok(SIZES[p.size], p.size);
-  ok(new Set(PRESETS.map((p) => `${p.design}/${p.size}`)).size === 30, "presets are all different");
+  ok(new Set(PRESETS.map((p) => `${p.design}/${p.size}`)).size === 60, "presets are all different");
+  ok(PRESETS.map((p) => p.n).join() === Array.from({ length: 60 }, (_, i) => i + 1).join(), "numbered 1 to 60");
+  ok(new Set(PRESETS.slice(30).map((p) => p.design)).size === 30, "31 to 60 are the 30 new designs");
+  for (const s of SIZE_IDS) { const l = presetsForSize(s); ok(l.length === 40 && l.every((p) => p.size === s), s); }
+  ok(presetsForSize("all") === PRESETS);
+});
+t("every design shows the brand big: logo disc and the name in capitals, inside the poster", () => {
+  for (const d of DESIGNS) for (const size of SIZE_IDS) {
+    const { w: W, h: H } = SIZES[size];
+    const svg = renderPoster({ design: d.id, size, look: "jamhuri", greeting: "Happy Jamhuri Day", brand: { show: true, name: "Doravo Core", site: "doravocore.co.ke", logo: "data:image/png;base64,AAAA" } });
+    const tag = `${d.id}/${size}`;
+    ok(/data-brand="(chip|band|stack)"/.test(svg), tag + " brand mark");
+    ok(svg.includes(">DORAVO CORE</text>") && svg.includes("doravocore.co.ke"), tag + " name + site");
+    const img = svg.match(/<image href="data:image\/png;base64,AAAA" x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)"/);
+    ok(img, tag + " logo");
+    const [x, y, w] = img.slice(1).map(Number);
+    ok(w >= Math.min(W, H) * 0.06, `${tag} logo too small (${w})`);
+    ok(x >= 0 && y >= 0 && x + w <= W && y + w <= H, `${tag} logo outside the poster`);
+    const name = [...svg.matchAll(/font-size="([\d.]+)" letter-spacing="[\d.]+" fill="[^"]+">DORAVO CORE</g)].map((m) => +m[1]);
+    ok(name.length && name[0] >= Math.min(W, H) * 0.03, `${tag} name too small (${name[0]})`);
+    const off = renderPoster({ design: d.id, size, look: "jamhuri", greeting: "Hi", brand: { show: false } });
+    ok(!/data-brand=/.test(off), tag + " brand can be switched off");
+  }
+});
+t("the studio uses the square Doravo mark and lists every design", () => {
+  const st = fs.readFileSync(new URL("../src/components/festive/PosterStudio.jsx", import.meta.url), "utf8");
+  ok(st.includes('urlToDataUrl("/assets/doravo-core-lockup.png")'), "square logo");
+  ok(st.includes("presetsForSize(sizeFilter)"));
 });
 t("12 looks, each with full colours", () => {
   ok(LOOK_IDS.length === 12);
@@ -47,7 +74,7 @@ t("every design x look x size renders well-formed, no NaN/undefined", () => {
     for (const m of svg.matchAll(/url\(#([^)]+)\)/g)) ok(ids.includes(m[1]), `${tag} missing #${m[1]}`);
     count++;
   }
-  ok(count === 10 * 12 * 6);
+  ok(count === 40 * 12 * 6);
 });
 t("text is escaped and long greetings still fit", () => {
   const svg = renderPoster({ design: "royal", size: "square", look: "diwali", greeting: `Tom & Jerry's <"best"> wishes`, sub: "a < b & c > d", from: "R&D", brand: { show: true, name: "A&B School", site: "x.ke" } });

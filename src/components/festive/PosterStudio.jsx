@@ -1,13 +1,13 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Download, ImagePlus, Trash2, Image as ImageIcon } from "lucide-react";
 import { Panel, Button, Switch, TopActions } from "../dashboard/DashboardKit";
-import { renderPoster, PRESETS, SIZES, SIZE_IDS, DESIGNS, exportSize, approxMeasure } from "../../festive/posters.js";
+import { renderPoster, PRESETS, SIZES, SIZE_IDS, DESIGNS, exportSize, approxMeasure, presetsForSize } from "../../festive/posters.js";
 import { LOOKS, LOOK_IDS } from "../../festive/looks.js";
 import { loadPosterFonts, canvasMeasurer, svgToBlob, saveBlob, readLogo, urlToDataUrl, posterFileName } from "../../festive/posterExport.js";
 
 /* =========================================================================
    Finance → Festive themes → Posters (update 51)
-   30 ready designs (10 layouts × 3 sizes each) for every festival, in 6 sizes:
+   40 designs (update 56: 30 new ones, posterDesigns2.js), 60 ready-made posters, every design in 6 sizes:
    square, portrait, story, landscape, banner and A4 print. Edit the words and the
    name, add a logo, then download an HD PNG or JPG to share on WhatsApp,
    Facebook, X or the notice board. Everything is drawn on this computer.
@@ -71,7 +71,7 @@ export default function PosterStudio({ view, notify }) {
   useEffect(() => {
     let alive = true;
     loadPosterFonts().then((f) => { if (alive) setFonts({ css: f.css, measure: canvasMeasurer() }); });
-    urlToDataUrl("/assets/doravo-icon.png").then((logo) => { if (alive && logo) setBrand((b) => (b.logo ? b : { ...b, logo })); });
+    urlToDataUrl("/assets/doravo-core-lockup.png") /* update 56: the square Doravo mark (doravo-icon.png is the wide wordmark) */.then((logo) => { if (alive && logo) setBrand((b) => (b.logo ? b : { ...b, logo })); });
     return () => { alive = false; };
   }, []);
 
@@ -80,7 +80,7 @@ export default function PosterStudio({ view, notify }) {
     look, greeting: txt.greeting, sub: txt.sub, from: txt.from, kicker: txt.kicker.trim() ? txt.kicker : undefined,
     brand, measure: fonts ? fonts.measure : approxMeasure,
   }), [look, txt, brand, fonts]);
-  const presets = PRESETS.filter((p) => sizeFilter === "all" || p.size === sizeFilter);
+  const presets = presetsForSize(sizeFilter); // update 56: a size shows all 40 designs in that size
   const bigSvg = useMemo(() => renderPoster({ ...opts, ...pick, idPrefix: "big_" }), [opts, pick]);
   const ex = exportSize(pick.size);
 
@@ -142,7 +142,7 @@ export default function PosterStudio({ view, notify }) {
           <div className="ps-big" data-testid="poster-preview" dangerouslySetInnerHTML={{ __html: bigSvg }} />
         </Panel>
       </div>
-      <Panel title="30 designs" desc="Press a design to use it. The words above go on every design." style={{ marginTop: 14 }}>
+      <Panel title={sizeFilter === "all" ? `${PRESETS.length} ready-made posters` : `${DESIGNS.length} designs · ${SIZE_LABEL[sizeFilter]}`} desc={`${DESIGNS.length} designs, each in every size. Press one to use it. The words above and the Doravo logo and name go on every design.`} style={{ marginTop: 14 }}>
         <div className="ps-chips" role="group" aria-label="Show sizes">
           <button type="button" className="ps-chip" aria-pressed={sizeFilter === "all"} onClick={() => setSizeFilter("all")}>All sizes</button>
           {SIZE_IDS.map((id) => <button key={id} type="button" className="ps-chip" aria-pressed={sizeFilter === id} onClick={() => setSizeFilter(id)}>{SIZE_LABEL[id]}</button>)}
