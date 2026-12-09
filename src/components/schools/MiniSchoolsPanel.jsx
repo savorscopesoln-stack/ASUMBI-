@@ -1,124 +1,34 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { School, Plus, Users, Pencil, Trash2, RotateCcw, Search, UserPlus, UserMinus, FlaskConical, X } from "lucide-react";
+import { School, Plus, Trash2, RotateCcw, FlaskConical, KeyRound, Copy as CopyIcon } from "lucide-react";
 import { Panel, Button, Badge, TopActions, EmptyState, StatusCard } from "../dashboard/DashboardKit";
 import { errText, fmtDay } from "../live/liveUtil";
 
 /* =========================================================================
    Finance → Schools → Mini schools (update 53)
-   Mark one school as a MOCK school (type its key), then make MINI SCHOOLS in
-   it: a name, a school type (Primary, Junior, Senior, TVET, TTC, Cambridge,
-   IB, …) and a motto. Put existing teachers, students and office accounts in
-   each one. Nothing is cleared or copied: they keep their usernames and
-   passwords, and see the mini school's name and type after signing in.
-   Removing a mini school only ends the grouping; Restore within 30 days.
-   Backend: /api/schools-registry/desk/:key/{mock,mini,people,classes}.
+   Mark one school as a MOCK school (type its key). Its own tables are never
+   changed. Each MINI SCHOOL made in it is a full school with its own key:
+   its own copy of every table inside the same database (copied from the mock
+   school, or empty), set to the chosen school type. People sign in to it as
+   username@<key> with the same password. Removing a mini school deletes only
+   its copy, so the mock school is exactly as before.
+   Backend: /api/schools-registry/desk/:key/{mock,mini,mini/:k/retry,mini/:k/remove}.
 ========================================================================= */
 const Muted = ({ children, style }) => <div style={{ color: "var(--text-muted)", fontSize: 12.5, ...style }}>{children}</div>;
 function Field({ label, hint, children }) {
   return <label className="dc-field"><span className="dc-field-label">{label}</span>{children}{hint && <Muted>{hint}</Muted>}</label>;
 }
-const SOURCE_LABEL = { Students: "Students", Teachers: "Teachers", Users: "Office accounts" };
-const keyOf = (p) => `${p.source}:${p.id}`;
-const cell = { padding: "7px 6px" };
+const keyFrom = (name) => {
+  const k = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 30);
+  return /^[a-z]/.test(k) ? k : k ? `m_${k}`.slice(0, 30) : "";
+};
+const BUSY = ["creating", "copying", "removing"];
+const STEP = { user: "Making its database user", tables: "Making all its tables", copy: "Copying the data", type: "Setting the school type" };
 
-function PeopleManager({ api, base, mini, minis, notify, onChanged, onClose }) {
-  const [members, setMembers] = useState(null);
-  const [source, setSource] = useState("Students");
-  const [cls, setCls] = useState("");
-  const [classes, setClasses] = useState([]);
-  const [q, setQ] = useState("");
-  const [found, setFound] = useState([]);
-  const [pick, setPick] = useState({});
-  const [out, setOut] = useState({});
-  const [busy, setBusy] = useState("");
-  const nameOf = useMemo(() => Object.fromEntries(minis.map((m) => [m.id, m.name])), [minis]);
-
-  const loadMembers = useCallback(() => api.get(`${base}/mini/${mini.id}/members`).then((r) => setMembers(r.data.members)).catch((e) => notify(errText(e), "error")), [api, base, mini.id, notify]);
-  useEffect(() => { loadMembers(); }, [loadMembers]);
-  useEffect(() => { api.get(`${base}/classes`).then((r) => setClasses(r.data.classes)).catch(() => setClasses([])); }, [api, base]);
-  const fetchPeople = useCallback((text) => api.get(`${base}/people`, { params: { source, q: text, class: source === "Students" ? cls : "" } })
-    .then((r) => { setFound(r.data.people); setPick({}); }).catch((e) => notify(errText(e), "error")), [api, base, source, cls, notify]);
-  const find = () => { setBusy("find"); fetchPeople(q).finally(() => setBusy("")); };
-  // a new list type or class: show its people straight away (the search box keeps its words for Search)
-  useEffect(() => { fetchPeople(""); }, [fetchPeople]);
-
-  const add = async (list) => {
-    if (!list.length) return;
-    setBusy("add");
-    try { const r = await api.post(`${base}/mini/${mini.id}/members`, { add: list.map((p) => ({ source: p.source, id: p.id })) }); notify(r.data.message); await loadMembers(); find(); onChanged(); }
-    catch (e) { notify(errText(e), "error"); }
-    setBusy("");
-  };
-  const takeOut = async () => {
-    const list = (members || []).filter((m) => out[keyOf(m)]);
-    if (!list.length) return;
-    setBusy("out");
-    try { const r = await api.post(`${base}/mini/${mini.id}/members`, { remove: list.map((p) => ({ source: p.source, id: p.id })) }); notify(r.data.message); setOut({}); await loadMembers(); find(); onChanged(); }
-    catch (e) { notify(errText(e), "error"); }
-    setBusy("");
-  };
-  const picked = found.filter((p) => pick[keyOf(p)]);
-
-  return (
-    <Panel title={`People in ${mini.name}`} Icon={Users} desc="Put existing people in this mini school. They keep their usernames and passwords. A person can be in one mini school at a time.">
-      <TopActions><Button Icon={X} onClick={onClose}>Close</Button></TopActions>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
-        <div>
-          <b>In this mini school ({members ? members.length : "…"})</b>
-          {!members ? <Muted>Loading…</Muted> : !members.length ? <EmptyState title="Nobody yet" hint="Find people on the right and add them." /> : (
-            <div style={{ maxHeight: 420, overflow: "auto", marginTop: 8 }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                <tbody>{members.map((m) => (
-                  <tr key={keyOf(m)} style={{ borderTop: "1px solid var(--border)" }}>
-                    <td style={cell}><input type="checkbox" aria-label={`Take out ${m.name}`} checked={!!out[keyOf(m)]} onChange={(e) => setOut((o) => ({ ...o, [keyOf(m)]: e.target.checked }))} /></td>
-                    <td style={cell}><b>{m.name}</b><Muted>{SOURCE_LABEL[m.source]} · {m.username}{m.detail ? ` · ${m.detail}` : ""}</Muted></td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          )}
-          <div style={{ marginTop: 8 }}><Button size="sm" Icon={UserMinus} disabled={!Object.values(out).some(Boolean)} loading={busy === "out"} onClick={takeOut}>Take out selected</Button></div>
-        </div>
-        <div>
-          <b>Find people</b>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
-            <select className="dc-input" style={{ width: "auto" }} value={source} onChange={(e) => setSource(e.target.value)} aria-label="Who">
-              {Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-            {source === "Students" && (
-              <select className="dc-input" style={{ width: "auto" }} value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Class">
-                <option value="">All classes</option>
-                {classes.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.n})</option>)}
-              </select>
-            )}
-            <span className="dc-input-wrap" style={{ position: "relative", flex: 1, minWidth: 160 }}>
-              <Search size={15} style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
-              <input className="dc-input" style={{ paddingLeft: 34 }} placeholder="Name, username or number" aria-label="Search people" value={q}
-                onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); find(); } }} />
-            </span>
-            <Button size="sm" Icon={Search} loading={busy === "find"} onClick={find}>Search</Button>
-          </div>
-          <div style={{ maxHeight: 380, overflow: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <tbody>{found.map((p) => (
-                <tr key={keyOf(p)} style={{ borderTop: "1px solid var(--border)" }}>
-                  <td style={cell}><input type="checkbox" aria-label={`Pick ${p.name}`} checked={!!pick[keyOf(p)]} disabled={p.mini_id === mini.id} onChange={(e) => setPick((o) => ({ ...o, [keyOf(p)]: e.target.checked }))} /></td>
-                  <td style={cell}><b>{p.name}</b><Muted>{p.username}{p.detail ? ` · ${p.detail}` : ""}{p.number ? ` · ${p.number}` : ""}</Muted></td>
-                  <td style={{ ...cell, textAlign: "right" }}>{p.mini_id === mini.id ? <Badge tone="success">In it</Badge> : p.mini_id ? <Badge tone="warning">{nameOf[p.mini_id] || "Another mini school"}</Badge> : null}</td>
-                </tr>
-              ))}</tbody>
-            </table>
-            {!found.length && <Muted style={{ marginTop: 8 }}>Nobody found.</Muted>}
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-            <Button size="sm" variant="primary" Icon={UserPlus} disabled={!picked.length} loading={busy === "add"} onClick={() => add(picked)}>Add selected ({picked.length})</Button>
-            <Button size="sm" Icon={UserPlus} disabled={!found.some((p) => p.mini_id !== mini.id)} loading={busy === "add"} onClick={() => add(found.filter((p) => p.mini_id !== mini.id))}>Add all shown</Button>
-          </div>
-          <Muted style={{ marginTop: 6 }}>Someone already in another mini school moves to this one.</Muted>
-        </div>
-      </div>
-    </Panel>
-  );
+function statusBadge(m) {
+  if (m.status === "ready") return <Badge tone="success">Ready</Badge>;
+  if (m.status === "failed") return <Badge tone="danger">Not ready</Badge>;
+  if (m.status === "removing") return <Badge tone="warning">Removing…</Badge>;
+  return <Badge tone="primary">Being made…</Badge>;
 }
 
 export default function MiniSchoolsPanel({ api, school, notify, confirm }) {
@@ -126,13 +36,18 @@ export default function MiniSchoolsPanel({ api, school, notify, confirm }) {
   const [view, setView] = useState(null);
   const [error, setError] = useState("");
   const [typed, setTyped] = useState("");
-  const [form, setForm] = useState(null); // { id?, name, type, motto }
-  const [people, setPeople] = useState(null); // mini school whose people are open
-  const [removing, setRemoving] = useState(null); // { id, name, typed }
+  const [form, setForm] = useState(null); // { name, key, keyTouched, type, motto, copyData }
+  const [removing, setRemoving] = useState(null); // { key, typed }
   const [busy, setBusy] = useState("");
 
   const load = useCallback(() => api.get(`${base}/mini`).then((r) => { setView(r.data); setError(""); }).catch((e) => setError(errText(e))), [api, base]);
   useEffect(() => { load(); }, [load]);
+  const working = !!(view && view.schools.some((m) => m.building || BUSY.includes(m.status)));
+  useEffect(() => {
+    if (!working) return undefined;
+    const t = setInterval(load, 3000); // progress while a mini school is being made or removed
+    return () => clearInterval(t);
+  }, [working, load]);
   const typeLabel = useMemo(() => Object.fromEntries(((view && view.types) || []).map((t) => [t.key, t.label])), [view]);
 
   const setMock = async (on) => {
@@ -141,26 +56,30 @@ export default function MiniSchoolsPanel({ api, school, notify, confirm }) {
     catch (e) { notify(errText(e), "error"); }
     setBusy("");
   };
-  const saveMini = async (e) => {
+  const create = async (e) => {
     if (e) e.preventDefault();
     setBusy("save");
     try {
-      const body = { name: form.name, type: form.type, motto: form.motto };
-      const r = form.id ? await api.put(`${base}/mini/${form.id}`, body) : await api.post(`${base}/mini`, body);
+      const r = await api.post(`${base}/mini`, { name: form.name, key: form.key, type: form.type, motto: form.motto, copyData: form.copyData });
       notify(r.data.message); setForm(null); await load();
-      if (!form.id && r.data.school) setPeople(r.data.school);
     } catch (err) { notify(errText(err), "error"); }
     setBusy("");
   };
+  const retry = async (m) => {
+    try { const r = await api.post(`${base}/mini/${m.key}/retry`); notify(r.data.message); await load(); } catch (e) { notify(errText(e), "error"); }
+  };
   const remove = async () => {
     setBusy("remove");
-    try { const r = await api.post(`${base}/mini/${removing.id}/remove`, { confirm: removing.typed }); notify(r.data.message); setRemoving(null); if (people && people.id === removing.id) setPeople(null); await load(); }
-    catch (e) { notify(errText(e), "error"); }
+    try { const r = await api.post(`${base}/mini/${removing.key}/remove`, { confirm: removing.typed }); notify(r.data.message); setRemoving(null); await load(); }
+    catch (e) { notify(errText(e), "error"); await load(); }
     setBusy("");
   };
-  const restore = async (m) => {
-    if (!(await confirm(`Restore ${m.name} with its people?`, { confirmLabel: "Restore" }))) return;
-    try { const r = await api.post(`${base}/mini/${m.id}/restore`); notify(r.data.message); await load(); } catch (e) { notify(errText(e), "error"); }
+  const copySignIn = async (m) => {
+    try { await navigator.clipboard.writeText(`@${m.key}`); notify(`Copied "@${m.key}". Add it after any username.`); } catch { notify(`Sign in as username@${m.key}`); }
+  };
+  const openForm = async () => {
+    if (!(await confirm(`Each mini school gets its own copy of every table inside ${school.name}'s database. ${school.name}'s own data is never changed.`, { confirmLabel: "Continue" }))) return;
+    setForm({ name: "", key: "", keyTouched: false, type: view.types[0].key, motto: "", copyData: true });
   };
 
   if (error) return <StatusCard error title="Could not load mini schools" message={error}><Button onClick={load}>Try again</Button></StatusCard>;
@@ -169,12 +88,12 @@ export default function MiniSchoolsPanel({ api, school, notify, confirm }) {
   if (!view.mock) {
     return (
       <Panel title={`Make ${school.name} a mock school`} Icon={FlaskConical}
-        desc="For demos and testing. Make mini schools inside it, one per school type, using the teachers, students and accounts already in this school.">
+        desc="For trials and demos. Mini schools are made inside this school's database, one for any school type.">
         <ul style={{ margin: "0 0 12px 18px", lineHeight: 1.6, fontSize: 13.5 }}>
-          <li><b>Nothing is deleted or copied.</b> People keep their usernames and passwords.</li>
-          <li>Each mini school has its own name, type (Primary, Junior, Senior, TVET, TTC, Cambridge, IB and more) and motto.</li>
-          <li>People you put in a mini school see its name and type after signing in. Everyone else sees the school as it is now.</li>
-          <li>Classes, marks and other records are shared by the whole school.</li>
+          <li><b>{school.name} stays as it is.</b> Its tables and data are never changed.</li>
+          <li>Each mini school gets its <b>own key</b> and its <b>own copy of every table</b>, copied from {school.name} or empty, and set to the type you pick (Primary, Junior, Senior, TVET, TTC, Cambridge, IB and more).</li>
+          <li>People sign in to a mini school as <b>username@key</b> with the same password.</li>
+          <li>When the trial is over, remove the mini school. Only its copy is deleted.</li>
         </ul>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
           <Field label={`Type the school key "${school.key}" to confirm`}>
@@ -186,73 +105,88 @@ export default function MiniSchoolsPanel({ api, school, notify, confirm }) {
     );
   }
 
-  const active = view.schools.filter((m) => !m.removedAt);
-  const removed = view.schools.filter((m) => m.removedAt);
+  const list = view.schools;
   return (
     <div style={{ display: "grid", gap: 14 }}>
-      <Panel title={`Mini schools in ${school.name}`} Icon={School} desc={`${active.length} mini school(s). This is a mock school: members see their mini school's name and type.`}>
-        <TopActions><Button variant="primary" Icon={Plus} onClick={() => setForm({ name: "", type: view.types[0].key, motto: "" })}>Add mini school</Button></TopActions>
+      <Panel title={`Mini schools in ${school.name}`} Icon={School} desc={`${list.length} mini school(s). ${school.name}'s own data is never changed.`}>
+        <TopActions><Button variant="primary" Icon={Plus} onClick={openForm} disabled={!!form}>Add mini school</Button></TopActions>
         {form && (
-          <form onSubmit={saveMini} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12, marginBottom: 12 }}>
+          <form onSubmit={create} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12, marginBottom: 12 }}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
-              <Field label="Mini school name"><input className="dc-input" required maxLength={160} value={form.name} placeholder="e.g. Doravo Demo Primary" onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+              <Field label="Mini school name">
+                <input className="dc-input" required maxLength={160} value={form.name} placeholder="e.g. Doravo Demo Primary"
+                  onChange={(e) => setForm({ ...form, name: e.target.value, key: form.keyTouched ? form.key : keyFrom(e.target.value) })} />
+              </Field>
+              <Field label="Key" hint={form.key ? `Sign in as username@${form.key}` : "Small letters, numbers and _"}>
+                <input className="dc-input" required maxLength={40} value={form.key} placeholder="demo_primary"
+                  onChange={(e) => setForm({ ...form, key: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""), keyTouched: true })} />
+              </Field>
               <Field label="School type">
                 <select className="dc-input" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
                   {view.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </select>
               </Field>
-              <Field label="Motto (optional)"><input className="dc-input" maxLength={200} value={form.motto || ""} onChange={(e) => setForm({ ...form, motto: e.target.value })} /></Field>
+              <Field label="Motto (optional)"><input className="dc-input" maxLength={200} value={form.motto} onChange={(e) => setForm({ ...form, motto: e.target.value })} /></Field>
+            </div>
+            <div style={{ display: "grid", gap: 6, marginTop: 10, fontSize: 13.5 }}>
+              <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                <input type="radio" name="copyData" checked={form.copyData} onChange={() => setForm({ ...form, copyData: true })} />
+                <span><b>Copy everything from {school.name}</b>: teachers, students, accounts, classes, marks and the rest. Same usernames and passwords, with @{form.key || "key"} added.</span>
+              </label>
+              <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                <input type="radio" name="copyData" checked={!form.copyData} onChange={() => setForm({ ...form, copyData: false })} />
+                <span><b>Start empty</b>: all the tables, with only the master admin account.</span>
+              </label>
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-              <Button variant="primary" type="submit" loading={busy === "save"}>{form.id ? "Save mini school" : "Create mini school"}</Button>
+              <Button variant="primary" type="submit" loading={busy === "save"} disabled={!form.name.trim() || form.key.length < 2}>Create mini school</Button>
               <Button onClick={() => setForm(null)}>Cancel</Button>
             </div>
           </form>
         )}
-        {!active.length ? <EmptyState Icon={School} title="No mini schools yet" hint="Press Add mini school, pick a type, then put people in it." /> : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12 }}>
-            {active.map((m) => (
-              <div key={m.id} className="dc-panel" style={{ padding: 14 }} data-testid={`mini-${m.id}`}>
-                <b style={{ fontSize: 15 }}>{m.name}</b>
-                <Muted>{typeLabel[m.institutionType] || m.institutionType}</Muted>
-                {m.motto && <Muted style={{ fontStyle: "italic" }}>“{m.motto}”</Muted>}
-                <div style={{ margin: "8px 0", fontSize: 13 }}>{m.students || 0} students · {m.teachers || 0} teachers · {Math.max(0, (m.members || 0) - (m.students || 0) - (m.teachers || 0))} office</div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <Button size="sm" variant="primary" Icon={Users} onClick={() => setPeople(m)}>People</Button>
-                  <Button size="sm" Icon={Pencil} onClick={() => setForm({ id: m.id, name: m.name, type: m.institutionType, motto: m.motto || "" })}>Edit</Button>
-                  <Button size="sm" Icon={Trash2} onClick={() => setRemoving({ id: m.id, name: m.name, typed: "" })}>Remove</Button>
-                </div>
-                {removing && removing.id === m.id && (
-                  <div style={{ marginTop: 10, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
-                    <Muted>People stay in the school. Type “{m.name}” to remove the mini school.</Muted>
-                    <input className="dc-input" style={{ margin: "6px 0" }} value={removing.typed} aria-label="Type the mini school name" onChange={(e) => setRemoving({ ...removing, typed: e.target.value })} />
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <Button size="sm" variant="danger" disabled={removing.typed.trim() !== m.name} loading={busy === "remove"} onClick={remove}>Remove mini school</Button>
-                      <Button size="sm" onClick={() => setRemoving(null)}>Cancel</Button>
-                    </div>
+        {!list.length ? <EmptyState Icon={School} title="No mini schools yet" hint="Press Add mini school, pick a type, and it gets its own copy of every table." /> : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12 }}>
+            {list.map((m) => {
+              const p = m.progress;
+              const busyNow = m.building || BUSY.includes(m.status);
+              return (
+                <div key={m.key} className="dc-panel" style={{ padding: 14 }} data-testid={`mini-${m.key}`}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
+                    <b style={{ fontSize: 15 }}>{m.name}</b>{statusBadge(m)}
                   </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-        {removed.length > 0 && (
-          <div style={{ marginTop: 14 }}>
-            <b>Removed (restore within {view.keepRemovedDays} days)</b>
-            {removed.map((m) => (
-              <div key={m.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--border)", padding: "8px 0" }}>
-                <span>{m.name} <Muted style={{ display: "inline" }}>· {typeLabel[m.institutionType] || m.institutionType} · removed {fmtDay(m.removedAt)}</Muted></span>
-                <Button size="sm" Icon={RotateCcw} onClick={() => restore(m)}>Restore</Button>
-              </div>
-            ))}
+                  <Muted>{typeLabel[m.type] || m.type}</Muted>
+                  {m.motto && <Muted style={{ fontStyle: "italic" }}>“{m.motto}”</Muted>}
+                  <div style={{ margin: "8px 0", fontSize: 13, display: "grid", gap: 2 }}>
+                    <span><KeyRound size={13} style={{ verticalAlign: -2 }} /> Key <code>{m.key}</code> · {m.copyData ? `copied from ${school.key}` : "started empty"}</span>
+                    {m.status === "ready" && <span>Sign in as <b>username@{m.key}</b></span>}
+                    {m.createdAt && <Muted>Made {fmtDay(m.createdAt)}{m.createdBy ? ` by ${m.createdBy}` : ""}</Muted>}
+                  </div>
+                  {busyNow && p && <Muted>{STEP[p.step] || "Working"}{p.step === "copy" && p.total ? `: table ${p.done} of ${p.total}` : "…"}</Muted>}
+                  {m.message && <div className="dc-alert dc-alert-warning" style={{ fontSize: 12.5, margin: "6px 0" }}>{m.message}</div>}
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                    {m.status === "ready" && <Button size="sm" Icon={CopyIcon} onClick={() => copySignIn(m)}>Copy @{m.key}</Button>}
+                    {m.status === "failed" && !busyNow && !/remove/i.test(m.message || "") && <Button size="sm" variant="primary" Icon={RotateCcw} onClick={() => retry(m)}>Try again</Button>}
+                    {!busyNow && <Button size="sm" Icon={Trash2} onClick={() => setRemoving({ key: m.key, typed: "" })}>Remove</Button>}
+                  </div>
+                  {removing && removing.key === m.key && (
+                    <div style={{ marginTop: 10, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+                      <Muted>Deletes this mini school&apos;s copy of every table, for good. {school.name} is not touched. Type “{m.key}” to remove it.</Muted>
+                      <input className="dc-input" style={{ margin: "6px 0" }} value={removing.typed} aria-label="Type the mini school key" onChange={(e) => setRemoving({ ...removing, typed: e.target.value })} />
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <Button size="sm" variant="danger" disabled={removing.typed.trim().toLowerCase() !== m.key} loading={busy === "remove"} onClick={remove}>Remove mini school</Button>
+                        <Button size="sm" onClick={() => setRemoving(null)}>Cancel</Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </Panel>
 
-      {people && <PeopleManager api={api} base={base} mini={people} minis={active} notify={notify} onChanged={load} onClose={() => setPeople(null)} />}
-
-      {!active.length && (
-        <Panel title="Make it a normal school again" Icon={FlaskConical} desc="Only when it has no mini schools. Nothing is deleted.">
+      {!list.length && (
+        <Panel title="Make it a normal school again" Icon={FlaskConical} desc="Only when it has no mini schools. Nothing is changed in it.">
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
             <Field label={`Type the school key "${school.key}" to confirm`}><input className="dc-input" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></Field>
             <Button disabled={typed.trim().toLowerCase() !== school.key} loading={busy === "mock"} onClick={() => setMock(false)}>Make normal school</Button>

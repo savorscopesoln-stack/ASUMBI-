@@ -334,13 +334,13 @@ export const PORTAL_GUIDES = [
     ] },
 
   { id: "fin-mini-schools", portal: "finance", cat: "Schools", icon: "School",
-    title: "Mock school and mini schools", summary: "One school's database shows every school type, with the people already in it.",
+    title: "Mock school and mini schools", summary: "Trial schools of any type inside one database, each with its own key and tables.",
     steps: [
       FIN,
       { to: { button: "Schools" }, act: "click", safe: true, title: "Schools", body: "Open the schools desk." },
-      { to: { tab: "Mini schools" }, act: "click", safe: true, title: "Mini schools", body: "Pick the school to use. Type its key and press Make mock school. Nothing is deleted." },
-      { to: { field: "School" }, act: "look", title: "School", body: "Then press Add mini school: a name, a type (Primary, Junior, Senior, TVET, IB and more) and a motto." },
-      { to: { text: "Mini schools" }, act: "look", final: true, title: "People", body: "Press People to add teachers, students or office accounts. They see the mini school's name and type after signing in." },
+      { to: { tab: "Mini schools" }, act: "click", safe: true, title: "Mini schools", body: "Pick the school to use. Type its key and press Make mock school. Its own data is never changed." },
+      { to: { field: "School" }, act: "look", title: "School", body: "Press Add mini school: a name, a key and a type. Copy everything from the school, or start empty." },
+      { to: { text: "Mini schools" }, act: "look", final: true, title: "Sign in", body: "People sign in as username@key with the same password. Remove the mini school when the trial is over." },
     ] },
 
   { id: "fin-issuer", portal: "finance", cat: "Credits and billing", icon: "Settings",

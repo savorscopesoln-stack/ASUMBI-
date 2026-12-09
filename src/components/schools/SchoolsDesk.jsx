@@ -50,7 +50,7 @@ export default function SchoolsDesk({ api }) {
   useEffect(() => { if (!running) return undefined; const t = setInterval(load, 4000); return () => clearInterval(t); }, [running, load]);
 
   const schools = useMemo(() => {
-    const list = (view && view.schools) || [];
+    const list = ((view && view.schools) || []).filter((x) => !x.mini); // update 53: mini schools are under their mock school
     const s = q.trim().toLowerCase();
     return s ? list.filter((x) => `${x.name} ${x.key} ${x.database || ""}`.toLowerCase().includes(s)) : list;
   }, [view, q]);
@@ -143,7 +143,7 @@ export default function SchoolsDesk({ api }) {
                 <tbody>
                   {schools.map((s) => (
                     <tr key={s.key} style={{ borderTop: "1px solid var(--border)" }} data-testid={`school-${s.key}`}>
-                      <td style={{ padding: "9px 6px" }}><b>{s.name}</b>{s.mock && <> <Badge tone="warning">Mock school</Badge></>}<Muted>{s.key}{s.database ? ` · ${s.database}` : ""}{s.plan ? ` · ${s.plan}` : ""}</Muted>{s.problem && <Muted style={{ color: "var(--danger, #b42318)" }}>{s.problem}</Muted>}</td>
+                      <td style={{ padding: "9px 6px" }}><b>{s.name}</b>{s.mock && <> <Badge tone="warning">Mock school</Badge> <Muted style={{ display: "inline" }}>{view.schools.filter((x) => x.mini && x.mini.parent === s.key).length} mini</Muted></>}<Muted>{s.key}{s.database ? ` · ${s.database}` : ""}{s.plan ? ` · ${s.plan}` : ""}</Muted>{s.problem && <Muted style={{ color: "var(--danger, #b42318)" }}>{s.problem}</Muted>}</td>
                       <td style={{ padding: "9px 6px" }}>{s.source === "catalog" ? <Badge tone="info">This list</Badge> : <Badge>Render</Badge>}</td>
                       <td style={{ padding: "9px 6px" }}>{s.status === "suspended" ? <Badge tone="danger">Suspended</Badge> : <Badge tone="success">{s.connected ? "Active · connected" : "Active"}</Badge>}</td>
                       <td style={{ padding: "9px 6px" }}>{s.directory.usernames ? `${s.directory.usernames.toLocaleString()} usernames` : <span style={{ color: "var(--text-muted)" }}>not filled</span>}{s.sync && s.sync.error ? <Muted style={{ color: "var(--danger, #b42318)" }}>{s.sync.error}</Muted> : null}</td>
@@ -240,12 +240,12 @@ export default function SchoolsDesk({ api }) {
             <span className="dc-field-label">School</span>
             <select className="dc-input" value={miniKey} onChange={(e) => setMiniKey(e.target.value)} aria-label="School for mini schools">
               <option value="">Pick a school…</option>
-              {view.schools.filter((s) => s.status !== "suspended").map((s) => <option key={s.key} value={s.key}>{s.name}{s.mock ? " (mock school)" : ""}</option>)}
+              {view.schools.filter((s) => s.status !== "suspended" && !s.mini).map((s) => <option key={s.key} value={s.key}>{s.name}{s.mock ? " (mock school)" : ""}</option>)}
             </select>
           </label>
           {miniKey
             ? <MiniSchoolsPanel key={miniKey} api={api} school={view.schools.find((s) => s.key === miniKey) || { key: miniKey, name: miniKey }} notify={notifyAndReload} confirm={confirm} />
-            : <EmptyState Icon={School} title="Pick the school to use as a mock school" hint="Mini schools let one database show every school type, with the people already in it. Nothing is deleted." />}
+            : <EmptyState Icon={School} title="Pick the school to use as a mock school" hint="Each mini school gets its own key and its own copy of every table in that database. The school itself is never changed." />}
         </div>
       )}
       <Toast toast={toast} />
