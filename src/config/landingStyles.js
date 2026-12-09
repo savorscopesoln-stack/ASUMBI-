@@ -321,13 +321,14 @@ export const LANDING_CSS = `
     § .foot-cols a:hover{ color:var(--maroon); transform:translateX(3px); }
     § .legal{ margin-top:36px; padding-top:20px; border-top:1px solid var(--line); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:14px; color:var(--muted); }
     § .legal span:last-child{ font-style:italic; font-weight:700; color:var(--maroon); }
-    § .wa-float{ position:fixed; left:16px; bottom:16px; z-index:60; width:54px; height:54px; border-radius:50%; background:#25D366; color:#06260F; display:flex; align-items:center; justify-content:center; box-shadow:0 10px 26px rgba(37,211,102,.5); animation:dvlPingW 2.8s ease-out 3s infinite; transition:transform .3s var(--pop); }
+    § .wa-float{ position:fixed; right:80px; top:calc(var(--lp-head-h, 76px) + 12px); z-index:60; width:54px; height:54px; border-radius:50%; background:#25D366; color:#06260F; display:flex; align-items:center; justify-content:center; box-shadow:0 10px 26px rgba(37,211,102,.5); animation:dvlPingW 2.8s ease-out 3s infinite; transition:transform .3s var(--pop); }
     § .wa-float:hover{ transform:scale(1.08); }
     § .wa-float svg{ width:28px; height:28px; }
 
+    /* update 47: the WhatsApp and chat buttons sit at the top, under the header (nothing at the bottom) */
     /* chat assistant (existing component classes) */
-    § .dv-chat-fab{ position:fixed; right:16px; bottom:16px; z-index:60; width:54px; height:54px; border-radius:50%; border:0; cursor:pointer; background:var(--maroon); color:#fff; font-size:26px; box-shadow:0 10px 26px rgba(139,30,45,.45); }
-    § .dv-chat{ position:fixed; right:16px; bottom:82px; z-index:61; width:min(370px,calc(100vw - 32px)); height:min(520px,calc(100vh - 120px)); display:flex; flex-direction:column; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:0 26px 60px -20px rgba(42,10,21,.45); }
+    § .dv-chat-fab{ position:fixed; right:16px; top:calc(var(--lp-head-h, 76px) + 12px); z-index:60; width:54px; height:54px; border-radius:50%; border:0; cursor:pointer; background:var(--maroon); color:#fff; font-size:26px; box-shadow:0 10px 26px rgba(139,30,45,.45); }
+    § .dv-chat{ position:fixed; right:16px; top:calc(var(--lp-head-h, 76px) + 78px); z-index:61; width:min(370px,calc(100vw - 32px)); height:min(520px,calc(100dvh - var(--lp-head-h, 76px) - 96px)); display:flex; flex-direction:column; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:0 26px 60px -20px rgba(42,10,21,.45); }
     § .dv-chat-head{ display:flex; justify-content:space-between; align-items:center; padding:14px 16px; background:var(--maroon); color:#fff; font-family:var(--head); font-weight:700; }
     § .dv-chat-head button{ background:none; border:0; color:#fff; font-size:24px; cursor:pointer; }
     § .dv-chat-body{ flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; background:var(--paper); }

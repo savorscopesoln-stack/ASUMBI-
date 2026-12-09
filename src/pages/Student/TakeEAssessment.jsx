@@ -17,6 +17,8 @@ import {
   List, ListOrdered, IndentDecrease, IndentIncrease, RemoveFormatting, Table2,
 } from "lucide-react";
 import { Button, Badge, ProgressBar, ThemeToggle as KitThemeToggle, useDashboardStyles } from "../../components/dashboard/DashboardKit";
+import { useCapsLock } from "../../utils/capsLock";
+import { CapsLockNote } from "../../components/CapsLock";
 
 // The admin's "Desktop only" switch rejects phones/tablets with a 403 whose
 // body carries this code (see backend/utils/deviceRestriction.js).
@@ -171,10 +173,10 @@ const EXAM_CSS = `
 
   /* active exam */
   .te-page {
-    padding: 0 32px 96px; background: var(--bg); color: var(--text); min-height: calc(100vh - var(--navbar-h, 0px));
+    padding: 0 32px 40px; background: var(--bg); color: var(--text); min-height: calc(100vh - var(--navbar-h, 0px));
     font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   }
-  .dc-content .te-page { padding: 0 0 96px; background: transparent; min-height: 0; }
+  .dc-content .te-page { padding: 0 0 40px; background: transparent; min-height: 0; }
   .te-top {
     position: sticky; top: var(--navbar-h, 0px); z-index: 5; background: var(--bg);
     display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap;
@@ -262,8 +264,14 @@ const EXAM_CSS = `
   .te-legend i[data-answered='true'] { background: var(--success-tint); border-color: var(--success); }
   .te-legend i[data-current='true'] { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-tint); }
 
+  .te-top-tools { flex-basis: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .te-top-tools .te-nav-top { margin-left: auto; display: flex; gap: 8px; }
+  .te-float.te-inline { position: static; box-shadow: none; }
+  .te-camwidget.te-inline { width: auto; display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
+  .te-camwidget.te-inline .te-camwidget-video { width: 72px; flex: none; }
+  .te-camwidget.te-inline .te-camwidget-hint { display: none; }
   .te-float {
-    position: fixed; bottom: 18px; z-index: 500; background: var(--card); border: 1px solid var(--border);
+    position: fixed; top: calc(var(--navbar-h, 0px) + 12px); z-index: 500; background: var(--card); border: 1px solid var(--border);
     border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgba(0,0,0,.14); color: var(--text-secondary);
   }
   .te-float-left { left: 18px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 11.5px; font-weight: 500; }
@@ -1335,6 +1343,7 @@ export default function TakeEAssessment() {
     } catch { return ""; }
   });
   const [examPasswordInput, setExamPasswordInput] = useState("");
+  const examCaps = useCapsLock(); // update 49: "Caps Lock is on" under the exam password
   const [examLoginError, setExamLoginError] = useState("");
   const [examLoggingIn, setExamLoggingIn] = useState(false);
 
@@ -3213,7 +3222,9 @@ export default function TakeEAssessment() {
                 aria-required="true"
                 aria-invalid={!!examLoginError}
                 aria-describedby={examLoginError ? "exam-login-error" : undefined}
+                {...examCaps.bind()}
               />
+              <CapsLockNote on={examCaps.on} />
             </div>
           </div>
 
@@ -3581,6 +3592,69 @@ export default function TakeEAssessment() {
           </div>
           {themeToggle}
         </div>
+        {/* update 47: Previous / Next and the camera monitor live in this sticky top bar (nothing at the bottom) */}
+        <div className="te-top-tools">
+          {screenStatus === "sharing" && (
+            <div className="te-float te-float-left te-inline">
+              <MonitorUp size={12} aria-hidden="true" /> Screen shared for review
+            </div>
+          )}
+
+          {/* Floating camera-monitor widget — visible to the student the whole
+              time their camera is on, on purpose: the point is honest, visible
+              monitoring, not a hidden check. Only rendered when a camera is
+              actually in use, since monitoring is optional. */}
+          {(cameraStatus === "requesting" || cameraStatus === "active" || cameraStatus === "nomodel") && (
+            <div className="te-float te-camwidget te-inline">
+              <div className="te-camwidget-video">
+                <video
+                  ref={videoRef}
+                  muted
+                  autoPlay
+                  playsInline
+                  aria-hidden="true"
+                  onLoadedMetadata={(e) => { const p = e.currentTarget.play(); if (p && p.catch) p.catch(() => {}); }}
+                  style={S.camVideo}
+                />
+                <span aria-hidden="true" className="te-camdot" data-ok={faceVisible ? "true" : undefined} />
+              </div>
+              <div className="te-camwidget-status" aria-live="off" data-tone={cameraStatus === "active" && !faceVisible ? "danger" : undefined}>
+                {cameraStatus === "requesting" ? (
+                  <><Camera size={12} aria-hidden="true" /> Starting camera…</>
+                ) : cameraStatus === "nomodel" ? (
+                  <><Camera size={12} aria-hidden="true" /> Camera on</>
+                ) : faceVisible ? (
+                  <><Eye size={12} aria-hidden="true" /> Looking at screen</>
+                ) : (
+                  <><EyeOff size={12} aria-hidden="true" />
+                    Eyes off screen, {faceAbsentSeconds}s{photosCaptured > 0 ? ` · ${photosCaptured} photo${photosCaptured !== 1 ? "s" : ""} sent` : ""}
+                  </>
+                )}
+              </div>
+              <div aria-hidden="true" className="te-camwidget-hint">Stay in your camera-check position</div>
+            </div>
+          )}
+          {total > 0 && (
+            <div className="te-nav te-nav-top">
+              <Button
+                Icon={ChevronLeft}
+                aria-label={qi === 0 ? "Previous question (you are on the first question)" : `Previous question, question ${qi}`}
+                onClick={() => goToQuestion(qi - 1)}
+                disabled={qi === 0}
+              >
+                Previous
+              </Button>
+              <Button
+                variant={onLast ? "secondary" : "primary"}
+                aria-label={onLast ? "Next question (you are on the last question)" : `Next question, question ${qi + 2}`}
+                onClick={() => goToQuestion(qi + 1)}
+                disabled={onLast}
+              >
+                Next <ChevronRight size={15} aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+        </div>
       </div>
 
       {cameraStatus === "active" && !faceVisible && (
@@ -3662,46 +3736,6 @@ export default function TakeEAssessment() {
         </div>
       )}
 
-      {screenStatus === "sharing" && (
-        <div className="te-float te-float-left">
-          <MonitorUp size={12} aria-hidden="true" /> Screen shared for review
-        </div>
-      )}
-
-      {/* Floating camera-monitor widget — visible to the student the whole
-          time their camera is on, on purpose: the point is honest, visible
-          monitoring, not a hidden check. Only rendered when a camera is
-          actually in use, since monitoring is optional. */}
-      {(cameraStatus === "requesting" || cameraStatus === "active" || cameraStatus === "nomodel") && (
-        <div className="te-float te-camwidget">
-          <div className="te-camwidget-video">
-            <video
-              ref={videoRef}
-              muted
-              autoPlay
-              playsInline
-              aria-hidden="true"
-              onLoadedMetadata={(e) => { const p = e.currentTarget.play(); if (p && p.catch) p.catch(() => {}); }}
-              style={S.camVideo}
-            />
-            <span aria-hidden="true" className="te-camdot" data-ok={faceVisible ? "true" : undefined} />
-          </div>
-          <div className="te-camwidget-status" aria-live="off" data-tone={cameraStatus === "active" && !faceVisible ? "danger" : undefined}>
-            {cameraStatus === "requesting" ? (
-              <><Camera size={12} aria-hidden="true" /> Starting camera…</>
-            ) : cameraStatus === "nomodel" ? (
-              <><Camera size={12} aria-hidden="true" /> Camera on</>
-            ) : faceVisible ? (
-              <><Eye size={12} aria-hidden="true" /> Looking at screen</>
-            ) : (
-              <><EyeOff size={12} aria-hidden="true" />
-                Eyes off screen, {faceAbsentSeconds}s{photosCaptured > 0 ? ` · ${photosCaptured} photo${photosCaptured !== 1 ? "s" : ""} sent` : ""}
-              </>
-            )}
-          </div>
-          <div aria-hidden="true" className="te-camwidget-hint">Stay in your camera-check position</div>
-        </div>
-      )}
 
       {assessment?.instructions && (
         <div role="note" aria-label="Exam instructions" className="te-instructions">
@@ -3779,24 +3813,6 @@ export default function TakeEAssessment() {
               )}
             </section>
 
-            <div className="te-nav">
-              <Button
-                Icon={ChevronLeft}
-                aria-label={qi === 0 ? "Previous question (you are on the first question)" : `Previous question, question ${qi}`}
-                onClick={() => goToQuestion(qi - 1)}
-                disabled={qi === 0}
-              >
-                Previous
-              </Button>
-              <Button
-                variant={onLast ? "secondary" : "primary"}
-                aria-label={onLast ? "Next question (you are on the last question)" : `Next question, question ${qi + 2}`}
-                onClick={() => goToQuestion(qi + 1)}
-                disabled={onLast}
-              >
-                Next <ChevronRight size={15} aria-hidden="true" />
-              </Button>
-            </div>
           </div>
 
           <aside className="te-side" aria-label="Exam progress">

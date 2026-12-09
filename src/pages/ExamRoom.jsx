@@ -4,6 +4,8 @@
 
    The exams office groups students into exam rooms and assigns invigilators (Invigilation ▸ Exam rooms).
    An invigilator sees ONLY the students of the rooms they were assigned to; the exams office sees every room.
+   update 48: rooms also come from the invigilation schedule (Invigilation ▸ Seats & duties): on a rotation
+   day the day's room, and every room of a block the person supervises. Their duty list is shown on top.
    For each offline paper of the day: who has downloaded it on the school Wi-Fi, whose answers have reached
    the school, and warnings sent by the laptops (internet turned on, clock changed...).
    Student laptops in schools with no exam-room Wi-Fi report only when they reconnect after the paper, so
@@ -11,7 +13,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
-  DoorOpen, RefreshCw, ChevronLeft, ChevronRight, Users, Download, CheckCircle2, AlertTriangle, Activity, Info, FileText,
+  DoorOpen, RefreshCw, ChevronLeft, ChevronRight, Users, Download, CheckCircle2, AlertTriangle, Activity, Info, FileText, CalendarRange,
 } from "lucide-react";
 import API from "../api";
 import { Screen, PageHeader, Button, Badge, Panel, MetricStrip, EmptyState, Skeleton } from "../components/dashboard/DashboardKit";
@@ -114,6 +116,7 @@ export default function ExamRoom() {
   const [rooms, setRooms] = useState(null);
   const [office, setOffice] = useState(false);
   const [enabled, setEnabled] = useState(true);
+  const [duties, setDuties] = useState([]);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -132,7 +135,7 @@ export default function ExamRoom() {
     let alive = true;
     get(`${BASE}/rooms`).then((r) => {
       if (!alive) return;
-      setRooms(r.data.rooms || []); setOffice(!!r.data.office); setEnabled(r.data.enabled !== false);
+      setRooms(r.data.rooms || []); setOffice(!!r.data.office); setEnabled(r.data.enabled !== false); setDuties(r.data.duties || []);
     }).catch((e) => alive && (setRooms([]), setError(errMsg(e, "Your exam rooms could not be loaded."))));
     return () => { alive = false; };
   }, []);
@@ -181,7 +184,8 @@ export default function ExamRoom() {
     body = (
       <Panel title="Exam rooms" Icon={DoorOpen} bodyStyle={{ padding: 20 }}>
         {error ? <div className="dc-alert" role="alert" style={{ margin: 0 }}><AlertTriangle size={16} /><span>{error}</span></div>
-          : <EmptyState Icon={DoorOpen} title="You are not an invigilator for any exam room" hint={office ? "Add exam rooms and invigilators in Invigilation, Exam rooms." : "The exams office assigns invigilators to exam rooms. Ask them to add you."} />}
+          : duties.length ? <EmptyState Icon={DoorOpen} title="No exam room for you today" hint="Your rooms open here on your duty days, listed above." />
+          : <EmptyState Icon={DoorOpen} title="You are not an invigilator for any exam room" hint={office ? "Add exam rooms and invigilators in Invigilation, Exam rooms or Seats & duties." : "The exams office assigns invigilators to exam rooms. Ask them to add you."} />}
       </Panel>
     );
   } else {
@@ -296,6 +300,24 @@ export default function ExamRoom() {
         Icon={DoorOpen}
         desc={office ? "Every exam room (you are in the exams office). Invigilators see only the rooms they are assigned to." : "The students in your exam room for offline papers: who has the paper and whose answers have reached the school."}
       />
+      {duties.length > 0 && (
+        <Panel title="My invigilation duties" Icon={CalendarRange} desc="From the exams office's invigilation schedule. On a rotation day your room for that day opens here." bodyStyle={{ padding: 20 }} style={{ marginBottom: 20 }}>
+          <div className="dc-table-wrap">
+            <table className="dc-table" aria-label="My invigilation duties" data-no-export="">
+              <thead><tr><th>Day</th><th>Duty</th><th>Where</th></tr></thead>
+              <tbody>
+                {duties.map((d, i) => (
+                  <tr key={`${d.day}-${i}`}>
+                    <td>{d.label}</td>
+                    <td><Badge tone={d.duty === "Block supervisor" ? "info" : "primary"}>{d.duty}</Badge></td>
+                    <td>{d.place}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
       {body}
     </Screen>
   );

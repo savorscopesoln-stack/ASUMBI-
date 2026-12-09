@@ -895,7 +895,9 @@ const CSS = `
 .lv-round { position: relative; width: 46px; height: 46px; border-radius: 50%; border: 1px solid #2b3240; background: #1b2029; color: #e7e9ee; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font: inherit; }
 .lv-round:hover:not(:disabled) { background: #232a35; } .lv-round.off { background: #3b1219; border-color: #7f1d1d; color: #fecaca; } .lv-round.live { background: #8B1E2D; border-color: #8B1E2D; color: #fff; }
 .lv-round.wide { width: auto; border-radius: 23px; padding: 0 16px; font-weight: 600; } .lv-round.sm { width: 38px; height: 38px; } .lv-round:disabled { opacity: .45; }
-.lv-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; padding: 10px; border-top: 1px solid #1f2530; background: #11151c; }
+/* update 47: the call controls sit at the top, under the title bar (nothing at the bottom) */
+.lv-top { order: -2; }
+.lv-bar { order: -1; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; padding: 8px 10px; border-bottom: 1px solid #1f2530; background: #11151c; }
 .lv-react-wrap { position: relative; } .lv-react-menu { position: absolute; bottom: 54px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; background: #1b2029; border: 1px solid #2b3240; border-radius: 12px; }
 .lv-react-menu button { font-size: 22px; background: none; border: 0; cursor: pointer; padding: 2px 4px; border-radius: 8px; } .lv-react-menu button:hover { background: #232a35; }
 .lv-person { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 10px; background: #151a22; }
@@ -910,7 +912,7 @@ const CSS = `
 .lv-opt:disabled { cursor: default; } .lv-opt.mine { border-color: #fbbf24; } .lv-opt.right { border-color: #34d399; }
 .lv-opt-bar { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(139,30,45,.45); transition: width .4s; }
 .lv-opt-text, .lv-opt-pct { position: relative; } .lv-opt-pct { font-weight: 700; }
-.lv-toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 60; background: #f8fafc; color: #0f172a; padding: 10px 14px; border-radius: 10px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.4); max-width: 90vw; }
+.lv-toast { position: fixed; left: 50%; top: calc(var(--navbar-h, 0px) + 120px); transform: translateX(-50%); z-index: 60; background: #f8fafc; color: #0f172a; padding: 10px 14px; border-radius: 10px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.4); max-width: 90vw; }
 @media (max-width: 900px) {
   .lv-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); }
   .lv-side { border-left: 0; border-top: 1px solid #1f2530; }

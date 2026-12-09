@@ -403,9 +403,13 @@ export default function Login() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               autoFocus
               required
             />
+            <span className="dc-field-hint">Capital letters matter: type it exactly as given to you.</span>
           </label>
 
           <PasswordField

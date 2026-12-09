@@ -20,7 +20,7 @@ import { BarChart3, TrendingUp, Users, Layers, NotebookPen, Download, FileSpread
 import { renderDocumentStrict as renderDocument } from "../../utils/serverPdf";
 import API from "../../api";
 import { loadHistory, HISTORY_LIMIT } from "../../utils/examHistory";
-import { Panel, Button, Badge, MetricStrip, EmptyState } from "../dashboard/DashboardKit";
+import { Panel, Button, Badge, MetricStrip, EmptyState, TopActions } from "../dashboard/DashboardKit";
 import { downloadCsv } from "../../utils/tableExport";
 import {
   gradeDistribution, scoreBands, subjectStats, classStats, genderStats, classSubjectMatrix,
@@ -388,7 +388,7 @@ export default function ExamAnalysis({
         />
         <div className="xa-notes-foot">
           <span className="dc-muted">{notesMeta ? `Last saved by ${notesMeta.by || "staff"} on ${new Date(notesMeta.at).toLocaleString()}` : "Not saved yet"}</span>
-          <Button variant="primary" onClick={saveNotes} loading={saving} disabled={!notesDirty || !scope}>Save remarks</Button>
+          <TopActions><Button variant="primary" onClick={saveNotes} loading={saving} disabled={!notesDirty || !scope}>Save remarks</Button></TopActions>
         </div>
       </Panel>
 

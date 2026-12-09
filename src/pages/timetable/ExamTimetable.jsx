@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ClipboardList, AlertTriangle, CheckCircle2, Save, Plus, Trash2, Wand2, Send, Download, CalendarPlus } from "lucide-react";
 import API from "../../api";
-import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs } from "../../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs, TopActions } from "../../components/dashboard/DashboardKit";
 import { downloadCsv } from "../../utils/tableExport";
 import { downloadTablesPdf } from "../../utils/pdfExport";
 
@@ -171,7 +171,7 @@ export default function ExamTimetable() {
               ))}
               <div className="et-row" style={{ marginTop: 10 }}>
                 <Button size="sm" Icon={Plus} onClick={() => setRange({ ...range, sessions: [...range.sessions, { start: "16:30", end: "18:00" }] })}>Add session</Button>
-                <Button variant="primary" Icon={CalendarPlus} onClick={fillRange}>Add sittings</Button>
+                <TopActions><Button variant="primary" Icon={CalendarPlus} onClick={fillRange}>Add sittings</Button></TopActions>
               </div>
             </div>
           </Panel>

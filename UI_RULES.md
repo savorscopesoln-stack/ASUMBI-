@@ -94,6 +94,19 @@ How it is done — do not write your own exporter:
 
 ---
 
+## 5. CONTROLS GO AT THE TOP AND STICK (update 47)
+
+Every page keeps its controls (Save, Submit, Next/Previous, Prepare, Download, call buttons, the
+guide player) **at the top of the screen, in a bar that stays visible while you scroll**. Nothing is
+anchored to the bottom of the screen and no action row is left at the end of a long form.
+
+- Put a panel's buttons in the shared `Panel`'s `actions` prop: the panel head is sticky.
+- Page-level buttons go in `PageHeader` `actions` (sticky under the NavBar).
+- Use `top: var(--sticky-top, var(--navbar-h, 0px))` for any other sticky bar.
+- The guide player docks at the top (`.guide-dock { position: fixed; ... top: 0 }`) and pushes the
+  NavBar down through `--guide-dock-h`.
+- A short hint such as "Press **Save** at the top" may replace a removed bottom button.
+
 ## For developers and AI assistants
 
 1. Read this file before editing or adding any screen.
@@ -102,5 +115,6 @@ How it is done — do not write your own exporter:
 3. When asked to "highlight" or "accent" a card, use a tint, chip or icon — not a coloured
    border stripe (§1).
 4. Admin-side tables/logs must be exportable as PDF + CSV with the school letterhead (§4) — use the shared helpers.
-5. Run `npm run check:ui` (also runs on `npm run build`). Fix what it reports; do not weaken the
+5. Put every control in the sticky top bar; never at the bottom of the screen (§5).
+6. Run `npm run check:ui` (also runs on `npm run build`). Fix what it reports; do not weaken the
    script or add to `ALLOW` just to make a build pass.

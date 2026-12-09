@@ -13,7 +13,7 @@ import {
   FileText, Share2, ListChecks,
 } from "lucide-react";
 import API from "../../api";
-import { Panel, Button, Badge, EmptyState, Skeleton, Switch, useConfirm } from "../../components/dashboard/DashboardKit";
+import { Panel, Button, Badge, EmptyState, Skeleton, Switch, useConfirm, TopActions } from "../../components/dashboard/DashboardKit";
 import FeeStructureSheet from "../../components/fees/FeeStructureSheet";
 import { computeTotals, money } from "../../utils/feeStructure";
 import { FEES_BASE, kes, fmtDate, fmtDateTime, errMsg, todayISO } from "../../utils/studentFees";
@@ -429,11 +429,13 @@ function Editor({ existing, notify, onDone }) {
               {asStructure.terms.map((t) => <span key={t}>{t} <b>{kes(totals.byTerm[t], { whole: true })}</b></span>)}
             </div>
             {error && <div className="dc-field-hint" data-tone="danger" role="alert">{error}</div>}
+            <TopActions>
             <div className="fst-row">
               <Button variant="primary" Icon={Globe} loading={busy === "publish"} disabled={!!busy} onClick={() => save(true)}>{existing?.status === "published" ? "Save changes" : "Save and publish"}</Button>
               {existing?.status !== "published" && <Button Icon={FileText} loading={busy === "save"} disabled={!!busy} onClick={() => save(false)}>Save as draft</Button>}
               <Button variant="ghost" disabled={!!busy} onClick={() => onDone(existing || null)}>Cancel</Button>
             </div>
+            </TopActions>
           </div>
         </Panel>
 

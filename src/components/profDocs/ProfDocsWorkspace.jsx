@@ -4,11 +4,11 @@ import {
   BookOpen, ClipboardList, Settings, ArrowLeft, ListChecks, Library, FileSpreadsheet, FileType2,
 } from "lucide-react";
 import API from "../../api";
-import { Screen, PageHeader, Panel, EmptyState, Skeleton, Button, Badge, Tabs, MetricStrip, ConfirmProvider, useConfirm } from "../dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, EmptyState, Skeleton, Button, Badge, Tabs, MetricStrip, ConfirmProvider, useConfirm, TopActions } from "../dashboard/DashboardKit";
 import { downloadServerGet } from "../../utils/serverPdf";
 import LessonApproaches from "./LessonApproaches";
 import { designGroups, designGrades, designOptionLabel } from "../../utils/designGroups";
-import { plural, STATUS_TONE, STATUS_LABEL, listToText, textToList, parseOutline, toOutline, capacityNote, docTitle, fmtDate } from "./profDocsUtil";
+import { plural, STATUS_TONE, STATUS_LABEL, listToText, textToList, parseOutline, toOutline, capacityNote, docTitle, fmtDate, sloOpenerOn, sloOpenerText } from "./profDocsUtil";
 
 /* =========================================================================
    PROFESSIONAL DOCUMENTS (update 27)  /teacher/professional-documents and /professional-documents
@@ -22,6 +22,9 @@ import { plural, STATUS_TONE, STATUS_LABEL, listToText, textToList, parseOutline
 
 const errMsg = (e, fallback) => e?.response?.data?.message || e?.message || fallback;
 const CSS = `
+.pd-opener { display: block; font-size: 12px; font-style: italic; color: var(--text-secondary); margin-bottom: 4px; }
+.pd-switch { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font-size: 13px; cursor: pointer; }
+.pd-switch input { width: 16px; height: 16px; }
 .pd-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .pd-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .pd-table th { text-align: left; font-weight: 600; font-size: 12px; color: var(--text-secondary); padding: 8px 6px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--card); z-index: 1; }
@@ -173,6 +176,8 @@ function NewLessonPlan({ meta, onCreated, onCancel }) {
   const [scheme, setScheme] = useState(null);
   const [rowIndex, setRowIndex] = useState("");
   const [topic, setTopic] = useState("");
+  const [coursebook, setCoursebook] = useState(""); // update 47
+  const loadBooks = useCallback((k) => API.get("/prof-docs/coursebooks", { params: { designKey: k } }).then((r) => r.data), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const w = meta.format.words;
@@ -223,7 +228,7 @@ function NewLessonPlan({ meta, onCreated, onCancel }) {
       const a = (assignments || [])[Number(pick)] || {};
       const r = await API.post("/prof-docs/docs", {
         kind: "lesson_plan", subject, className, subjectId: a.subjectId, classId: a.classId, term, year,
-        ...(mode === "design" ? { designKey, subNo } : { topic: topic.trim() || undefined }),
+        ...(mode === "design" ? { designKey, subNo, ...(coursebook ? { coursebook } : {}) } : { topic: topic.trim() || undefined }),
         header: { date: new Date().toISOString().slice(0, 10) },
       });
       onCreated(r.data.id);
@@ -232,7 +237,11 @@ function NewLessonPlan({ meta, onCreated, onCancel }) {
 
   return (
     <Panel title={`New ${planWord}`} Icon={NotebookPen} desc={`${meta.format.label} · you can edit every part before you submit it to ${meta.reviewerTitle.toLowerCase()}.`}
-      actions={<Button size="sm" Icon={ArrowLeft} onClick={onCancel}>Back</Button>}>
+      actions={<>
+        <Button size="sm" Icon={ArrowLeft} onClick={onCancel}>Back</Button>
+        {/* update 47: the main action is in the sticky top bar */}
+        {assignments && <Button size="sm" variant="primary" Icon={NotebookPen} loading={busy} disabled={!canGo} onClick={create}>Start the {planWord}</Button>}
+      </>}>
       {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
       {!assignments && !error && <Skeleton h={120} />}
       {assignments && (
@@ -278,6 +287,7 @@ function NewLessonPlan({ meta, onCreated, onCancel }) {
                     ))}
                   </select>
                 </Field>
+                {meta.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={designKey} value={coursebook} onChange={setCoursebook} />}
                 {!library.length && <p className="pd-muted" style={{ gridColumn: "1 / -1" }}>No curriculum designs yet for this school. Use “Blank”, or ask the office / head of department to add a design in Curriculum library.</p>}
               </div>
             )}
@@ -307,10 +317,7 @@ function NewLessonPlan({ meta, onCreated, onCancel }) {
               </Field>
             )}
           </div>
-          <div className="pd-actions" style={{ marginTop: 16 }}>
-            <Button variant="primary" Icon={NotebookPen} loading={busy} disabled={!canGo} onClick={create}>Start the {planWord}</Button>
-            <span className="pd-muted">It opens in the editor as a draft. Add the outcomes and steps, then submit.</span>
-          </div>
+          <p className="pd-muted" style={{ marginTop: 14 }}>Press <b>Start the {planWord}</b> at the top. It opens in the editor as a draft. Add the outcomes and steps, then submit.</p>
         </>
       )}
     </Panel>
@@ -367,12 +374,15 @@ function NewScheme({ meta, onCreated, onCancel }) {
   const allSubs = useMemo(() => (design ? design.strands.flatMap((s) => s.subs.map((sb) => String(sb.no))) : []), [design]);
   const cap = capacityNote({ design, chosen, override, weeks, perWeek, breaks });
   const headerKeys = meta.format.scheme.header || [];
+  const [sloOn, setSloOn] = useState(true); // update 47
+  const [coursebook, setCoursebook] = useState("");
+  const loadBooks = useCallback((k) => API.get("/prof-docs/coursebooks", { params: { designKey: k } }).then((r) => r.data), []);
 
   const run = async () => {
     setBusy(true); setError("");
     try {
       const order = allSubs.filter((n) => chosen.has(n));
-      const r = await API.post("/prof-docs/generate/scheme", { designKey, subNos: order, lessonsOverride: override, term, weeks, lessonsPerWeek: perWeek, startWeek, breaks });
+      const r = await API.post("/prof-docs/generate/scheme", { designKey, subNos: order, lessonsOverride: override, term, weeks, lessonsPerWeek: perWeek, startWeek, breaks, coursebook });
       setPreview(r.data);
     } catch (e) { setError(errMsg(e, "Could not prepare the scheme.")); }
     setBusy(false);
@@ -383,7 +393,7 @@ function NewScheme({ meta, onCreated, onCancel }) {
       const a = (assignments || [])[Number(pick)] || {};
       const r = await API.post("/prof-docs/docs", {
         kind: "scheme", subject, className, subjectId: a.subjectId, classId: a.classId, term, year, designKey,
-        header: { ...extra, lessonsPerWeek: perWeek, weeks, startWeek, edition: preview.design.edition }, rows: preview.rows,
+        header: { ...extra, lessonsPerWeek: perWeek, weeks, startWeek, edition: preview.design.edition, sloOpener: sloOn ? "on" : "off", ...(coursebook ? { coursebook } : {}) }, rows: preview.rows,
       });
       onCreated(r.data.id);
     } catch (e) { setError(errMsg(e, "Could not save the scheme.")); setBusy(false); }
@@ -392,7 +402,12 @@ function NewScheme({ meta, onCreated, onCancel }) {
 
   return (
     <Panel title={`New ${meta.kinds.scheme.toLowerCase()}`} Icon={Plus} desc={meta.format.label}
-      actions={<Button size="sm" Icon={ArrowLeft} onClick={onCancel}>Back</Button>}>
+      actions={<>
+        <Button size="sm" Icon={ArrowLeft} onClick={onCancel}>Back</Button>
+        {/* update 47: the next step is always in the sticky top bar */}
+        {design && !preview && <Button size="sm" variant="primary" Icon={ListChecks} loading={busy && !preview} disabled={!chosen.size || !subject || !className} onClick={run}>Prepare the {meta.kinds.scheme.toLowerCase()}</Button>}
+        {preview && <Button size="sm" variant="primary" Icon={Save} loading={busy} onClick={save}>Save as draft</Button>}
+      </>}>
       {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
       {!assignments && !error && <Skeleton h={120} />}
       {assignments && (
@@ -424,6 +439,7 @@ function NewScheme({ meta, onCreated, onCancel }) {
               {designGroups(library).map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{designOptionLabel(d)}</option>)}</optgroup>)}
             </select>
           </Field>
+          {meta.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={designKey} value={coursebook} onChange={(v) => { setCoursebook(v); setPreview(null); }} />}
           {library.length === 0 && <p className="pd-muted">No designs yet. {meta.library ? "" : "International and TVET institutions add their own syllabus under Curriculum library; "}ask your head of department to add the design.</p>}
           {design && (
             <>
@@ -462,20 +478,16 @@ function NewScheme({ meta, onCreated, onCancel }) {
                   The ticked {w.subStrand.toLowerCase()}s need {cap.need} {w.lesson.toLowerCase()}s; this {meta.termWord.toLowerCase()} has about {cap.have}. {cap.over ? "Those that do not fit are listed after you prepare it, for next term." : "Spare lessons become revision."}
                 </p>
               )}
-              <div className="pd-actions" style={{ marginTop: 10 }}>
-                <Button variant="primary" Icon={ListChecks} loading={busy && !preview} disabled={!chosen.size || !subject || !className} onClick={run}>Prepare the {meta.kinds.scheme.toLowerCase()}</Button>
-              </div>
+              <p className="pd-muted">Press <b>Prepare the {meta.kinds.scheme.toLowerCase()}</b> at the top when you are ready.</p>
             </>
           )}
           {preview && (
             <>
               <h3 className="pd-strand">4. Check and save</h3>
               <p className="pd-muted">{preview.placedLessons} of {preview.totalLessons} {w.lesson.toLowerCase()}s placed in {preview.capacity} slots.{preview.unplaced.length ? ` Not placed: ${preview.unplaced.map((u) => `${u.no} ${u.name} (${u.lessons})`).join(", ")}.` : ""} You can edit every cell after saving.</p>
-              <SchemeTable meta={meta} kind="scheme" rows={preview.rows.slice(0, 12)} editable={false} />
+              <SloOpenerSwitch format={meta.format} on={sloOn} onChange={setSloOn} />
+              <SchemeTable meta={meta} kind="scheme" rows={preview.rows.slice(0, 12)} editable={false} opener={sloOn ? sloOpenerText(meta.format) : ""} />
               {preview.rows.length > 12 && <p className="pd-muted">…and {preview.rows.length - 12} more rows.</p>}
-              <div className="pd-actions" style={{ marginTop: 10 }}>
-                <Button variant="primary" Icon={Save} loading={busy} onClick={save}>Save as draft</Button>
-              </div>
             </>
           )}
         </>
@@ -484,13 +496,51 @@ function NewScheme({ meta, onCreated, onCancel }) {
   );
 }
 
+/* Update 47: pick the KICD-approved course book the class uses (names exactly as KICD lists them).
+   `load(designKey)` returns { learner: [{title, publisher}], teacher: [...] }. */
+function CoursebookPicker({ load, designKey, value, onChange }) {
+  const [state, setState] = useState({ key: "", list: null });
+  useEffect(() => {
+    if (!designKey) return undefined;
+    let live = true;
+    Promise.resolve(load(designKey)).then((r) => { if (live) setState({ key: designKey, list: (r && r.learner) || [] }); }).catch(() => { if (live) setState({ key: designKey, list: [] }); });
+    return () => { live = false; };
+  }, [designKey, load]);
+  const list = state.key === designKey ? state.list : null;
+  if (!designKey || !list || !list.length) return null;
+  return (
+    <Field label="Course book the class uses (KICD-approved)" full>
+      <select className="dc-select" value={value || ""} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Not chosen (write “KICD-approved Learner's Book”)</option>
+        {list.map((b) => <option key={b.title} value={b.title}>{b.title} · {b.publisher}</option>)}
+      </select>
+      <span className="pd-muted">Printed in the resources with its Teacher's Guide and the curriculum design. Page numbers inside books are not added.</span>
+    </Field>
+  );
+}
+
+/* Update 47: "Start outcomes with 'By the end of the lesson, …'" (formats with no opener show nothing). */
+function SloOpenerSwitch({ format, on, onChange, disabled }) {
+  const text = sloOpenerText(format);
+  if (!text) return null;
+  return (
+    <label className="pd-switch">
+      <input type="checkbox" checked={!!on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>Start the outcomes with “{text}”</span>
+    </label>
+  );
+}
+
 /* ---------------- scheme / record table ---------------- */
-function SchemeTable({ meta, kind, rows, editable, onChange, onLessonPlan }) {
+function SchemeTable({ meta, kind, rows, editable, onChange, onLessonPlan, opener = "" }) {
   const cols = kind === "record" ? meta.format.record.columns : meta.format.scheme.columns;
   const set = (i, key, value) => onChange(rows.map((r, j) => (j === i ? { ...r, [key]: value } : r)));
   const cell = (r, i, c) => {
     const v = r[c.key];
     if (c.key === "sign") return <input type="checkbox" checked={!!r.covered} disabled={!editable} onChange={(e) => set(i, "covered", e.target.checked)} aria-label="Covered" />;
+    // update 47: the outcomes open with "By the end of the lesson, …" when the document's switch is on
+    if (c.key === "slo" && opener && Array.isArray(v) && v.length && !editable) return <><div className="pd-opener">{opener}</div><ol type="a" style={{ margin: 0, paddingLeft: 18 }}>{v.map((x, k) => <li key={k}>{x}</li>)}</ol></>;
+    if (c.key === "slo" && opener && editable) return <><div className="pd-opener">{opener}</div><textarea rows={Math.min(8, Math.max(3, Math.floor(listToText(v).length / 34) + 1))} value={listToText(v)} onChange={(e) => set(i, c.key, textToList(e.target.value))} aria-label={c.label} /></>;
     if (!editable) return Array.isArray(v) ? <ul style={{ margin: 0, paddingLeft: 16 }}>{v.map((x, k) => <li key={k}>{x}</li>)}</ul> : <span>{c.key === "subStrand" && r.part ? `${r.subNo || ""} ${v || ""} (${r.part})` : v}</span>;
     if (c.key === "week" || c.key === "lesson") return <input className="pd-num" value={v ?? ""} onChange={(e) => set(i, c.key, e.target.value)} aria-label={c.label} />;
     if (c.key === "date") return <input type="date" value={v || ""} onChange={(e) => set(i, "date", e.target.value)} aria-label="Date" />;
@@ -517,7 +567,7 @@ function SchemeTable({ meta, kind, rows, editable, onChange, onLessonPlan }) {
 }
 
 /* ---------------- lesson plan form ---------------- */
-function LessonPlanForm({ meta, plan, editable, onChange }) {
+function LessonPlanForm({ meta, plan, editable, onChange, opener }) {
   const L = meta.format.lesson;
   const p = { fields: {}, sections: {}, steps: [], ...(plan || {}) };
   const setField = (k, v) => onChange({ ...p, fields: { ...p.fields, [k]: v } });
@@ -535,7 +585,7 @@ function LessonPlanForm({ meta, plan, editable, onChange }) {
       </div>
       {L.sections.map((s) => (
         <Field key={s.key} label={s.label} full>
-          {s.hint && <span className="pd-muted">{s.hint}</span>}
+          {s.hint && (s.key !== "slo" || opener !== "") && <span className={s.key === "slo" ? "pd-opener" : "pd-muted"}>{s.hint}</span>}
           <textarea className="dc-input dc-textarea" readOnly={ro} rows={s.list ? 3 : 2} value={s.list ? listToText(p.sections[s.key]) : p.sections[s.key] || ""}
             onChange={(e) => setSection(s.key, s.list ? textToList(e.target.value) : e.target.value)} />
         </Field>
@@ -585,6 +635,15 @@ function DocEditor({ meta, id, onClose, onOpen }) {
     setBusy("");
   };
   const save = () => act("save", () => API.put(`/prof-docs/docs/${id}`, { rows: body }), "Saved.");
+  // update 47: the opener switch is saved at once (header only), without reloading unsaved table edits
+  const opened = sloOpenerOn(doc.header);
+  const setOpener = async (on) => {
+    setError("");
+    try {
+      await API.put(`/prof-docs/docs/${id}`, { header: { sloOpener: on ? "on" : "off" } });
+      setData((d) => ({ ...d, doc: { ...d.doc, header: { ...(d.doc.header || {}), sloOpener: on ? "on" : "off" } } }));
+    } catch (e) { setError(errMsg(e, "Could not change that.")); }
+  };
   const submit = async () => {
     if (!(await askConfirm(`Submit this ${meta.kinds[doc.kind].toLowerCase()} to ${meta.reviewerTitle.toLowerCase()} for approval? You cannot edit it while it is with the reviewer.`, { confirmLabel: "Submit" }))) return;
     await act("submit", async () => { if (dirty) await API.put(`/prof-docs/docs/${id}`, { rows: body }); await API.post(`/prof-docs/docs/${id}/submit`); }, "Submitted for approval.");
@@ -609,26 +668,26 @@ function DocEditor({ meta, id, onClose, onOpen }) {
     <>
       <Panel title={docTitle(doc, meta.kinds)} Icon={doc.kind === "lesson_plan" ? NotebookPen : FileText}
         desc={<>{meta.termWord} {doc.term}, {doc.year} · {doc.teacher_name} · <StatusBadge status={doc.status} />{doc.approved_at ? ` · approved ${fmtDate(doc.approved_at)} by ${doc.reviewed_by_name}` : ""}</>}
-        actions={<Button size="sm" Icon={ArrowLeft} onClick={onClose}>Back</Button>}>
+        actions={<>
+          {/* update 47: every control for the document is in the sticky top bar */}
+          <Button size="sm" Icon={ArrowLeft} onClick={onClose}>Back</Button>
+          {canEdit && <Button variant="primary" size="sm" Icon={Save} loading={busy === "save"} disabled={!dirty} onClick={save}>Save</Button>}
+          {canEdit && <Button size="sm" Icon={Send} loading={busy === "submit"} onClick={submit}>Submit for approval</Button>}
+          {doc.kind === "scheme" && meta.isTeacher && !canReview && <Button size="sm" Icon={ClipboardList} loading={busy === "record"} onClick={makeRecord}>{meta.kinds.record}</Button>}
+          {canEdit && <Button size="sm" variant="ghost" Icon={Trash2} onClick={del}>Delete</Button>}
+          {files}
+        </>}>
         {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
         {note && <div className="dc-alert" data-tone="success" role="status"><CheckCircle2 size={16} /><span>{note}</span></div>}
-        <div className="pd-actions" style={{ marginBottom: 12, justifyContent: "space-between" }}>
-          <div className="pd-actions">
-            {canEdit && <Button variant="primary" size="sm" Icon={Save} loading={busy === "save"} disabled={!dirty} onClick={save}>Save</Button>}
-            {canEdit && <Button size="sm" Icon={Send} loading={busy === "submit"} onClick={submit}>Submit for approval</Button>}
-            {doc.kind === "scheme" && meta.isTeacher && !canReview && <Button size="sm" Icon={ClipboardList} loading={busy === "record"} onClick={makeRecord}>{meta.kinds.record}</Button>}
-            {canEdit && <Button size="sm" variant="ghost" Icon={Trash2} onClick={del}>Delete</Button>}
-          </div>
-          {files}
-        </div>
         {!canEdit && doc.status !== "draft" && meta.isTeacher && !canReview && <p className="pd-muted">{doc.status === "approved" ? "Approved documents are locked. Ask the reviewer to return it if it needs changes." : "With the reviewer. You can edit it again if it is returned."}</p>}
         {doc.kind === "scheme" && meta.isTeacher && !canReview && <div className="dc-inline" data-tone="info" style={{ marginBottom: 10 }}><NotebookPen size={15} /><span className="dc-inline-text">Press <b>Plan</b> on any {meta.format.words.lesson.toLowerCase()} to prepare its {meta.kinds.lesson_plan.toLowerCase()} — the outcomes, inquiry question and activities are filled in from this row.</span></div>}
         {doc.kind === "lesson_plan"
           ? <>
             {canEdit && <LessonApproaches meta={meta} doc={doc} plan={body} onApply={change} confirm={askConfirm} />}
-            <LessonPlanForm meta={meta} plan={body} editable={canEdit} onChange={change} />
+            <SloOpenerSwitch format={meta.format} on={opened} onChange={setOpener} disabled={!canEdit} />
+            <LessonPlanForm meta={meta} plan={body} editable={canEdit} onChange={change} opener={opened ? sloOpenerText(meta.format) : ""} />
           </>
-          : <SchemeTable meta={meta} kind={doc.kind} rows={Array.isArray(body) ? body : []} editable={canEdit} onChange={change} onLessonPlan={doc.kind === "scheme" && meta.isTeacher && !canReview ? makePlan : null} />}
+          : <><SloOpenerSwitch format={meta.format} on={opened} onChange={setOpener} disabled={!canEdit} /><SchemeTable meta={meta} kind={doc.kind} rows={Array.isArray(body) ? body : []} editable={canEdit} onChange={change} opener={opened ? sloOpenerText(meta.format) : ""} onLessonPlan={doc.kind === "scheme" && meta.isTeacher && !canReview ? makePlan : null} /></>}
       </Panel>
       <Panel title="Comments and review" Icon={MessageSquare}>
         {comments.length === 0 && <p className="pd-muted">No comments yet.</p>}
@@ -740,7 +799,7 @@ function DesignEditor({ meta, initial, onDone, onCancel }) {
         </Field>
       </div>
       <p className="pd-muted">{parsed.strands.length} {meta.format.words.strand.toLowerCase()}s · {parsed.strands.reduce((n, s) => n + s.subs.length, 0)} {meta.format.words.subStrand.toLowerCase()}s · {lessons} lessons{parsed.errors.length ? ` · ${parsed.errors.length} line(s) to fix` : ""}</p>
-      <div className="pd-actions"><Button variant="primary" Icon={Save} loading={busy} disabled={!subject.trim()} onClick={save}>Save design</Button></div>
+      <div className="pd-actions"><TopActions><Button variant="primary" Icon={Save} loading={busy} disabled={!subject.trim()} onClick={save}>Save design</Button></TopActions></div>
     </Panel>
   );
 }
@@ -877,7 +936,7 @@ function SettingsView({ meta, onSaved }) {
         </div>
       ))}
       <Button size="sm" Icon={Plus} onClick={() => setS({ ...s, breaks: [...s.breaks, { term: 1, week: 7, label: "Half-term break" }] })}>Add a week</Button>
-      <div className="pd-actions" style={{ marginTop: 16 }}><Button variant="primary" Icon={Save} loading={busy} onClick={save}>Save settings</Button></div>
+      <div className="pd-actions" style={{ marginTop: 16 }}><TopActions><Button variant="primary" Icon={Save} loading={busy} onClick={save}>Save settings</Button></TopActions></div>
     </Panel>
   );
 }
@@ -942,4 +1001,4 @@ export default function ProfDocsWorkspace({ portal = "teacher" }) {
 }
 
 /* Update 40: Doravo Teacher Docs (/schemes) shows the same tables to independent teachers. */
-export { SchemeTable, LessonPlanForm, CSS as PROF_DOCS_CSS };
+export { SchemeTable, LessonPlanForm, SloOpenerSwitch, CoursebookPicker, CSS as PROF_DOCS_CSS };

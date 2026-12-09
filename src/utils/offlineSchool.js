@@ -212,7 +212,8 @@ export function createOfflineSchool({ backend, storage, now = () => Date.now(), 
     const s = b64(salt.buffer);
     const iter = 150000;
     const hash = await pbkdf2(password, s, iter, subtle);
-    await backend.set(userId(user.tenant, username), { salt: s, iter, hash, user, token, t: now() });
+    // uname = the username exactly as typed in the successful online sign-in (capitals matter, update 49)
+    await backend.set(userId(user.tenant, username), { salt: s, iter, hash, user, token, t: now(), uname: String(username).trim() });
     return true;
   }
   async function updateToken(user, token) {
@@ -226,11 +227,15 @@ export function createOfflineSchool({ backend, storage, now = () => Date.now(), 
   async function checkSignIn(username, password) {
     if (!readComputer() || !subtle) return null;
     const keys = await backend.keys(`u:`);
-    const want = String(username || "").trim().toLowerCase();
+    const exact = String(username || "").trim();
+    const want = exact.toLowerCase();
     for (const k of keys) {
       if (!k.endsWith(`:${want}`)) continue;
       const v = await backend.get(k);
       if (!v) continue;
+      // update 49: usernames are case-sensitive, as online (the stored key stays lower-case for older copies)
+      const stored = v.uname || (v.user && v.user.username) || "";
+      if (stored && String(stored).trim() !== exact) continue;
       const h = await pbkdf2(password, v.salt, v.iter, subtle);
       if (h === v.hash) return { user: v.user, token: v.token, at: v.t };
     }

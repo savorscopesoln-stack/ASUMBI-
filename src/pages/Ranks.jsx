@@ -15,7 +15,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Award, UserRound, GraduationCap, Plus, Save, Search, ArrowUp, ArrowDown, EyeOff, Eye, Trash2, Pencil, X, Vote } from "lucide-react";
 import API from "../api";
 import {
-  Screen, PageHeader, Panel, Tabs, Button, Badge, EmptyState, Toast, MetricStrip, ConfirmProvider, useConfirm,
+  Screen, PageHeader, Panel, Tabs, Button, Badge, EmptyState, Toast, MetricStrip, ConfirmProvider, useConfirm, TopActions
 } from "../components/dashboard/DashboardKit";
 
 const KINDS = [
@@ -237,7 +237,7 @@ function AssignForm({ kind, K, titles, people, holders, onSaved, notify }) {
           <input className="dc-input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder={kind === "teacher" ? "For example: HOD Sciences, from Term 1 2027" : "For example: Prefect, Simba House"} />
         </label>
       </div>
-      <div className="rk-actions"><Button variant="primary" Icon={Save} onClick={save} loading={saving} disabled={!personId || !rankId}>Save rank</Button></div>
+      <div className="rk-actions"><TopActions><Button variant="primary" Icon={Save} onClick={save} loading={saving} disabled={!personId || !rankId}>Save rank</Button></TopActions></div>
     </Panel>
   );
 }

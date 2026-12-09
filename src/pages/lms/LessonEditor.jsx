@@ -87,12 +87,13 @@ function LessonEditor({ courseId, lessonId, lessons, onListChanged, onDirtyChang
 
       {tab === "content" && (
         <>
-          <BlockEditorList courseId={courseId} blocks={blocks} setBlocks={editBlocks} setMsg={setMsg} />
-          {problems.length > 0 && <ul style={{ color: C.warn, fontSize: 13, paddingLeft: 18 }}>{problems.slice(0, 3).map((p) => <li key={p}>{p}</li>)}</ul>}
-          <div style={{ position: "sticky", bottom: 0, background: C.card, padding: "10px 0", marginTop: 14, borderTop: `1px solid ${C.border}`, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          {/* update 47: Save stays at the top while you scroll */}
+          <div style={{ position: "sticky", top: "var(--sticky-top, var(--navbar-h, 0px))", zIndex: 15, background: C.card, padding: "10px 0", marginBottom: 12, borderBottom: `1px solid ${C.border}`, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
             <button type="button" className="dc-btn dc-btn-primary" disabled={saving || !dirty || conflict} onClick={saveContent}>{saving ? "Saving…" : "Save content"}</button>
             <span aria-live="polite" style={{ fontSize: 13, color: dirty ? C.warn : C.ok }}>{dirty ? "Unsaved changes" : "All changes saved"}</span>
           </div>
+          <BlockEditorList courseId={courseId} blocks={blocks} setBlocks={editBlocks} setMsg={setMsg} />
+          {problems.length > 0 && <ul style={{ color: C.warn, fontSize: 13, paddingLeft: 18 }}>{problems.slice(0, 3).map((p) => <li key={p}>{p}</li>)}</ul>}
         </>
       )}
       {tab === "settings" && <Settings lesson={lesson} lessons={lessons} base={base} patch={patch} saving={saving} setMsg={setMsg} />}

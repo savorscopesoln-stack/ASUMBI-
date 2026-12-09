@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, RotateCcw, Link2, X } from "lucide-react";
 import API from "../../api";
-import { Panel, Button, Badge, EmptyState } from "../../components/dashboard/DashboardKit";
+import { Panel, Button, Badge, EmptyState, TopActions } from "../../components/dashboard/DashboardKit";
 import StudentPicker from "../../components/fees/StudentPicker";
 import { FEES_BASE, kes, fmtDate, errMsg } from "../../utils/studentFees";
 
@@ -195,7 +195,7 @@ export default function FeesImport({ notify, go }) {
             </div>
           )}
           <div className="fi-foot">
-            <Button variant="primary" Icon={CheckCircle2} loading={busy} disabled={busy || chosen.length === 0} onClick={commit}>Import {chosen.length} line{chosen.length === 1 ? "" : "s"} · {kes(chosenTotal)}</Button>
+            <TopActions><Button variant="primary" Icon={CheckCircle2} loading={busy} disabled={busy || chosen.length === 0} onClick={commit}>Import {chosen.length} line{chosen.length === 1 ? "" : "s"} · {kes(chosenTotal)}</Button></TopActions>
             {chosenUnmatched > 0 && <span className="dc-field-hint"><AlertTriangle size={13} style={{ verticalAlign: "-2px" }} /> {chosenUnmatched} without a student will wait under “To match”.</span>}
           </div>
         </Panel>

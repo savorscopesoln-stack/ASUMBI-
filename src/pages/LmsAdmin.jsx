@@ -6,7 +6,7 @@ import { ensureThemeTokens } from "../utils/themeTokens";
 import {
   BookOpen, Save, Users, ShieldCheck, Type, ClipboardCheck, HardDrive, Library, AlertTriangle, CheckCircle2, Lock, Download,
 } from "lucide-react";
-import { Screen, PageHeader, Panel, Button, Skeleton, EmptyState } from "../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, Button, Skeleton, EmptyState, TopActions } from "../components/dashboard/DashboardKit";
 
 ensureThemeTokens();
 
@@ -241,7 +241,7 @@ export default function LmsAdmin() {
         </div>
 
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
-          <Button variant="primary" Icon={Save} onClick={saveGrant} disabled={!grant.userId}>Save permissions</Button>
+          <TopActions><Button variant="primary" Icon={Save} onClick={saveGrant} disabled={!grant.userId}>Save permissions</Button></TopActions>
         </div>
       </Panel>
     </Screen>

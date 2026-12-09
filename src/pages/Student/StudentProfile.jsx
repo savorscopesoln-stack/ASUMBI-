@@ -5,7 +5,7 @@ import { setMyPhoto } from "../../utils/profilePhoto";
 import useSchoolSettings from "../../hooks/useSchoolSettings";
 import { schoolInfoFromSettings } from "../../utils/schoolInfo";
 import { UserRound, KeyRound, CheckCircle2, AlertTriangle, Camera, IdCard, Save, Send } from "lucide-react";
-import { Screen, PageHeader, Panel, Badge, Button } from "../../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, Badge, Button, PasswordField } from "../../components/dashboard/DashboardKit";
 
 const PR_CSS = `
 .pr-top { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -392,14 +392,8 @@ export default function StudentProfile() {
 
           <Panel title="Change password" Icon={KeyRound}>
             <div className="pr-stack">
-              <div className="dc-field">
-                <label className="dc-field-label" htmlFor="pr-old">Current password</label>
-                <input id="pr-old" className="dc-input" type="password" value={oldPassword} onChange={(e) => setOldPassword(e.target.value)} autoComplete="current-password" />
-              </div>
-              <div className="dc-field">
-                <label className="dc-field-label" htmlFor="pr-new">New password</label>
-                <input id="pr-new" className="dc-input" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
-              </div>
+              <PasswordField id="pr-old" label="Current password" value={oldPassword} onChange={(e) => setOldPassword(e.target.value)} autoComplete="current-password" />
+              <PasswordField id="pr-new" label="New password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
               <div>
                 <Button variant="primary" loading={saving} disabled={saving || !oldPassword || !newPassword} onClick={changePassword}>
                   Update password

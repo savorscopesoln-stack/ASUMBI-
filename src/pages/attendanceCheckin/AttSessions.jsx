@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, CalendarCheck, RefreshCw, ChevronLeft, ChevronRight, X, AlertTriangle, KeyRound } from "lucide-react";
 import API from "../../api";
-import { Panel, Button, Badge, EmptyState, Skeleton, Switch } from "../../components/dashboard/DashboardKit";
+import { Panel, Button, Badge, EmptyState, Skeleton, Switch, TopActions } from "../../components/dashboard/DashboardKit";
 import { ATT_BASE, STATE, PERIODS, errMsg, todayISO, addDaysISO, localToIso, timeOf, fmtDate, classesLabel, attGet } from "../../utils/attendanceCheckin";
 import { startPoll } from "../../utils/smartPoll";
 
@@ -144,7 +144,7 @@ function NewRegister({ classes, settings, me, onCreated, onCancel, notify }) {
       </div>
       {error && <div className="dc-alert" role="alert" style={{ marginTop: 14, marginBottom: 0 }}><AlertTriangle size={16} /><span>{error}</span></div>}
       <div className="as-form-foot">
-        <Button variant="primary" Icon={CalendarCheck} loading={saving} onClick={save}>Open register</Button>
+        <TopActions><Button variant="primary" Icon={CalendarCheck} loading={saving} onClick={save}>Open register</Button></TopActions>
         <span className="dc-muted" style={{ fontSize: 12.5 }}>The code appears on the next screen. Project it or show it on your phone.</span>
       </div>
     </Panel>

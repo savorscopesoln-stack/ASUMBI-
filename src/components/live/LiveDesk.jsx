@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Radio, Users, Wallet, Receipt, Settings2, ShieldAlert, PlayCircle, CheckCircle2, XCircle, RotateCcw, History, AlertTriangle, Ban, Undo2 } from "lucide-react";
-import { Panel, Button, Tabs, EmptyState, MetricStrip, Toast, PageOverlay, Badge, StatusCard, useConfirm } from "../dashboard/DashboardKit";
+import { Panel, Button, Tabs, EmptyState, MetricStrip, Toast, PageOverlay, Badge, StatusCard, useConfirm, TopActions } from "../dashboard/DashboardKit";
 import { Field } from "../market/marketShared";
 import { LiveUiStyles, RoomBadge } from "./LiveParts";
 import { errText, money, fmtDay, fmtWhen } from "./liveUtil";
@@ -254,7 +254,7 @@ function SettingsForm({ api, notify }) {
         <Field label="Most seats per class"><input className="dc-input" type="number" min={2} value={f.maxSeats} onChange={num("maxSeats")} /></Field>
         <Field label="Students may wait in the lobby (minutes before start)"><input className="dc-input" type="number" min={0} max={120} value={f.earlyJoinMin} onChange={num("earlyJoinMin")} /></Field>
         <label className="lc-toggle"><input type="checkbox" checked={!!f.trialDefault} onChange={(e) => setF({ ...f, trialDefault: e.target.checked })} /> <span>New paid classes offer a free trial lesson by default</span></label>
-        <div style={{ gridColumn: "1 / -1" }}><Button type="submit" variant="primary">Save settings</Button></div>
+        <div style={{ gridColumn: "1 / -1" }}><TopActions><Button type="submit" variant="primary">Save settings</Button></TopActions></div>
       </form>
     </Panel>
   );

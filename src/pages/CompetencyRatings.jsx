@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Award, AlertTriangle, CheckCircle2, Save, Users, RotateCcw } from "lucide-react";
 import API from "../api";
-import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs } from "../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs, TopActions } from "../components/dashboard/DashboardKit";
 import useInstitutionProfile from "../hooks/useInstitutionProfile";
 import { CBE_CATALOG, periodOptions } from "../utils/institutionProfile";
 
@@ -318,6 +318,7 @@ export default function CompetencyRatings() {
           )}
 
           {students.length > 0 && (
+            <TopActions>
             <div className="cr-bar" style={{ marginTop: 16 }}>
               <div className="cr-bar-left">
                 {saved ? <span className="cr-ok" role="status"><CheckCircle2 size={15} />{saved}</span>
@@ -328,6 +329,7 @@ export default function CompetencyRatings() {
                 <Button variant="primary" Icon={Save} loading={saving} disabled={!changes.length || saving} onClick={save}>Save changes</Button>
               </div>
             </div>
+            </TopActions>
           )}
         </Panel>
       )}

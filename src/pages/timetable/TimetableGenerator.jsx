@@ -4,7 +4,7 @@ import {
   Lock, Unlock, Eye, Send, Undo2, Redo2, Import, X, Info, Shuffle, Split, RotateCcw,
 } from "lucide-react";
 import API from "../../api";
-import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs } from "../../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs, TopActions } from "../../components/dashboard/DashboardKit";
 import TimetableGrid, { TT_CSS, PeriodCounts, DayMasterGrid } from "../../components/timetable/TimetableGrid";
 import { DAY_NAMES, slotMap, lessonPeriods, cardLengths, lookups, entityList, tableData, subjectLabel, classNeed, viewEntities, viewDays, dayMasterModel, dayMasterTable } from "../../utils/timetableView";
 import { downloadCsv } from "../../utils/tableExport";
@@ -894,7 +894,7 @@ export default function TimetableGenerator() {
                   {(versions || []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </select>
               </label>
-              <Button variant="primary" Icon={Wand2} loading={generating} disabled={generating || !project.lessons.length} onClick={generate}>Generate timetable</Button>
+              <TopActions><Button variant="primary" Icon={Wand2} loading={generating} disabled={generating || !project.lessons.length} onClick={generate}>Generate timetable</Button></TopActions>
             </div>
           </Panel>
         </>

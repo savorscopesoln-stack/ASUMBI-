@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { BookMarked, AlertTriangle, CheckCircle2, Save, Plus, Trash2, Pencil, Users, X } from "lucide-react";
 import API from "../../api";
-import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs } from "../../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs, TopActions } from "../../components/dashboard/DashboardKit";
 import { TT_CSS, WeekAgenda } from "../../components/timetable/TimetableGrid";
 import { DAY_NAMES } from "../../utils/timetableView";
 
@@ -217,7 +217,7 @@ export default function CourseBulletin() {
             </label>
             <label className="dc-field" htmlFor="cb-per"><span className="dc-field-label">Semester / term label</span><input id="cb-per" className="dc-input" value={settings.period || ""} onChange={(e) => setSettings({ ...settings, period: e.target.value })} placeholder="Semester 1 2027" /></label>
           </div>
-          <div className="cb-bar" style={{ marginTop: 16 }}><span /><Button variant="primary" Icon={Save} loading={busy} onClick={saveSettings}>Save settings</Button></div>
+          <div className="cb-bar" style={{ marginTop: 16 }}><span /><TopActions><Button variant="primary" Icon={Save} loading={busy} onClick={saveSettings}>Save settings</Button></TopActions></div>
         </Panel>
       )}
 

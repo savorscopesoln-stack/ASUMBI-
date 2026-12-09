@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { SlidersHorizontal, AlertTriangle, CheckCircle2, Save, RotateCcw } from "lucide-react";
 import API from "../api";
-import { Screen, PageHeader, Panel, Button, Skeleton } from "../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, Button, Skeleton, TopActions } from "../components/dashboard/DashboardKit";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import { gradingPresetList, PROFILE_DATA } from "../utils/institutionProfile";
 
@@ -231,7 +231,7 @@ export default function CurriculumSetup() {
               <div className="cs-apply">
                 {saved ? <span className="cs-ok" role="status"><CheckCircle2 size={15} />{saved}</span> : <span>{dirty || applyPreset ? "Unsaved changes" : "No unsaved changes"}</span>}
                 <Button variant="ghost" Icon={RotateCcw} disabled={!dirty || saving} onClick={() => setForm(JSON.parse(JSON.stringify(data.options)))}>Undo</Button>
-                <Button variant="primary" Icon={Save} loading={saving} disabled={saving || (!dirty && !applyPreset && form.setupDone)} onClick={save}>Save setup</Button>
+                <TopActions><Button variant="primary" Icon={Save} loading={saving} disabled={saving || (!dirty && !applyPreset && form.setupDone)} onClick={save}>Save setup</Button></TopActions>
               </div>
             </div>
           </Panel>

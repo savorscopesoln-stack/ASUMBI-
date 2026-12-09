@@ -4,7 +4,7 @@
    Plays one guide on the real screens:
      - an animated pointer glides to the thing to press / fill and "taps" it
      - an outline ring pulses around it (no dimmed backdrop: the page stays fully visible and usable)
-     - a step bar is docked along the bottom of the screen (full width, opaque, never over the
+     - a step bar is docked along the top of the screen (update 47; was the bottom) (full width, opaque, never over the
        NavBar): what to do, Back / Next, and a quick action (Take me there, Do it for me,
        Type an example). UI_RULES §2: nothing pops up over the page.
    Two ways to play (guides/guideState.js):
@@ -126,8 +126,10 @@ export default function GuideOverlay() {
     const el = target?.el;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    const topLimit = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--navbar-h")) || 0) + 12;
-    const bottomLimit = window.innerHeight - (dockRef.current?.offsetHeight || 140) - 12;
+    // update 47: the step bar is at the top now; keep the target below it (and below the top bars)
+    const topBars = Array.from(document.querySelectorAll(".dc-topbar, .dc-head[data-sticky='true']")).reduce((m, x) => Math.max(m, x.getBoundingClientRect().bottom), 0);
+    const topLimit = Math.max((dockRef.current?.offsetHeight || 140), topBars) + 12;
+    const bottomLimit = window.innerHeight - 12;
     const sideways = r.left < 0 || r.right > window.innerWidth;
     if (r.top < topLimit || r.bottom > bottomLimit || sideways) {
       const block = r.top < topLimit || r.bottom > bottomLimit ? (r.height > bottomLimit - topLimit ? "start" : "center") : "nearest";
@@ -231,10 +233,10 @@ export default function GuideOverlay() {
   }, [guide]);
   useEffect(() => {
     const body = document.body;
-    const before = body.style.paddingBottom;
-    body.style.paddingBottom = `${dockH}px`;
+    const before = body.style.paddingTop;
+    body.style.paddingTop = `${dockH}px`;
     document.documentElement.style.setProperty("--guide-dock-h", `${dockH}px`);
-    return () => { body.style.paddingBottom = before; document.documentElement.style.setProperty("--guide-dock-h", "0px"); };
+    return () => { body.style.paddingTop = before; document.documentElement.style.setProperty("--guide-dock-h", "0px"); };
   }, [dockH]);
 
   if (!guide || !step) return null;
@@ -246,11 +248,11 @@ export default function GuideOverlay() {
   const showMarks = rect && !st.done;
   const pt = showMarks
     ? { x: big ? rect.left + 34 : rect.left + rect.width / 2, y: big ? rect.top + 26 : rect.top + rect.height * 0.62 }
-    : { x: 36, y: vh - dockH - 40 };
+    : { x: 36, y: dockH + 40 };
   const pad = 6;
   const ring = showMarks ? {
-    left: Math.max(2, rect.left - pad), top: Math.max(2, rect.top - pad),
-    width: Math.min(vw - 4, rect.width + pad * 2), height: Math.min(Math.max(0, vh - dockH - Math.max(2, rect.top - pad) - 4), rect.height + pad * 2),
+    left: Math.max(2, rect.left - pad), top: Math.max(dockH + 2, rect.top - pad),
+    width: Math.min(vw - 4, rect.width + pad * 2), height: Math.max(0, Math.min(vh - Math.max(dockH + 2, rect.top - pad) - 4, rect.top + rect.height + pad - Math.max(dockH + 2, rect.top - pad))),
   } : null;
   const chipLeft = pt.x + 26 + 150 > vw;
 
@@ -349,11 +351,11 @@ const CSS = `
   animation: guide-chip-in .35s ease-out; }
 .guide-chip.is-left { left: auto; right: 22px; }
 @keyframes guide-chip-in { from { transform: translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
-.guide-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1180; box-sizing: border-box;
-  background: var(--card, #fff); color: var(--text, #1C1917); border-top: 1px solid var(--border, #E8E6E2);
-  box-shadow: 0 -8px 24px rgba(28,25,23,.08); font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  padding-bottom: env(safe-area-inset-bottom, 0px); animation: guide-dock-in .35s cubic-bezier(.22,1,.36,1); }
-@keyframes guide-dock-in { from { transform: translateY(100%); } to { transform: none; } }
+.guide-dock { position: fixed; left: 0; right: 0; top: 0; z-index: 1180; box-sizing: border-box;
+  background: var(--card, #fff); color: var(--text, #1C1917); border-bottom: 1px solid var(--border, #E8E6E2);
+  box-shadow: 0 8px 24px rgba(28,25,23,.08); font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  padding-top: env(safe-area-inset-top, 0px); animation: guide-dock-in .35s cubic-bezier(.22,1,.36,1); }
+@keyframes guide-dock-in { from { transform: translateY(-100%); } to { transform: none; } }
 .guide-progress { height: 3px; background: var(--track, #EFEDE9); }
 .guide-progress span { display: block; height: 100%; background: var(--primary, #8B1E2D); transition: width .5s ease; }
 .guide-row { display: flex; align-items: center; gap: 16px; padding: 12px 18px; }

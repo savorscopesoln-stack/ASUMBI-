@@ -40,6 +40,18 @@ const MENU = [
 ];
 
 export function SiteHeader() {
+  // update 47: the WhatsApp and chat buttons dock just under this header, so tell them its height
+  const headRef = useRef(null);
+  useEffect(() => {
+    const el = headRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const root = document.documentElement;
+    const set = () => root.style.setProperty("--lp-head-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => { ro.disconnect(); root.style.removeProperty("--lp-head-h"); };
+  }, []);
   const scrolled = useScrolled();
   const [menuOpen, setMenuOpen] = useState(false);
   const burgerRef = useRef(null);
@@ -74,7 +86,7 @@ export function SiteHeader() {
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
-      <header className={`top ${scrolled ? "is-scrolled" : ""}`}>
+      <header ref={headRef} className={`top ${scrolled ? "is-scrolled" : ""}`}>
         <div className="wrap nav">
           <Link className="brand" to="/" aria-label="Doravo Core home">
             <img src="/assets/favicon-192.png" alt="" width="38" height="38" />

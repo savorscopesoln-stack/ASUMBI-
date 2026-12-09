@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Plus, FileText, Wallet, Bell, UserRound, Pause, Play, Trash2, PenSquare, RefreshCw, Store, CheckCircle2 } from "lucide-react";
-import { Panel, Button, Tabs, EmptyState, MetricStrip, Toast, useConfirm, StatusCard } from "../dashboard/DashboardKit";
+import { Panel, Button, Tabs, EmptyState, MetricStrip, Toast, useConfirm, StatusCard, TopActions, PasswordField } from "../dashboard/DashboardKit";
 import ItemEditor from "./ItemEditor";
 import { Field, StatusBadge, MarketStyles, Stars } from "./marketShared";
 import { errText, money, fmtDate, fmtDateTime, useMarketMeta } from "./marketUtil";
@@ -252,14 +252,14 @@ function ProfileForm({ api, c, kind, notify, onSaved }) {
             <Field label="School"><input className="dc-input" value={f.schoolName} maxLength={160} onChange={(e) => set("schoolName", e.target.value)} /></Field>
             <Field label="About you" full><textarea className="dc-input dc-textarea" value={f.bio} maxLength={1500} onChange={(e) => set("bio", e.target.value)} /></Field>
           </div>
-          <Button variant="primary" type="submit" loading={busy === "p"}>Save profile</Button>
+          <TopActions><Button variant="primary" type="submit" loading={busy === "p"}>Save profile</Button></TopActions>
         </form>
       </Panel>
       {kind === "independent" && (
         <Panel title="Password" style={{ marginTop: 14 }}>
           <form onSubmit={changePw} className="dc-form-2">
-            <Field label="Current password"><input className="dc-input" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
-            <Field label="New password" hint="At least 8 characters with letters and numbers"><input className="dc-input" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+            <PasswordField id="cs-pw-current" label="Current password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
+            <PasswordField id="cs-pw-next" label="New password" hint="At least 8 characters with letters and numbers" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
             <div><Button type="submit" loading={busy === "w"}>Change password</Button></div>
           </form>
         </Panel>

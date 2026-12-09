@@ -12,7 +12,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Radio, ShieldBan, Save, Search, Trash2, History, UserX, RefreshCw, Landmark, Plus } from "lucide-react";
 import API from "../../api";
-import { Button, Badge, Switch, ProgressBar, EmptyState } from "../dashboard/DashboardKit";
+import { Button, Badge, Switch, ProgressBar, EmptyState, StickyBar } from "../dashboard/DashboardKit";
 import { startPoll } from "../../utils/smartPoll";
 
 const errMsg = (err, fallback) => err?.response?.data?.message || fallback;
@@ -59,6 +59,11 @@ export function VotingSettingsTab({ election, settings, onSaved, showToast }) {
   return (
     <div className="vt-stack">
       <style>{VT_CSS}</style>
+      {/* update 47: Save is at the top and stays there while you scroll */}
+      <StickyBar style={{ justifyContent: "flex-end", marginBottom: 0 }}>
+        {dirty && <span className="dc-muted" style={{ fontSize: 13 }}>Unsaved changes</span>}
+        <Button variant="primary" Icon={Save} onClick={save} loading={saving} disabled={!dirty || saving}>Save settings</Button>
+      </StickyBar>
       <section className="sc-card">
         <h4 className="sc-group-title"><Radio size={15} />What students see while voting is open</h4>
         <div className="vt-choices" role="radiogroup" aria-label="Live results">
@@ -111,10 +116,6 @@ export function VotingSettingsTab({ election, settings, onSaved, showToast }) {
         </div>
       </section>
 
-      <div className="vt-actions">
-        {dirty && <span className="dc-muted" style={{ fontSize: 13 }}>Unsaved changes</span>}
-        <Button variant="primary" Icon={Save} onClick={save} loading={saving} disabled={!dirty || saving}>Save settings</Button>
-      </div>
     </div>
   );
 }

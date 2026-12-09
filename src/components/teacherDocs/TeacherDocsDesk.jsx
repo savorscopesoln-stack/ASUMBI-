@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { FileText, Users, Receipt, Settings2, History, Wallet, CheckCircle2, RotateCcw, Ban, Undo2, Clock3, KeyRound, Smartphone, AlertTriangle } from "lucide-react";
-import { Panel, Button, Tabs, EmptyState, MetricStrip, Toast, PageOverlay, Badge, StatusCard, Switch } from "../dashboard/DashboardKit";
+import { Panel, Button, Tabs, EmptyState, MetricStrip, Toast, PageOverlay, Badge, StatusCard, Switch, TopActions } from "../dashboard/DashboardKit";
 import { errText, money, fmtDay, fmtWhen } from "../live/liveUtil";
 
 /* =========================================================================
@@ -200,7 +200,7 @@ function SettingsEditor({ api, notify, initial }) {
         <Field label="Minimum lessons in a record of work" hint="0 = no minimum. Breaks and revision / catch-up rows do not count."><input className="dc-input" type="number" min={0} max={300} value={s.recordMinLessons ?? 0} onChange={(e) => setS({ ...s, recordMinLessons: e.target.value })} /></Field>
         <Field label="Lesson plans per payment" hint="1 = one at a time. E.g. 5: teachers pay for 5 plans at once; plans not made yet unlock as they are made."><input className="dc-input" type="number" min={1} max={50} value={s.lessonPlanMinBuy ?? 1} onChange={(e) => setS({ ...s, lessonPlanMinBuy: e.target.value })} /></Field>
       </div>
-      <Button variant="primary" loading={busy} onClick={save}>Save</Button>
+      <TopActions><Button variant="primary" loading={busy} onClick={save}>Save</Button></TopActions>
     </Panel>
   );
 }

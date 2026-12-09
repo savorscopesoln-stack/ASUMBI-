@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ShieldCheck, Globe, MonitorSmartphone, Save, RotateCcw, KeyRound } from "lucide-react";
 import API from "../../api";
 import { Panel, Button, Switch, Skeleton } from "../dashboard/DashboardKit";
+import { useCapsLock } from "../../utils/capsLock";
+import { CapsLockNote } from "../CapsLock";
 
 /* E-Assessments > Safe Exam Browser
    School settings for every .seb file the system builds: the offline exams file and
@@ -44,6 +46,7 @@ export default function SebSettingsPanel({ showToast }) {
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [showPw, setShowPw] = useState(false);
+  const quitCaps = useCapsLock(); // update 49
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -178,9 +181,11 @@ export default function SebSettingsPanel({ showToast }) {
                   value={form.quit_password}
                   onChange={(e) => set("quit_password", e.target.value)}
                   disabled={saving}
+                  {...quitCaps.bind()}
                 />
                 <Button onClick={() => setShowPw((s) => !s)} aria-pressed={showPw}>{showPw ? "Hide" : "Show"}</Button>
               </div>
+              <CapsLockNote on={quitCaps.on} />
               <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
                 {saved.quit_password_from_server && !form.quit_password
                   ? "Empty here: the password set on the server (OFFLINE_EXAMS_SEB_QUIT_PASSWORD) is used for offline papers."

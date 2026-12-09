@@ -40,9 +40,10 @@ export default function NavBar() {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty("--navbar-h", visible ? `${NAVBAR_HEIGHT}px` : "0px");
+    // update 47: the guide's step bar sits at the very top; everything that stays at the top moves under it
+    root.style.setProperty("--navbar-h", visible ? `calc(${NAVBAR_HEIGHT}px + var(--guide-dock-h, 0px))` : "var(--guide-dock-h, 0px)");
     document.body.classList.toggle("has-navbar", visible);
-    return () => { root.style.setProperty("--navbar-h", "0px"); document.body.classList.remove("has-navbar"); };
+    return () => { root.style.setProperty("--navbar-h", "var(--guide-dock-h, 0px)"); document.body.classList.remove("has-navbar"); };
   }, [visible]);
 
   if (!visible) return null;
@@ -88,7 +89,7 @@ export default function NavBar() {
 
 const st = {
   bar: {
-    position: "sticky", top: 0, zIndex: 900, height: NAVBAR_HEIGHT, boxSizing: "border-box",
+    position: "sticky", top: "var(--guide-dock-h, 0px)", zIndex: 900, height: NAVBAR_HEIGHT, boxSizing: "border-box",
     display: "flex", alignItems: "center", gap: 8, padding: "0 14px",
     overflowX: "hidden", // keeps mobile-fixes.css from wrapping the bar (it skips overflow-x elements)
     background: "var(--card, #fff)", borderBottom: "1px solid var(--border, #E2E5EA)",

@@ -6,7 +6,7 @@ import {
   Undo2, Trash2, AlertTriangle, Phone,
 } from "lucide-react";
 import API from "../../api";
-import { Panel, MetricStrip, Button, Badge, EmptyState, Skeleton, Tabs } from "../../components/dashboard/DashboardKit";
+import { Panel, MetricStrip, Button, Badge, EmptyState, Skeleton, Tabs, TopActions } from "../../components/dashboard/DashboardKit";
 import BrandLogo from "../../components/fees/BrandLogo";
 import ManualPaymentForm from "./ManualPaymentForm";
 import {
@@ -192,7 +192,7 @@ export default function StudentFeeStatement({ studentId, onClose, notify }) {
           )}
           {ovError && <div className="dc-field-hint" data-tone="danger" role="alert" style={{ marginTop: 10 }}>{ovError}</div>}
           <div style={{ marginTop: 14, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <Button variant="primary" loading={saving} disabled={saving} onClick={saveOverride}>Save access</Button>
+            <TopActions><Button variant="primary" loading={saving} disabled={saving} onClick={saveOverride}>Save access</Button></TopActions>
             {d.override && <span className="dc-field-hint">Current: {d.override.mode === "unlock" ? "kept open" : "paused"} by {d.override.set_by || "office"}{d.override.reason ? `, “${d.override.reason}”` : ""}</span>}
           </div>
         </Panel>

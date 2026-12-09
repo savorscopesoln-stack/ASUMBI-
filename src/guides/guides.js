@@ -466,7 +466,9 @@ const FIRST_GUIDES = [
     title: "Invigilate an exam room", summary: "See your room, start the paper and record attendance.",
     steps: [
       { go: "/teacher/exam-room" },
-      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", title: "Your rooms", body: "Rooms you invigilate are listed with their papers and candidates. Mark attendance and report incidents here." },
+      { to: [{ heading: "My invigilation duties", hint: true }, { css: ".dc-main .dc-panel" }], act: "look", title: "Your duties",
+        body: "If the exams office made an invigilation schedule, your duty days are listed at the top: the room you invigilate, or the block you supervise." },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", title: "Your rooms", body: "Rooms you invigilate are listed with their papers and candidates. On a rotation day only that day's room opens. Mark attendance and report incidents here." },
     ] },
 
   { id: "teacher-password", portal: "teacher", cat: "My account", icon: "KeyRound", route: "/teacher/profile",

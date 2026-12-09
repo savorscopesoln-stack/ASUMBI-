@@ -3,7 +3,7 @@
    after the highest number already in use with the same pattern, so typed-in numbers are never repeated. */
 import React, { useState } from "react";
 import { Save, Hash } from "lucide-react";
-import { Panel, Button } from "../../components/dashboard/DashboardKit";
+import { Panel, Button, TopActions } from "../../components/dashboard/DashboardKit";
 import { saveSettings, previewPattern, errMsg } from "../../components/admissions/admissionsApi";
 
 export default function AdmissionsSettings({ meta, notify, refreshMeta }) {
@@ -67,7 +67,7 @@ export default function AdmissionsSettings({ meta, notify, refreshMeta }) {
             </label>
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
-            <Button type="submit" variant="primary" Icon={Save} loading={busy} disabled={busy}>Save</Button>
+            <TopActions><Button type="submit" variant="primary" Icon={Save} loading={busy} disabled={busy}>Save</Button></TopActions>
           </div>
         </form>
       </Panel>

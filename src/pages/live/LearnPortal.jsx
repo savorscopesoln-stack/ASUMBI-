@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Radio, Search, BookOpen, LogOut, LogIn, UserRound, Bell, Receipt, GraduationCap, Wifi, Wallet, PenTool } from "lucide-react";
-import { Screen, Button, Tabs, Panel, EmptyState, StatusCard, Badge, PasswordField, ConfirmProvider, PageOverlay } from "../../components/dashboard/DashboardKit";
+import { Screen, Button, Tabs, Panel, EmptyState, StatusCard, Badge, PasswordField, ConfirmProvider, PageOverlay, TopActions } from "../../components/dashboard/DashboardKit";
 import { Field } from "../../components/market/marketShared";
 import { Catalog, ClassPage, MyClasses } from "../../components/live/LearnParts";
 import { LiveUiStyles } from "../../components/live/LiveParts";
@@ -151,7 +151,7 @@ function Account({ api, me, onSaved }) {
         <Field label="Email (optional)"><input className="dc-input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label="Parent / guardian (optional)"><input className="dc-input" value={f.guardianName} onChange={(e) => setF({ ...f, guardianName: e.target.value })} maxLength={120} /></Field>
         <Field label="Level (optional)"><input className="dc-input" value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })} maxLength={40} placeholder="e.g. Grade 8, Form 3" /></Field>
-        <div style={{ gridColumn: "1 / -1" }}><Button type="submit" variant="primary">Save</Button></div>
+        <div style={{ gridColumn: "1 / -1" }}><TopActions><Button type="submit" variant="primary">Save</Button></TopActions></div>
       </form>
       {msg && <div className="lc-note" data-tone={msg.tone} style={{ marginTop: 12 }}>{msg.text}</div>}
     </Panel>

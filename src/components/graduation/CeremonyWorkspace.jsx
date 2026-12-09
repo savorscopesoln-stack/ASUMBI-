@@ -18,7 +18,7 @@ import {
   Search, Save, Trash2, Send, RotateCcw, Flag, ChevronDown, ChevronUp, UserPlus, Printer, X,
 } from "lucide-react";
 import API, { resolveFileUrl } from "../../api";
-import { Panel, Button, Badge, EmptyState, MetricStrip, Tabs, Switch, Skeleton } from "../dashboard/DashboardKit";
+import { Panel, Button, Badge, EmptyState, MetricStrip, Tabs, Switch, Skeleton, TopActions } from "../dashboard/DashboardKit";
 import { downloadPdf, downloadCsv } from "../../utils/tableExport";
 import { renderDocumentStrict } from "../../utils/serverPdf";
 
@@ -229,10 +229,12 @@ function NewCeremony({ first, onCancel, onCreated, notify }) {
         <label><span className="dc-field-label">Ceremony date (optional)</span><input className="dc-input" type="date" value={f.ceremony_date} onChange={(e) => setF({ ...f, ceremony_date: e.target.value })} /></label>
         <label><span className="dc-field-label">Venue (optional)</span><input className="dc-input" value={f.venue} maxLength={200} onChange={(e) => setF({ ...f, venue: e.target.value })} /></label>
       </div>
+      <TopActions>
       <div className="gw-actions">
         {onCancel && <Button onClick={onCancel}>Cancel</Button>}
         <Button variant="primary" Icon={Save} onClick={save} loading={saving}>Create ceremony</Button>
       </div>
+      </TopActions>
     </Panel>
   );
 }

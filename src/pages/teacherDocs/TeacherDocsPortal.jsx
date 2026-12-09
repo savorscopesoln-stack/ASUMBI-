@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   FileText, LogIn, LogOut, UserRound, Plus, NotebookPen, ClipboardList, Receipt, Lock, Unlock, Download, Save, Trash2, ArrowLeft,
@@ -7,11 +7,11 @@ import {
 } from "lucide-react";
 import { APP_DOWNLOADS } from "../../config/appReleases";
 import { inDoravoApp, schemesMode } from "../../utils/appMode";
-import { Screen, Button, Tabs, Panel, EmptyState, StatusCard, Badge, PasswordField, ConfirmProvider, PageOverlay, Skeleton, useConfirm } from "../../components/dashboard/DashboardKit";
+import { Screen, Button, Tabs, Panel, EmptyState, StatusCard, Badge, PasswordField, ConfirmProvider, PageOverlay, Skeleton, useConfirm, TopActions } from "../../components/dashboard/DashboardKit";
 import { tokenApi, hasToken, saveToken, dropToken, errText, fmtDay, money } from "../../components/live/liveUtil";
 import { saveBlob } from "../../utils/serverPdf";
-import { SchemeTable, LessonPlanForm, PROF_DOCS_CSS } from "../../components/profDocs/ProfDocsWorkspace";
-import { parseOutline, capacityNote } from "../../components/profDocs/profDocsUtil";
+import { SchemeTable, LessonPlanForm, SloOpenerSwitch, CoursebookPicker, PROF_DOCS_CSS } from "../../components/profDocs/ProfDocsWorkspace";
+import { parseOutline, capacityNote, sloOpenerOn, sloOpenerText } from "../../components/profDocs/profDocsUtil";
 import { designGroups } from "../../utils/designGroups";
 import ProtectedPreview from "./ProtectedPreview";
 import { UsagePolicy, PrivacyPolicy, POLICY_CSS } from "./TeacherDocsPolicies";
@@ -35,7 +35,23 @@ function Field({ label, hint, children, full }) {
 }
 const Note = ({ tone, children }) => <div className="td-note" data-tone={tone}>{tone === "bad" ? <AlertTriangle size={16} /> : tone === "good" ? <CheckCircle2 size={16} /> : <Sparkles size={16} />}<span>{children}</span></div>;
 
+/* update 47: tell sticky panel headers how tall the Teacher Docs top bar is */
+function StickyUnder({ target }) {
+  useLayoutEffect(() => {
+    const el = target.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const root = document.documentElement;
+    const set = () => root.style.setProperty("--sticky-top", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => { ro.disconnect(); root.style.removeProperty("--sticky-top"); };
+  }, [target]);
+  return null;
+}
+
 export default function TeacherDocsPortal() {
+  const topRef = useRef(null); // update 47: panels with buttons stick just under this bar
   const navigate = useNavigate();
   const location = useLocation();
   const { id } = useParams();
@@ -60,10 +76,11 @@ export default function TeacherDocsPortal() {
 
   return (
     <ConfirmProvider>
+      <StickyUnder target={topRef} />
       <style>{PROF_DOCS_CSS}</style>
       <style>{CSS}</style>
       <style>{POLICY_CSS}</style>
-      <header className="td-top">
+      <header className="td-top" ref={topRef}>
         <button type="button" className="td-brand" onClick={() => navigate("/schemes")}><span className="td-logo"><FileText size={18} /></span><span><b>Doravo</b> Teacher Docs</span></button>
         <nav className="td-nav">
           {signedIn && <button type="button" className={page === "my" || page === "doc" ? "on" : ""} onClick={() => navigate("/schemes/my")}><ClipboardList size={15} /> <span>My documents</span></button>}
@@ -385,7 +402,7 @@ function NewScheme({ api, meta, me, onSaved }) {
   const ready = b.subject.trim() && b.className.trim() && (source === "blank" || (source === "library" && chosen.size > 0) || (source === "own" && parsed && !parsed.errors.length));
 
   const body = (save) => ({
-    type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, breaks, header: extra, save,
+    type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, breaks, header: { ...extra, sloOpener: sloOn ? "on" : "off", ...(source === "library" && coursebook ? { coursebook } : {}) }, save,
     ...(source === "library" ? { designKey, subNos: allSubs.filter((n) => chosen.has(n)), lessonsOverride: override } : {}),
     ...(source === "own" && parsed ? { design: { subject: b.subject, strands: parsed.strands, lessonsPerWeek: perWeek } } : {}),
     ...(source === "blank" ? { blank: true } : {}),
@@ -400,9 +417,17 @@ function NewScheme({ api, meta, me, onSaved }) {
     setBusy(false);
   };
   const changeTerm = (n) => { setWeeks(meta.termWeeks[n] || 13); setPreview(null); };
+  const [sloOn, setSloOn] = useState(true); // update 47
+  const [coursebook, setCoursebook] = useState("");
+  const loadBooks = useCallback((k) => api.get("/doc-shop/app/coursebooks", { params: { designKey: k } }).then((r) => r.data), [api]);
 
   return (
-    <Panel title={`New ${b.fm.kinds.scheme.toLowerCase()}`} Icon={Plus} desc={`${b.fm.format.label} · ${money(meta.prices.scheme)} to unlock after the free preview`}>
+    <Panel title={`New ${b.fm.kinds.scheme.toLowerCase()}`} Icon={Plus} desc={`${b.fm.format.label} · ${money(meta.prices.scheme)} to unlock after the free preview`}
+      actions={<>
+        {/* update 47: the next step is always in the sticky top bar */}
+        {!preview && <Button size="sm" variant="primary" Icon={ListChecks} loading={busy === "preview"} disabled={!ready || !!busy} onClick={() => run(false)}>Preview free</Button>}
+        {preview && <Button size="sm" variant="primary" Icon={Save} loading={busy === "save"} disabled={!!busy} onClick={() => run(true)}>Save to my documents</Button>}
+      </>}>
       {error && <Note tone="bad">{error}</Note>}
       <h3 className="pd-strand">1. Level, {w.subject.toLowerCase()} and {w.className.toLowerCase()}</h3>
       <BasicsFields b={b} meta={meta} onTerm={changeTerm} />
@@ -429,6 +454,7 @@ function NewScheme({ api, meta, me, onSaved }) {
               </select>
             </Field>
           )}
+          {b.fm.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={designKey} value={coursebook} onChange={(v) => { setCoursebook(v); setPreview(null); }} />}
           {design && (
             <>
               <p className="td-muted" style={{ marginTop: 8 }}>{design.edition}. Tick the {w.subStrand.toLowerCase()}s for this term in teaching order; change the number of {lessonWord}s if yours differs.</p>
@@ -473,20 +499,16 @@ function NewScheme({ api, meta, me, onSaved }) {
         <Field label="No-teaching weeks (e.g. 7)"><input className="dc-input" value={breaks.map((x) => x.week).join(", ")} onChange={(e) => { setPreview(null); setBreaks(e.target.value.split(/[,\s]+/).map(Number).filter((n) => n >= 1 && n <= 20).map((n) => ({ week: n, label: "Half-term break" }))); }} /></Field>
       </div>
       {cap && chosen.size > 0 && <p className="td-muted" style={{ color: cap.over ? "var(--warning)" : undefined }}>The ticked {w.subStrand.toLowerCase()}s need {cap.need} {lessonWord}s; this term has about {cap.have}. {cap.over ? "Those that do not fit are listed in the preview." : "Spare lessons become revision."}</p>}
-      <div className="pd-actions" style={{ marginTop: 10 }}>
-        <Button variant="primary" Icon={ListChecks} loading={busy === "preview"} disabled={!ready || !!busy} onClick={() => run(false)}>Preview free</Button>
-      </div>
+      <p className="td-muted td-small">Press <b>Preview free</b> at the top when you are ready.</p>
 
       {preview && (
         <>
           <h3 className="pd-strand">4. Preview</h3>
           <p className="td-muted">{preview.summary.rows} rows{preview.summary.totalLessons ? ` · ${preview.summary.placedLessons} of ${preview.summary.totalLessons} ${lessonWord}s placed` : ""}{preview.summary.unplaced.length ? ` · not placed (next term): ${preview.summary.unplaced.map((u) => u.name).join(", ")}` : ""}. The first {meta.previewRows} {lessonWord}s are shown in full; 🔒 cells open after payment.</p>
-          <SchemeTable meta={b.fm} kind="scheme" rows={preview.rows.slice(0, Math.max(12, meta.previewRows + 4))} editable={false} />
+          <SloOpenerSwitch format={b.fm.format} on={sloOn} onChange={setSloOn} />
+          <SchemeTable meta={b.fm} kind="scheme" rows={preview.rows.slice(0, Math.max(12, meta.previewRows + 4))} editable={false} opener={sloOn ? sloOpenerText(b.fm.format) : ""} />
           {preview.rows.length > 12 && <p className="td-muted">…and {preview.rows.length - Math.max(12, meta.previewRows + 4)} more rows.</p>}
-          <div className="pd-actions" style={{ marginTop: 10 }}>
-            <Button variant="primary" Icon={Save} loading={busy === "save"} disabled={!!busy} onClick={() => run(true)}>Save to my documents</Button>
-            <span className="td-muted td-small">Saving is free. Unlock it for {money(preview.price)} when you are ready.</span>
-          </div>
+          <p className="td-muted td-small">Press <b>Save to my documents</b> at the top. Saving is free. Unlock it for {money(preview.price)} when you are ready.</p>
         </>
       )}
     </Panel>
@@ -500,6 +522,8 @@ function NewPlan({ api, meta, me, onSaved }) {
   const [design, setDesign] = useState(null);
   const [subNo, setSubNo] = useState("");
   const [topic, setTopic] = useState("");
+  const [coursebook, setCoursebook] = useState(""); // update 47
+  const loadBooks = useCallback((k) => api.get("/doc-shop/app/coursebooks", { params: { designKey: k } }).then((r) => r.data), [api]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   function resetForType() { setDesignKey(""); setDesign(null); setSubNo(""); }
@@ -511,13 +535,14 @@ function NewPlan({ api, meta, me, onSaved }) {
   const create = async () => {
     setBusy(true); setError("");
     try {
-      const r = await api.post("/doc-shop/app/lesson-plans", { type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, ...(design && subNo ? { designKey, subNo } : { topic }) });
+      const r = await api.post("/doc-shop/app/lesson-plans", { type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, ...(design && subNo ? { designKey, subNo, ...(coursebook ? { coursebook } : {}) } : { topic }) });
       onSaved(r.data.id);
     } catch (e) { setError(errText(e)); setBusy(false); }
   };
   const w = b.fm.format.words;
   return (
-    <Panel title={`New ${b.fm.kinds.lesson_plan.toLowerCase()}`} Icon={NotebookPen} desc={`${b.fm.format.label} · ${money(meta.prices.lesson_plan)} to unlock`}>
+    <Panel title={`New ${b.fm.kinds.lesson_plan.toLowerCase()}`} Icon={NotebookPen} desc={`${b.fm.format.label} · ${money(meta.prices.lesson_plan)} to unlock`}
+      actions={<Button size="sm" variant="primary" Icon={Sparkles} loading={busy} disabled={!b.subject.trim() || !b.className.trim() || (design ? !subNo : !topic.trim())} onClick={create}>Generate the lesson plan</Button>}>
       {error && <Note tone="bad">{error}</Note>}
       <Note>Have a scheme of work here? Open it and press <b>Plan</b> on any {w.lesson.toLowerCase()}: the plan is filled from that row.</Note>
       <BasicsFields b={b} meta={meta} />
@@ -540,10 +565,9 @@ function NewPlan({ api, meta, me, onSaved }) {
         ) : (
           <Field label={`Topic / ${w.subStrand.toLowerCase()}`}><input className="dc-input" value={topic} onChange={(e) => setTopic(e.target.value)} maxLength={200} placeholder="e.g. Fractions: adding unlike fractions" /></Field>
         )}
+        {b.fm.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={design ? designKey : ""} value={coursebook} onChange={setCoursebook} />}
       </div>
-      <div className="pd-actions" style={{ marginTop: 10 }}>
-        <Button variant="primary" Icon={Sparkles} loading={busy} disabled={!b.subject.trim() || !b.className.trim() || (design ? !subNo : !topic.trim())} onClick={create}>Generate the lesson plan</Button>
-      </div>
+      <p className="td-muted td-small" style={{ marginTop: 10 }}>Press <b>Generate the lesson plan</b> at the top.</p>
     </Panel>
   );
 }
@@ -643,6 +667,8 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
       <Panel title={d.title} Icon={KIND_ICON[d.kind] || FileText} desc={`${fm.format.label} · ${d.className} · Term ${d.term}, ${d.year}`}
         actions={(
           <div className="pd-actions">
+            {/* update 47: Save sits with the downloads in the sticky top bar */}
+            <Button variant="primary" size="sm" Icon={Save} loading={busy === "save"} disabled={!dirty} onClick={save}>Save</Button>
             {!paid && <span className="td-muted td-small" style={{ alignSelf: "center" }}>Download ({money(data.bundle ? data.bundle.amount : d.price)}):</span>}
             <Button size="sm" Icon={paid ? Download : Lock} loading={busy === "pdf"} disabled={!paid && !!data.blocked} onClick={() => wantDownload("pdf")}>PDF</Button>
             <Button size="sm" Icon={paid ? FileType2 : Lock} loading={busy === "docx"} disabled={!paid && !!data.blocked} onClick={() => wantDownload("docx")}>Word</Button>
@@ -663,16 +689,14 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
         {d.kind === "scheme" && meta.rules?.recordNeedsPaidScheme && !paid && <Note>🔒 Unlock this {fm.kinds.scheme.toLowerCase()} first: a {fm.kinds.record.toLowerCase()} is made from a {fm.kinds.scheme.toLowerCase()} you have paid for.</Note>}
         {d.kind === "scheme" && meta.rules?.recordMinLessons > 0 && <p className="td-muted td-small">A {fm.kinds.record.toLowerCase()} needs at least {meta.rules.recordMinLessons} {lessonWord}s (breaks and revision / catch-up rows do not count).</p>}
         {!paid && data.lockedCount > 0 && <p className="td-muted td-small">🔒 {data.lockedCount} {lessonWord}s open in full after payment. Editing the {lessonWord}s is available once unlocked.</p>}
+        <SloOpenerSwitch format={fm.format} on={sloOpenerOn(header)} onChange={(on) => { setHeader((h) => ({ ...h, sloOpener: on ? "on" : "off" })); setDirty(true); }} />
         <ProtectedPreview active={!paid} watermark={`PREVIEW · ${me?.name || "Doravo Teacher Docs"} · ${localPhone(me?.phone)} · doravocore.co.ke`}>
           {d.kind === "lesson_plan"
-            ? <LessonPlanForm meta={fm} plan={body} editable={paid} onChange={(v) => { setBody(v); setDirty(true); }} />
-            : <SchemeTable meta={fm} kind={d.kind} rows={Array.isArray(body) ? body : []} editable={paid} onChange={(v) => { setBody(v); setDirty(true); }}
+            ? <LessonPlanForm meta={fm} plan={body} editable={paid} onChange={(v) => { setBody(v); setDirty(true); }} opener={sloOpenerOn(header) ? sloOpenerText(fm.format) : ""} />
+            : <SchemeTable meta={fm} kind={d.kind} rows={Array.isArray(body) ? body : []} editable={paid} onChange={(v) => { setBody(v); setDirty(true); }} opener={sloOpenerOn(header) ? sloOpenerText(fm.format) : ""}
                 onLessonPlan={d.kind === "scheme" ? (i) => make("lesson-plan", { rowIndex: i }, "plan") : undefined} />}
         </ProtectedPreview>
-        <div className="pd-actions" style={{ marginTop: 12 }}>
-          <Button variant="primary" Icon={Save} loading={busy === "save"} disabled={!dirty} onClick={save}>Save changes</Button>
-          {!paid && <span className="td-muted td-small">You can change the title and names now; the {lessonWord}s unlock after payment.</span>}
-        </div>
+        {!paid && <p className="td-muted td-small">You can change the title and names now; the {lessonWord}s unlock after payment.</p>}
       </Panel>
     </>
   );
@@ -816,7 +840,7 @@ function Account({ api, meta, me, onSaved }) {
           <Field label="I teach in"><select className="dc-select" value={f.schoolType} onChange={(e) => set("schoolType", e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
           <Field label="Email"><input className="dc-input" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
           <Field label="TSC number"><input className="dc-input" value={f.tscNo} onChange={(e) => set("tscNo", e.target.value)} maxLength={20} /></Field>
-          <div className="is-full"><Button type="submit" variant="primary" Icon={Save} loading={busy === "p"}>Save</Button></div>
+          <div className="is-full"><TopActions><Button type="submit" variant="primary" Icon={Save} loading={busy === "p"}>Save</Button></TopActions></div>
         </form>
       </Panel>
       <Panel title="Change password" Icon={Lock} style={{ marginTop: 14 }}>

@@ -3,7 +3,7 @@ import {
   LayoutGrid, ClipboardCheck, Users, Store, Flag, Receipt, Wallet, Settings2, History, RefreshCw, FileDown, CheckCircle2, Undo2, Ban,
   AlertTriangle, Eye, Search, Play,
 } from "lucide-react";
-import { Panel, Button, Tabs, EmptyState, MetricStrip, Toast, PageOverlay, Badge, StatusCard, useConfirm } from "../dashboard/DashboardKit";
+import { Panel, Button, Tabs, EmptyState, MetricStrip, Toast, PageOverlay, Badge, StatusCard, useConfirm, TopActions } from "../dashboard/DashboardKit";
 import { MarketStyles, Field, StatusBadge, Stars } from "./marketShared";
 import { money, fmtDate, fmtDateTime, errText, blobError, downloadFrom, imgUrl } from "./marketUtil";
 
@@ -470,7 +470,7 @@ function SettingsForm({ api, notify }) {
         <Field label="Free sample questions shown before buying"><input className="dc-input" type="number" min="0" max="10" value={s.sampleQuestions} onChange={(e) => set("sampleQuestions", e.target.value)} /></Field>
         <Field label="Lowest price (KSh)"><input className="dc-input" type="number" min="10" value={s.minPrice} onChange={(e) => set("minPrice", e.target.value)} /></Field>
         <Field label="Highest price (KSh)"><input className="dc-input" type="number" min="10" value={s.maxPrice} onChange={(e) => set("maxPrice", e.target.value)} /></Field>
-        <div className="is-full"><Button variant="primary" type="submit" loading={busy}>Save settings</Button></div>
+        <div className="is-full"><TopActions><Button variant="primary" type="submit" loading={busy}>Save settings</Button></TopActions></div>
       </form>
     </Panel>
   );

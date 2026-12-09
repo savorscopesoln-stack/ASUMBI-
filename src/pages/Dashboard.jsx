@@ -14,7 +14,7 @@ import {
 import { hasPage } from "../permissions";
 import {
   useShellHeaderRight, MetricStrip, Panel, Button, Badge, ProgressBar, EmptyState,
-  Skeleton, Toast, greeting, longDate,
+  Skeleton, Toast, greeting, longDate
 } from "../components/dashboard/DashboardKit";
 import AdminInsights from "../components/dashboard/AdminInsights";
 import { startPoll } from "../utils/smartPoll";

@@ -9,6 +9,9 @@
    Main exams: each Main Examination's generated timetable; offline per paper or for all papers.
    Exam rooms: students grouped into rooms, each with its invigilators (teachers or staff). An
               invigilator sees only their rooms' students on Exam room (pages/ExamRoom.jsx).
+   Seats & duties (update 48, pages/invigilation/SeatsAndDuties.jsx): blocks + supervisors, seats per
+              room and seat allocation, student : invigilator ratio, fixed or daily rotation, people
+              left out (admins automatically + a ticked list), seat-allocation and schedule PDFs.
    Room laptops: one entry per invigilator laptop (optional; schools with no exam-room Wi-Fi skip it).
               The room key is shown once, for the invigilator app.
    Answers  : copies that only reached the school through an invigilator laptop (student never
@@ -21,12 +24,13 @@ import { useSearchParams } from "react-router-dom";
 import {
   ShieldCheck, FileText, Wifi, Inbox, Activity, Settings2, RefreshCw, ChevronLeft, ChevronRight, Plus, X,
   Download, Copy, KeyRound, AlertTriangle, Send, Laptop, MonitorCheck, Info, CalendarDays, Power,
-  DoorOpen, UserCheck, UserPlus, Users,
+  DoorOpen, UserCheck, UserPlus, Users, LayoutGrid,
 } from "lucide-react";
+import SeatsAndDuties from "./invigilation/SeatsAndDuties";
 import API from "../api";
 import {
   Screen, PageHeader, Tabs, Toast, ConfirmProvider, useConfirm, Button, Badge, Panel, MetricStrip, EmptyState,
-  Skeleton, Switch,
+  Skeleton, Switch, TopActions
 } from "../components/dashboard/DashboardKit";
 
 const BASE = "/offline-exams";
@@ -784,7 +788,7 @@ function GroupsTab({ notify, go, mainExams }) {
 
   return (
     <div className="iv-stack">
-      <Note>Group students into exam rooms and give each room its invigilators. An invigilator sees only the students in their rooms, on Exam room in their portal. A student can be in one room at a time (one room per main examination when the room belongs to one).</Note>
+      <Note>Group students into exam rooms and give each room its invigilators. An invigilator sees only the students in their rooms, on Exam room in their portal. A student can be in one room at a time (one room per main examination when the room belongs to one). Seats, blocks, supervisors, the invigilator ratio, rotation and the reports are on <button type="button" className="dc-btn dc-btn-ghost dc-btn-sm" onClick={() => go("plan")}>Seats &amp; duties</button>.</Note>
       <Panel
         title="Exam rooms"
         Icon={DoorOpen}
@@ -819,7 +823,7 @@ function GroupsTab({ notify, go, mainExams }) {
           ) : list && (
             <div className="dc-table-wrap">
               <table className="dc-table" aria-label="Exam rooms">
-                <thead><tr><th>Room</th><th>For</th><th>Invigilators</th><th>Students</th><th>Status</th><th aria-label="Actions" /></tr></thead>
+                <thead><tr><th>Room</th><th>For</th><th>Invigilators</th><th>Students</th><th>Seats</th><th>Status</th><th aria-label="Actions" /></tr></thead>
                 <tbody>
                   {list.map((g) => (
                     <tr key={g.id}>
@@ -827,6 +831,7 @@ function GroupsTab({ notify, go, mainExams }) {
                       <td>{g.main_exam ? g.main_exam.name || "Main examination" : "Every offline paper"}</td>
                       <td>{g.invigilators.length ? g.invigilators.map((i) => i.name).join(", ") : <Badge tone="warning">None yet</Badge>}</td>
                       <td>{g.student_count || <Badge tone="warning">0</Badge>}</td>
+                      <td>{g.seats ? <>{g.seats}{g.student_count > g.seats && <> <Badge tone="danger">over</Badge></>}</> : "—"}</td>
                       <td>{g.is_active ? <Badge tone="success">In use</Badge> : <Badge>Not in use</Badge>}</td>
                       <td style={{ textAlign: "right" }}><Button size="sm" onClick={() => go("groups", { group: g.id })}>Open</Button></td>
                     </tr>
@@ -952,7 +957,7 @@ function GroupDetail({ id, notify, back, mainExams }) {
               </label>
             </div>
             <label className="dc-field"><span className="dc-field-label">Notes for invigilators (optional)</span><input className="dc-input" value={edit.notes} maxLength={400} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} placeholder="e.g. Block B, first floor" /></label>
-            <div className="iv-toolbar"><Button type="submit" variant="primary" loading={busy === "details"}>Save</Button><Button type="button" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button></div>
+            <div className="iv-toolbar"><TopActions><Button type="submit" variant="primary" loading={busy === "details"}>Save</Button></TopActions><Button type="button" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button></div>
           </form>
         ) : <div style={{ fontSize: 13.5 }}>{g.notes || <span className="iv-sub">No notes.</span>}</div>}
       </Panel>
@@ -978,7 +983,7 @@ function GroupDetail({ id, notify, back, mainExams }) {
               })}
               {!peopleShown.length && <div className="iv-sub" style={{ padding: 10 }}>Nobody matches.</div>}
             </div>
-            <div className="iv-toolbar"><Button variant="primary" loading={busy === "inv"} onClick={saveInvigilators}>Save {invSel.size} invigilator{invSel.size === 1 ? "" : "s"}</Button><Button variant="ghost" onClick={() => setInvSel(null)}>Cancel</Button></div>
+            <div className="iv-toolbar"><TopActions><Button variant="primary" loading={busy === "inv"} onClick={saveInvigilators}>Save {invSel.size} invigilator{invSel.size === 1 ? "" : "s"}</Button></TopActions><Button variant="ghost" onClick={() => setInvSel(null)}>Cancel</Button></div>
           </div>
         )}
       </Panel>
@@ -1026,13 +1031,13 @@ function GroupDetail({ id, notify, back, mainExams }) {
                 <table className="dc-table" aria-label={`Students in ${g.name}`}>
                   <thead><tr>
                     <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all shown" checked={rosterShown.length > 0 && rosterShown.every((s) => remSel.has(s.id))} onChange={(e) => setRemSel(e.target.checked ? new Set(rosterShown.map((s) => s.id)) : new Set())} /></th>
-                    <th>Student</th><th>Adm. no.</th><th>Class</th>
+                    <th>Seat</th><th>Student</th><th>Adm. no.</th><th>Assessment no.</th><th>Class</th>
                   </tr></thead>
                   <tbody>
                     {rosterShown.map((s) => (
                       <tr key={s.id}>
                         <td><input type="checkbox" aria-label={`Select ${s.name}`} checked={remSel.has(s.id)} onChange={() => toggle(remSel, setRemSel, s.id)} /></td>
-                        <td>{s.name}</td><td>{s.adm || s.username}</td><td>{s.cls || "—"}</td>
+                        <td>{s.seat ?? "—"}</td><td>{s.name}</td><td>{s.adm || s.username}</td><td>{s.assessment || "—"}</td><td>{s.cls || "—"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1084,6 +1089,7 @@ const TABS = [
   { key: "papers", label: "Papers", Icon: FileText },
   { key: "main", label: "Main exams", Icon: CalendarDays },
   { key: "groups", label: "Exam rooms", Icon: DoorOpen },
+  { key: "plan", label: "Seats & duties", Icon: LayoutGrid },
   { key: "rooms", label: "Room laptops", Icon: Wifi },
   { key: "answers", label: "Answers", Icon: Inbox },
   { key: "activity", label: "Activity", Icon: Activity },
@@ -1138,6 +1144,7 @@ export default function Invigilation() {
   else if (tab === "main") body = <MainExamsTab enabled={enabled} notify={notify} go={go} openExamId={examId} reloadOverview={load} />;
   else if (tab === "groups" && groupId) body = <GroupDetail key={groupId} id={groupId} notify={notify} back={() => go("groups")} mainExams={mainExams} />;
   else if (tab === "groups") body = <GroupsTab notify={notify} go={go} mainExams={mainExams} />;
+  else if (tab === "plan") body = <SeatsAndDuties notify={notify} mainExams={mainExams} exam={params.get("exam") || null} setExam={(id) => go("plan", { exam: id })} />;
   else if (tab === "rooms") body = <RoomsTab data={data} reload={load} notify={notify} />;
   else if (tab === "answers") body = <AnswersTab data={data} reload={load} notify={notify} />;
   else if (tab === "activity") body = (

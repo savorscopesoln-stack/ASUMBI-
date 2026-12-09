@@ -2,7 +2,10 @@ import React, { createContext, useCallback, useContext, useEffect, useLayoutEffe
 import {
   ChevronLeft, ChevronRight, Menu, LogOut, Sun, Moon, GraduationCap, X, Inbox, Eye, EyeOff, ArrowLeft, AlertTriangle,
 } from "lucide-react";
+import { createPortal } from "react-dom";
 import { useMyPhoto } from "../../utils/profilePhoto";
+import { useCapsLock } from "../../utils/capsLock";
+import { CapsLockNote } from "../CapsLock";
 
 /* Shared look for the admin, student and teacher dashboards.
    Tokens are scoped to .dc-app (not :root) so the older "dash-tokens"
@@ -396,6 +399,42 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-panel-desc { margin: 3px 0 0; font-size: 13px; color: var(--text-muted); }
 .dc-panel-body { padding: 16px 20px 20px; }
 .dc-panel-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+/* update 47: controls live at the top and stay there while you scroll (nothing important at the bottom).
+   A page header with buttons sticks under the top bar; a panel header with buttons sticks under that. */
+.dc-head[data-sticky="true"] {
+  position: sticky; top: var(--sticky-top, var(--navbar-h, 0px)); z-index: 26;
+  margin: 0 0 18px; padding: 10px 0 12px; align-items: center;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: saturate(1.3) blur(8px); -webkit-backdrop-filter: saturate(1.3) blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+.dc-top-slot, .dc-top-group { display: contents; }
+.dc-panel-head.is-slot-only { justify-content: flex-end; padding: 0; }
+.dc-panel-head.is-slot-only:has(.dc-top-slot:empty) { display: none; }
+.dc-panel-head.is-slot-only:has(.dc-top-slot:not(:empty)) { padding: 12px 20px; border-bottom: 1px solid var(--border); }
+.dc-panel-actions:not(:has(> :not(.dc-top-slot))):has(> .dc-top-slot:empty) { display: none; }
+.dc-top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dc-sticky-bar {
+  position: sticky; top: calc(var(--sticky-top, var(--navbar-h, 0px)) + var(--dc-head-h, 0px)); z-index: 22;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 16px; padding: 10px 0;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: saturate(1.3) blur(8px); -webkit-backdrop-filter: saturate(1.3) blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+@media print { .dc-sticky-bar { display: none !important; } }
+.dc-panel-head:has(> .dc-panel-actions > :not(.dc-top-slot)),
+.dc-panel-head:has(.dc-top-slot:not(:empty)) {
+  position: sticky; top: calc(var(--sticky-top, var(--navbar-h, 0px)) + var(--dc-head-h, 0px)); z-index: 20;
+  background: var(--card); padding-bottom: 12px; border-radius: var(--radius) var(--radius) 0 0;
+}
+.dc-panel-actions { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .dc-head[data-sticky="true"] { padding: 8px 0 10px; gap: 8px; }
+  .dc-head[data-sticky="true"] .dc-head-title { font-size: 19px; }
+  .dc-head[data-sticky="true"] .dc-head-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dc-panel-head:has(> .dc-panel-actions > :not(.dc-top-slot)), .dc-panel-head:has(.dc-top-slot:not(:empty)) { flex-wrap: wrap; }
+}
+@media print { .dc-head[data-sticky="true"], .dc-panel-head { position: static !important; } }
 
 .dc-grid { display: grid; gap: 20px; margin-bottom: 20px; }
 .dc-grid-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -452,6 +491,7 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-form-2 > .is-full { grid-column: 1 / -1; }
 @media (max-width: 640px) { .dc-form-2 { grid-template-columns: minmax(0, 1fr); } }
 .dc-field-hint[data-tone='danger'] { color: var(--destructive); }
+.dc-field-hint[data-tone='warning'] { color: var(--warning, #b45309); }
 @media (max-width: 900px) {
   .dc-auth { grid-template-columns: 1fr; }
   .dc-auth-side { padding: 22px 20px; }
@@ -635,7 +675,7 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
   }
 }
 /* Full-page view that replaces a modal: opaque, sits under the global NavBar (§2/§3). */
-.dc-overlay-page { position: fixed; top: var(--navbar-h, 0px); left: 0; right: 0; bottom: 0; z-index: 900; overflow-y: auto; background: var(--bg); color: var(--text); animation: dcRise .3s var(--ease) backwards; }
+.dc-overlay-page { --sticky-top: 0px; position: fixed; top: var(--navbar-h, 0px); left: 0; right: 0; bottom: 0; z-index: 900; overflow-y: auto; background: var(--bg); color: var(--text); animation: dcRise .3s var(--ease) backwards; }
 .dc-overlay-page > .dc-screen, .dc-content .dc-overlay-page > .dc-screen { min-height: 100%; padding: 28px 32px 64px; background: var(--bg); }
 @media (max-width: 960px) { .dc-overlay-page > .dc-screen, .dc-content .dc-overlay-page > .dc-screen { padding: 20px 16px 48px; } }
 /* Non-blocking confirm: toast-positioned, no backdrop. */
@@ -807,23 +847,58 @@ export const EmptyState = ({ Icon = Inbox, title, hint, children }) => (
   </div>
 );
 
+/* update 47: <TopActions> puts a form's buttons in the sticky header of the panel around it, so the
+   controls are at the top and stay there while you scroll. The buttons keep their place in the JSX
+   (same state and handlers); only where they are drawn changes. */
+const PanelSlotCtx = createContext(null);
+
+export function TopActions({ children }) {
+  const ctx = useContext(PanelSlotCtx);
+  const anchor = useRef(null);
+  if (!ctx) return <div className="dc-top-actions">{children}</div>;
+  // A submit button drawn in the header is outside its <form> in the page, so submit the form for it.
+  const submitForm = (e) => {
+    const btn = e.target.closest && e.target.closest("button");
+    if (!btn || btn.disabled || (btn.getAttribute("type") || "submit") !== "submit") return;
+    const form = anchor.current && anchor.current.closest("form");
+    if (!form) return;
+    e.preventDefault();
+    if (typeof form.requestSubmit === "function") form.requestSubmit(); else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+  };
+  return (
+    <>
+      <span ref={anchor} hidden aria-hidden="true" />
+      {ctx.slot ? createPortal(<span className="dc-top-group" onClick={submitForm}>{children}</span>, ctx.slot) : null}
+    </>
+  );
+}
+
+/* update 47: page-level controls that belong to no single panel: a bar at the top that sticks. */
+export function StickyBar({ children, className = "", style }) {
+  return <div className={`dc-sticky-bar ${className}`} style={style}>{children}</div>;
+}
+
 export function Panel({ title, Icon, desc, actions, children, className = "", style, bodyStyle, delay, ...rest }) {
+  const [slot, setSlot] = useState(null);
+  const hasHead = !!(title || actions);
   return (
     <section
       className={`dc-panel${delay !== undefined ? " dc-rise" : ""} ${className}`}
       style={{ ...(delay !== undefined ? { "--d": delay } : null), ...style }}
       {...rest}
     >
-      {(title || actions) && (
-        <div className="dc-panel-head">
+      <div className={`dc-panel-head${hasHead ? "" : " is-slot-only"}`}>
+        {hasHead && (
           <div style={{ minWidth: 0 }}>
             {title && <h3 className="dc-panel-title">{Icon && <Icon size={16} strokeWidth={2} color="var(--text-muted)" />}{title}</h3>}
             {desc && <p className="dc-panel-desc">{desc}</p>}
           </div>
-          {actions && <div className="dc-panel-actions">{actions}</div>}
-        </div>
-      )}
-      <div className="dc-panel-body" style={bodyStyle}>{children}</div>
+        )}
+        <div className="dc-panel-actions">{actions}<span className="dc-top-slot" ref={setSlot} /></div>
+      </div>
+      <PanelSlotCtx.Provider value={{ slot }}>
+        <div className="dc-panel-body" style={bodyStyle}>{children}</div>
+      </PanelSlotCtx.Provider>
     </section>
   );
 }
@@ -893,8 +968,20 @@ export function Screen({ children, className = "", style, ...rest }) {
 }
 
 export function PageHeader({ title, desc, Icon, actions, children }) {
+  // update 47: a header with buttons sticks to the top; panels below stick under it (--dc-head-h)
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !actions || typeof ResizeObserver === "undefined") return undefined;
+    const root = document.documentElement;
+    const set = () => root.style.setProperty("--dc-head-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => { ro.disconnect(); root.style.setProperty("--dc-head-h", "0px"); };
+  }, [actions]);
   return (
-    <header className="dc-head">
+    <header className="dc-head" ref={ref} data-sticky={actions ? "true" : undefined}>
       <div style={{ minWidth: 0 }}>
         <h1 className="dc-head-title">
           {Icon && <span className="dc-head-icon"><Icon size={18} strokeWidth={2} /></span>}
@@ -963,15 +1050,17 @@ export function AuthScreen({ brand = "DORAVO CORE", tagline = "Moving Education 
 
 export function PasswordField({ id, label, value, onChange, autoComplete = "current-password", hint, ...rest }) {
   const [show, setShow] = useState(false);
+  const caps = useCapsLock(); // update 49: "Caps Lock is on" while typing
   return (
     <label className="dc-field" htmlFor={id}>
       <span className="dc-field-label">{label}</span>
       <div className="dc-pw">
-        <input id={id} className="dc-input" type={show ? "text" : "password"} value={value} onChange={onChange} autoComplete={autoComplete} {...rest} />
+        <input id={id} className="dc-input" type={show ? "text" : "password"} value={value} onChange={onChange} autoComplete={autoComplete} {...caps.bind(rest)} />
         <button type="button" className="dc-pw-toggle" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"} aria-pressed={show}>
           {show ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
       </div>
+      <CapsLockNote on={caps.on} />
       {hint && <span className="dc-field-hint">{hint}</span>}
     </label>
   );

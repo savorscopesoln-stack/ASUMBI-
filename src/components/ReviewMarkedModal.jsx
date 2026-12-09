@@ -53,7 +53,9 @@ const CSS = `
 .rmm-sec { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow-sm); padding: 14px 16px; margin-bottom: 16px; }
 .rmm-label { margin: 0 0 8px; font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
 .rmm-q { font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; }
-.rmm-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 32px; border-top: 1px solid var(--border); background: var(--card); }
+/* update 47: Back / Remark / Next sit at the top, under the title, and never scroll away */
+.rmm-body { order: 2; }
+.rmm-foot { order: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 32px; border-bottom: 1px solid var(--border); background: var(--card); }
 .rmm-foot .dc-btn { min-width: 110px; justify-content: center; }
 .rmm-keys { font-size: 12px; color: var(--text-muted); }
 @media (max-width: 720px) {

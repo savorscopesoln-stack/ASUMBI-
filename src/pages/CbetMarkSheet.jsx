@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ClipboardList, AlertTriangle, CheckCircle2, Save, Users, RotateCcw } from "lucide-react";
 import API from "../api";
-import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton } from "../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, TopActions } from "../components/dashboard/DashboardKit";
 import useInstitutionProfile from "../hooks/useInstitutionProfile";
 import useGradingSystem from "../hooks/useGradingSystem";
 import { getGradeForScore } from "../utils/grading";
@@ -271,6 +271,7 @@ export default function CbetMarkSheet() {
                     </tbody>
                   </table>
                 </div>
+                <TopActions>
                 <div className="cb-bar">
                   <div className="cb-bar-left">
                     {saved ? <span className="cb-ok" role="status"><CheckCircle2 size={15} />{saved}</span>
@@ -282,6 +283,7 @@ export default function CbetMarkSheet() {
                     <Button variant="primary" Icon={Save} loading={saving} disabled={(!dirtyIds.length && !weightChanged) || invalid || saving} onClick={save}>Save mark sheet</Button>
                   </div>
                 </div>
+                </TopActions>
               </>
             )}
         </Panel>

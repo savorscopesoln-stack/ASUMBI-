@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Lock, Bell, Save, Send, AlertTriangle, Info } from "lucide-react";
 import API from "../../api";
-import { Panel, Button, Switch, Skeleton } from "../../components/dashboard/DashboardKit";
+import { Panel, Button, Switch, Skeleton, TopActions } from "../../components/dashboard/DashboardKit";
 import { FEES_BASE, kes, errMsg } from "../../utils/studentFees";
 
 const CSS = `
@@ -170,7 +170,7 @@ export default function FeesLocks({ notify }) {
 
         {error && <div className="dc-field-hint" data-tone="danger" role="alert" style={{ marginTop: 12 }}>{error}</div>}
         <div className="fl-actions">
-          <Button variant="primary" Icon={Save} loading={saving} disabled={saving || !dirty} onClick={save}>Save settings</Button>
+          <TopActions><Button variant="primary" Icon={Save} loading={saving} disabled={saving || !dirty} onClick={save}>Save settings</Button></TopActions>
           {dirty && <span className="dc-field-hint">Unsaved changes</span>}
         </div>
       </Panel>
@@ -200,7 +200,7 @@ export default function FeesLocks({ notify }) {
             </label>
           )}
           <div className="fl-actions" style={{ marginTop: 10 }}>
-            <Button Icon={Save} loading={saving} disabled={saving || !dirty} onClick={save}>Save</Button>
+            <TopActions><Button Icon={Save} loading={saving} disabled={saving || !dirty} onClick={save}>Save</Button></TopActions>
           </div>
         </Panel>
 

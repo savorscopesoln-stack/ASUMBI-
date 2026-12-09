@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from "react";
 import { Settings2, MapPin, Crosshair, QrCode, Camera, Save, AlertTriangle, ExternalLink, Trash2, KeyRound } from "lucide-react";
 import API from "../../api";
-import { Panel, Button, Skeleton, Switch } from "../../components/dashboard/DashboardKit";
+import { Panel, Button, Skeleton, Switch, StickyBar } from "../../components/dashboard/DashboardKit";
 import { ATT_BASE, errMsg, getPosition, metres, fmtDateTime, attGet } from "../../utils/attendanceCheckin";
 
 const CSS = `
@@ -103,6 +103,12 @@ export default function AttSettings({ notify }) {
   return (
     <div>
       <style>{CSS}</style>
+      {/* update 47: Save is at the top and stays there while you scroll */}
+      <StickyBar>
+        <Button variant="primary" Icon={Save} loading={saving} onClick={save}>Save settings</Button>
+        {saved && saved.updated_at && <span className="dc-muted" style={{ fontSize: 12.5 }}>Last saved {fmtDateTime(saved.updated_at)}{saved.updated_by ? ` by ${saved.updated_by}` : ""}</span>}
+      </StickyBar>
+      {error && <div className="dc-alert" role="alert" style={{ marginTop: 0, marginBottom: 16 }}><AlertTriangle size={16} /><span>{error}</span></div>}
       <div className="at-grid">
         <Panel title="Location check" Icon={MapPin} desc="Optional. When it is off, students confirm they are in the room with a passcode instead.">
           <div className="at-row" style={{ paddingTop: 0 }}>
@@ -158,11 +164,6 @@ export default function AttSettings({ notify }) {
             </label>
           </Panel>
         </div>
-      </div>
-      {error && <div className="dc-alert" role="alert" style={{ marginTop: 20, marginBottom: 0 }}><AlertTriangle size={16} /><span>{error}</span></div>}
-      <div className="at-foot">
-        <Button variant="primary" Icon={Save} loading={saving} onClick={save}>Save settings</Button>
-        {saved && saved.updated_at && <span className="dc-muted" style={{ fontSize: 12.5 }}>Last saved {fmtDateTime(saved.updated_at)}{saved.updated_by ? ` by ${saved.updated_by}` : ""}</span>}
       </div>
     </div>
   );

@@ -78,3 +78,11 @@ export const fmtDate = (d) => {
   const x = new Date(d);
   return Number.isNaN(x.getTime()) ? String(d) : x.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 };
+
+/* Update 47: outcomes can start with "By the end of the lesson, the learner should be able to:" (a switch per document,
+   ON unless header.sloOpener is "off"; same rule as backend utils/profDocFormats.js). */
+export const sloOpenerOn = (header) => !/^(off|0|false|no)$/i.test(String((header && header.sloOpener) ?? "").trim());
+export const sloOpenerText = (format) => {
+  const s = ((format && format.lesson && format.lesson.sections) || []).find((x) => x.key === "slo");
+  return (s && s.hint) || "";
+};

@@ -242,10 +242,12 @@ test("the Guides page is a menu page and a route in every portal; the NavBar has
   assert.match(src("components/NavBar.jsx"), /data-guide="navbar-guides"/);
 });
 
-test("the player follows UI_RULES: no full-screen backdrop, docked bar, nothing over the NavBar", () => {
+test("the player follows UI_RULES: no full-screen backdrop, bar docked at the top (update 47), nothing over the NavBar", () => {
   const css = src("guides/GuideOverlay.jsx");
   assert.ok(!/inset:\s*0/.test(css), "no inset: 0 overlay");
-  assert.match(css, /\.guide-dock \{ position: fixed; left: 0; right: 0; bottom: 0;/);
+  assert.match(css, /\.guide-dock \{ position: fixed; left: 0; right: 0; top: 0;/);
+  assert.ok(!/\.guide-dock \{[^}]*bottom:\s*0/.test(css), "update 47: nothing docked at the bottom");
+  assert.match(src("components/NavBar.jsx"), /--guide-dock-h/, "the NavBar moves down under the guide bar");
   assert.ok(!/max-width:\s*\d/.test(css.split(".guide-dock")[1].split("}")[0]), "the bar is full width");
 });
 

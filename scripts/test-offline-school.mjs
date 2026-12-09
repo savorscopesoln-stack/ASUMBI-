@@ -174,6 +174,15 @@ await test("sync: the author signed in now replays through the main API (so 'Con
   assert.equal(viaMain[0]._offlineReplay, true);
 });
 
+await test("offline sign-in: username capitals must match exactly (update 49)", async () => {
+  const { os } = setup();
+  assert.equal(await os.rememberSignIn({ username: "Jane.W", password: "pw-123456", user: TEACHER, token: "tok-J" }), true);
+  assert.ok(await os.checkSignIn("Jane.W", "pw-123456"), "exact case signs in");
+  assert.ok(await os.checkSignIn(" Jane.W ", "pw-123456"), "spaces around are ignored");
+  assert.equal(await os.checkSignIn("jane.w", "pw-123456"), null, "lower case refused");
+  assert.equal(await os.checkSignIn("JANE.W", "pw-123456"), null, "upper case refused");
+});
+
 await test("sync: a cut-off computer deletes its copy, outbox, sign-ins and key", async () => {
   const { os, storage } = setup();
   await os.saveCopy("default:admin:1", "/students", undefined, [1]);
@@ -197,10 +206,11 @@ await test("offline sign-in: right password works, wrong one and other people do
   const { os } = setup();
   assert.equal(await os.rememberSignIn({ username: "Admin", password: "correct horse", user: ADMIN, token: "tok" }), true);
   assert.equal(await os.rememberSignIn({ username: "stu", password: "x1234567", user: STUDENT, token: "t" }), false);
-  const ok = await os.checkSignIn("admin", "correct horse");
+  const ok = await os.checkSignIn("Admin", "correct horse");
   assert.equal(ok.user.id, 1);
   assert.equal(ok.token, "tok");
-  assert.equal(await os.checkSignIn("admin", "wrong"), null);
+  assert.equal(await os.checkSignIn("admin", "correct horse"), null, "capitals must match (update 49)");
+  assert.equal(await os.checkSignIn("Admin", "wrong"), null);
   assert.equal(await os.checkSignIn("stu", "x1234567"), null);
   assert.equal(await setup({ withComputer: false }).os.rememberSignIn({ username: "a", password: "b", user: ADMIN, token: "t" }), false, "not an approved computer");
 });
