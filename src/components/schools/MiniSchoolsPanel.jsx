@@ -22,7 +22,7 @@ const keyFrom = (name) => {
   return /^[a-z]/.test(k) ? k : k ? `m_${k}`.slice(0, 30) : "";
 };
 const BUSY = ["creating", "copying", "removing"];
-const STEP = { user: "Making its database user", tables: "Making all its tables", copy: "Copying the data", type: "Setting the school type" };
+const STEP = { user: "Making its database user", tables: "Making all its tables", structure: "Copying the rest of the table layout", copy: "Copying the data", type: "Setting the school type" };
 
 function statusBadge(m) {
   if (m.status === "ready") return <Badge tone="success">Ready</Badge>;
