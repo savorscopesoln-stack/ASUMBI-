@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import axios from "axios";
 import { Store, LogOut, CheckCircle2, Radio, FileText } from "lucide-react";
-import { BASE_URL } from "../../api";
+import { BASE_URL, withApiRoute } from "../../api";
 import { AuthScreen, Button, PasswordField, Screen, PageHeader, ConfirmProvider, Tabs } from "../../components/dashboard/DashboardKit";
 import LiveManager from "../../components/live/LiveManager";
 import ContributorStudio from "../../components/market/ContributorStudio";
@@ -23,7 +23,7 @@ const readToken = () => { try { return localStorage.getItem(KEY) || ""; } catch 
 export default function ContributorPortal() {
   const [token, setToken] = useState(readToken);
   const api = useMemo(() => {
-    const a = axios.create({ baseURL: BASE_URL, timeout: 60000 });
+    const a = withApiRoute(axios.create({ baseURL: BASE_URL, timeout: 60000 }));
     a.interceptors.request.use((cfg) => { const t = readToken(); if (t) cfg.headers.Authorization = `Bearer ${t}`; return cfg; });
     a.interceptors.response.use((r) => r, (e) => {
       if (e?.response?.status === 401 && readToken() && !String(e.config?.url || "").startsWith("/market/public")) { localStorage.removeItem(KEY); setToken(""); }

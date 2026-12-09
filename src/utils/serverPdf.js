@@ -38,7 +38,7 @@ async function readError(err) {
 
 export async function downloadServerPdf(path, body, fallbackName = "document.pdf", { save = true } = {}) {
   try {
-    const res = await API.post(path, body, { responseType: "blob", timeout: 180000 });
+    const res = await API.post(path, body, { responseType: "blob", timeout: 180000, longRunning: true });
     const filename = filenameFrom(res.headers?.["content-disposition"], fallbackName);
     if (save) saveBlob(res.data, filename);
     return { ok: true, filename, docNo: res.headers?.["x-doc-no"] || null, code: res.headers?.["x-doc-code"] || null, url: res.headers?.["x-doc-url"] || null, blob: save ? null : res.data };
@@ -89,7 +89,7 @@ export function tablesToSpec({ title, subtitle, sections, filename, orientation 
 /* GET a server-drawn PDF (e.g. a leave permit) and save it. Throws an Error with the server's message. */
 export async function downloadServerGet(path, fallbackName = "document.pdf") {
   try {
-    const res = await API.get(path, { responseType: "blob", timeout: 120000 });
+    const res = await API.get(path, { responseType: "blob", timeout: 120000, longRunning: true });
     const filename = filenameFrom(res.headers?.["content-disposition"], fallbackName);
     saveBlob(res.data, filename);
     return { ok: true, filename, docNo: res.headers?.["x-doc-no"] || null, code: res.headers?.["x-doc-code"] || null };

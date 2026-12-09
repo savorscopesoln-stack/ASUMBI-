@@ -79,7 +79,7 @@ export default function Login() {
   useEffect(() => {
     const reason = new URLSearchParams(window.location.search).get("expired");
     if (reason === "idle") {
-      setError("You were logged out after 30 minutes of inactivity. Please login again.");
+      setError("You were logged out after 30 minutes of inactivity. Please log in again.");
     } else if (reason === "session") {
       setError("Your session expired after 24 hours. Please log in again.");
     }

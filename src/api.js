@@ -9,17 +9,26 @@ import { trackRequests } from "./utils/navProgress";
 import { signOut } from "./utils/signOut";
 import { observe as observeNet, isWeak as netIsWeak } from "./utils/netQuality";
 import { shouldRetryRead, RETRY_WAIT_MS, isJsonGet } from "./utils/readRetry";
+import { attachApiRoute, directBase } from "./utils/apiRoute";
 export { shouldRetryRead, RETRY_WAIT_MS };
 
 // ================================
 // BASE URL
 // In dev, "/api" is proxied to localhost:5000 by vite.config.js.
-// In production there is no such proxy, so we need the real backend
-// URL — set VITE_API_URL in your frontend .env / Vercel env vars,
-// e.g. VITE_API_URL=https://your-backend.onrender.com/api
+// Update 46: in production "/api" is proxied to the Render server by Vercel
+// (vercel.json "rewrites"), so the browser only ever talks to the website's own
+// address — this works on networks that cannot open *.onrender.com.
+// Vercel env vars:  VITE_API_URL=/api   (or leave it unset)
+//                   VITE_DIRECT_API_URL=https://your-backend.onrender.com/api
+// The direct address is used only for very large uploads and long PDF jobs
+// (utils/apiRoute.js). Setting VITE_API_URL to the Render address still works
+// (the old way: every call goes straight to Render).
 // ================================
 const BASE_URL = import.meta.env.VITE_API_URL || "/api";
+export const DIRECT_API_URL = directBase(BASE_URL, import.meta.env.VITE_DIRECT_API_URL);
 export { BASE_URL };
+/* Give a separate axios instance (marketplace, live classes) the same big-upload / long-job routing. */
+export const withApiRoute = (instance) => attachApiRoute(instance, { direct: DIRECT_API_URL });
 
 // ================================
 // FILE BASE URL
@@ -59,6 +68,8 @@ const API = axios.create({
   },
   withCredentials: false,
 });
+// Update 46: registered first so a Vercel 413 is re-sent directly before the handlers below see it.
+withApiRoute(API);
 
 // ================================
 // REQUEST INTERCEPTOR (TOKEN)

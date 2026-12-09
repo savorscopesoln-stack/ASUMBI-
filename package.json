@@ -20,7 +20,8 @@
     "test:nav-progress": "node scripts/test-nav-progress.mjs",
     "test:session": "node scripts/test-session.mjs",
     "test:slow-net": "node scripts/test-slow-net.mjs",
-    "test:app-mode": "node scripts/test-app-mode.mjs"
+    "test:app-mode": "node scripts/test-app-mode.mjs",
+    "test:api-proxy": "node scripts/test-api-proxy.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",

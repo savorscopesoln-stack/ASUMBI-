@@ -2,7 +2,7 @@
    The classroom talks over LiveKit's data channel with small JSON messages (see MSG below).
    Big messages (a whiteboard handed to a latecomer) are cut into chunks under 12 KB. */
 import axios from "axios";
-import { BASE_URL } from "../../api";
+import { BASE_URL, withApiRoute } from "../../api";
 
 export const LEARNER_KEY = "live_learner_token";
 export const CREATOR_KEY = "mkt_token"; // the Doravo creator account (same login as the marketplace)
@@ -10,7 +10,7 @@ export const CREATOR_KEY = "mkt_token"; // the Doravo creator account (same logi
 const readKey = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 /* An axios instance that sends a separate (non-school) login. onLogout runs on a 401. */
 export function tokenApi(key, onLogout) {
-  const a = axios.create({ baseURL: BASE_URL, timeout: 60000 });
+  const a = withApiRoute(axios.create({ baseURL: BASE_URL, timeout: 60000 }));
   a.interceptors.request.use((cfg) => { const t = readKey(key); if (t) cfg.headers.Authorization = `Bearer ${t}`; return cfg; });
   a.interceptors.response.use((r) => r, (e) => {
     const url = String(e?.config?.url || "");
