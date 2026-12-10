@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import API from "../../api";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AppShell } from "./DashboardKit";
@@ -58,6 +58,18 @@ function AdminShell({ user }) {
     }).catch(() => { /* never block the admin pages on this check */ });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // update 60: a demo school (landing page "Create a demo school") shows when it ends. Asked once per session.
+  const [demo, setDemo] = useState(() => { try { return JSON.parse(sessionStorage.getItem("demo_info") || "null"); } catch { return null; } });
+  useEffect(() => {
+    if (demo || String(user.role || "").toLowerCase() !== "admin") return;
+    API.get("/signup/demo/mine", { params: { t: Date.now() } }).then((r) => {
+      const v = r.data?.demo ? r.data : { demo: false };
+      try { sessionStorage.setItem("demo_info", JSON.stringify(v)); } catch { /* private mode */ }
+      setDemo(v);
+    }).catch(() => { /* never block the admin pages on this */ });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const demoEnds = demo?.demo && demo.endsAt ? new Date(demo.endsAt).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Nairobi" }) : "";
+
   const logout = () => signOut(); // update 31: clears everything of this person; Back then shows the landing page
 
   return (
@@ -73,6 +85,11 @@ function AdminShell({ user }) {
       onLogout={logout}
       routeKey={pathname}
     >
+      {demoEnds && (
+        <div className="dc-alert" data-tone="warning" role="status" style={{ margin: "0 0 12px" }} data-testid="demo-banner">
+          <span>This is a <b>demo school</b>. It works until <b>{demoEnds}</b>, then it is paused; nothing is deleted. To keep it, contact Doravo{demo.supportPhone ? ` on ${demo.supportPhone}` : ""}.</span>
+        </div>
+      )}
       <Suspense fallback={<PageFallback />}><Outlet /></Suspense>
     </AppShell>
   );

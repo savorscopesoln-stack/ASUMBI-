@@ -74,7 +74,7 @@ export default function Landing() {
                 spreadsheets and paper.
               </p>
               <div className="hero-ctas">
-                <a className="btn btn-maroon btn-xl btn-pulse" href={WA_URL} target="_blank" rel="noopener noreferrer"><WaIcon /> Request a demo</a>
+                <Link className="btn btn-maroon btn-xl btn-pulse" to="/start-school?demo=1" data-testid="hero-demo">Create a demo school <Icon name="arrow" size={16} stroke={2.2} /></Link>{/* update 60 */}
                 <SignIn className="btn btn-line btn-xl">Sign in to your school</SignIn>
               </div>
               <p className="hero-start"><Link to="/start-school">Start your school online today <Icon name="arrow" size={15} stroke={2.4} /></Link> Pay with M-Pesa and sign in a minute later.</p>

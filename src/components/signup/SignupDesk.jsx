@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Rocket, Settings2, Inbox, RefreshCw, CheckCircle2, XCircle, RotateCcw, ReceiptText, Save, ExternalLink } from "lucide-react";
+import { Rocket, Settings2, Inbox, RefreshCw, CheckCircle2, XCircle, RotateCcw, ReceiptText, Save, ExternalLink, CalendarPlus, BadgeCheck } from "lucide-react";
 import { Panel, Button, Badge, EmptyState, StatusCard, Tabs, MetricStrip, Switch } from "../dashboard/DashboardKit";
 import SharedSchoolPicker from "../schools/SharedSchoolPicker";
 import { pickFromSetup, setupFromPick, STATUS_TONE, STATUS_LABEL } from "./signupPick";
@@ -10,8 +10,11 @@ import { pickFromSetup, setupFromPick, STATUS_TONE, STATUS_LABEL } from "./signu
    per school type, the default package (same picker as a shared school), the host schools new schools go
    into, and the text shown to payers. Feature requests: schools asking for more; Approve switches the
    module and its pages on for that school. API: /api/signup/desk (routes/signup.js).
+   update 60: DEMO SCHOOLS (the landing page's "Create a demo school" -> /start-school?demo=1): switch, fee (0 = free)
+   and days in Settings; in the list a demo shows when it ends, with Add days (turns an ended one back on) and Keep.
 ========================================================================= */
 const money = (n) => `KSh ${Number(n || 0).toLocaleString("en-KE")}`;
+const date = (v) => (v ? new Date(v).toLocaleDateString("en-KE", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" }) : "—");
 const day = (v) => (v ? new Date(v).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const errText = (e, fb = "Something went wrong. Try again.") => e?.response?.data?.message || fb;
 const MODULE_NAMES = { lms: "Learning Management System", exams: "Examinations", attendance: "Attendance", fees: "Fees & Finance", boarding: "Boarding & Welfare", council: "Voting", practicum: "Practicum", website: "School Website", guides: "Interactive guides", timetable: "Timetable", live: "Live classes" };
@@ -38,7 +41,8 @@ export default function SignupDesk({ api }) {
       setView(r.data); setErr("");
       const s = r.data.settings;
       setForm((f) => f || { enabled: !!s.enabled, prices: Object.fromEntries(r.data.types.map((t) => [t.type, s.prices[t.type] ?? ""])), hosts: s.hosts || [],
-        supportPhone: s.supportPhone || "", manualPay: s.manualPay || "", welcome: s.welcome || "", pick: pickFromSetup(s.setup) });
+        supportPhone: s.supportPhone || "", manualPay: s.manualPay || "", welcome: s.welcome || "", pick: pickFromSetup(s.setup),
+        demo: { enabled: !!s.demo?.enabled, fee: s.demo?.fee ?? 0, days: s.demo?.days ?? 7 } });
     } catch (e) { setErr(errText(e, "Could not load online sign-up.")); }
   }, [api]);
   const loadRequests = useCallback(async () => {
@@ -56,6 +60,7 @@ export default function SignupDesk({ api }) {
   };
   const save = () => act("save", () => api.put("/signup/desk/settings", {
     enabled: form.enabled, prices: form.prices, hosts: form.hosts, supportPhone: form.supportPhone, manualPay: form.manualPay, welcome: form.welcome, setup: setupFromPick(form.pick),
+    demo: { enabled: form.demo.enabled, fee: form.demo.fee === "" ? 0 : Number(form.demo.fee), days: form.demo.days === "" ? 7 : Number(form.demo.days) },
   }));
 
   if (!view) return <StatusCard loading={!err} error={err || null} title={err ? "Online sign-up" : undefined} message={err}>{err && <Button onClick={load}>Try again</Button>}</StatusCard>;
@@ -65,6 +70,7 @@ export default function SignupDesk({ api }) {
     <div data-testid="signup-desk">
       <MetricStrip items={[
         { label: "Schools opened", value: view.counts.ready },
+        { label: "Demo schools running", value: view.counts.demos || 0 },
         { label: "Being made / waiting", value: view.counts.waiting },
         { label: "Waiting for payment", value: view.counts.pending },
         { label: "Fees received", value: money(view.counts.revenue) },
@@ -75,6 +81,13 @@ export default function SignupDesk({ api }) {
           {view.settings.enabled
             ? (room ? <>Online sign-up is <b>open</b> at <a href="/start-school" target="_blank" rel="noreferrer">/start-school <ExternalLink size={12} /></a>.</> : <>Online sign-up is on, but <b>no host school has room</b>. Add a host in Settings.</>)
             : <>Online sign-up is <b>closed</b>. Set the fees, the default package and a host in Settings, then switch it on.</>}
+        </span>
+      </div>
+      <div className="dc-alert" data-tone={view.settings.demo?.enabled ? (room ? "success" : "warning") : "info"} role="status" style={{ margin: "0 0 12px" }} data-testid="demo-state">
+        <span>
+          {view.settings.demo?.enabled
+            ? <>Demo schools are <b>open</b> at <a href="/start-school?demo=1" target="_blank" rel="noreferrer">/start-school?demo=1 <ExternalLink size={12} /></a> (the landing page's <b>Create a demo school</b>): {view.settings.demo.fee > 0 ? money(view.settings.demo.fee) : "free"}, {view.settings.demo.days} days, then paused.</>
+            : <>Demo schools are <b>closed</b>. The landing page's <b>Create a demo school</b> button says so until you switch them on in Settings.</>}
         </span>
       </div>
       {msg && <div className="dc-alert" data-tone={msg.tone} role="status" style={{ marginBottom: 12 }}><span>{msg.text}</span></div>}
@@ -100,6 +113,8 @@ export default function SignupDesk({ api }) {
                       <td>{money(s.amount)}{s.receipt && <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{s.receipt}</div>}</td>
                       <td>
                         <Badge tone={STATUS_TONE[s.status]}>{STATUS_LABEL[s.status] || s.status}</Badge>
+                        {s.demo && <>{" "}<Badge tone="primary">Demo</Badge></>}
+                        {s.demo && s.expiresAt && <div style={{ fontSize: 12, color: s.endedAt ? "var(--destructive)" : "var(--text-muted)" }} data-testid={`demo-end-${s.key}`}>{s.endedAt ? `Paused since ${date(s.expiresAt)}` : `Ends ${date(s.expiresAt)}`}</div>}
                         {s.manual && s.status === "pending" && <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Pays by hand</div>}
                         {s.note && <div style={{ fontSize: 12, color: "var(--text-muted)", maxWidth: 260 }}>{s.note}</div>}
                         {s.school?.status === "failed" && <div style={{ fontSize: 12, color: "var(--destructive)" }}>{s.school.message}</div>}
@@ -114,7 +129,15 @@ export default function SignupDesk({ api }) {
                         {(s.status === "paid" || (s.status === "creating" && s.school?.status === "failed")) && (
                           <Button size="sm" Icon={RotateCcw} loading={busy === `r${s.id}`} onClick={() => act(`r${s.id}`, () => api.post(`/signup/desk/signups/${s.id}/retry`))}>Make it now</Button>
                         )}
-                        {s.status === "ready" && <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Live {day(s.readyAt)}</span>}
+                        {s.status === "ready" && !s.demo && <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Live {day(s.readyAt)}</span>}
+                        {s.status === "ready" && s.demo && (
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            <Button size="sm" Icon={CalendarPlus} loading={busy === `e${s.id}`} title={s.endedAt ? "Turn it back on for more days" : "Give it more days"}
+                              onClick={() => act(`e${s.id}`, () => api.post(`/signup/desk/signups/${s.id}/demo`, { action: "extend" }))} data-testid={`demo-extend-${s.key}`}>Add {view.settings.demo?.days || 7} days</Button>
+                            <Button size="sm" variant="primary" Icon={BadgeCheck} loading={busy === `k${s.id}`} title="It stops being a demo and never ends"
+                              onClick={() => act(`k${s.id}`, () => api.post(`/signup/desk/signups/${s.id}/demo`, { action: "keep" }))} data-testid={`demo-keep-${s.key}`}>Keep school</Button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -141,6 +164,20 @@ export default function SignupDesk({ api }) {
                   onChange={(e) => setForm({ ...form, prices: { ...form.prices, [t.type]: e.target.value } })} placeholder="Not offered" />
               </Field>
             ))}
+          </div>
+          <h3 style={{ fontSize: 15, margin: "0 0 6px" }}>Demo schools</h3>
+          <p style={{ margin: "0 0 10px", fontSize: 13, color: "var(--text-muted)" }}>The landing page's <b>Create a demo school</b> button. Any school type, with the default package below; one demo per phone number. When the days are over the school is paused (nothing is deleted); press Keep school or Add days in Sign-ups.</p>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 12, marginBottom: 18 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40 }}>
+              <Switch checked={form.demo.enabled} onChange={(v) => setForm({ ...form, demo: { ...form.demo, enabled: v } })} label="Demo schools open" data-testid="demo-enabled" />
+              <b>{form.demo.enabled ? "Open" : "Closed"}</b>
+            </div>
+            <Field label="Demo fee (KSh)" hint="0 = free, no M-Pesa.">
+              <input className="dc-input" type="number" min={0} inputMode="numeric" style={{ width: 160 }} value={form.demo.fee} data-testid="demo-fee" onChange={(e) => setForm({ ...form, demo: { ...form.demo, fee: e.target.value } })} />
+            </Field>
+            <Field label="Days" hint="1 to 60.">
+              <input className="dc-input" type="number" min={1} max={60} inputMode="numeric" style={{ width: 120 }} value={form.demo.days} data-testid="demo-days" onChange={(e) => setForm({ ...form, demo: { ...form.demo, days: e.target.value } })} />
+            </Field>
           </div>
           <h3 style={{ fontSize: 15, margin: "0 0 6px" }}>Host schools</h3>
           <p style={{ margin: "0 0 10px", fontSize: 13, color: "var(--text-muted)" }}>New schools are made inside these databases (at most {view.perHost} each), always in the one with the most room. Pick a database you keep for this, not a client's own.</p>

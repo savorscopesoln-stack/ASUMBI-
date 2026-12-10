@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import API from "../api";
 import { SiteHeader, SiteFooter, SignIn } from "../components/LandingChrome";
 import { Icon } from "../components/LandingFx";
@@ -10,6 +10,8 @@ import { WA_URL, usePublicPage } from "../components/landingPage";
    Anyone opens a Doravo school online: pick the type (the fee is per type, set by Doravo Finance), name the
    school, choose the admin password, pay with M-Pesa. When the payment arrives the school is made at once
    with the starter package; the owner signs in as admin@<key> and fills in the school setup.
+   update 60: /start-school?demo=1 (the landing page's "Create a demo school"): a DEMO school, any school type,
+   the demo fee Finance set (0 = free, no M-Pesa); it works for the days Finance set (default 7), then it is paused.
    API: /api/signup (routes/signup.js). Styles: the public pages' look (config/landingStyles.js) plus .ss-*.
 ========================================================================= */
 const TOKEN_KEY = "doravo_signup_token";
@@ -21,6 +23,9 @@ const META = {
   path: "/start-school",
   jsonld: { "@context": "https://schema.org", "@type": "WebPage", name: "Start your school on Doravo Core", url: "https://www.doravocore.co.ke/start-school" },
 };
+const DEMO_META = { ...META, title: "Create a demo school on Doravo Core | Try it with your own school", desc: "Create a demo school on Doravo Core: pick your school type, set it up with your own classes, teachers and learners, and try every step before you open your school for good." };
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Nairobi" }) : "");
+const dayWord = (n) => `${n} day${Number(n) === 1 ? "" : "s"}`;
 
 const CSS = `
 .doravo-landing .ss-wrap{ max-width:1080px; margin:0 auto; padding:clamp(28px,5vw,56px) clamp(16px,4vw,40px) 72px; }
@@ -62,9 +67,9 @@ const CSS = `
 .doravo-landing .ss-login{ font:700 20px ui-monospace,SFMono-Regular,Menlo,monospace; padding:12px 14px; border-radius:12px; background:var(--cream); border:1px solid var(--line); display:inline-block; margin:6px 0 12px; }
 `;
 
-function Shell({ children, crumb }) {
+function Shell({ children, crumb, demo = false }) {
   const rootRef = useRef(null);
-  usePublicPage(rootRef, META);
+  usePublicPage(rootRef, demo ? DEMO_META : META);
   return (
     <div className="doravo-landing" ref={rootRef}>
       <style>{CSS}</style>
@@ -76,9 +81,19 @@ function Shell({ children, crumb }) {
             <nav className="crumbs" aria-label="Breadcrumb"><ol><li><Link to="/">Home</Link></li><li aria-current="page">{crumb}</li></ol></nav>
             <div className="phero-grid solo">
               <div className="phero-text">
-                <p className="kicker">Start your school</p>
-                <h1 id="page-title">Open your school on Doravo Core today.</h1>
-                <p className="lede">Pick your school type, pay the setup fee with M-Pesa and sign in a minute later. You set up classes, subjects, teachers and learners yourself, and add more features whenever you need them.</p>
+                {demo ? (
+                  <>
+                    <p className="kicker">Demo school</p>
+                    <h1 id="page-title">Create a demo school and try Doravo Core.</h1>
+                    <p className="lede">Pick your school type and name it. Your demo school is ready a minute later: sign in, add your own classes, subjects, teachers and learners, and try everything before you open your school for good.</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="kicker">Start your school</p>
+                    <h1 id="page-title">Open your school on Doravo Core today.</h1>
+                    <p className="lede">Pick your school type, pay the setup fee with M-Pesa and sign in a minute later. You set up classes, subjects, teachers and learners yourself, and add more features whenever you need them.</p>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -92,6 +107,8 @@ function Shell({ children, crumb }) {
 
 export function StartSchoolForm() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const demo = params.get("demo") === "1"; // update 60
   const [plans, setPlans] = useState(null);
   const [err, setErr] = useState("");
   const [f, setF] = useState({ type: "", schoolName: "", key: "", motto: "", contactName: "", phone: "", email: "", password: "", confirm: "" });
@@ -103,9 +120,10 @@ export function StartSchoolForm() {
   useEffect(() => {
     API.get("/signup/plans", { params: { t: Date.now() } }).then((r) => {
       setPlans(r.data);
-      if (r.data.types?.length === 1) setF((x) => ({ ...x, type: r.data.types[0].type }));
+      const list = demo ? r.data.demo?.types : r.data.types;
+      setF((x) => ({ ...x, type: list?.length === 1 ? list[0].type : (list || []).some((t) => t.type === x.type) ? x.type : "" }));
     }).catch((e) => setErr(errText(e, "Could not load the school types. Refresh the page.")));
-  }, []);
+  }, [demo]);
 
   // a free key for the school name (or the key typed)
   useEffect(() => {
@@ -120,7 +138,15 @@ export function StartSchoolForm() {
     return () => clearTimeout(t);
   }, [f.schoolName, f.key, keyTouched]);
 
-  const plan = useMemo(() => (plans?.types || []).find((t) => t.type === f.type), [plans, f.type]);
+  // update 60: the demo offer has its own types, fee, days and open/closed state
+  const offer = useMemo(() => {
+    if (!plans) return null;
+    if (!demo) return { open: plans.open, types: plans.types || [], reason: plans.reason };
+    const d = plans.demo || {};
+    return { open: !!d.open, types: d.types || [], reason: d.reason || "Demo schools are not open right now.", fee: Number(d.fee || 0), days: d.days || 7 };
+  }, [plans, demo]);
+  const free = demo && offer && !(offer.fee > 0);
+  const plan = useMemo(() => (offer?.types || []).find((t) => t.type === f.type), [offer, f.type]);
   const set = (p) => setF((x) => ({ ...x, ...p }));
   const submit = async (e) => {
     e.preventDefault();
@@ -130,31 +156,32 @@ export function StartSchoolForm() {
     if (keyState && !keyState.free) { setErr(keyState.message || "Pick another school key."); return; }
     setBusy(true);
     try {
-      const r = await API.post("/signup/start", { type: f.type, schoolName: f.schoolName, key: f.key, motto: f.motto, contactName: f.contactName, phone: f.phone, email: f.email, password: f.password });
+      const r = await API.post("/signup/start", { type: f.type, schoolName: f.schoolName, key: f.key, motto: f.motto, contactName: f.contactName, phone: f.phone, email: f.email, password: f.password, ...(demo ? { demo: true } : {}) });
       try { localStorage.setItem(TOKEN_KEY, r.data.token); } catch { /* private mode */ }
       navigate(`/start-school/order/${r.data.token}`, { state: { first: r.data } });
     } catch (e2) { setErr(errText(e2)); } finally { setBusy(false); }
   };
 
-  if (!plans && !err) return <Shell crumb="Start your school"><div className="ss-card"><p className="ss-sub">Loading…</p></div></Shell>;
+  const crumb = demo ? "Demo school" : "Start your school";
+  if (!plans && !err) return <Shell crumb={crumb} demo={demo}><div className="ss-card"><p className="ss-sub">Loading…</p></div></Shell>;
   return (
-    <Shell crumb="Start your school">
+    <Shell crumb={crumb} demo={demo}>
       {pending && <p className="ss-note info" style={{ marginTop: 0, marginBottom: 18 }}>You started a sign-up on this device. <Link to={`/start-school/order/${pending}`}>See its progress</Link>.</p>}
       <div className="ss-grid">
         <form className="ss-card" onSubmit={submit} aria-labelledby="ss-form-title">
           <h2 id="ss-form-title">1. Your school</h2>
-          {plans && !plans.open ? (
+          {offer && !offer.open ? (
             <>
-              <p className="ss-note warn">{plans.reason || "Online sign-up is not open right now."}</p>
+              <p className="ss-note warn" data-testid="offer-closed">{offer.reason || "Online sign-up is not open right now."}</p>
               <p className="ss-sub" style={{ marginTop: 14 }}>You can still get your school on Doravo: <a href={WA_URL} target="_blank" rel="noopener noreferrer">message us on WhatsApp</a>{plans.supportPhone ? ` or call ${plans.supportPhone}` : ""}.</p>
             </>
           ) : (
             <>
-              <p className="ss-sub">Pick the type of school. The fee is paid once to open the school.</p>
+              <p className="ss-sub">{demo ? `Pick the type of school. Your demo school works for ${dayWord(offer.days)}.` : "Pick the type of school. The fee is paid once to open the school."}</p>
               <div className="ss-types" role="group" aria-label="School type">
                 {(plans?.types || []).map((t) => (
                   <button key={t.type} type="button" className="ss-type" aria-pressed={f.type === t.type} onClick={() => set({ type: t.type })} data-testid={`type-${t.type}`}>
-                    <b>{t.label}</b><span>{money(t.price)}</span>
+                    <b>{t.label}</b>{demo ? (free ? <span>Free</span> : <span>{money(t.price)}</span>) : <span>{money(t.price)}</span>}
                   </button>
                 ))}
               </div>
@@ -170,26 +197,37 @@ export function StartSchoolForm() {
               <p className="ss-sub">You become the school admin.</p>
               <div className="ss-fields">
                 <label className="ss-field">Your full name<input required value={f.contactName} maxLength={120} onChange={(e) => set({ contactName: e.target.value })} /></label>
-                <label className="ss-field">M-Pesa phone <small>The prompt comes to this phone.</small><input required inputMode="tel" placeholder="0712 345 678" value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></label>
+                <label className="ss-field">{free ? "Phone number" : "M-Pesa phone"} <small>{free ? "One demo school per phone number." : "The prompt comes to this phone."}</small><input required inputMode="tel" placeholder="0712 345 678" value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></label>
                 <label className="ss-field wide">Email (optional)<input type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} /></label>
                 <label className="ss-field">Admin password <small>At least 8 characters, letters and numbers.</small><input required type="password" autoComplete="new-password" value={f.password} onChange={(e) => set({ password: e.target.value })} /></label>
                 <label className="ss-field">Type it again<input required type="password" autoComplete="new-password" value={f.confirm} onChange={(e) => set({ confirm: e.target.value })} /></label>
               </div>
-              <div className="ss-total"><span>{plan ? `${plan.label} setup fee` : "Setup fee"}</span><b>{plan ? money(plan.price) : "—"}</b></div>
+              {demo ? (
+                <div className="ss-total"><span>{`Demo school, ${dayWord(offer.days)}`}</span><b>{free ? "Free" : money(offer.fee)}</b></div>
+              ) : (
+                <div className="ss-total"><span>{plan ? `${plan.label} setup fee` : "Setup fee"}</span><b>{plan ? money(plan.price) : "—"}</b></div>
+              )}
               {err && <p className="ss-note warn" role="alert">{err}</p>}
               <button className="btn btn-maroon btn-xl" type="submit" disabled={busy} style={{ width: "100%", justifyContent: "center", marginTop: 12 }} data-testid="pay">
-                {busy ? "Sending the M-Pesa prompt…" : plan ? `Pay ${money(plan.price)} with M-Pesa` : "Pay with M-Pesa"}
+                {free ? (busy ? "Making your demo school…" : "Create my demo school")
+                  : busy ? "Sending the M-Pesa prompt…" : plan ? `Pay ${money(plan.price)} with M-Pesa` : "Pay with M-Pesa"}
               </button>
               <p style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 10 }}>By opening a school you agree to use Doravo Core for your school's own records. Your password is stored only as a secure hash.</p>
             </>
           )}
-          {err && plans && !plans.open && <p className="ss-note warn" role="alert">{err}</p>}
+          {err && offer && !offer.open && <p className="ss-note warn" role="alert">{err}</p>}
+          {demo ? (
+            <p className="ss-note info" data-testid="to-start">Ready to open your school for good? <Link to="/start-school">Start your school</Link>.</p>
+          ) : plans?.demo?.open ? (
+            <p className="ss-note info" data-testid="to-demo">Want to try it first? <Link to="/start-school?demo=1">Create a demo school</Link>{plans.demo.fee > 0 ? "" : " (free)"}.</p>
+          ) : null}
         </form>
         <aside className="ss-card" aria-labelledby="ss-what">
           <h2 id="ss-what">What you get</h2>
           <p className="ss-sub">{plans?.welcome || "A live school in minutes, with no installation."}</p>
           <ul className="ss-list">
-            <li><Icon name="check" size={16} stroke={2.6} /><span>Your own school on Doravo Core, signed in to as <b>admin@{f.key || "yourkey"}</b></span></li>
+            <li><Icon name="check" size={16} stroke={2.6} /><span>{demo ? "Your own demo school" : "Your own school on Doravo Core"}, signed in to as <b>admin@{f.key || "yourkey"}</b></span></li>
+            {demo && offer && <li><Icon name="check" size={16} stroke={2.6} /><span>It works for {dayWord(offer.days)}, then it is paused. Nothing is deleted: contact Doravo to keep it.</span></li>}
             <li><Icon name="check" size={16} stroke={2.6} /><span>A guided setup: school details, classes, subjects, your first teacher and learner</span></li>
             {(plans?.included || []).map((m) => <li key={m}><Icon name="check" size={16} stroke={2.6} /><span>{m}</span></li>)}
             <li><Icon name="check" size={16} stroke={2.6} /><span>Need more later (LMS, fees, boarding)? Press <b>Request this feature</b> inside your school</span></li>
@@ -227,9 +265,11 @@ export function StartSchoolOrder() {
   }, [token]);
 
   const at = o ? STEP_ORDER.indexOf(o.status) : -1;
-  const steps = [["Payment requested", 0], ["Payment received", 1], ["Making your school", 2], ["Ready to sign in", 3]];
+  const freeDemo = !!(o && o.demo && !(Number(o.amount) > 0)); // update 60: no payment steps
+  const steps = freeDemo ? [["Getting your school ready", 1], ["Making your school", 2], ["Ready to sign in", 3]]
+    : [["Payment requested", 0], ["Payment received", 1], ["Making your school", 2], ["Ready to sign in", 3]];
   return (
-    <Shell crumb="Your school">
+    <Shell crumb="Your school" demo={!!(o && o.demo)}>
       <div className="ss-card" style={{ maxWidth: 640, margin: "0 auto" }} aria-live="polite">
         {!o && !err && <p className="ss-sub">Checking…</p>}
         {err && !o && <p className="ss-note warn">{err}</p>}
@@ -240,7 +280,7 @@ export function StartSchoolOrder() {
             {["failed", "cancelled"].includes(o.status) ? (
               <>
                 <p className="ss-note warn">{o.note || "The payment did not go through. No school was made."}</p>
-                <Link className="btn btn-maroon" to="/start-school" style={{ marginTop: 14 }}>Try again</Link>
+                <Link className="btn btn-maroon" to={o.demo ? "/start-school?demo=1" : "/start-school"} style={{ marginTop: 14 }}>Try again</Link>
               </>
             ) : (
               <ol className="ss-steps">
@@ -251,11 +291,13 @@ export function StartSchoolOrder() {
             )}
             {o.manual && o.status === "pending" && <p className="ss-note info">Pay {money(o.amount)} to Doravo with account <b>{o.accountRef}</b>, then send the M-Pesa message to Doravo. This page updates when the payment is confirmed.</p>}
             {o.status !== "ready" && o.note && !["failed", "cancelled"].includes(o.status) && <p className="ss-note info">{o.note}</p>}
-            {o.status === "ready" && (
+            {o.status === "ready" && o.ended && <p className="ss-note warn" data-testid="demo-ended">This demo school ended on {fmtDate(o.expiresAt)}. Nothing was deleted: contact Doravo to keep it.</p>}
+            {o.status === "ready" && !o.ended && (
               <>
-                <p className="ss-note ok" style={{ marginTop: 0 }}>Your school is ready. Sign in with this username and the password you chose:</p>
+                <p className="ss-note ok" style={{ marginTop: 0 }}>Your {o.demo ? "demo school" : "school"} is ready. Sign in with this username and the password you chose:</p>
                 <div className="ss-login" data-testid="signup-login">{o.login}</div>
                 <p className="ss-sub">After signing in you fill in the school setup: details, classes, subjects, your first teacher and learner.</p>
+                {o.demo && o.expiresAt && <p className="ss-note info" data-testid="demo-ends">Your demo school works until {fmtDate(o.expiresAt)}. Then it is paused; nothing is deleted.</p>}
                 <Link className="btn btn-maroon btn-xl" to="/login">Sign in to {o.schoolName}</Link>
               </>
             )}

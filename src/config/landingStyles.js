@@ -583,7 +583,7 @@ export const LANDING_CSS = `
     /* mobile polish */
     § .hero-grid > *, § .answer > *, § .spot > *, § .ident > *, § .proof > *{ min-width:0; }
     § .hero-visual, § .spot > div{ max-width:100%; }
-    @media (max-width:980px){ § .nav-right .btn-wa{ display:none; } }
+    @media (max-width:980px){ § .nav-right .btn-wa, § .nav-right .nav-demo{ display:none; } } /* update 60: the menu has it */
     @media (max-width:560px){
       § { font-size:16px; }
       § .wrap{ padding:0 18px; }

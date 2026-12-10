@@ -99,7 +99,7 @@ export function SiteHeader() {
           </nav>
           <div className="nav-right">
             <SignIn className="btn btn-line btn-sm">Sign in</SignIn>
-            <a className="btn btn-wa btn-sm" href={WA_URL} target="_blank" rel="noopener noreferrer"><WaIcon /> Request a demo</a>
+            <Link className="btn btn-maroon btn-sm nav-demo" to="/start-school?demo=1" data-testid="nav-demo">Create a demo school</Link>{/* update 60 */}
             <button ref={burgerRef} type="button" className="burger" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="site-menu" onClick={() => setMenuOpen(true)}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
             </button>
@@ -126,6 +126,7 @@ export function SiteHeader() {
         </nav>
         <div className="mnav-foot">
           <SignIn className="btn btn-maroon">Sign in to your school</SignIn>
+          <Link className="btn btn-line" to="/start-school?demo=1" onClick={() => setMenuOpen(false)}>Create a demo school</Link>{/* update 60 */}
           <a className="btn btn-wa" href={WA_URL} target="_blank" rel="noopener noreferrer"><WaIcon /> Request a demo on WhatsApp</a>
           <small>{SITE.email}</small>
         </div>
