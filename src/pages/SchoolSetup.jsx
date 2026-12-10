@@ -214,6 +214,12 @@ export default function SchoolSetup() {
             {cur?.key === "details" && (
               <Panel title="School details" Icon={Building2} desc="These show on report forms, receipts and the sign-in page. You can change them later in School Settings.">
                 <form onSubmit={saveDetails}>
+                  {/* update 59: a trial copied from another school starts with that school's details */}
+                  {!st.done.details && st.details.schoolName && st.details.phone && (
+                    <div className="dc-alert" data-tone="warning" data-testid="details-check" style={{ marginBottom: 12 }}>
+                      These details are filled in from the school this one was made from. Change them to this school's own name, phone and address, then press Save details.
+                    </div>
+                  )}
                   <div style={grid}>
                     <Field label="School name" wide><input className="dc-input" required value={details.schoolName} maxLength={200} onChange={(e) => setDetails({ ...details, schoolName: e.target.value })} /></Field>
                     <Field label="Short name (optional)" hint="e.g. HSA"><input className="dc-input" value={details.shortName} maxLength={40} onChange={(e) => setDetails({ ...details, shortName: e.target.value })} /></Field>
@@ -341,7 +347,7 @@ export default function SchoolSetup() {
                   ))}
                 </ul>
                 <p style={{ fontSize: 14, color: "var(--text-secondary)" }}>
-                  Your school starts with the package you paid for. Need more (for example the LMS or fees)? Open the feature from the menu and press
+                  Your school starts with the pages Doravo switched on for it. Need more (for example the LMS or fees)? Open the feature from the menu and press
                   <b> Request this feature</b>, and Doravo switches it on.
                 </p>
                 <Button variant="primary" Icon={ArrowRight} disabled={!st.complete} loading={busy} onClick={finish} data-testid="finish-setup">Open my school</Button>

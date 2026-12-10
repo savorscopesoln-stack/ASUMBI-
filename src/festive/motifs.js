@@ -75,32 +75,61 @@ export function shade(hex, amt) {
   return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
 }
 
+/* ---------- the Maasai shield and two crossed spears of Kenya's flag and coat of arms (update 58 redraw) ----------
+   Drawn in a box of height h centred on (x, y). P = { rim, body, mark, spear }:
+   rim = the shield's outer sides (black on the flag), body = the centre band (red), mark = the white pattern,
+   spear = shafts and leaf-shaped blades. The shield is a tall lens pointed at both ends, not an oval. */
+export function maasaiShield(x, y, h, P) {
+  const lens = (cx, cy, rx, ry) => `M${f(cx)} ${f(cy - ry)} C${f(cx + rx * 1.333)} ${f(cy - ry * 0.55)} ${f(cx + rx * 1.333)} ${f(cy + ry * 0.55)} ${f(cx)} ${f(cy + ry)} C${f(cx - rx * 1.333)} ${f(cy + ry * 0.55)} ${f(cx - rx * 1.333)} ${f(cy - ry * 0.55)} ${f(cx)} ${f(cy - ry)} Z`;
+  const ry = h * 0.4, rx = h * 0.17;
+  const spear = (dir) => {
+    const a = (dir * 31 * Math.PI) / 180;                        // lean from upright
+    const len = h * 0.98, dx = Math.sin(a), dy = -Math.cos(a);
+    const bx = x - dx * len * 0.5, by = y - dy * len * 0.5;      // butt
+    const tx = x + dx * len * 0.5, ty = y + dy * len * 0.5;      // tip
+    const bl = h * 0.24, bw = h * 0.034, sw = h * 0.024;
+    const px = tx - dx * bl, py = ty - dy * bl;                  // blade base
+    const nx = -dy, ny = dx;                                     // across the shaft
+    // a long leaf blade: widest a third of the way up, tapering to a sharp point
+    const w1 = bw * 1.55, at = (k, side) => [px + dx * bl * k + nx * side, py + dy * bl * k + ny * side];
+    const [a1x, a1y] = at(0.18, w1), [a2x, a2y] = at(0.6, w1 * 0.95), [b1x, b1y] = at(0.6, -w1 * 0.95), [b2x, b2y] = at(0.18, -w1);
+    const blade = `M${f(px)} ${f(py)} C${f(a1x)} ${f(a1y)} ${f(a2x)} ${f(a2y)} ${f(tx)} ${f(ty)} C${f(b1x)} ${f(b1y)} ${f(b2x)} ${f(b2y)} ${f(px)} ${f(py)} Z`;
+    const rib = `M${f(px + dx * bl * 0.1)} ${f(py + dy * bl * 0.1)} L${f(px + dx * bl * 0.78)} ${f(py + dy * bl * 0.78)}`;
+    const cx2 = px - dx * h * 0.018, cy2 = py - dy * h * 0.018;  // collar just under the blade
+    return `<path d="M${f(bx)} ${f(by)} L${f(px)} ${f(py)}" stroke="${P.spear}" stroke-width="${f(sw)}" stroke-linecap="round"/>`
+      + `<path d="${blade}" fill="${P.spear}"/>`
+      + (P.rib ? `<path d="${rib}" stroke="${P.rib}" stroke-width="${f(sw * 0.35)}" stroke-linecap="round" opacity=".55"/>` : "")
+      + `<path d="M${f(cx2 + dx * h * 0.012)} ${f(cy2 + dy * h * 0.012)} L${f(cx2 - dx * h * 0.012)} ${f(cy2 - dy * h * 0.012)}" stroke="${P.spear}" stroke-width="${f(sw * 1.7)}" stroke-linecap="round"/>`;
+  };
+  const m = P.mark, mw = h * 0.013;
+  let s = spear(1) + spear(-1);
+  s += `<path d="${lens(x, y, rx, ry)}" fill="${P.rim}"/>`;
+  s += `<path d="${lens(x, y, rx * 0.58, ry * 0.985)}" fill="${P.body}"/>`;
+  // white lines along both edges of the centre band
+  s += `<path d="${lens(x, y, rx * 0.62, ry * 0.97)}" fill="none" stroke="${m}" stroke-width="${f(mw)}"/>`;
+  // the centre: a pointed white lens with a small band-coloured eye, and a white drop above and below
+  s += `<path d="${lens(x, y, rx * 0.2, ry * 0.3)}" fill="${m}"/>`;
+  s += `<path d="${lens(x, y, rx * 0.08, ry * 0.13)}" fill="${P.body}"/>`;
+  s += `<path d="${lens(x, y - ry * 0.56, rx * 0.11, ry * 0.12)}" fill="${m}"/>`;
+  s += `<path d="${lens(x, y + ry * 0.56, rx * 0.11, ry * 0.12)}" fill="${m}"/>`;
+  // a white tick at the top and bottom points of the band
+  s += `<path d="M${f(x)} ${f(y - ry * 0.97)} L${f(x)} ${f(y - ry * 0.8)} M${f(x)} ${f(y + ry * 0.97)} L${f(x)} ${f(y + ry * 0.8)}" stroke="${m}" stroke-width="${f(mw)}" stroke-linecap="round"/>`;
+  return `<g data-motif="maasai-shield">${s}</g>`;
+}
+
 /* ---------- the Kenyan flag (2:3, black-white-red-white-green 6:1:4:1:6, Maasai shield and two spears) ---------- */
 export function kenyaFlag(x, y, w, ctx, opts = {}) {
   const h = (w * 2) / 3, K = { black: "#111111", red: "#BB0000", green: "#006600", white: "#FFFFFF" };
   const u = h / 18, cx = x + w / 2, cy = y + h / 2;
   const clip = ctx.id("fc");
   ctx.defs.push(`<clipPath id="${clip}"><rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="${f(opts.round ? h * 0.04 : 0)}"/></clipPath>`);
-  const spear = (sx, sy, ex, ey) => {
-    const ang = Math.atan2(ey - sy, ex - sx), bl = h * 0.2, bw = h * 0.045;
-    const bx = ex - Math.cos(ang) * bl * 0.2, by = ey - Math.sin(ang) * bl * 0.2;
-    return `<path d="M${f(sx)} ${f(sy)} L${f(bx)} ${f(by)}" stroke="${K.white}" stroke-width="${f(h * 0.022)}" stroke-linecap="round"/>`
-      + `<ellipse cx="${f(bx)}" cy="${f(by)}" rx="${f(bl / 2)}" ry="${f(bw)}" fill="${K.white}" transform="rotate(${f((ang * 180) / Math.PI)} ${f(bx)} ${f(by)})"/>`;
-  };
-  const sh = { rx: h * 0.15, ry: h * 0.4 };
   return `<g${opts.shadow ? ` filter="url(#${opts.shadow})"` : ""}><g clip-path="url(#${clip})">`
     + `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(6 * u)}" fill="${K.black}"/>`
     + `<rect x="${f(x)}" y="${f(y + 6 * u)}" width="${f(w)}" height="${f(u)}" fill="${K.white}"/>`
     + `<rect x="${f(x)}" y="${f(y + 7 * u)}" width="${f(w)}" height="${f(4 * u)}" fill="${K.red}"/>`
     + `<rect x="${f(x)}" y="${f(y + 11 * u)}" width="${f(w)}" height="${f(u)}" fill="${K.white}"/>`
     + `<rect x="${f(x)}" y="${f(y + 12 * u)}" width="${f(w)}" height="${f(6 * u)}" fill="${K.green}"/>`
-    + spear(cx - h * 0.3, cy + h * 0.42, cx + h * 0.27, cy - h * 0.4) + spear(cx + h * 0.3, cy + h * 0.42, cx - h * 0.27, cy - h * 0.4)
-    + `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(sh.rx)}" ry="${f(sh.ry)}" fill="${K.black}"/>`
-    + `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(sh.rx * 0.6)}" ry="${f(sh.ry * 0.97)}" fill="${K.red}"/>`
-    + `<path d="M${f(cx - sh.rx * 0.6)} ${f(cy)} Q${f(cx - sh.rx * 0.95)} ${f(cy - sh.ry * 0.55)} ${f(cx - sh.rx * 0.3)} ${f(cy - sh.ry * 0.9)} M${f(cx + sh.rx * 0.6)} ${f(cy)} Q${f(cx + sh.rx * 0.95)} ${f(cy - sh.ry * 0.55)} ${f(cx + sh.rx * 0.3)} ${f(cy - sh.ry * 0.9)} M${f(cx - sh.rx * 0.6)} ${f(cy)} Q${f(cx - sh.rx * 0.95)} ${f(cy + sh.ry * 0.55)} ${f(cx - sh.rx * 0.3)} ${f(cy + sh.ry * 0.9)} M${f(cx + sh.rx * 0.6)} ${f(cy)} Q${f(cx + sh.rx * 0.95)} ${f(cy + sh.ry * 0.55)} ${f(cx + sh.rx * 0.3)} ${f(cy + sh.ry * 0.9)}" stroke="${K.white}" stroke-width="${f(h * 0.012)}" fill="none"/>`
-    + `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(sh.rx * 0.13)}" ry="${f(sh.ry * 0.2)}" fill="${K.white}"/>`
-    + `<ellipse cx="${f(cx)}" cy="${f(cy - sh.ry * 0.55)}" rx="${f(sh.rx * 0.08)}" ry="${f(sh.ry * 0.12)}" fill="${K.white}"/>`
-    + `<ellipse cx="${f(cx)}" cy="${f(cy + sh.ry * 0.55)}" rx="${f(sh.rx * 0.08)}" ry="${f(sh.ry * 0.12)}" fill="${K.white}"/>`
+    + maasaiShield(cx, cy, h * 0.98, { rim: K.black, body: K.red, mark: K.white, spear: K.white })
     + `</g></g>`;
 }
 
@@ -241,7 +270,7 @@ export function icon(kind, x, y, s, L, ctx, color) {
     case "eid": return crescent(x, y, s * 0.35, c, ctx) + star5(x + s * 0.28, y - s * 0.2, s * 0.1, c);
     case "easter": return `<rect x="${f(x - s * 0.06)}" y="${f(y - s * 0.4)}" width="${f(s * 0.12)}" height="${f(s * 0.8)}" rx="${f(s * 0.02)}" fill="${c}"/><rect x="${f(x - s * 0.25)}" y="${f(y - s * 0.18)}" width="${f(s * 0.5)}" height="${f(s * 0.12)}" rx="${f(s * 0.02)}" fill="${c}"/>`;
     case "labour": return `<path d="${gearPath(x, y, s * 0.38, 10)}" fill="${c}"/><circle cx="${f(x)}" cy="${f(y)}" r="${f(s * 0.14)}" fill="${L.deep}"/>`;
-    case "kenya": return `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(s * 0.16)}" ry="${f(s * 0.4)}" fill="${c}"/><path d="M${f(x - s * 0.35)} ${f(y + s * 0.4)} L${f(x + s * 0.35)} ${f(y - s * 0.4)} M${f(x + s * 0.35)} ${f(y + s * 0.4)} L${f(x - s * 0.35)} ${f(y - s * 0.4)}" stroke="${c}" stroke-width="${f(s * 0.05)}" stroke-linecap="round"/>`;
+    case "kenya": return maasaiShield(x, y, s * 1.05, { rim: c, body: L.deep, mark: c, spear: c });
     case "mazingira": return leaf(x - s * 0.4, y, s * 0.8, -30, c, L.deep);
     case "diwali": return `<path d="M${f(x)} ${f(y - s * 0.45)} C${f(x + s * 0.18)} ${f(y - s * 0.15)} ${f(x + s * 0.15)} ${f(y + s * 0.1)} ${f(x)} ${f(y + s * 0.12)} C${f(x - s * 0.15)} ${f(y + s * 0.1)} ${f(x - s * 0.18)} ${f(y - s * 0.15)} ${f(x)} ${f(y - s * 0.45)} Z" fill="${c}"/><path d="M${f(x - s * 0.3)} ${f(y + s * 0.15)} Q${f(x)} ${f(y + s * 0.55)} ${f(x + s * 0.3)} ${f(y + s * 0.15)} Z" fill="${c}" opacity=".8"/>`;
     case "teachers": return `<path d="M${f(x)} ${f(y - s * 0.3)} L${f(x + s * 0.42)} ${f(y - s * 0.12)} L${f(x)} ${f(y + s * 0.06)} L${f(x - s * 0.42)} ${f(y - s * 0.12)} Z" fill="${c}"/><path d="M${f(x - s * 0.22)} ${f(y - s * 0.02)} L${f(x - s * 0.22)} ${f(y + s * 0.18)} Q${f(x)} ${f(y + s * 0.3)} ${f(x + s * 0.22)} ${f(y + s * 0.18)} L${f(x + s * 0.22)} ${f(y - s * 0.02)}" fill="${c}" opacity=".85"/>`;

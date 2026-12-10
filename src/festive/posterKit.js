@@ -115,7 +115,7 @@ export function logoDisc(B, cx, cy, d, ring) {
 
 /* name (bold capitals) + website lines, left-aligned at x, vertically centred on cy */
 function nameLines(B, M, x, cy, nameSize, siteSize, nameFill, siteFill, anchor = "start") {
-  const nameW = M(B.name, FONTS.sans, nameSize, 0.04, true);
+  const nameW = M(B.name.toUpperCase(), FONTS.sans, nameSize, 0.04, true);
   const siteW = B.site ? M(B.site, FONTS.sansMed, siteSize, 0.02) : 0;
   const gapY = B.site ? siteSize * 0.55 : 0;
   const hh = nameSize * 0.74 + (B.site ? gapY + siteSize * 0.74 : 0);
@@ -132,8 +132,8 @@ export function brandChip(T, u, { sc = 1, maxW = Infinity, nameFill = DORAVO.mar
   const M = T.measure || approxMeasure;
   const size = (k) => {
     const h = 124 * u * k, d = h - 14 * u * k, ns = 50 * u * k, ss = 25 * u * k;
-    const tw = Math.max(M(B.name, FONTS.sans, ns, 0.04, true), B.site ? M(B.site, FONTS.sansMed, ss, 0.02) : 0);
-    return { k, h, d, ns, ss, w: 7 * u * k + d + 18 * u * k + tw + 34 * u * k };
+    const tw = Math.max(M(B.name.toUpperCase(), FONTS.sans, ns, 0.04, true), B.site ? M(B.site, FONTS.sansMed, ss, 0.02) : 0);
+    return { k, h, d, ns, ss, w: 7 * u * k + d + 18 * u * k + tw * 1.04 + 34 * u * k }; // 4% spare: browsers draw a little wider than they measure
   };
   let z = size(sc);
   if (z.w > maxW) z = size(sc * maxW / z.w);
@@ -156,7 +156,7 @@ export function brandBand(T, u, { x0 = 0, y0, w, h, fill, nameFill = "#FFFFFF", 
   if (!B) return "";
   const M = T.measure || approxMeasure;
   let d = h * 0.74, ns = Math.min(h * 0.34, 54 * u), ss = ns * 0.5;
-  const tw = () => Math.max(M(B.name, FONTS.sans, ns, 0.04, true), B.site ? M(B.site, FONTS.sansMed, ss, 0.02) : 0);
+  const tw = () => Math.max(M(B.name.toUpperCase(), FONTS.sans, ns, 0.04, true), B.site ? M(B.site, FONTS.sansMed, ss, 0.02) : 0);
   let total = d + 24 * u + tw();
   if (total > w * 0.9) { const k = (w * 0.9) / total; d *= k; ns *= k; ss *= k; total = d + 24 * u + tw(); }
   const left = x0 + (w - total) / 2, cy = y0 + h / 2;
@@ -173,7 +173,7 @@ export function brandStack(T, u, { d = 150, nameFill = "#FFFFFF", siteFill, ring
   if (!B) return { h: 0, draw: () => "" };
   const M = T.measure || approxMeasure;
   let D = d * u, ns = 54 * u, ss = 26 * u;
-  const nw = M(B.name, FONTS.sans, ns, 0.04, true);
+  const nw = M(B.name.toUpperCase(), FONTS.sans, ns, 0.04, true);
   if (nw > maxW) { const k = maxW / nw; ns *= k; ss *= k; }
   const h = D + 18 * u + ns * 0.74 + (B.site ? ss * 0.55 + ss * 0.74 : 0);
   return {

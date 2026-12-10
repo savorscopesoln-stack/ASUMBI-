@@ -44,7 +44,9 @@ export function loadPosterFonts(base = "/fonts/posters/") {
 export function canvasMeasurer() {
   const c = document.createElement("canvas").getContext("2d");
   const cache = new Map();
-  return (text, font, size, spacing = 0) => {
+  // upper: the text is drawn in capitals, so measure it in capitals (update 58: "DORAVO CORE" ran out of its pill)
+  return (text0, font, size, spacing = 0, upper = false) => {
+    const text = upper ? String(text0).toUpperCase() : String(text0);
     const key = `${font.family}|${font.weight}|${font.style}|${size}|${text}`;
     if (cache.has(key)) return cache.get(key) + String(text).length * size * spacing;
     c.font = `${font.style} ${font.weight} ${size}px ${font.family}`;

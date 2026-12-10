@@ -225,6 +225,7 @@ export default function MiniSchoolsPanel({ api, school, notify, confirm }) {
             <li>Each mini school gets its <b>own key</b> and its <b>own copy of every table</b>, copied from {school.name} or empty, and set to the type you pick (Primary, Junior, Senior, TVET, TTC, Cambridge, IB and more).</li>
             <li>People sign in to a mini school as <b>username@key</b> with the same password.</li>
             <li>An empty mini school comes with <b>admin@key</b>, password <b>123456</b>.</li>
+            <li>At the first sign-in its admin fills in the school setup (the school's own details, classes, subjects, a teacher and a learner) before the admin pages open.</li>
             <li>When the trial is over, remove the mini school. Only its copy is deleted.</li>
           </ul>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -271,6 +272,10 @@ export default function MiniSchoolsPanel({ api, school, notify, confirm }) {
                 <span><b>Start empty</b>: all the tables, with one school admin: <b>admin@{form.key || "key"}</b>, password <b>123456</b>.</span>
               </label>
             </div>
+            {/* update 59 */}
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }} data-testid="trial-setup-note">
+              At the first sign-in the school admin fills in the school setup before the admin pages open: the school's own name, phone and address, then classes, subjects, a teacher and a learner. A copied school already has these, so the admin checks them and saves the details.
+            </p>
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
               <Button variant="primary" type="submit" loading={busy === "save"} disabled={!form.name.trim() || form.key.length < 2}>Create mini school</Button>
               <Button onClick={() => setForm(null)}>Cancel</Button>
