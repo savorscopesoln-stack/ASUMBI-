@@ -198,6 +198,10 @@ import { signOut } from "./utils/signOut";
 const Landing = lazyPage(() => import("./pages/Landing"));
 const FeaturePage = lazyPage(() => import("./pages/FeaturePage"));
 const PlansPage = lazyPage(() => import("./pages/FeaturePage").then((m) => ({ default: m.PlansPage })));
+// update 58: open a school online (public) and a new school's first-sign-in setup
+const StartSchoolForm = lazyPage(() => import("./pages/StartSchool"));
+const StartSchoolOrder = lazyPage(() => import("./pages/StartSchool").then((m) => ({ default: m.StartSchoolOrder })));
+const SchoolSetup = lazyPage(() => import("./pages/SchoolSetup"));
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
 const AttendanceCheckin = React.lazy(() => import("./pages/AttendanceCheckin"));
@@ -294,6 +298,20 @@ const ProtectedRoute = ({
     );
   }
 
+  // update 58: a NEW school's admin fills in the school setup (pages/SchoolSetup.jsx) before any admin page
+  if (
+    user?.setupRequired &&
+    role === "admin" &&
+    window.location.pathname !== "/school-setup"
+  ) {
+    return (
+      <Navigate
+        to="/school-setup"
+        replace
+      />
+    );
+  }
+
   // Update 31: a page of another role (an old link, or Back into a page of the person signed in before)
   // opens this person's own home page instead of "Unauthorized Access". /unauthorized only when home itself is this page.
   if (
@@ -376,6 +394,15 @@ const PublicRoute = ({
       return (
         <Navigate
           to="/complete-profile"
+          replace
+        />
+      );
+    }
+
+    if (user?.setupRequired && String(user?.role || "").toLowerCase() === "admin") {
+      return (
+        <Navigate
+          to="/school-setup"
           replace
         />
       );
@@ -510,6 +537,9 @@ export default function App() {
       {/* Public marketing pages, one per module, plus plans (prerendered for search and AI engines). */}
       <Route path="/features/:slug" element={<Suspense fallback={<PrerenderedFallback />}><FeaturePage /></Suspense>} />
       <Route path="/plans" element={<Suspense fallback={<PrerenderedFallback />}><PlansPage /></Suspense>} />
+      {/* update 58: anyone opens a school online: pay the fee for the school type, the school is made at once */}
+      <Route path="/start-school" element={<Suspense fallback={<PrerenderedFallback />}><StartSchoolForm /></Suspense>} />
+      <Route path="/start-school/order/:token" element={<Suspense fallback={<PageFallback />}><StartSchoolOrder /></Suspense>} />
 
       {/* LOGIN */}
       <Route
@@ -607,6 +637,17 @@ export default function App() {
           ) : (
             <Navigate to="/login" replace />
           )
+        }
+      />
+
+      {/* SCHOOL SETUP (update 58) — a new school's admin, right after the forced password change.
+          Outside AdminLayout: no menu until the setup is done. */}
+      <Route
+        path="/school-setup"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+            <Suspense fallback={<PageFallback />}><SchoolSetup /></Suspense>
+          </ProtectedRoute>
         }
       />
 

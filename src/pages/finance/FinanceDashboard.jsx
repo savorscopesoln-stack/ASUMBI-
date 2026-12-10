@@ -3,7 +3,7 @@ import {
   Landmark, Building2, Search, BarChart3, Coins, Lock, ShoppingCart, Radio, CheckCircle2, AlertTriangle, RefreshCw,
   LayoutGrid, FileText, BadgeCheck, Receipt, Undo2, History, ScrollText, Hourglass, GraduationCap, KeyRound, School,
   Wallet, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban, FileType2, Settings2,
-  PartyPopper, Server,
+  PartyPopper, Server, Rocket,
 } from "lucide-react";
 import API from "../../api";
 import AiFinanceWalletPanel from "../../components/aiMarking/AiFinanceWalletPanel";
@@ -14,6 +14,7 @@ import LiveDesk from "../../components/live/LiveDesk";
 import TeacherDocsDesk from "../../components/teacherDocs/TeacherDocsDesk";
 import FestiveDesk from "../../components/festive/FestiveDesk";
 import SchoolsDesk from "../../components/schools/SchoolsDesk";
+import SignupDesk from "../../components/signup/SignupDesk";
 import PageAccessPanel from "../../components/finance/PageAccessPanel";
 import ModulesPanel from "../../components/finance/ModulesPanel";
 import InstitutionTypePanel from "../../components/finance/InstitutionTypePanel";
@@ -575,6 +576,8 @@ function FinanceDashboardPage() {
           ? "Teacher Docs: schemes of work, records and lesson plans bought by independent teachers at /schemes. Orders, refunds, prices."
           : platformView === "schools"
           ? "Schools: add a school's database without touching Render or restarting, suspend a school, and keep the login directory that makes sign-in fast."
+          : platformView === "signups"
+          ? "Online sign-up: schools opened and paid for at /start-school, the fee per school type, the default package, host schools and feature requests."
           : platformView === "festive"
           ? "Festive themes: holiday greetings and decorations across the whole app, set automatically from the Kenyan calendar, and holiday posters to share."
           : platformView
@@ -679,6 +682,19 @@ function FinanceDashboardPage() {
               <span className="fin-inst-sub">Add school databases, login directory</span>
             </span>
           </button>
+          {/* Update 58: schools opened online (/start-school), fees per type, default package, feature requests. */}
+          <button
+            type="button"
+            className={`fin-inst${platformView === "signups" ? " is-active" : ""}`}
+            onClick={() => { setPlatformView("signups"); setMessage(null); }}
+            data-testid="fin-signups"
+          >
+            <span className="fin-inst-icon"><Rocket size={15} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span className="fin-inst-name">Online sign-up</span>
+              <span className="fin-inst-sub">Schools opened online, fees, requests</span>
+            </span>
+          </button>
           {/* Update 51: festive themes (greeting line + decorations across the app) and holiday posters. */}
           <button
             type="button"
@@ -722,6 +738,7 @@ function FinanceDashboardPage() {
               >
                 <span style={{ minWidth: 0, flex: 1 }}>
                   <span className="fin-inst-name">{inst.institutionName}</span>
+                  {inst.host && <span className="fin-inst-sub" data-testid={`host-${inst.tenantKey}`}>{inst.host.kind === "shared" ? "Shared school" : "Trial mini school"} in {inst.host.parent}</span>}
                   {inst.error ? (
                     <span className="fin-inst-sub" style={{ color: "var(--destructive)" }}>{inst.error}</span>
                   ) : (
@@ -758,6 +775,7 @@ function FinanceDashboardPage() {
           {platformView === "tdocs" && <TeacherDocsDesk api={API} />}
           {platformView === "festive" && <FestiveDesk api={API} />}
           {platformView === "schools" && <SchoolsDesk api={API} />}
+          {platformView === "signups" && <SignupDesk api={API} />}
 
           {platformView === true && (
             <Panel title="AI marking — all institutions" Icon={BarChart3}>

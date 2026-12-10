@@ -1,4 +1,5 @@
-import React, { Suspense } from "react";
+import React, { Suspense, useEffect } from "react";
+import API from "../../api";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AppShell } from "./DashboardKit";
 import PageFallback from "../PageFallback";
@@ -42,6 +43,20 @@ function AdminShell({ user }) {
       ? (tab.page === "Notifications" ? unread : 0)
       : (hub.tabs.some((t) => t.page === "Notifications") ? unread : 0)),
   });
+
+  // update 58: a new school's admin who signed in some other way (fingerprint, an older session) is still sent
+  // to the school setup. Asked once per session; existing schools answer "not required" at once.
+  useEffect(() => {
+    if (String(user.role || "").toLowerCase() !== "admin") return;
+    try { if (sessionStorage.getItem("school_setup_checked")) return; } catch { /* private mode */ }
+    API.get("/school-setup/status", { params: { brief: 1, t: Date.now() } }).then((r) => {
+      try { sessionStorage.setItem("school_setup_checked", "1"); } catch { /* private mode */ }
+      if (r.data?.required) {
+        localStorage.setItem("user", JSON.stringify({ ...user, setupRequired: true }));
+        navigate("/school-setup", { replace: true });
+      }
+    }).catch(() => { /* never block the admin pages on this check */ });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const logout = () => signOut(); // update 31: clears everything of this person; Back then shows the landing page
 

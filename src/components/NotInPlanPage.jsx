@@ -27,7 +27,7 @@ export default function NotInPlanPage({ portal = "admin", pageKey }) {
   return (
     <div style={{ minHeight: "calc(100vh - var(--navbar-h, 0px))", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "var(--bg)" }}>
       <div style={{ width: "100%" }}>
-        <UpgradePrompt module={mod} flag={portal === "admin" ? ADDON_PAGES[pageKey] || null : null} onBack={() => navigate(home, { replace: true })} />
+        <UpgradePrompt module={mod} portal={portal} page={pageKey || null} flag={portal === "admin" ? ADDON_PAGES[pageKey] || null : null} onBack={() => navigate(home, { replace: true })} />
       </div>
     </div>
   );

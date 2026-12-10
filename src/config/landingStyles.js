@@ -94,6 +94,7 @@ export const LANDING_CSS = `
     § .hero-rule{ display:block; height:0; margin:20px 0 0; background:none; }
     § .hero .lede{ max-width:50ch; font-size:clamp(17px,1.3vw,20px); line-height:1.7; color:var(--body); font-weight:500; }
     § .hero-ctas{ display:flex; gap:12px; flex-wrap:wrap; margin-top:26px; }
+    § .hero-start{ margin-top:16px; font-size:14.5px; color:var(--muted); } § .hero-start a{ display:inline-flex; align-items:center; gap:6px; margin-right:6px; font-weight:800; color:var(--maroon); text-decoration:underline; text-underline-offset:3px; }
     § .hero-proof{ display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin-top:22px; font-size:14px; font-weight:700; color:var(--muted); }
     § .hero-proof ul{ display:flex; flex-wrap:wrap; gap:8px; }
     § .hero-proof li{ display:inline-flex; align-items:center; gap:6px; padding:5px 12px 5px 8px; border-radius:999px; background:#fff; border:1px solid var(--line); color:var(--ink); font-size:13.5px; }

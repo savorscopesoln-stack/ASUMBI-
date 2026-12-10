@@ -26,6 +26,12 @@ import { fetchAppRelease } from "../utils/appUpdate";
    Content lives in config/landingContent.js and config/featurePages.js.
 ========================================================= */
 
+const START_STEPS = [
+  ["Pick your school type", "Primary, Junior, Senior, TVET, TTC or international. The setup fee for your type shows at once."],
+  ["Pay with M-Pesa", "Enter your PIN on your phone. Your school is made as soon as the payment arrives."],
+  ["Sign in and set up", "Sign in as admin@yourschool, add your classes, subjects, first teacher and learner, and start."],
+];
+const START_ICONS = ["building", "money", "check"];
 const STEP_ICONS = ["pen", "phoneLock", "wifiOff", "users", "chart"];
 const ROLE_ICONS = ["building", "board", "fileCheck", "money", "user"];
 const TRUST_ICONS = ["shield", "finger", "phoneLock", "lock", "clock", "save"];
@@ -71,6 +77,7 @@ export default function Landing() {
                 <a className="btn btn-maroon btn-xl btn-pulse" href={WA_URL} target="_blank" rel="noopener noreferrer"><WaIcon /> Request a demo</a>
                 <SignIn className="btn btn-line btn-xl">Sign in to your school</SignIn>
               </div>
+              <p className="hero-start"><Link to="/start-school">Start your school online today <Icon name="arrow" size={15} stroke={2.4} /></Link> Pay with M-Pesa and sign in a minute later.</p>
               <div className="hero-proof">
                 <span>Tried successfully at</span>
                 <ul aria-label="Institutions where Doravo Core has been tried">
@@ -382,6 +389,26 @@ export default function Landing() {
               ))}
             </div>
             <p className="note" data-reveal="">We describe only capabilities the platform has today and do not list certifications we have not earned. Ask about hosting and data handling during your demo.</p>
+          </div>
+        </section>
+
+        {/* ============ START YOUR SCHOOL ONLINE (update 58: /start-school) ============ */}
+        <section className="alt" id="start-school" aria-labelledby="start-title">
+          <div className="wrap">
+            <div className="sec-head" data-reveal="">
+              <p className="kicker">Start today</p>
+              <h2 id="start-title">Can we open our school on Doravo Core ourselves?</h2>
+              <p>Yes. Pick your school type, pay the setup fee with M-Pesa and your school is live a minute later, with no installation and no waiting for a call.</p>
+            </div>
+            <ol className="how" data-reveal="">
+              {START_STEPS.map(([t, c], i) => (
+                <li key={t} style={{ "--i": i }}>
+                  <span className="how-ico" aria-hidden="true"><Icon name={START_ICONS[i] || "check"} size={22} /></span>
+                  <h3>{t}</h3><p>{c}</p>
+                </li>
+              ))}
+            </ol>
+            <p className="plans-more" data-reveal=""><Link className="btn btn-maroon btn-xl" to="/start-school">Start your school <Icon name="arrow" size={16} stroke={2.2} /></Link></p>
           </div>
         </section>
 

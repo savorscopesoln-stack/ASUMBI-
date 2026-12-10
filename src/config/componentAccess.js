@@ -185,3 +185,58 @@ export function dependencyWarnings(offIds) {
     .map((d) => ({ id: d.id, label: labelOf(d.id), reason: d.reason, note: d.note || "", breaks: d.breaks.filter((b) => !off.has(b)).map((b) => ({ id: b, label: labelOf(b) })) }))
     .filter((w) => w.breaks.length || w.note);
 }
+
+/* =========================================================================
+   update 57: picking the pages of a NEW SHARED SCHOOL (components/schools/SharedSchoolPicker.jsx).
+   Everything starts off except the landing pages. Ticking a page also ticks what it needs (its "shared"
+   components, from COMPONENT_DEPENDENCIES); unticking one also unticks the pages that cannot work without it.
+   So whatever is picked, no page is left on without the page it relies on.
+========================================================================= */
+const NEEDS = new Map(); // id -> [ids it needs]
+for (const d of COMPONENT_DEPENDENCIES) for (const b of d.breaks) NEEDS.set(b, [...(NEEDS.get(b) || []), d.id]);
+export const needsOf = (id) => NEEDS.get(id) || [];
+
+/* -> { on: Set, added: [ids also ticked] } */
+export function tickWithNeeds(onSet, id) {
+  const on = new Set(onSet);
+  const added = [];
+  const walk = (x) => { if (on.has(x)) return; on.add(x); if (x !== id) added.push(x); needsOf(x).forEach(walk); };
+  walk(id);
+  return { on, added };
+}
+
+/* -> { on: Set, removed: [ids also unticked] }. Landing pages never go off. */
+export function untickWithDependents(onSet, id) {
+  const on = new Set(onSet);
+  const removed = [];
+  const walk = (x) => {
+    if (!on.has(x) || ALWAYS_ON.has(x)) return;
+    on.delete(x); if (x !== id) removed.push(x);
+    const d = COMPONENT_DEPENDENCIES.find((c) => c.id === x);
+    if (d) d.breaks.forEach(walk);
+  };
+  walk(id);
+  return { on, removed };
+}
+
+/* Picked pages -> the setup the backend stores (utils/tenancy/sharedSetup.js).
+   items: [{ portal, key, id, module }] every page the picker shows; aiMarking: the AI marking add-on.
+   A module is on when any of its pages is picked; core is always licensed. Pages are listed as off only for
+   core and for modules that are on: a module that is off already hides all its pages, and when Finance
+   switches it on later all its pages appear. */
+export const SWITCHABLE_MODULES = ["exams", "lms", "attendance", "fees", "boarding", "council", "practicum", "timetable", "live", "guides", "website"];
+export function setupFromPicked(onSet, items, { aiMarking = false } = {}) {
+  const modulesOn = new Set(items.filter((i) => onSet.has(i.id) && i.module !== "core" && i.module !== "other").map((i) => i.module));
+  const offline = onSet.has(ref("admin", "Invigilator")) || onSet.has(ref("teacher", "/teacher/exam-room"));
+  const modules = {};
+  for (const m of SWITCHABLE_MODULES) {
+    const addons = m === "exams" && modulesOn.has("exams") ? [...(aiMarking ? ["exams_ai"] : []), ...(offline ? ["exams_offline"] : [])] : [];
+    modules[m] = { on: modulesOn.has(m), addons };
+  }
+  const pagesOff = { admin: [], student: [], teacher: [] };
+  for (const i of items) {
+    if (onSet.has(i.id) || ALWAYS_ON.has(i.id)) continue;
+    if (i.module === "core" || i.module === "other" || modulesOn.has(i.module)) pagesOff[i.portal].push(i.key);
+  }
+  return { modules, pagesOff };
+}
