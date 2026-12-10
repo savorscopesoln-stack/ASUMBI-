@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import axios from "axios";
-import { Store, LogOut, CheckCircle2, Radio, FileText } from "lucide-react";
+import { Store, LogOut, CheckCircle2, Radio, FileText, School } from "lucide-react";
 import { BASE_URL, withApiRoute } from "../../api";
 import { AuthScreen, Button, PasswordField, Screen, PageHeader, ConfirmProvider, Tabs } from "../../components/dashboard/DashboardKit";
 import LiveManager from "../../components/live/LiveManager";
@@ -8,6 +8,8 @@ import ContributorStudio from "../../components/market/ContributorStudio";
 import { MarketStyles, Field } from "../../components/market/marketShared";
 import { errText } from "../../components/market/marketUtil";
 import PortalGuides from "../../guides/PortalGuides";
+import SchoolSignInLink from "../../components/SchoolSignInLink";
+import { goToSchoolSignIn } from "../../utils/appMode";
 
 /* =========================================================================
    /contribute — "Become a Doravo contributor" (update 33), public, no school login.
@@ -42,7 +44,7 @@ export default function ContributorPortal() {
     <ConfirmProvider>
       <Screen>
         <PageHeader title="Doravo contributor studio" Icon={Store} desc="Write papers with marking schemes, sell live classes at your own price, and track your earnings."
-          actions={<><PortalGuides portal="contribute" /><Button Icon={LogOut} onClick={signOutC}>Sign out</Button></>} />
+          actions={<><PortalGuides portal="contribute" /><Button Icon={School} onClick={() => goToSchoolSignIn()} title="Go back and sign in to your school">School sign-in</Button><Button Icon={LogOut} onClick={signOutC}>Sign out</Button></>} />
         {/* update 35: live classes sold to the public (80 % to the teacher) */}
         <div style={{ marginBottom: 14 }}>
           <Tabs value={part} onChange={pick} tabs={[{ key: "papers", label: "Papers", Icon: FileText }, { key: "live", label: "Live classes", Icon: Radio }]} />
@@ -70,7 +72,7 @@ function Gate({ api, onToken }) {
     <AuthScreen wide statement="Sell the exam papers you set to schools across Kenya. Doravo reviews every paper, collects payment by M-Pesa and pays you every month.">
       <MarketStyles />
       <div>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}><PortalGuides portal="contribute" /></div>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap", marginBottom: 6 }}><Button Icon={School} onClick={() => goToSchoolSignIn()} title="Go back and sign in to your school">School sign-in</Button><PortalGuides portal="contribute" /></div>
         <h1 className="dc-auth-title">{mode === "signup" ? "Become a Doravo contributor" : "Contributor sign in"}</h1>
         <p className="dc-auth-desc">{mode === "signup" ? "For TSC-registered teachers. Teachers at a Doravo school can also apply from their teacher portal (Marketplace → Sell your papers)." : "Sign in with the email and password you registered with."}</p>
         {error && <div className="dc-alert" role="alert"><span>{error}</span></div>}
@@ -103,6 +105,8 @@ function Gate({ api, onToken }) {
             <Button variant="ghost" onClick={() => { setMode(mode === "signup" ? "login" : "signup"); setError(""); }}>{mode === "signup" ? "I already have an account" : "Create an account"}</Button>
           </div>
         </form>
+        {/* update 63: the way back to the school sign-in, outside any login */}
+        <SchoolSignInLink what="the contributor marketplace" />
       </div>
     </AuthScreen>
   );

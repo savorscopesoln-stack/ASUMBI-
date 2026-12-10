@@ -55,3 +55,14 @@ export const allowedInSchemes = (pathname) => ALLOWED.some((rx) => rx.test(Strin
 
 /** Where a blocked page goes: always the Teacher Docs home. */
 export const SCHEMES_HOME = "/schemes";
+
+/* Update 63: the way back to the school sign-in. It is on every Teacher Docs and marketplace
+   screen (top bar and sign-in forms), with no Teacher Docs login needed, so a school teacher
+   who pressed the Teacher Docs card by mistake can go back and sign in to their school.
+   ?app=core also turns the Teacher Docs mode off inside the app. */
+export const SCHOOL_SIGNIN = "/login?app=core";
+
+/** Leaves Teacher Docs for the school sign-in (a full load, so the app mode is read again). */
+export function goToSchoolSignIn(win = w()) {
+  if (win && win.location) win.location.assign(SCHOOL_SIGNIN);
+}

@@ -6,7 +6,8 @@ import {
   Store, Monitor, Layers, ShieldCheck, Repeat2, Target, Check,
 } from "lucide-react";
 import { APP_DOWNLOADS } from "../../config/appReleases";
-import { inDoravoApp, schemesMode } from "../../utils/appMode";
+import { inDoravoApp, schemesMode, goToSchoolSignIn } from "../../utils/appMode";
+import SchoolSignInLink from "../../components/SchoolSignInLink";
 import { Screen, Button, Tabs, Panel, EmptyState, StatusCard, Badge, PasswordField, ConfirmProvider, PageOverlay, Skeleton, useConfirm, TopActions } from "../../components/dashboard/DashboardKit";
 import { tokenApi, hasToken, saveToken, dropToken, errText, fmtDay, money } from "../../components/live/liveUtil";
 import { saveBlob } from "../../utils/serverPdf";
@@ -74,6 +75,8 @@ export default function TeacherDocsPortal() {
           {signedIn && <button type="button" data-guide="td-my" className={page === "my" || page === "doc" ? "on" : ""} onClick={() => navigate("/schemes/my")}><ClipboardList size={15} /> <span>My documents</span></button>}
           {/* update 44: the marketplace for teachers on their own (sell papers, live classes) */}
           <button type="button" onClick={() => navigate("/contribute")} title="Sell your papers and live classes"><Store size={15} /> <span>Marketplace</span></button>
+          {/* update 63: the way back to the school sign-in, outside any login (pressed the Teacher Docs card by mistake) */}
+          <SchoolSignInLink variant="bar" />
           {signedIn ? <button type="button" onClick={signOut}><LogOut size={15} /> <span>Sign out</span></button> : <button type="button" className="cta" data-guide="td-signin" onClick={() => setGate(true)}><LogIn size={15} /> <span>Log in</span></button>}
         </nav>
       </header>
@@ -265,6 +268,7 @@ function Gate({ api, meta, start = "login", onToken, onClose }) {
           {signup
             ? <Button size="lg" className="td-auth-submit" data-guide="td-have-account" onClick={() => swap("login")}>Log in instead</Button>
             : <Button size="lg" className="td-auth-submit" data-guide="td-new-account" onClick={() => swap("signup")}>Create an account</Button>}
+          <SchoolSignInLink />
         </div>
       </div>
     </div>
@@ -842,7 +846,7 @@ function Account({ api, meta, me, onSaved }) {
       {inDoravoApp() && (
         <Panel title="This app" Icon={Smartphone} style={{ marginBottom: 14 }} desc={schemesMode() ? "This app shows Teacher Docs and the marketplace only." : "This app shows everything Doravo has, including the school sign-in."}>
           {schemesMode()
-            ? <Button onClick={() => window.location.assign("/login?app=core")}>Use the full Doravo app (school sign-in)</Button>
+            ? <Button onClick={() => goToSchoolSignIn()}>Use the full Doravo app (school sign-in)</Button>
             : <Button variant="primary" onClick={() => window.location.assign("/schemes?app=schemes")}>Make this my Teacher Docs app</Button>}
         </Panel>
       )}
@@ -892,8 +896,13 @@ const CSS = `
 .td-logo { width: 32px; height: 32px; border-radius: 9px; background: #1f6f43; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
 .td-nav { display: flex; gap: 6px; } .td-nav button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
 .td-nav button.on { background: rgba(31,111,67,.1); color: #1f6f43; } .td-nav button.cta { background: #1f6f43; color: #fff; }
-@media (max-width: 640px) { .td-nav span { display: none; } .td-nav button.cta span { display: inline; } .td-nav button { padding: 0 10px; } .td-top { padding: 8px 10px; } }
-@media (max-width: 400px) { .td-brand > span:last-child { font-size: 14px; } .td-brand > span:last-child b { display: block; font-size: 12px; font-weight: 600; } .td-logo { width: 28px; height: 28px; } .td-nav { gap: 2px; } }
+.td-nav button.td-school { border-color: rgba(139,30,45,.35); color: #8B1E2D; font-weight: 600; }
+.td-nav button { white-space: nowrap; flex-shrink: 0; } .td-nav button.td-school .td-school-short { display: none; }
+@media (max-width: 960px) { .td-nav button.td-school, .td-nav button.cta { padding: 0 8px; font-size: 13px; } .td-top { gap: 6px; padding: 8px 8px; } .td-brand { min-width: 0; flex-shrink: 1; } .td-nav button { padding: 0 7px; } }
+@media (max-width: 520px) { .td-nav button.td-school .td-school-long { display: none; } .td-nav button.td-school .td-school-short { display: inline; } }
+@media (max-width: 340px) { .td-brand > span:last-child { display: none; } }
+@media (max-width: 960px) { .td-nav span { display: none; } .td-nav button.cta span { display: inline; } .td-nav button.td-school span { display: inline; } .td-nav button { padding: 0 10px; } .td-top { padding: 8px 10px; } }
+@media (max-width: 480px) { .td-brand > span:last-child { font-size: 14px; } .td-brand > span:last-child b { display: block; font-size: 12px; font-weight: 600; } .td-logo { width: 28px; height: 28px; } .td-nav { gap: 2px; } }
 .td-auth { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); min-height: calc(100vh - 57px); background: var(--card, #fff); }
 .td-auth-side { display: flex; flex-direction: column; gap: 22px; padding: 40px 40px; background: linear-gradient(160deg, #f1f8f3, #e3f1e8 60%, #d6ebdd); color: #173b28; border-right: 1px solid var(--border); }
 .td-auth-brand { display: flex; align-items: center; gap: 10px; font-size: 16px; }
