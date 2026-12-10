@@ -174,6 +174,14 @@ function FinanceDashboardPage() {
   const [loadingInstitutions, setLoadingInstitutions] = useState(true);
   const [selected, setSelected] = useState(null); // tenantKey
   const [platformView, setPlatformView] = useState(false); // platform-wide AI marking analytics
+  // update 62: demo requests to approve, ended demos to decide, refunds due, feature requests -> badge on Online sign-up
+  const [signupAlerts, setSignupAlerts] = useState(null);
+  const askSignupAlerts = () => API.get("/signup/desk/alerts", { params: { t: Date.now() } }).then((r) => setSignupAlerts(r.data)).catch(() => { /* never block Finance on this */ });
+  useEffect(() => {
+    askSignupAlerts();
+    const t = setInterval(askSignupAlerts, 120000);
+    return () => clearInterval(t);
+  }, [platformView]); // eslint-disable-line react-hooks/exhaustive-deps
   const [wallet, setWallet] = useState(null);
   const [institutionProfile, setInstitutionProfile] = useState(null);
   const [tab, setTab] = useState("Overview");
@@ -577,7 +585,7 @@ function FinanceDashboardPage() {
           : platformView === "schools"
           ? "Schools: add a school's database without touching Render or restarting, suspend a school, and keep the login directory that makes sign-in fast."
           : platformView === "signups"
-          ? "Online sign-up: schools opened and paid for at /start-school, the fee per school type, the default package, host schools and feature requests."
+          ? "Online sign-up: schools opened at /start-school, demo requests to approve, ended demos to decide, refunds due, the fee per school type, the default package, host schools and feature requests."
           : platformView === "festive"
           ? "Festive themes: holiday greetings and decorations across the whole app, set automatically from the Kenyan calendar, and holiday posters to share."
           : platformView
@@ -692,8 +700,11 @@ function FinanceDashboardPage() {
             <span className="fin-inst-icon"><Rocket size={15} /></span>
             <span style={{ minWidth: 0 }}>
               <span className="fin-inst-name">Online sign-up</span>
-              <span className="fin-inst-sub">Schools opened online, fees, requests</span>
+              <span className="fin-inst-sub" data-testid="fin-signups-sub">{signupAlerts?.approvals || signupAlerts?.decisions || signupAlerts?.refunds
+                ? [signupAlerts.approvals ? `${signupAlerts.approvals} to approve` : "", signupAlerts.decisions ? `${signupAlerts.decisions} to decide` : "", signupAlerts.refunds ? `${signupAlerts.refunds} refund${signupAlerts.refunds === 1 ? "" : "s"} due` : ""].filter(Boolean).join(" · ")
+                : "Schools opened online, fees, requests"}</span>
             </span>
+            {signupAlerts?.total > 0 && <span className="dc-badge" data-tone="warning" style={{ marginLeft: "auto", height: 20, fontSize: 11 }} data-testid="fin-signups-badge">{signupAlerts.total}</span>}
           </button>
           {/* Update 51: festive themes (greeting line + decorations across the app) and holiday posters. */}
           <button
@@ -775,7 +786,7 @@ function FinanceDashboardPage() {
           {platformView === "tdocs" && <TeacherDocsDesk api={API} />}
           {platformView === "festive" && <FestiveDesk api={API} />}
           {platformView === "schools" && <SchoolsDesk api={API} />}
-          {platformView === "signups" && <SignupDesk api={API} />}
+          {platformView === "signups" && <SignupDesk api={API} onChanged={askSignupAlerts} />}
 
           {platformView === true && (
             <Panel title="AI marking — all institutions" Icon={BarChart3}>

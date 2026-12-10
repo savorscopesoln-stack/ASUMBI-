@@ -36,6 +36,7 @@ const STEP = { user: "Making its database user", tables: "Making all its tables"
 function statusBadge(m) {
   if (m.status === "ready") return <Badge tone="success">Ready</Badge>;
   if (m.status === "suspended") return <Badge tone="warning">Suspended</Badge>;
+  if (m.status === "locked") return <Badge tone="warning">Demo ended</Badge>; // update 62: only its admin can sign in, to decide
   if (m.status === "failed") return <Badge tone="danger">Not ready</Badge>;
   if (m.status === "removing") return <Badge tone="warning">Removing…</Badge>;
   return <Badge tone="primary">Being made…</Badge>;
@@ -191,7 +192,7 @@ export default function MiniSchoolsPanel({ api, school, notify, confirm }) {
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                   {m.status === "ready" && <Button size="sm" Icon={CopyIcon} onClick={() => copySignIn(m)}>Copy @{m.key}</Button>}
                   {m.status === "ready" && <Button size="sm" Icon={PauseCircle} onClick={() => setStatusing({ key: m.key, to: "suspended", typed: "" })}>Suspend</Button>}
-                  {m.status === "suspended" && <Button size="sm" variant="primary" Icon={PlayCircle} onClick={() => setStatusing({ key: m.key, to: "active", typed: "" })}>Turn back on</Button>}
+                  {["suspended", "locked"].includes(m.status) && <Button size="sm" variant="primary" Icon={PlayCircle} onClick={() => setStatusing({ key: m.key, to: "active", typed: "" })}>Turn back on</Button>}
                   {m.status === "failed" && !busyNow && !/remove/i.test(m.message || "") && <Button size="sm" variant="primary" Icon={RotateCcw} onClick={() => retry(m)}>Try again</Button>}
                   {m.status === "failed" && !busyNow && <Button size="sm" Icon={Trash2} onClick={() => setRemoving({ key: m.key, typed: "" })}>Remove</Button>}
                 </div>

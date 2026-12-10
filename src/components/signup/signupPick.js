@@ -17,5 +17,6 @@ export function pickFromSetup(setup) {
 
 export const setupFromPick = (pick) => setupFromPicked(pick.on, PICKER_ITEMS, { aiMarking: pick.ai });
 
-export const STATUS_TONE = { pending: "warning", paid: "primary", creating: "primary", ready: "success", failed: "danger", cancelled: "neutral" };
-export const STATUS_LABEL = { pending: "Waiting for payment", paid: "Paid, waiting for room", creating: "Being made", ready: "Ready", failed: "Not paid", cancelled: "Cancelled" };
+export const STATUS_TONE = { pending: "warning", paid: "primary", creating: "primary", ready: "success", failed: "danger", cancelled: "neutral", approval: "warning", declined: "neutral", removed: "neutral" };
+export const STATUS_LABEL = { pending: "Waiting for payment", paid: "Paid, waiting for room", creating: "Being made", ready: "Ready", failed: "Not paid", cancelled: "Cancelled",
+  approval: "Waiting for approval", declined: "Declined", removed: "Deleted" }; // update 62

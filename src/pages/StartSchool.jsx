@@ -4,6 +4,7 @@ import API from "../api";
 import { SiteHeader, SiteFooter, SignIn } from "../components/LandingChrome";
 import { Icon } from "../components/LandingFx";
 import { WA_URL, usePublicPage } from "../components/landingPage";
+import { waLink } from "../config/site";
 
 /* =========================================================================
    START YOUR SCHOOL (update 58) — /start-school and /start-school/order/:token
@@ -12,6 +13,8 @@ import { WA_URL, usePublicPage } from "../components/landingPage";
    with the starter package; the owner signs in as admin@<key> and fills in the school setup.
    update 60: /start-school?demo=1 (the landing page's "Create a demo school"): a DEMO school, any school type,
    the demo fee Finance set (0 = free, no M-Pesa); it works for the days Finance set (default 7), then it is paused.
+   update 62: a FREE demo waits for Doravo to approve it (order page status "approval", with a WhatsApp button);
+   when its days are over, its admin signs in to make it a real school or delete it.
    API: /api/signup (routes/signup.js). Styles: the public pages' look (config/landingStyles.js) plus .ss-*.
 ========================================================================= */
 const TOKEN_KEY = "doravo_signup_token";
@@ -209,7 +212,7 @@ export function StartSchoolForm() {
               )}
               {err && <p className="ss-note warn" role="alert">{err}</p>}
               <button className="btn btn-maroon btn-xl" type="submit" disabled={busy} style={{ width: "100%", justifyContent: "center", marginTop: 12 }} data-testid="pay">
-                {free ? (busy ? "Making your demo school…" : "Create my demo school")
+                {free ? (busy ? "Sending your request…" : "Request my demo school")
                   : busy ? "Sending the M-Pesa prompt…" : plan ? `Pay ${money(plan.price)} with M-Pesa` : "Pay with M-Pesa"}
               </button>
               <p style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 10 }}>By opening a school you agree to use Doravo Core for your school's own records. Your password is stored only as a secure hash.</p>
@@ -227,7 +230,8 @@ export function StartSchoolForm() {
           <p className="ss-sub">{plans?.welcome || "A live school in minutes, with no installation."}</p>
           <ul className="ss-list">
             <li><Icon name="check" size={16} stroke={2.6} /><span>{demo ? "Your own demo school" : "Your own school on Doravo Core"}, signed in to as <b>admin@{f.key || "yourkey"}</b></span></li>
-            {demo && offer && <li><Icon name="check" size={16} stroke={2.6} /><span>It works for {dayWord(offer.days)}, then it is paused. Nothing is deleted: contact Doravo to keep it.</span></li>}
+            {demo && offer && free && <li><Icon name="check" size={16} stroke={2.6} /><span>Doravo approves your request, then you get an SMS and can sign in.</span></li>}
+            {demo && offer && <li><Icon name="check" size={16} stroke={2.6} /><span>It works for {dayWord(offer.days)}. Then you choose: make it a real school (what you paid for the demo counts toward the price) or delete it.</span></li>}
             <li><Icon name="check" size={16} stroke={2.6} /><span>A guided setup: school details, classes, subjects, your first teacher and learner</span></li>
             {(plans?.included || []).map((m) => <li key={m}><Icon name="check" size={16} stroke={2.6} /><span>{m}</span></li>)}
             <li><Icon name="check" size={16} stroke={2.6} /><span>Need more later (LMS, fees, boarding)? Press <b>Request this feature</b> inside your school</span></li>
@@ -253,7 +257,7 @@ export function StartSchoolOrder() {
         if (stop) return;
         setO(r.data); setErr("");
         if (r.data.status === "ready") { try { localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ } }
-        if (!["ready", "failed", "cancelled"].includes(r.data.status)) timer = setTimeout(tick, 4000);
+        if (!["ready", "failed", "cancelled", "declined", "removed"].includes(r.data.status)) timer = setTimeout(tick, r.data.status === "approval" ? 15000 : 4000);
       } catch (e) {
         if (stop) return;
         setErr(errText(e, "Could not check the payment. Retrying…"));
@@ -264,9 +268,9 @@ export function StartSchoolOrder() {
     return () => { stop = true; clearTimeout(timer); };
   }, [token]);
 
-  const at = o ? STEP_ORDER.indexOf(o.status) : -1;
+  const at = o ? (o.status === "approval" ? 0 : STEP_ORDER.indexOf(o.status)) : -1;
   const freeDemo = !!(o && o.demo && !(Number(o.amount) > 0)); // update 60: no payment steps
-  const steps = freeDemo ? [["Getting your school ready", 1], ["Making your school", 2], ["Ready to sign in", 3]]
+  const steps = freeDemo ? [["Waiting for Doravo to approve", 0], ["Making your school", 2], ["Ready to sign in", 3]] // update 62
     : [["Payment requested", 0], ["Payment received", 1], ["Making your school", 2], ["Ready to sign in", 3]];
   return (
     <Shell crumb="Your school" demo={!!(o && o.demo)}>
@@ -277,7 +281,24 @@ export function StartSchoolOrder() {
           <>
             <h2>{o.schoolName}</h2>
             <p className="ss-sub">{o.step}{o.status === "pending" && !o.manual ? ". Enter your M-Pesa PIN on your phone." : "."}</p>
-            {["failed", "cancelled"].includes(o.status) ? (
+            {o.status === "approval" && ( // update 62: a free demo waits for Doravo
+              <div data-testid="demo-approval">
+                <p className="ss-note info" style={{ marginTop: 0 }}>We got your request for a demo school. Doravo checks it and approves it, usually the same day. You get an SMS on {o.phone} when your school is ready; this page updates by itself too.</p>
+                <a className="btn btn-maroon" target="_blank" rel="noopener noreferrer" data-testid="demo-whatsapp" style={{ marginTop: 12 }}
+                  href={waLink(`Hello Doravo, I asked for a demo school: ${o.schoolName} (sign-up ${o.accountRef}). My name is ${o.contactName || ""}, phone ${o.phone || ""}. Please approve it.`)}>
+                  Message Doravo on WhatsApp
+                </a>
+                {o.supportPhone && <p className="ss-sub" style={{ marginTop: 10 }}>Or call {o.supportPhone}.</p>}
+              </div>
+            )}
+            {o.status === "declined" && (
+              <>
+                <p className="ss-note warn">{o.note || "Your request was not approved."}</p>
+                <a className="btn btn-maroon" href={waLink(`Hello Doravo, about my demo school request ${o.accountRef} (${o.schoolName}).`)} target="_blank" rel="noopener noreferrer" style={{ marginTop: 14 }}>Ask Doravo on WhatsApp</a>
+              </>
+            )}
+            {o.status === "removed" && <p className="ss-note info">This demo school was deleted.</p>}
+            {["approval", "declined", "removed"].includes(o.status) ? null : ["failed", "cancelled"].includes(o.status) ? (
               <>
                 <p className="ss-note warn">{o.note || "The payment did not go through. No school was made."}</p>
                 <Link className="btn btn-maroon" to={o.demo ? "/start-school?demo=1" : "/start-school"} style={{ marginTop: 14 }}>Try again</Link>
@@ -290,14 +311,14 @@ export function StartSchoolOrder() {
               </ol>
             )}
             {o.manual && o.status === "pending" && <p className="ss-note info">Pay {money(o.amount)} to Doravo with account <b>{o.accountRef}</b>, then send the M-Pesa message to Doravo. This page updates when the payment is confirmed.</p>}
-            {o.status !== "ready" && o.note && !["failed", "cancelled"].includes(o.status) && <p className="ss-note info">{o.note}</p>}
-            {o.status === "ready" && o.ended && <p className="ss-note warn" data-testid="demo-ended">This demo school ended on {fmtDate(o.expiresAt)}. Nothing was deleted: contact Doravo to keep it.</p>}
+            {o.status !== "ready" && o.note && !["failed", "cancelled", "declined", "removed"].includes(o.status) && <p className="ss-note info">{o.note}</p>}
+            {o.status === "ready" && o.ended && <p className="ss-note warn" data-testid="demo-ended">The free days of this demo school ended on {fmtDate(o.expiresAt)}. Nothing was deleted: sign in as <b>{o.login}</b> to make it a real school or delete it.</p>}
             {o.status === "ready" && !o.ended && (
               <>
                 <p className="ss-note ok" style={{ marginTop: 0 }}>Your {o.demo ? "demo school" : "school"} is ready. Sign in with this username and the password you chose:</p>
                 <div className="ss-login" data-testid="signup-login">{o.login}</div>
                 <p className="ss-sub">After signing in you fill in the school setup: details, classes, subjects, your first teacher and learner.</p>
-                {o.demo && o.expiresAt && <p className="ss-note info" data-testid="demo-ends">Your demo school works until {fmtDate(o.expiresAt)}. Then it is paused; nothing is deleted.</p>}
+                {o.demo && o.expiresAt && <p className="ss-note info" data-testid="demo-ends">Your demo school works until {fmtDate(o.expiresAt)}. Then you choose: make it a real school or delete it.</p>}
                 <Link className="btn btn-maroon btn-xl" to="/login">Sign in to {o.schoolName}</Link>
               </>
             )}

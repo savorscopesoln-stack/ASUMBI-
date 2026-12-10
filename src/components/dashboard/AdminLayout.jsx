@@ -87,7 +87,8 @@ function AdminShell({ user }) {
     >
       {demoEnds && (
         <div className="dc-alert" data-tone="warning" role="status" style={{ margin: "0 0 12px" }} data-testid="demo-banner">
-          <span>This is a <b>demo school</b>. It works until <b>{demoEnds}</b>, then it is paused; nothing is deleted. To keep it, contact Doravo{demo.supportPhone ? ` on ${demo.supportPhone}` : ""}.</span>
+          <span>This is a <b>demo school</b>. It works until <b>{demoEnds}</b>. Then only you can sign in, to make it a real school or delete it; nothing is deleted by itself.</span>
+          <button type="button" className="dc-btn dc-btn-primary dc-btn-sm" style={{ marginLeft: "auto", whiteSpace: "nowrap" }} onClick={() => navigate("/demo-decision")} data-testid="demo-keep">Make it a real school</button>
         </div>
       )}
       <Suspense fallback={<PageFallback />}><Outlet /></Suspense>

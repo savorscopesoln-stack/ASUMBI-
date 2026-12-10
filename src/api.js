@@ -233,6 +233,20 @@ API.interceptors.response.use(
     }
 
     // ============================
+    // DEMO SCHOOL ENDED (update 62)
+    // The free days of this demo school are over: its admin stays signed in and goes to the page where they
+    // make it a real school or delete it (pages/DemoDecision.jsx). Anyone else is signed out below.
+    // ============================
+    if (status === 403 && error.response?.data?.code === "DEMO_ENDED") {
+      let u = null; try { u = JSON.parse(localStorage.getItem("user") || "null"); } catch { u = null; }
+      if (u && String(u.role || "").toLowerCase() === "admin" && u.source !== "Teachers") {
+        try { localStorage.setItem("user", JSON.stringify({ ...u, demoEnded: true })); } catch { /* full */ }
+        if (window.location.pathname !== "/demo-decision") window.location.href = "/demo-decision";
+        return Promise.reject(error);
+      }
+    }
+
+    // ============================
     // MANDATORY PASSWORD CHANGE
     // Stay logged in (the token is still valid) but bounce to the
     // forced change-password screen instead of wiping the session.

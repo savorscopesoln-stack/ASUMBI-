@@ -202,6 +202,7 @@ const PlansPage = lazyPage(() => import("./pages/FeaturePage").then((m) => ({ de
 const StartSchoolForm = lazyPage(() => import("./pages/StartSchool"));
 const StartSchoolOrder = lazyPage(() => import("./pages/StartSchool").then((m) => ({ default: m.StartSchoolOrder })));
 const SchoolSetup = lazyPage(() => import("./pages/SchoolSetup"));
+const DemoDecision = lazyPage(() => import("./pages/DemoDecision")); // update 62
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
 const AttendanceCheckin = React.lazy(() => import("./pages/AttendanceCheckin"));
@@ -296,6 +297,11 @@ const ProtectedRoute = ({
         replace
       />
     );
+  }
+
+  // update 62: a demo school whose free days are over: its admin only sees the page to keep it or delete it
+  if (user?.demoEnded && role === "admin" && window.location.pathname !== "/demo-decision") {
+    return <Navigate to="/demo-decision" replace />;
   }
 
   // update 58: a NEW school's admin fills in the school setup (pages/SchoolSetup.jsx) before any admin page
@@ -398,6 +404,8 @@ const PublicRoute = ({
         />
       );
     }
+
+    if (user?.demoEnded && String(user?.role || "").toLowerCase() === "admin") return <Navigate to="/demo-decision" replace />; // update 62
 
     if (user?.setupRequired && String(user?.role || "").toLowerCase() === "admin") {
       return (
@@ -647,6 +655,17 @@ export default function App() {
         element={
           <ProtectedRoute allowedRoles={[ROLES.ADMIN]}>
             <Suspense fallback={<PageFallback />}><SchoolSetup /></Suspense>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* DEMO DECISION (update 62) — a demo school's admin makes it a real school (M-Pesa) or deletes it.
+          Outside AdminLayout; the only page that works once the demo's free days are over. */}
+      <Route
+        path="/demo-decision"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+            <Suspense fallback={<PageFallback />}><DemoDecision /></Suspense>
           </ProtectedRoute>
         }
       />

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Rocket, Settings2, Inbox, RefreshCw, CheckCircle2, XCircle, RotateCcw, ReceiptText, Save, ExternalLink, CalendarPlus, BadgeCheck } from "lucide-react";
-import { Panel, Button, Badge, EmptyState, StatusCard, Tabs, MetricStrip, Switch } from "../dashboard/DashboardKit";
+import { Rocket, Settings2, Inbox, RefreshCw, CheckCircle2, XCircle, RotateCcw, ReceiptText, Save, ExternalLink, CalendarPlus, BadgeCheck, UserCheck, Hourglass, Wallet, Trash2, Phone } from "lucide-react";
+import { Panel, Button, Badge, EmptyState, StatusCard, Tabs, MetricStrip, Switch, useConfirm } from "../dashboard/DashboardKit";
 import SharedSchoolPicker from "../schools/SharedSchoolPicker";
 import { pickFromSetup, setupFromPick, STATUS_TONE, STATUS_LABEL } from "./signupPick";
 
@@ -12,6 +12,9 @@ import { pickFromSetup, setupFromPick, STATUS_TONE, STATUS_LABEL } from "./signu
    module and its pages on for that school. API: /api/signup/desk (routes/signup.js).
    update 60: DEMO SCHOOLS (the landing page's "Create a demo school" -> /start-school?demo=1): switch, fee (0 = free)
    and days in Settings; in the list a demo shows when it ends, with Add days (turns an ended one back on) and Keep.
+   update 62: APPROVALS (free demo requests: Approve / Decline, the requester gets an SMS), DECISIONS (demos whose
+   days are over: Make it a real school with a payment reference or agreed price, Add days, Delete) and REFUNDS DUE
+   (half the fee of a deleted paid demo: pay it by M-Pesa, then record the code).
 ========================================================================= */
 const money = (n) => `KSh ${Number(n || 0).toLocaleString("en-KE")}`;
 const date = (v) => (v ? new Date(v).toLocaleDateString("en-KE", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" }) : "—");
@@ -23,7 +26,7 @@ function Field({ label, hint, children }) {
   return <label className="dc-field"><span className="dc-field-label">{label}</span>{children}{hint && <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{hint}</span>}</label>;
 }
 
-export default function SignupDesk({ api }) {
+export default function SignupDesk({ api, onChanged }) {
   const [view, setView] = useState(null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("signups");
@@ -34,11 +37,19 @@ export default function SignupDesk({ api }) {
   const [requests, setRequests] = useState(null);
   const [reqFilter, setReqFilter] = useState("open");
   const [notes, setNotes] = useState({});
+  const [conv, setConv] = useState({}); // update 62: id -> { open, receipt, amount, note }
+  const confirm = useConfirm();
+  const firstTab = React.useRef(false);
 
   const load = useCallback(async () => {
     try {
       const r = await api.get("/signup/desk", { params: { t: Date.now() } });
       setView(r.data); setErr("");
+      if (!firstTab.current) { // update 62: open on what needs Finance
+        firstTab.current = true;
+        const c = r.data.counts || {};
+        if (c.approvals) setTab("approvals"); else if (c.decisions) setTab("decisions"); else if (c.refunds) setTab("refunds");
+      }
       const s = r.data.settings;
       setForm((f) => f || { enabled: !!s.enabled, prices: Object.fromEntries(r.data.types.map((t) => [t.type, s.prices[t.type] ?? ""])), hosts: s.hosts || [],
         supportPhone: s.supportPhone || "", manualPay: s.manualPay || "", welcome: s.welcome || "", pick: pickFromSetup(s.setup),
@@ -54,7 +65,7 @@ export default function SignupDesk({ api }) {
 
   const act = async (key, fn) => {
     setBusy(key); setMsg(null);
-    try { const r = await fn(); if (r?.data?.message) setMsg({ tone: "success", text: r.data.message }); await load(); if (tab === "requests") await loadRequests(); }
+    try { const r = await fn(); if (r?.data?.message) setMsg({ tone: "success", text: r.data.message }); await load(); if (tab === "requests") await loadRequests(); onChanged?.(); }
     catch (e) { setMsg({ tone: "warning", text: errText(e) }); }
     finally { setBusy(""); }
   };
@@ -66,14 +77,25 @@ export default function SignupDesk({ api }) {
   if (!view) return <StatusCard loading={!err} error={err || null} title={err ? "Online sign-up" : undefined} message={err}>{err && <Button onClick={load}>Try again</Button>}</StatusCard>;
 
   const room = view.hosts.reduce((a, h) => a + h.room, 0);
+  const approvals = view.signups.filter((s) => s.status === "approval");
+  const decisions = view.signups.filter((s) => s.decide);
+  const refunds = view.signups.filter((s) => s.refundStatus === "due");
+  const refunded = view.signups.filter((s) => s.refundStatus === "paid");
+  const phone0 = (p) => `0${String(p || "").slice(-9)}`;
+  const delDemo = async (s) => {
+    const back = Number(s.paidAmount) > 0 ? ` ${money(s.refundIfDeleted)} (half the demo fee) goes under Refunds due.` : "";
+    if (!(await confirm(`Delete ${s.schoolName}? The school and everything in it is deleted. This cannot be undone.${back}`, { danger: true, confirmLabel: "Delete school" }))) return;
+    act(`x${s.id}`, () => api.post(`/signup/desk/signups/${s.id}/delete`, { reason: "Deleted by Doravo Finance" }));
+  };
   return (
     <div data-testid="signup-desk">
       <MetricStrip items={[
         { label: "Schools opened", value: view.counts.ready },
         { label: "Demo schools running", value: view.counts.demos || 0 },
+        { label: "Waiting for approval", value: view.counts.approvals || 0 },
         { label: "Being made / waiting", value: view.counts.waiting },
         { label: "Waiting for payment", value: view.counts.pending },
-        { label: "Fees received", value: money(view.counts.revenue) },
+        { label: "Fees received (less refunds)", value: money(view.counts.revenue) },
         { label: "Places left in hosts", value: room },
       ]} />
       <div className="dc-alert" data-tone={view.settings.enabled ? (room ? "success" : "warning") : "info"} role="status" style={{ margin: "12px 0" }}>
@@ -86,16 +108,136 @@ export default function SignupDesk({ api }) {
       <div className="dc-alert" data-tone={view.settings.demo?.enabled ? (room ? "success" : "warning") : "info"} role="status" style={{ margin: "0 0 12px" }} data-testid="demo-state">
         <span>
           {view.settings.demo?.enabled
-            ? <>Demo schools are <b>open</b> at <a href="/start-school?demo=1" target="_blank" rel="noreferrer">/start-school?demo=1 <ExternalLink size={12} /></a> (the landing page's <b>Create a demo school</b>): {view.settings.demo.fee > 0 ? money(view.settings.demo.fee) : "free"}, {view.settings.demo.days} days, then paused.</>
+            ? <>Demo schools are <b>open</b> at <a href="/start-school?demo=1" target="_blank" rel="noreferrer">/start-school?demo=1 <ExternalLink size={12} /></a> (the landing page's <b>Create a demo school</b>): {view.settings.demo.fee > 0 ? money(view.settings.demo.fee) : "free (you approve each request)"}, {view.settings.demo.days} days, then paused until its admin or you decide.</>
             : <>Demo schools are <b>closed</b>. The landing page's <b>Create a demo school</b> button says so until you switch them on in Settings.</>}
         </span>
       </div>
+      {view.smsReady === false && (view.settings.demo?.enabled) && (
+        <div className="dc-alert" data-tone="info" role="status" style={{ margin: "0 0 12px" }} data-testid="sms-off">
+          <span>Doravo's SMS is not set up, so nobody gets an SMS about demo requests (this page still shows them). On Render set <b>DORAVO_SMS_USERNAME</b> and <b>DORAVO_SMS_API_KEY</b> (Africa's Talking), and the Support phone below.</span>
+        </div>
+      )}
       {msg && <div className="dc-alert" data-tone={msg.tone} role="status" style={{ marginBottom: 12 }}><span>{msg.text}</span></div>}
       <Tabs value={tab} onChange={setTab} tabs={[
+        { key: "approvals", label: "Approvals", Icon: UserCheck, count: approvals.length },
+        { key: "decisions", label: "Decisions", Icon: Hourglass, count: decisions.length },
+        { key: "refunds", label: "Refunds due", Icon: Wallet, count: refunds.length },
         { key: "signups", label: "Sign-ups", Icon: Rocket, count: view.signups.length },
         { key: "settings", label: "Settings", Icon: Settings2 },
         { key: "requests", label: "Feature requests", Icon: Inbox, count: view.openRequests },
       ]} />
+
+      {tab === "approvals" && (
+        <Panel title="Free demo requests" Icon={UserCheck} desc="Approve to make the school now (its free days start today); the requester gets an SMS with the sign-in. Decline with a reason; they get an SMS too."
+          actions={<Button size="sm" Icon={RefreshCw} onClick={load}>Refresh</Button>} style={{ marginTop: 12 }}>
+          {!approvals.length ? <EmptyState Icon={UserCheck} title="Nothing to approve" hint="Free demo requests from /start-school?demo=1 wait here." /> : (
+            <div style={{ display: "grid", gap: 10 }}>
+              {approvals.map((s) => (
+                <div key={s.id} className="dc-panel" style={{ padding: 12 }} data-testid={`approval-${s.key}`}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                    <div>
+                      <b>{s.schoolName}</b> <span style={{ color: "var(--text-muted)", fontSize: 12.5 }}>{s.typeLabel} · {s.ref} · asked {day(s.at)}</span>
+                      <div style={{ fontSize: 13.5, marginTop: 4 }}>{s.contactName} · <a href={`tel:${phone0(s.phone)}`}><Phone size={12} /> {phone0(s.phone)}</a>{s.email ? ` · ${s.email}` : ""}</div>
+                      <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 2 }}>Sign-in when approved: <code>{s.login}</code></div>
+                      {s.smsNote && <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>{s.smsNote}</div>}
+                    </div>
+                    <div style={{ display: "flex", gap: 6, alignItems: "flex-start", flexWrap: "wrap" }}>
+                      <Button size="sm" variant="primary" Icon={CheckCircle2} loading={busy === `ap${s.id}`} disabled={!!busy}
+                        onClick={() => act(`ap${s.id}`, () => api.post(`/signup/desk/signups/${s.id}/approve`))} data-testid={`approve-${s.key}`}>Approve</Button>
+                      <input className="dc-input" style={{ width: 220 }} placeholder="Reason, if you decline" value={notes[`s${s.id}`] || ""} aria-label="Reason"
+                        onChange={(e) => setNotes({ ...notes, [`s${s.id}`]: e.target.value })} />
+                      <Button size="sm" Icon={XCircle} loading={busy === `dn${s.id}`} disabled={!!busy}
+                        onClick={() => act(`dn${s.id}`, () => api.post(`/signup/desk/signups/${s.id}/decline`, { note: notes[`s${s.id}`] || "" }))} data-testid={`decline-${s.key}`}>Decline</Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      )}
+
+      {tab === "decisions" && (
+        <Panel title="Demo schools whose days are over" Icon={Hourglass} desc="Each stays paused (only its admin can sign in, to choose) until it is made a real school or deleted. Nothing is deleted by itself."
+          actions={<Button size="sm" Icon={RefreshCw} onClick={load}>Refresh</Button>} style={{ marginTop: 12 }}>
+          {!decisions.length ? <EmptyState Icon={Hourglass} title="No decisions waiting" hint="Demo schools show here when their free days are over." /> : (
+            <div style={{ display: "grid", gap: 10 }}>
+              {decisions.map((s) => {
+                const c = conv[s.id] || {};
+                const setC = (v) => setConv({ ...conv, [s.id]: { ...c, ...v } });
+                return (
+                  <div key={s.id} className="dc-panel" style={{ padding: 12 }} data-testid={`decision-${s.key}`}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                      <div>
+                        <b>{s.schoolName}</b> <span style={{ color: "var(--text-muted)", fontSize: 12.5 }}>{s.typeLabel} · <code>{s.login}</code> · ended {date(s.expiresAt)}</span>
+                        <div style={{ fontSize: 13.5, marginTop: 4 }}>{s.contactName} · <a href={`tel:${phone0(s.phone)}`}>{phone0(s.phone)}</a></div>
+                        <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 2 }}>
+                          Demo fee paid {money(s.paidAmount || 0)} · price {s.price ? money(s.price) : "not set for this type"}{s.balance != null ? ` · balance ${money(s.balance)}` : ""}
+                          {Number(s.paidAmount) > 0 ? ` · refund if deleted ${money(s.refundIfDeleted)}` : ""}
+                        </div>
+                        {s.convertStatus && <div style={{ fontSize: 12.5, marginTop: 2 }}>M-Pesa from the school: <Badge tone={s.convertStatus === "pending" ? "warning" : "neutral"}>{s.convertStatus}</Badge> {s.convertNote}</div>}
+                      </div>
+                      <div style={{ display: "flex", gap: 6, alignItems: "flex-start", flexWrap: "wrap" }}>
+                        <Button size="sm" variant="primary" Icon={BadgeCheck} onClick={() => setC({ open: !c.open, amount: c.amount ?? (s.balance ?? "") })} data-testid={`convert-${s.key}`}>Make it a real school</Button>
+                        <Button size="sm" Icon={CalendarPlus} loading={busy === `e${s.id}`} disabled={!!busy}
+                          onClick={() => act(`e${s.id}`, () => api.post(`/signup/desk/signups/${s.id}/demo`, { action: "extend" }))}>Add {view.settings.demo?.days || 7} days</Button>
+                        <Button size="sm" variant="danger" Icon={Trash2} loading={busy === `x${s.id}`} disabled={!!busy} onClick={() => delDemo(s)} data-testid={`delete-${s.key}`}>Delete</Button>
+                      </div>
+                    </div>
+                    {c.open && (
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginTop: 10, paddingTop: 10, borderTop: "1px dashed var(--border)" }}>
+                        <Field label="Payment reference" hint="M-Pesa or bank code (optional with a note)"><input className="dc-input" style={{ width: 190 }} value={c.receipt || ""} onChange={(e) => setC({ receipt: e.target.value.toUpperCase() })} /></Field>
+                        <Field label="Amount received (KSh)"><input className="dc-input" type="number" min={0} style={{ width: 150 }} value={c.amount ?? ""} onChange={(e) => setC({ amount: e.target.value })} /></Field>
+                        <Field label="Note" hint="e.g. agreed price, paid by bank"><input className="dc-input" style={{ width: 240 }} value={c.note || ""} onChange={(e) => setC({ note: e.target.value })} /></Field>
+                        <Button size="sm" variant="primary" Icon={CheckCircle2} loading={busy === `cv${s.id}`} disabled={!!busy || (!c.receipt && !(c.note || "").trim())}
+                          onClick={() => act(`cv${s.id}`, () => api.post(`/signup/desk/signups/${s.id}/convert`, { receipt: c.receipt || "", amount: c.amount, note: c.note || "" }))}>Save: real school</Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Panel>
+      )}
+
+      {tab === "refunds" && (
+        <Panel title="Refunds due" Icon={Wallet} desc="Half the fee of a paid demo school that was deleted. Send it by M-Pesa, then type the M-Pesa code; the school gets an SMS."
+          actions={<Button size="sm" Icon={RefreshCw} onClick={load}>Refresh</Button>} style={{ marginTop: 12 }}>
+          {!refunds.length ? <EmptyState Icon={Wallet} title="No refunds due" hint="When a paid demo school is deleted, half its fee shows here." /> : (
+            <div style={{ overflowX: "auto" }}>
+              <table className="dc-table">
+                <thead><tr><th>School</th><th>Name</th><th>Phone</th><th>Demo fee</th><th>Refund</th><th>Deleted</th><th>M-Pesa code</th></tr></thead>
+                <tbody>
+                  {refunds.map((s) => (
+                    <tr key={s.id} data-testid={`refund-${s.key}`}>
+                      <td><b>{s.schoolName}</b><div style={{ fontSize: 12, color: "var(--text-muted)" }}>{s.ref}{s.receipt ? ` · paid ${s.receipt}` : ""}</div></td>
+                      <td>{s.contactName}</td>
+                      <td><a href={`tel:${phone0(s.phone)}`}>{phone0(s.phone)}</a></td>
+                      <td>{money(s.paidAmount)}</td>
+                      <td><b>{money(s.refundAmount)}</b></td>
+                      <td>{date(s.outcomeAt)}<div style={{ fontSize: 12, color: "var(--text-muted)" }}>{s.outcomeBy}</div></td>
+                      <td style={{ minWidth: 220 }}>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <input className="dc-input" style={{ minWidth: 0, flex: 1 }} placeholder="M-Pesa code" aria-label={`Refund code for ${s.schoolName}`} value={receipts[`r${s.id}`] || ""}
+                            onChange={(e) => setReceipts({ ...receipts, [`r${s.id}`]: e.target.value.toUpperCase() })} />
+                          <Button size="sm" Icon={ReceiptText} loading={busy === `rf${s.id}`} disabled={!receipts[`r${s.id}`]}
+                            onClick={() => act(`rf${s.id}`, () => api.post(`/signup/desk/signups/${s.id}/refund`, { receipt: receipts[`r${s.id}`] }))}>Record refund</Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {refunded.length > 0 && (
+            <p style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 12 }}>
+              Refunded: {refunded.slice(0, 10).map((s) => `${s.schoolName} ${money(s.refundAmount)} (${s.refundReceipt})`).join(" · ")}
+            </p>
+          )}
+        </Panel>
+      )}
 
       {tab === "signups" && (
         <Panel title="Schools opened online" Icon={Rocket} actions={<Button size="sm" Icon={RefreshCw} onClick={load}>Refresh</Button>} style={{ marginTop: 12 }}>
@@ -130,6 +272,9 @@ export default function SignupDesk({ api }) {
                           <Button size="sm" Icon={RotateCcw} loading={busy === `r${s.id}`} onClick={() => act(`r${s.id}`, () => api.post(`/signup/desk/signups/${s.id}/retry`))}>Make it now</Button>
                         )}
                         {s.status === "ready" && !s.demo && <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Live {day(s.readyAt)}</span>}
+                        {s.status === "approval" && <Button size="sm" onClick={() => setTab("approvals")}>Open Approvals</Button>}
+                        {s.status === "removed" && <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Deleted {date(s.outcomeAt)}{s.refundStatus === "due" ? ` · refund ${money(s.refundAmount)} due` : s.refundStatus === "paid" ? ` · refunded ${s.refundReceipt}` : ""}</span>}
+                        {s.status === "ready" && !s.demo && s.outcome === "converted" && <div style={{ fontSize: 12, color: "var(--text-muted)" }}>From a demo{s.convertReceipt ? ` · ${s.convertReceipt}` : ""}{s.convertAmount ? ` · ${money(s.convertAmount)}` : ""}</div>}
                         {s.status === "ready" && s.demo && (
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                             <Button size="sm" Icon={CalendarPlus} loading={busy === `e${s.id}`} title={s.endedAt ? "Turn it back on for more days" : "Give it more days"}
@@ -166,7 +311,7 @@ export default function SignupDesk({ api }) {
             ))}
           </div>
           <h3 style={{ fontSize: 15, margin: "0 0 6px" }}>Demo schools</h3>
-          <p style={{ margin: "0 0 10px", fontSize: 13, color: "var(--text-muted)" }}>The landing page's <b>Create a demo school</b> button. Any school type, with the default package below; one demo per phone number. When the days are over the school is paused (nothing is deleted); press Keep school or Add days in Sign-ups.</p>
+          <p style={{ margin: "0 0 10px", fontSize: 13, color: "var(--text-muted)" }}>The landing page's <b>Create a demo school</b> button. Any school type, with the default package below; one demo per phone number. A free demo waits for you under <b>Approvals</b>. When the days are over the school is paused until its admin or you decide (under <b>Decisions</b>): make it a real school (the demo fee counts toward the price above) or delete it (a paid demo gets half its fee back, under <b>Refunds due</b>).</p>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 12, marginBottom: 18 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40 }}>
               <Switch checked={form.demo.enabled} onChange={(v) => setForm({ ...form, demo: { ...form.demo, enabled: v } })} label="Demo schools open" data-testid="demo-enabled" />
@@ -196,7 +341,7 @@ export default function SignupDesk({ api }) {
           <p style={{ margin: "0 0 10px", fontSize: 13, color: "var(--text-muted)" }}>What every school opened online gets. Schools ask for more from inside; you approve them under Feature requests.</p>
           <SharedSchoolPicker value={form.pick} onChange={(pick) => setForm({ ...form, pick })} />
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12, marginTop: 18 }}>
-            <Field label="Support phone" hint="Shown when M-Pesa is not available."><input className="dc-input" value={form.supportPhone} maxLength={40} onChange={(e) => setForm({ ...form, supportPhone: e.target.value })} /></Field>
+            <Field label="Support phone" hint="Shown when M-Pesa is not available. Demo requests are sent here by SMS."><input className="dc-input" value={form.supportPhone} maxLength={40} onChange={(e) => setForm({ ...form, supportPhone: e.target.value })} /></Field>
             <Field label="Paying by hand" hint="e.g. Pay to paybill 123456. The account number is added."><input className="dc-input" value={form.manualPay} maxLength={300} onChange={(e) => setForm({ ...form, manualPay: e.target.value })} /></Field>
             <Field label="Welcome line on /start-school"><input className="dc-input" value={form.welcome} maxLength={300} onChange={(e) => setForm({ ...form, welcome: e.target.value })} /></Field>
           </div>
