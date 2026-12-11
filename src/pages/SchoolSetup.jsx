@@ -6,6 +6,7 @@ import { Screen, Panel, Button, Badge, StatusCard, ProgressBar } from "../compon
 import { ensureThemeTokens } from "../utils/themeTokens";
 import { signOut } from "../utils/signOut";
 import { suggestedClasses, suggestedSubjects, typeLabel, yearFromClass } from "../config/setupSuggestions";
+import SetupExcelImport from "../components/setup/SetupExcelImport";
 
 /* =========================================================================
    SCHOOL SETUP (update 58) — /school-setup
@@ -132,6 +133,14 @@ export default function SchoolSetup() {
     return r;
   });
   const remove = (kind, id) => run(async () => (await API.delete(`/school-setup/${kind}/${id}`)).data, false);
+  /* update 64: after the Excel import, refresh and go to the first step still missing (or Finish) */
+  const afterImport = async () => {
+    const fresh = await load();
+    if (!fresh) return;
+    const first = STEPS.findIndex((s) => !fresh.done[s.key]);
+    setMsg(null); setCred(null);
+    setStep(first === -1 ? STEPS.length : first);
+  };
   const addTeacher = (e) => {
     e.preventDefault();
     run(async () => {
@@ -211,6 +220,9 @@ export default function SchoolSetup() {
           <div>
             {msg && <div className="dc-alert" data-tone={msg.tone} role="status" style={{ marginBottom: 12 }}><span>{msg.text}</span></div>}
 
+            {/* update 64: subjects, classes, teachers and learners from one Excel template (stays mounted so its results survive a step change) */}
+            <SetupExcelImport st={st} type={type} show={step >= 1 && step <= 4} onImported={afterImport} />
+
             {cur?.key === "details" && (
               <Panel title="School details" Icon={Building2} desc="These show on report forms, receipts and the sign-in page. You can change them later in School Settings.">
                 <form onSubmit={saveDetails}>
@@ -273,7 +285,7 @@ export default function SchoolSetup() {
             })()}
 
             {cur?.key === "teacher" && (
-              <Panel title="First teacher" Icon={UserRound} desc="Add at least one teacher now; add the rest later from Registration or by import. The staff number becomes their username.">
+              <Panel title="First teacher" Icon={UserRound} desc="Add at least one teacher here, or all of them with the Excel template above. The staff number becomes their username.">
                 {!st.subjects.length && <div className="dc-alert" data-tone="warning" role="status" style={{ marginBottom: 12 }}><span>Add subjects first (step 3).</span></div>}
                 <form onSubmit={addTeacher}>
                   <div style={grid}>
@@ -304,7 +316,7 @@ export default function SchoolSetup() {
             )}
 
             {cur?.key === "learner" && (
-              <Panel title="First learner" Icon={GraduationCap} desc="Add at least one learner now; add the rest later from Registration or by import. The admission number becomes their username.">
+              <Panel title="First learner" Icon={GraduationCap} desc="Add at least one learner here, or all of them with the Excel template above. The admission number becomes their username.">
                 {!st.classes.length && <div className="dc-alert" data-tone="warning" role="status" style={{ marginBottom: 12 }}><span>Add classes first (step 2).</span></div>}
                 <form onSubmit={addLearner}>
                   <div style={grid}>

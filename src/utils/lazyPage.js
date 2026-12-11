@@ -47,11 +47,12 @@ export function lazyPage(loader) {
   };
   const Component = lazy(load);
   // A background preload never reloads the page; only opening the page itself can.
+  // Returns a promise that settles when the code is here (never rejects), so the welcome screen can wait for it (update 64).
   Component.preload = () => {
-    if (promise) return;
+    if (promise) return promise.then(() => true, () => false);
     const p = loader().catch((err) => { if (promise === p) promise = null; throw err; });
     promise = p;
-    p.catch(() => {}); // a failed preload is retried when the page is opened
+    return p.then(() => true, () => false); // a failed preload is retried when the page is opened
   };
   return Component;
 }

@@ -159,23 +159,27 @@ const lastData = new Map(); // path -> time (avoid refiring the same page's requ
 const DATA_COOLDOWN_MS = 15000;
 
 /* Warm one route. `data:false` = JavaScript only. Never throws. */
+/* Returns a promise that settles when the page's code and data requests have finished (it never rejects);
+   the welcome screen after sign-in waits on it (update 64). Everyone else can ignore it. */
 export function prefetchRoute(path, { data = true } = {}) {
+  const waits = [];
   try {
     const p = cleanPath(path);
-    if (!p) return;
+    if (!p) return Promise.resolve();
     const hit = compiled.find((r) => r.re.test(p));
-    if (!hit) return;
+    if (!hit) return Promise.resolve();
     // a page missing from lazyPages (renamed/removed) must not stop the data prefetch below
-    hit.chunks.forEach((c) => c && typeof c.preload === "function" && c.preload());
-    if (!data || !hit.data || !hasToken()) return;
+    hit.chunks.forEach((c) => { if (c && typeof c.preload === "function") waits.push(c.preload()); });
+    if (!data || !hit.data || !hasToken()) return Promise.allSettled(waits);
     const t = Date.now();
     const k = `${tokenTag()}|${p}`; // per login: the next person on this device still gets warmed pages
-    if (t - (lastData.get(k) || 0) < DATA_COOLDOWN_MS) return;
+    if (t - (lastData.get(k) || 0) < DATA_COOLDOWN_MS) return Promise.allSettled(waits);
     lastData.set(k, t);
     for (const [url, cfg] of hit.data(readUser())) {
-      if (!isNever(url)) prefetchGet(url, cfg || {});
+      if (!isNever(url)) waits.push(prefetchGet(url, cfg || {}));
     }
   } catch { /* prefetch must never break the app */ }
+  return Promise.allSettled(waits);
 }
 
 /* ---- idle prefetch (after login / on app start) ---- */
@@ -201,11 +205,14 @@ const idle = (fn, timeout = 4000) =>
 
 let idleForToken = null;
 
+/* Returns a promise for the home screen's code + data (update 64: the welcome screen waits on it, never
+   longer than its own limit). It never rejects. */
 export function prefetchAfterLogin() {
+  let ready = Promise.resolve();
   try {
-    if (!hasToken()) return;
+    if (!hasToken()) return ready;
     const token = localStorage.getItem("token");
-    if (idleForToken === token) return;
+    if (idleForToken === token) return ready;
     idleForToken = token;
 
     const user = readUser();
@@ -217,16 +224,17 @@ export function prefetchAfterLogin() {
     const home = isStudent ? "/student" : isTeacher ? "/teacher" : role === "finance" ? "/finance" : getDefaultRoute(user);
 
     // 1) now: the home screen's code + data, plus the small reference lists every screen asks for
-    prefetchRoute(home);
-    prefetchGet("/school-settings");
-    if (isStudent || isTeacher) prefetchGet(`/portal-pages/${role}`);
-    else { prefetchGet("/tenant/pages"); prefetchGet("/tenant/modules"); }
-    prefetchGet("/e-assessments/grading-system");
+    const waits = [prefetchRoute(home), prefetchGet("/school-settings")];
+    if (isStudent || isTeacher) waits.push(prefetchGet(`/portal-pages/${role}`));
+    else { waits.push(prefetchGet("/tenant/pages")); waits.push(prefetchGet("/tenant/modules")); }
+    waits.push(prefetchGet("/e-assessments/grading-system"));
+    ready = Promise.allSettled(waits);
 
-    if (constrained()) return;
+    if (constrained()) return ready;
 
     // 2) idle: JavaScript only for the pages this role opens next, one at a time
     const next = isStudent ? [...STUDENT_NEXT, ...STUDENT_LMS] : isTeacher ? TEACHER_NEXT : ADMIN_NEXT;
     next.forEach((path, i) => setTimeout(() => idle(() => prefetchRoute(path, { data: false })), 700 * (i + 1)));
   } catch { /* ignore */ }
+  return ready;
 }

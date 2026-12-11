@@ -9,6 +9,7 @@ import { prefetchAfterLogin } from "../utils/routePrefetch";
 import { passkeysAvailable, signInWithPasskey } from "../utils/passkey";
 import { PasswordField, Button, ThemeToggle, useDashboardStyles } from "../components/dashboard/DashboardKit";
 import LoginShowcase from "../components/auth/LoginShowcase";
+import WelcomeBack from "../components/auth/WelcomeBack";
 import { inDoravoApp } from "../utils/appMode";
 
 /*
@@ -123,6 +124,19 @@ export default function Login() {
      button state (`loading`) is reused as-is for the whole retry
      window, so "Signing in…" simply stays up a little longer instead
      of flashing an error on the first transient blip. ================= */
+  /* ================= WELCOME BACK (update 64) =================
+     After a correct password / code / fingerprint: the person's photo and "Welcome back, <first name>"
+     for about two seconds while the dashboard's code and data download (components/auth/WelcomeBack.jsx),
+     then the dashboard. Not used for the first-sign-in password change, an already signed-in visit
+     (auto redirect) or the offline computer sign-in, which go straight on as before. */
+  const [welcome, setWelcome] = useState(null);
+  const finishSignIn = (user) => {
+    const role = (user.role || "").toLowerCase();
+    const to = routes[role] || getDefaultRoute(user);
+    const ready = prefetchAfterLogin(); // start the home screen's code + data now; the welcome screen waits for it
+    setWelcome({ user, ready, to });
+  };
+
   /* ================= FINGERPRINT / FACE (passkey) SIGN-IN ================= */
   const [passkeyOk, setPasskeyOk] = useState(false);
   useEffect(() => { passkeysAvailable().then(setPasskeyOk); }, []);
@@ -133,7 +147,6 @@ export default function Login() {
     try {
       const { token, user } = await signInWithPasskey();
       if (!token || !user) { setError("Invalid server response."); return; }
-      const role = (user.role || "").toLowerCase();
       // this device already uses fingerprint/face: never offer the setup prompt here
       try { localStorage.setItem(`doravo_bio_done_${String(user?.role || "").toLowerCase()}_${user?.id}`, "1"); } catch { /* ignore */ }
       localStorage.setItem("token", token);
@@ -141,8 +154,7 @@ export default function Login() {
       const now = String(Date.now());
       localStorage.setItem("loginAt", now);
       localStorage.setItem("lastActivityAt", now);
-      prefetchAfterLogin(); // start the home screen's code + data now, in parallel with the redirect
-      navigate(routes[role] || getDefaultRoute(user), { replace: true });
+      finishSignIn(user);
     } catch (e) {
       setError(e.message || "Fingerprint / face sign-in failed. Use your password.");
     } finally {
@@ -211,8 +223,6 @@ export default function Login() {
             return;
           }
 
-          const role = (user.role || "").toLowerCase();
-
           localStorage.setItem("token", token);
           localStorage.setItem("user", JSON.stringify(user));
           // Marks the start of this session for the 30-min-idle / 24-hr
@@ -229,8 +239,7 @@ export default function Login() {
             return;
           }
 
-          prefetchAfterLogin(); // start the home screen's code + data now, in parallel with the redirect
-      navigate(routes[role] || getDefaultRoute(user), { replace: true });
+          finishSignIn(user);
           return;
 
         } catch (err) {
@@ -322,13 +331,11 @@ export default function Login() {
       localStorage.setItem("loginAt", now);
       localStorage.setItem("lastActivityAt", now);
 
-      const role = (user.role || "").toLowerCase();
       if (user.mustChangePassword) {
         navigate("/force-password-change", { replace: true });
         return;
       }
-      prefetchAfterLogin(); // start the home screen's code + data now, in parallel with the redirect
-      navigate(routes[role] || getDefaultRoute(user), { replace: true });
+      finishSignIn(user);
     } catch (err) {
       setError(err.response?.data?.message || "Incorrect or expired code.");
     } finally {
@@ -347,6 +354,10 @@ export default function Login() {
   useDashboardStyles();
   const [photoOk, setPhotoOk] = useState(true);
   const [logoOk, setLogoOk] = useState(true);
+
+  if (welcome) {
+    return <WelcomeBack user={welcome.user} ready={welcome.ready} onDone={() => navigate(welcome.to, { replace: true })} />;
+  }
 
   /* Same layout and classes as the kit's <AuthScreen>, with the animated
      LoginShowcase filling the left panel instead of a single statement. */
