@@ -208,7 +208,7 @@ export function learnerProfile(row, rows, passMark) {
     const a = allM.get(s.subject), c = clsM.get(s.subject);
     const vals = rows.map((r) => (r.subjects || []).find((x) => x.subject === s.subject)).filter((x) => x && scored(x)).map((x) => Number(x.score) || 0);
     return {
-      subject: s.subject, code: s.code || "", score: v, display: has ? `${Math.floor(v + 1e-9)}` : (s.display && s.display !== `${s.score}%` ? s.display : s.optional ? "—" : "AB"),
+      subject: s.subject, code: s.code || "", score: v, display: has ? `${Math.round(v + 1e-9)}` : (s.display && s.display !== `${s.score}%` ? s.display : s.optional ? "—" : "AB"),
       mean: a?.mean ?? null, classMean: c?.mean ?? null, highest: a?.highest ?? null,
       diff: v == null || a?.mean == null ? null : r1(v - a.mean),
       position: v == null ? null : vals.filter((x) => x > v).length + 1, of: vals.length,

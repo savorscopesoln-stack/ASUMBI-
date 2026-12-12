@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import API, { offlineSchool } from "../api";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Fingerprint, ArrowLeft, LogIn, GraduationCap } from "lucide-react";
@@ -6,7 +6,7 @@ import useSchoolSettings from "../hooks/useSchoolSettings";
 import { useTheme } from "../context/ThemeContext";
 import { getDefaultRoute } from "../permissions";
 import { prefetchAfterLogin } from "../utils/routePrefetch";
-import { passkeysAvailable, signInWithPasskey } from "../utils/passkey";
+import { passkeysAvailable, signInWithPasskey, usesAppKey, appKeyReady } from "../utils/passkey";
 import { PasswordField, Button, ThemeToggle, useDashboardStyles } from "../components/dashboard/DashboardKit";
 import LoginShowcase from "../components/auth/LoginShowcase";
 import WelcomeBack from "../components/auth/WelcomeBack";
@@ -139,7 +139,28 @@ export default function Login() {
 
   /* ================= FINGERPRINT / FACE (passkey) SIGN-IN ================= */
   const [passkeyOk, setPasskeyOk] = useState(false);
-  useEffect(() => { passkeysAvailable().then(setPasskeyOk); }, []);
+  /* update 77: in the Android app the button shows only when this phone has a Doravo sign-in key (turned on after a
+     password sign-in), and the scan starts by itself: one fingerprint or face scan and you are in. Not after the
+     person pressed Sign out (utils/signOut.js leaves a mark), and only once per visit to this page. */
+  const autoBio = useRef(false);
+  const loginWithPasskeyRef = useRef(null);
+  useEffect(() => {
+    if (usesAppKey()) {
+      const ready = appKeyReady();
+      setPasskeyOk(ready);
+      let manual = false;
+      try { manual = sessionStorage.getItem("dv:signed-out") === "1"; sessionStorage.removeItem("dv:signed-out"); } catch { /* ignore */ }
+      const signedIn = (() => { try { return !!localStorage.getItem("token"); } catch { return false; } })();
+      if (ready && !manual && !signedIn && !autoBio.current) {
+        autoBio.current = true;
+        const t = setTimeout(() => { loginWithPasskeyRef.current?.(); }, 350);
+        return () => clearTimeout(t);
+      }
+      return undefined;
+    }
+    passkeysAvailable().then(setPasskeyOk);
+    return undefined;
+  }, []);
 
   const loginWithPasskey = async () => {
     setLoading(true);
@@ -156,11 +177,14 @@ export default function Login() {
       localStorage.setItem("lastActivityAt", now);
       finishSignIn(user);
     } catch (e) {
-      setError(e.message || "Fingerprint / face sign-in failed. Use your password.");
+      // update 77: a cancelled scan just leaves the password form; the phone's key turned off shows why
+      if (e?.name !== "NotAllowedError") setError(e.message || "Fingerprint / face sign-in failed. Use your password.");
+      if (usesAppKey()) setPasskeyOk(appKeyReady());
     } finally {
       setLoading(false);
     }
   };
+  loginWithPasskeyRef.current = loginWithPasskey;
 
   /* Update 10, offline school: on a computer the admin approved, staff who signed in here online before can sign in
      with no internet (password checked against the copy kept on this computer). Returns true when signed in. */

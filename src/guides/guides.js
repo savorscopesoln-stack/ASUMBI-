@@ -208,7 +208,7 @@ const FIRST_GUIDES = [
     steps: [
       { go: "/main-exams" },
       { to: [{ css: ".dc-card-link" }], act: "click", safe: true, open: "/main-exams/:id", title: "Open an examination", body: "Press the examination you want to analyse." },
-      { to: { tab: "Analytics" }, act: "click", safe: true, title: "Analytics", body: "Open the Analytics tab. Everything on it is worked out from the marks, rounded down like every report." },
+      { to: { tab: "Analytics" }, act: "click", safe: true, title: "Analytics", body: "Open the Analytics tab. Everything on it is worked out from the marks, rounded to the nearest whole number like every report." },
       { to: [{ css: "select[aria-label='Class']" }], act: "look", title: "One class or all",
         body: "Look at all classes or one class. Every chart, list and download then follows your choice." },
       { to: [{ css: "select[aria-label='Compare with']" }], act: "look", title: "Compare with an earlier examination",

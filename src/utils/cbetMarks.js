@@ -31,4 +31,4 @@ export function computeUnit(row, cfg = CBET_CONFIG) {
   return { theory, practical, overall, complete: true, competent: !reasons.length, reasons, status: reasons.length ? "NYC" : "C" };
 }
 
-export const floorMark = (n) => (n == null ? "—" : String(Math.floor(Number(n) + 1e-9)));
+export const floorMark = (n) => (n == null ? "—" : String(Math.round(Number(n) + 1e-9)));

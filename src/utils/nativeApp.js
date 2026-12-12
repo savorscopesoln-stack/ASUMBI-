@@ -7,6 +7,7 @@
    checks first.
 
      signedIn()            the app empties its Back list: this page is page one
+     session(on)           (1.6.0) someone is signed in: the app lock (fingerprint / face) is on
      signedOut()           the app forgets its notification token, clears the
                            phone notifications and the counter, empties Back
      badge(n)              the unread counter on the app icon / taskbar
@@ -34,6 +35,13 @@ const supports = (name) => [android(), desktop()].some((n) => n && typeof n[name
 
 export const nativeSignedIn = () => call("signedIn");
 export const nativeSignedOut = () => call("signedOut");
+/* app 1.6.0: on every start, whether someone is signed in: the app opens with a fingerprint / face scan while they are
+   (people who signed in before 1.6.0 included). An exam-only session never locks. */
+export function nativeSession() {
+  let on = false;
+  try { const u = JSON.parse(localStorage.getItem("user") || "null"); on = !!localStorage.getItem("token") && !!u && !u.examOnly; } catch { on = false; }
+  call("session", on);
+}
 export const nativeBadge = (n) => call("badge", Math.max(0, Math.min(9999, Number(n) || 0)));
 
 export function apiBaseUrl() {

@@ -174,7 +174,7 @@ const BADGE_COLORS = [
 // how an admin configures the bands. Text comes straight from the
 // configured band's label.
 // Round to 1 decimal place, dropping trailing float noise (e.g. 74.3000001).
-const round2 = (n) => Math.floor(Number(n) + 1e-9);
+const round2 = (n) => Math.round(Number(n) + 1e-9);
 
 const getScoreBadgeStyle = (score, gradingSystem) => {
   const bands = gradingSystem?.gradeBands?.length ? gradingSystem.gradeBands : [];
@@ -629,8 +629,8 @@ export default function StudentReport() {
       },
       showPositions: !!profile.showPositions,
       insights: [
-        highestSubject ? ["Best", `${highestSubject.subject} ${Math.floor(highestSubject.score)}`] : null,
-        lowestSubject && lowestSubject !== highestSubject ? [lowestSubject.score < passMark ? "Focus next" : "Lowest", `${lowestSubject.subject} ${Math.floor(lowestSubject.score)}`] : null,
+        highestSubject ? ["Best", `${highestSubject.subject} ${Math.round(highestSubject.score)}`] : null,
+        lowestSubject && lowestSubject !== highestSubject ? [lowestSubject.score < passMark ? "Focus next" : "Lowest", `${lowestSubject.subject} ${Math.round(lowestSubject.score)}`] : null,
         [`${T.subjects || "Subjects"} assessed`, `${analytics.assessedCount} · ${analytics.competentCount} at or above ${passMark}`],
       ].filter(Boolean),
       blocks,

@@ -49,7 +49,7 @@ const A4_WIDTH_PX = 794;
 const A4_MIN_HEIGHT_PX = 1123;
 const PAGE_PAD_PX = 24; // horizontal page padding — the sheet is scaled to fit inside it
 
-const pct = (n) => Math.floor(Number(n) + 1e-9);
+const pct = (n) => Math.round(Number(n) + 1e-9);
 
 /* ---- Savannah transcript (update 21) ----
    Was: the old report-theme sheet (maroon header band). Now the same house style as the

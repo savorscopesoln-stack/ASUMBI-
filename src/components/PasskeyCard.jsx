@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import API from "../api";
 import { Fingerprint, Trash2, CheckCircle2, AlertTriangle, Smartphone, Laptop, Monitor, ShieldCheck, Info } from "lucide-react";
-import { passkeysAvailable, registerThisDevice } from "../utils/passkey";
+import { passkeysAvailable, registerThisDevice, usesAppKey } from "../utils/passkey";
 import { useDashboardStyles, Panel, Badge, Button } from "./dashboard/DashboardKit";
 
 /* =========================================================================
@@ -87,7 +87,7 @@ export default function PasskeyCard() {
       const label = /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Android/.test(ua) ? "Android phone" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows PC" : "This device";
       await registerThisDevice(label);
       try { const u = JSON.parse(localStorage.getItem("user") || "{}"); localStorage.setItem(`doravo_bio_done_${String(u?.role || "").toLowerCase()}_${u?.id}`, "1"); } catch { /* ignore */ }
-      setMsg({ tone: "success", text: "Done. Next time, use “Sign in with fingerprint / face” on the login page." });
+      setMsg({ tone: "success", text: usesAppKey() ? "Done. Next time Doravo signs you in with one fingerprint or face scan." : "Done. Next time, use “Sign in with fingerprint / face” on the login page." });
       await load();
     } catch (e) {
       const cancelled = e?.name === "NotAllowedError" || e?.name === "AbortError";

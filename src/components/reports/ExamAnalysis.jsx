@@ -78,7 +78,7 @@ export default function ExamAnalysis({
     const preds = predictStudents(rows, history, passMark, gradingSystem);
     const subjPreds = predictSubjects(subj, history);
     const vals = rows.map((r) => Number(r.avg) || 0).sort((x, y) => x - y);
-    const median = vals.length ? Math.floor(vals.length % 2 ? vals[(vals.length - 1) / 2] : (vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2) : null;
+    const median = vals.length ? Math.round(vals.length % 2 ? vals[(vals.length - 1) / 2] : (vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2) : null;
     const meanV = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
     const sd = vals.length > 1 ? Math.sqrt(vals.reduce((s, v) => s + (v - meanV) ** 2, 0) / vals.length) : 0;
     const byCode = sortByCode(subj.map((x) => ({ ...x, code: codeOf.get(String(x.subject)) || "" })), { code: (x) => x.code, name: (x) => x.subject });
@@ -87,10 +87,10 @@ export default function ExamAnalysis({
       grades: gradeDistribution(rows, gradingSystem),
       spread: scoreBands(rows),
       matrix: (() => { const m = classSubjectMatrix(rows); return { ...m, subjects: sortByCode(m.subjects, { code: (n) => codeOf.get(String(n)), name: (n) => n }) }; })(),
-      mean: meanV == null ? null : Math.floor(meanV), median, sd: Math.round(sd * 10) / 10,
+      mean: meanV == null ? null : Math.round(meanV + 1e-9), median, sd: Math.round(sd * 10) / 10,
       passed: rows.filter((r) => Number(r.avg) >= passMark).length,
       autoNotes: buildNotes({ rows, passMark, gradingSystem, subjects: subj, classes: cls, genders: gen, predictions: preds }),
-      trendLine: [...history.map((h) => ({ name: h.label, mean: Math.floor([...h.byStudent.values()].reduce((s, v) => s + v, 0) / (h.byStudent.size || 1)) })), { name: title || "This result", mean: meanV == null ? null : Math.floor(meanV) }],
+      trendLine: [...history.map((h) => ({ name: h.label, mean: Math.round([...h.byStudent.values()].reduce((s, v) => s + v, 0) / (h.byStudent.size || 1)) })), { name: title || "This result", mean: meanV == null ? null : Math.round(meanV + 1e-9) }],
     };
   }, [rows, history, passMark, gradingSystem, title, codeOf]);
 
@@ -166,13 +166,13 @@ export default function ExamAnalysis({
           { key: "top", header: "Top student" }, ...(hasHistory ? [{ key: "pred", header: "Predicted %", align: "right" }, { key: "trend", header: "Trend" }] : []),
         ], rows: a.byCode.map((x) => {
           const p = a.subjPreds.find((y) => y.subject === x.subject) || {};
-          return { code: x.code, subject: x.subject, sat: x.sat, mean: x.mean, pass: x.passRate, hi: Math.floor(x.highest), lo: Math.floor(x.lowest), top: x.topStudent || "", pred: p.results > 1 ? p.predicted : "", trend: p.trend || "" };
+          return { code: x.code, subject: x.subject, sat: x.sat, mean: x.mean, pass: x.passRate, hi: Math.round(x.highest), lo: Math.round(x.lowest), top: x.topStudent || "", pred: p.results > 1 ? p.predicted : "", trend: p.trend || "" };
         }) },
       ];
       if (a.cls.length) sections.push({ heading: "Classes", columns: [
         { key: "name", header: "Class" }, { key: "count", header: "Students", align: "right" }, { key: "mean", header: "Mean %", align: "right" },
         { key: "pass", header: "Pass rate %", align: "right" }, { key: "hi", header: "Highest", align: "right" },
-      ], rows: a.cls.map((c) => ({ name: c.name, count: c.count, mean: c.mean, pass: c.passRate, hi: Math.floor(c.highest) })) });
+      ], rows: a.cls.map((c) => ({ name: c.name, count: c.count, mean: c.mean, pass: c.passRate, hi: Math.round(c.highest) })) });
       if (a.autoNotes.length) sections.push({ heading: "Notes", text: a.autoNotes.map((n, i) => `${i + 1}. ${n}`).join("\n") });
       if (notes.trim()) sections.push({ heading: "Remarks", text: notes.trim() });
       if (hasHistory) sections.push(atRisk.length ? { heading: "Learners predicted below the pass mark", aside: `Up to ${HISTORY_LIMIT + 1} results each`, columns: [
@@ -180,7 +180,7 @@ export default function ExamAnalysis({
         { key: "cur", header: "Current %", align: "right" }, { key: "pred", header: "Predicted %", align: "right" }, { key: "trend", header: "Trend" },
       ], rows: atRisk.map((p) => ({ name: p.name, cls: p.studentClass || "", prev: p.previous ?? "", cur: p.current, pred: p.predicted, trend: p.trend || "" })) }
         : { heading: "Learners predicted below the pass mark", text: "None." });
-      if (hasHistory) sections.push({ text: `Predictions use a straight-line trend through up to ${HISTORY_LIMIT + 1} results per learner. They guide support and are not marks. Percentages are rounded down, as on report cards.` });
+      if (hasHistory) sections.push({ text: `Predictions use a straight-line trend through up to ${HISTORY_LIMIT + 1} results per learner. They guide support and are not marks. Percentages are rounded to the nearest whole number, as on report cards.` });
       sections.push({ signatures: ["Director of studies", "Principal"] });
       await renderDocument({
         type: "analysis", title: "Examination analysis", examinationName: title, landscape: false,
@@ -213,7 +213,7 @@ export default function ExamAnalysis({
       <div className="xa-toolbar">
         <div className="dc-muted" style={{ fontSize: 13 }}>
           <Info size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
-          Percentages are rounded down, as on the report cards. Pass mark {passMark}% (Grading System).
+          Percentages are rounded to the nearest whole number, as on the report cards. Pass mark {passMark}% (Grading System).
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Button Icon={FileSpreadsheet} onClick={exportCsv}>Subject table CSV</Button>
@@ -280,7 +280,7 @@ export default function ExamAnalysis({
                     {a.hasCodes && <td className="dc-num dc-muted">{s.code || "—"}</td>}
                     <td>{s.subject}</td><td className="xa-n">{s.sat}</td>
                     <td className="xa-n"><Badge tone={tone(s.mean, passMark)}>{s.mean}%</Badge></td>
-                    <td className="xa-n">{s.passRate}%</td><td className="xa-n">{Math.floor(s.highest)}</td><td className="xa-n">{Math.floor(s.lowest)}</td>
+                    <td className="xa-n">{s.passRate}%</td><td className="xa-n">{Math.round(s.highest)}</td><td className="xa-n">{Math.round(s.lowest)}</td>
                     <td>{s.topStudent || "—"}</td>
                     {hasHistory && <td className="xa-n">{p.results > 1 ? `${p.predicted}%` : "—"}</td>}
                     {hasHistory && <td><TrendChip t={p.trend} /></td>}
@@ -298,7 +298,7 @@ export default function ExamAnalysis({
             <table className="dc-table" aria-label="Class comparison">
               <thead><tr><th>Class</th><th className="xa-n">Students</th><th className="xa-n">Mean</th><th className="xa-n">Pass rate</th><th className="xa-n">Highest</th></tr></thead>
               <tbody>{a.cls.map((c) => (
-                <tr key={c.name}><td>{c.name}</td><td className="xa-n">{c.count}</td><td className="xa-n"><Badge tone={tone(c.mean, passMark)}>{c.mean}%</Badge></td><td className="xa-n">{c.passRate}%</td><td className="xa-n">{Math.floor(c.highest)}</td></tr>
+                <tr key={c.name}><td>{c.name}</td><td className="xa-n">{c.count}</td><td className="xa-n"><Badge tone={tone(c.mean, passMark)}>{c.mean}%</Badge></td><td className="xa-n">{c.passRate}%</td><td className="xa-n">{Math.round(c.highest)}</td></tr>
               ))}</tbody>
             </table>
           )}

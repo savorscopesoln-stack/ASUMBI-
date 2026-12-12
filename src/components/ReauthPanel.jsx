@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { ShieldCheck, Fingerprint, X, WifiOff } from "lucide-react";
 import API from "../api";
 import { reauth, completeReauth, cancelReauth, reauthMessage } from "../utils/reauth";
-import { passkeysAvailable } from "../utils/passkey";
-import { startAuthentication } from "@simplewebauthn/browser";
+import { passkeysAvailable, reauthWithPasskey } from "../utils/passkey";
 import { Button, PasswordField, useDashboardStyles } from "./dashboard/DashboardKit";
 
 /* =========================================================
@@ -85,12 +84,9 @@ export default function ReauthPanel() {
   const withPasskey = async () => {
     setBusy(true); setError("");
     try {
-      const { data: opt } = await API.post("/auth/passkey/reauth/options", {});
-      const response = await startAuthentication({ optionsJSON: opt.options });
-      const { data } = await API.post("/auth/passkey/reauth/verify", { response, challengeToken: opt.challengeToken });
-      done(data);
+      done(await reauthWithPasskey()); // browser passkey, or the Android app's own key (update 77)
     } catch (err) {
-      const msg = err?.name === "NotAllowedError" ? "Cancelled, or the fingerprint / face check didn't complete." : err?.response?.data?.message || "Could not confirm with fingerprint / face. Use your password.";
+      const msg = err?.name === "NotAllowedError" ? "Cancelled, or the fingerprint / face check didn't complete." : err?.message || "Could not confirm with fingerprint / face. Use your password.";
       setError(msg);
       setBusy(false);
     }

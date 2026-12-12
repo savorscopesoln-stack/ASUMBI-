@@ -73,7 +73,6 @@ function OfflinePacks() {
   const deviceOnly = device.filter((d) => !(list || []).some((p) => p.id === d.packId));
   return (
     <LmsPage back={back} title="Offline lessons" Icon={Download} desc="Download lessons while you have a connection, then study without one. Downloads use your data, so use Wi-Fi if you can.">
-      {!online && <Notice msg={{ ok: false, text: "You are offline. Packs already on this device are listed below." }} />}
       <Notice msg={msg} />
       {online && state === "loading" && <Skeleton rows={3} />}
       {online && state === "error" && <Notice msg={{ ok: false, text: "The pack list could not be loaded. Try again later." }} />}

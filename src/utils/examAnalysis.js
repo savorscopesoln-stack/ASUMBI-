@@ -11,7 +11,7 @@
 ========================================================================= */
 import { getGradeForScore, getOverallResultForScore } from "./grading";
 
-const floor = (n) => (n == null || Number.isNaN(Number(n)) ? null : Math.floor(Number(n) + 1e-9));
+const floor = (n) => (n == null || Number.isNaN(Number(n)) ? null : Math.round(Number(n) + 1e-9));
 const mean = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
 const clamp = (n) => Math.max(0, Math.min(100, n));
 

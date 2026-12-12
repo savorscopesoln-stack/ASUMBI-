@@ -34,6 +34,6 @@ export function initialsOf(name) {
   return pick || "D";
 }
 
-export const floor = (n) => Math.floor(Number(n) + 1e-9);
+export const floor = (n) => Math.round(Number(n) + 1e-9);
 export const has = (v) => v !== null && v !== undefined && v !== "";
 

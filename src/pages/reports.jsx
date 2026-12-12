@@ -453,7 +453,7 @@ export default function Reports() {
     if (!x) return { mark: "—", grade: "" };
     const sat = view === "exam" ? ["sat", "sat_not_counted"].includes(x.status) : x.marked;
     if (!sat) return { mark: view === "exam" ? (x.display || "—") : (x.optional ? "—" : "AB"), grade: "" };
-    return { mark: Math.floor(Number(x.score) + 1e-9), grade: (profile.isCbet ? (x.points || x.grade) : (x.grade || x.points)) || "" };
+    return { mark: Math.round(Number(x.score) + 1e-9), grade: (profile.isCbet ? (x.points || x.grade) : (x.grade || x.points)) || "" };
   };
 
   /* ================= ANALYTICS ================= */
@@ -532,7 +532,7 @@ export default function Reports() {
           optional: !!x.optional,
         };
       }),
-      summary: { mean: Math.floor(Number(r.avg) + 1e-9), grade: (profile.isCbet ? r.grade?.label : r.grade?.grade || r.grade?.label) || "", result: r.result || "", totalMarks: Number(r.total), maxMarks: r.possible || null },
+      summary: { mean: Math.round(Number(r.avg) + 1e-9), grade: (profile.isCbet ? r.grade?.label : r.grade?.grade || r.grade?.label) || "", result: r.result || "", totalMarks: Number(r.total), maxMarks: r.possible || null },
       positions: { classPosition: rankIn(sameClass, r.avg), classRankedCount: sameClass.length, overallPosition: rankIn(reports, r.avg), overallRankedCount: reports.length },
       showPositions: !!profile.showPositions,
       scale: legend || "",
@@ -581,7 +581,7 @@ export default function Reports() {
         { key: "grade", header: cols.c3, align: "center" }, { key: "result", header: "Result" },
       ];
       const rows = meritList.map((r) => {
-        const o = { pos: r.position, name: r.student?.name || "", cls: r.student?.studentClass || "—", total: Math.floor(Number(r.total) + 1e-9), avg: fmt2(r.avg), grade: (profile.isCbet ? r.grade?.label : r.grade?.grade || r.grade?.label) || "—", result: r.result || "" };
+        const o = { pos: r.position, name: r.student?.name || "", cls: r.student?.studentClass || "—", total: Math.round(Number(r.total) + 1e-9), avg: fmt2(r.avg), grade: (profile.isCbet ? r.grade?.label : r.grade?.grade || r.grade?.label) || "—", result: r.result || "" };
         subjectNames.forEach((n, i) => { const c = meritCell(r, n); o[`s${i}`] = c.grade ? `${c.mark} (${c.grade})` : c.mark; });
         return o;
       });

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Fingerprint, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
-import { passkeysAvailable, registerThisDevice } from "../utils/passkey";
+import { passkeysAvailable, registerThisDevice, usesAppKey } from "../utils/passkey";
 
 /* After a user signs in on a MOBILE phone/tablet, offer to turn on fingerprint / face
    sign-in for that device. Shown once per login. Buttons:
@@ -86,7 +86,7 @@ export default function BiometricPrompt() {
       const label = /iPhone|iPod/.test(ua) ? "iPhone" : /iPad|Macintosh/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android phone" : "This device";
       await registerThisDevice(label);
       store.set(keyFor("done", user), "1");
-      setMsg({ tone: "ok", text: "Done. Next time use “Sign in with fingerprint / face” on the login page." });
+      setMsg({ tone: "ok", text: usesAppKey() ? "Done. Next time Doravo signs you in with one fingerprint or face scan." : "Done. Next time use “Sign in with fingerprint / face” on the login page." });
       closeTimer.current = setTimeout(() => setOpen(false), 2200);
     } catch (e) {
       const cancelled = e?.name === "NotAllowedError" || e?.name === "AbortError";

@@ -40,6 +40,8 @@ export function signOut({ reason = "", to = "/login" } = {}) {
   try { nativeSignedOut(); } catch { /* ignore */ }
   try { clearSignedInData(); } catch { /* ignore */ }
   try { clearSessionStorage(); } catch { /* ignore */ }
+  // update 77: pressed Sign out (no reason): the app's login page does not start the fingerprint / face scan by itself
+  if (!reason) { try { sessionStorage.setItem("dv:signed-out", "1"); } catch { /* ignore */ } }
   try { startNewEpoch(localStorage); } catch { /* ignore */ }
   const url = reason ? `${to}?expired=${encodeURIComponent(reason)}` : to;
   try { window.location.replace(url); } catch { /* ignore */ }

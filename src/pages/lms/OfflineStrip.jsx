@@ -62,7 +62,10 @@ export default function OfflineStrip({ courseId, queue, onSynced }) {
   /* a success message with nothing left waiting fades after a few seconds (so "Sent 2 items." is seen, then the strip disappears) */
   useEffect(() => { if (!(msg && msg.ok && items.length === 0)) return undefined; const t = setTimeout(() => setMsg(null), MSG_MS); return () => clearTimeout(t); }, [msg, items.length]);
 
-  if (online && items.length === 0 && !msg) return null;
+  /* update 77: quiet. Being offline, work waiting to send and "Sent" messages no longer show (work is still kept on the
+     device and sent by itself when the line is back). The strip appears only when something needs the learner:
+     a version clash to choose, or work the server did not accept. */
+  if (conflicts.length === 0 && rejected.length === 0) return null;
 
   return (
     <section aria-label="Offline work" className="lms-box" style={{ margin: "0 0 14px", display: "grid", gap: 10 }}>

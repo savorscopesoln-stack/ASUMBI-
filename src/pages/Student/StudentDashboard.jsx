@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { round2 } from "../../utils/format";
 import API from "../../api";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
 import QRCode from "../../utils/QRCode";
@@ -102,26 +103,34 @@ export default function StudentDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studentId]);
 
-  /* ── analytics ── */
+  /* ── analytics ──
+     update 77: the LATEST mark of each subject (the server lists marks oldest first), whole numbers to the
+     nearest (66.67 -> 67), and the average of those latest marks, not of every mark ever recorded. */
+  const latestBySubject = useMemo(() => {
+    const map = new Map();
+    for (const m of marks) if (m && m.percentage !== null && m.percentage !== undefined) map.set(m.subjectName, m);
+    return map;
+  }, [marks]);
+
   const analytics = useMemo(() => {
-    const scores = marks.map((m) => Number(m.percentage || 0));
+    const scores = [...latestBySubject.values()].map((m) => Number(m.percentage) || 0);
     const avg = scores.length > 0 ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
     return {
-      avg: Math.round(avg),
-      highest: Math.max(...scores, 0),
-      lowest: scores.length ? Math.min(...scores) : 0,
+      avg: round2(avg) ?? 0,
+      highest: round2(Math.max(...scores, 0)),
+      lowest: scores.length ? round2(Math.min(...scores)) : 0,
       grade: getKnecGrade(avg),
       count: scores.length,
     };
-  }, [marks]);
+  }, [latestBySubject]);
 
   const subjectScores = useMemo(() => {
     const rows = subjects.map((s) => {
-      const match = marks.find((m) => m.subjectName === s.name);
-      return { subject: s.name, score: match ? Number(match.percentage || 0) : null };
+      const match = latestBySubject.get(s.name);
+      return { subject: s.name, score: match ? round2(match.percentage) : null };
     });
     return rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
-  }, [subjects, marks]);
+  }, [subjects, latestBySubject]);
 
 
   /* ── leaves ── */

@@ -141,7 +141,7 @@ export default function LearnerAnalysis({ rows, passMark, gradingSystem, prev, s
             </div>
             <div style={{ height: Math.max(220, profile.length * 26) }}>
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={profile.filter((p) => p.score != null).map((p) => ({ name: `${p.code ? `${p.code} ` : ""}${p.subject}`, mark: Math.floor(p.score + 1e-9), mean: p.mean, classMean: p.classMean }))} layout="vertical" margin={{ left: 10, right: 20 }}>
+                <ComposedChart data={profile.filter((p) => p.score != null).map((p) => ({ name: `${p.code ? `${p.code} ` : ""}${p.subject}`, mark: Math.round(p.score + 1e-9), mean: p.mean, classMean: p.classMean }))} layout="vertical" margin={{ left: 10, right: 20 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
                   <XAxis type="number" domain={[0, 100]} tick={tick} />
                   <YAxis type="category" dataKey="name" tick={tick} width={150} />

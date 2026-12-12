@@ -196,5 +196,17 @@ test("update 74: the background never blocks a press, never prints, stops for re
   assert.match(src("components/dashboard/DashboardKit.jsx"), /role="menuitemcheckbox"[\s\S]{0,240}<Waves size=\{15\} \/> Moving background/);
 });
 
+test("update 76: students get their everyday pages as tiles under the greeting, each behind its page switch, no menu", () => {
+  const t = src("components/home/StudentToday.jsx");
+  for (const [label, page] of [["E-assessments", "/student/e-assessments"], ["Marks & grades", "/student/marks"], ["Report card", "/student/report"],
+    ["My timetable", "/student/my-timetable"], ["Live classes", "/student/live"], ["Notices", "/student/notifications"]]) {
+    assert.match(t, new RegExp(`pageOn\\("${page}"\\) (&&|\\?) \\{ key: "[a-z]+", label: "${label}"`), label);
+  }
+  assert.match(t, /lmsOn && \{ key: "learn", label: "My learning"/);
+  assert.match(t, /pageOn\("\/student\/fees"\) && \{ key: "fees", label: balance > 0 \? "Pay fees" : "Fees"/);
+  assert.ok(t.indexOf("{children}") < t.indexOf("<Shortcuts items={shortcuts} />"), "an exam in progress stays above the tiles");
+  assert.doesNotMatch(t, /Quick action/);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

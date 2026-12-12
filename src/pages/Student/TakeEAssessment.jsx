@@ -3555,7 +3555,7 @@ export default function TakeEAssessment() {
   const q = questions[qi];
   const answeredCount = questions.filter(isAnswered).length;
   const onLast = qi >= total - 1;
-  const saveTone = (!online || autosaveFailed) ? "danger" : "ok";
+  const saveTone = "ok"; // update 77: calm wording while offline or retrying (answers are safe on the device either way)
 
   return (
     <main className="te-page">
@@ -3569,12 +3569,10 @@ export default function TakeEAssessment() {
             <span>Token <code className="te-code" aria-label={`Token ${spellOut(token)}`}>{token}</code></span>
           </div>
           <p aria-live="off" className="te-save" data-tone={saveTone}>
-            {!online ? <WifiOff size={13} aria-hidden="true" /> : autosaveFailed ? <AlertTriangle size={13} aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
-            {!online
-              ? "Offline. Your answers are saved on this device and sync when you are back online."
-              : autosaveFailed
-                ? "Could not reach the server. Answers are safe on this device; retrying in 30 seconds."
-                : lastSavedAt
+            <Check size={13} aria-hidden="true" />
+            {!online || autosaveFailed
+              ? "Saved on this device. Doravo sends your answers by itself."
+              : lastSavedAt
                   ? `Saved on this device · synced at ${lastSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
                   : "Answers are saved on this device and synced every 30 seconds."}
           </p>

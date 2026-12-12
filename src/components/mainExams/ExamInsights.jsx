@@ -20,7 +20,7 @@ import ExportButtons from "../ExportButtons";
    (backend utils/examInsights.js). Every PDF / Excel offered here is drawn
    from the same computation, so the screen and the downloads always agree,
    and every report here is also in the Report Centre.
-   Numbers follow the school rule: whole percentages, rounded down.
+   Numbers follow the school rule: whole percentages, nearest whole number (update 77).
 ========================================================================= */
 
 const V = {
@@ -404,7 +404,7 @@ export default function ExamInsights({ id, classes, showToast, onOpenSubject, on
         <div style={{ marginLeft: "auto", fontSize: 12, color: V.muted, textAlign: "right" }}>
           {data.scope ? <>Showing <b style={{ color: V.text }}>{data.scope}</b></> : "Showing all classes"}
           {hasPrev && <> · against <b style={{ color: V.text }}>{prevName}</b></>}
-          <br />Grading: {data.grading?.system_name || "school grading"} · pass mark {pm}% · figures rounded down
+          <br />Grading: {data.grading?.system_name || "school grading"} · pass mark {pm}% · figures rounded to the nearest whole number
         </div>
       </div>
 

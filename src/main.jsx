@@ -10,7 +10,7 @@ import "./utils/pwaInstall"; // catch the browser's install offer as early as po
 import { startAppSession } from "./utils/appSession";
 import { installSessionHistory } from "./utils/sessionHistory";
 import { getDefaultRoute } from "./permissions";
-import { nativeSignedIn, registerAppNotifications, tellApiBase, inApp } from "./utils/nativeApp";
+import { nativeSignedIn, registerAppNotifications, tellApiBase, inApp, nativeSession } from "./utils/nativeApp";
 import { isLoggedIn } from "./utils/auth";
 import { settled } from "./utils/navProgress";
 import { savePrerenderedHtml } from "./utils/prerendered";
@@ -24,6 +24,7 @@ const session = installSessionHistory({
   homeFor: (u) => getDefaultRoute(u),
   onSignedIn: () => { nativeSignedIn(); registerAppNotifications(); },
 });
+if (inApp()) nativeSession(); // app 1.6.0: the app lock follows the sign-in
 
 // update 39: keep the pre-rendered public page to show while its code downloads (components/PrerenderedFallback.jsx)
 savePrerenderedHtml();

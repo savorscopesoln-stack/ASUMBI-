@@ -10,11 +10,11 @@
 ========================================================================= */
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CalendarClock, Clock, MapPin, ClipboardList, Bell, BookOpen, Wallet, ArrowRight, GraduationCap, IdCard, Megaphone } from "lucide-react";
+import { CalendarClock, Clock, MapPin, ClipboardList, Bell, BookOpen, Wallet, ArrowRight, GraduationCap, IdCard, Megaphone, MonitorCheck, BarChart3, FileText, Radio } from "lucide-react";
 import API from "../../api";
 import { Panel, Button, Skeleton, longDate } from "../dashboard/DashboardKit";
 import { ksh } from "../dashboard/dashChartUtil";
-import { Welcome, TodayCard, DayList, TaskList, StatusChip } from "./HomeKit";
+import { Welcome, TodayCard, DayList, TaskList, StatusChip, Shortcuts } from "./HomeKit";
 import { firstName as firstOf, lessonsToday, coursesToday, dayState, startsIn, dueInfo } from "../../utils/homeToday";
 
 const ago = (iso) => {
@@ -96,6 +96,22 @@ export default function StudentToday({ user, pageOn, examDash, fees, children })
   const balance = showFees ? Number(fees.balance) || 0 : 0;
   const pct = showFees ? Math.max(0, Math.min(100, Math.round(Number(fees.percentPaid) || 0))) : 0;
 
+  /* update 76: what students open most, one press away as tiles (no dropdown menu); each only when the school
+     has that page on for students. An "Exam in progress" card (children) stays above them. */
+  const unread = notices.filter((n) => !n.isRead).length;
+  const shortcuts = [
+    lmsOn && { key: "learn", label: "My learning", hint: tasks.length ? `${tasks.length} to do` : "Lessons and assignments", Icon: BookOpen, onClick: () => navigate("/student/learning"), main: true },
+    pageOn("/student/e-assessments") && { key: "eas", label: "E-assessments", hint: nextExam ? `Next: ${nextExam.subject}` : "Tests and exams", Icon: MonitorCheck, onClick: () => navigate("/student/e-assessments") },
+    pageOn("/student/marks") && { key: "marks", label: "Marks & grades", hint: "Your latest results", Icon: BarChart3, onClick: () => navigate("/student/marks") },
+    pageOn("/student/report") && { key: "report", label: "Report card", hint: "This term's report", Icon: FileText, onClick: () => navigate("/student/report") },
+    pageOn("/student/my-timetable") ? { key: "tt", label: "My timetable", hint: "This week's lessons", Icon: CalendarClock, onClick: () => navigate("/student/my-timetable") }
+      : pageOn("/student/timetable") && { key: "tt", label: "Class timetable", hint: "This week's lessons", Icon: CalendarClock, onClick: () => navigate("/student/timetable") },
+    pageOn("/student/live") && { key: "live", label: "Live classes", hint: "Join a class", Icon: Radio, onClick: () => navigate("/student/live") },
+    pageOn("/student/fees") && { key: "fees", label: balance > 0 ? "Pay fees" : "Fees", hint: balance > 0 ? `${ksh(balance)} to pay` : "Statement and receipts", Icon: Wallet, onClick: () => navigate("/student/fees") },
+    pageOn("/student/notifications") && { key: "notices", label: "Notices", hint: unread ? `${unread} new` : "From your school", Icon: Bell, onClick: () => navigate("/student/notifications") },
+  ].filter(Boolean);
+  if (shortcuts.length && !shortcuts.some((x) => x.main)) shortcuts[0].main = true;
+
   return (
     <>
       <Welcome
@@ -109,6 +125,8 @@ export default function StudentToday({ user, pageOn, examDash, fees, children })
       />
 
       {children}
+
+      <Shortcuts items={shortcuts} />
 
       <div className="hm-grid">
         {ttLoading ? <Skeleton h={280} r={20} /> : (

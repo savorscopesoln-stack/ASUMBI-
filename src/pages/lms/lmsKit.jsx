@@ -22,7 +22,7 @@ import {
      useAsk       in-page confirm (kit ConfirmProvider) — returns a Promise<boolean>
      withConfirm  wraps a component in <ConfirmProvider> so useAsk works
      StatusBadge  draft / pending / published / archived / active chip
-     SavedCopy    "offline, showing the copy saved on this device" line
+     SavedCopy    (update 77: shows nothing; offline mode works quietly)
 
    No popups, no coloured side stripes, no gradients (UI_RULES §1–2).
 ========================================================================= */
@@ -303,14 +303,9 @@ export function StatusBadge({ status }) {
 }
 
 /* ── offline copy notice (D-134). `at` = ISO time of the saved copy ── */
+/* update 77: shows nothing. The saved copy is still used when the line is down, and changes are still kept on the
+   device until it is back; the school asked that offline mode work without announcing itself. */
+// eslint-disable-next-line no-unused-vars
 export function SavedCopy({ at }) {
-  useLmsCss();
-  if (!at) return null;
-  const d = new Date(at), when = Number.isNaN(d.getTime()) ? "" : ` from ${d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
-  return (
-    <div className="lms-notice" data-tone="neutral" role="status">
-      <WifiOff size={16} />
-      <span>You are offline. Showing the copy saved on this device{when}. Changes you make are kept here until you are back online.</span>
-    </div>
-  );
+  return null;
 }

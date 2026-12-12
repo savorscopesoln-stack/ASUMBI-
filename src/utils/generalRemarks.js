@@ -8,7 +8,7 @@
    wording used by the transcript PDF — keep the two in step.
 ========================================================================= */
 const MAX_LISTED = 8;
-const pct = (n) => `${Math.floor(Number(n) + 1e-9)}%`;
+const pct = (n) => `${Math.round(Number(n) + 1e-9)}%`;
 const list = (items) => items.slice(0, MAX_LISTED).join(", ") + (items.length > MAX_LISTED ? ` and ${items.length - MAX_LISTED} more` : "");
 
 /** weak: [{ name, score }] below pass mark; absent: [name]; all: [{ name, score }] every scored subject. */

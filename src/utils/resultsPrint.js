@@ -131,8 +131,8 @@ export function broadsheetSpec(ctx) {
         ...(ctx.showPositions && groups.length > 1 ? [{ key: "op", header: "Overall", align: "center" }] : []),
       ],
       rows: (ctx.showPositions ? list : [...list].sort((a, b) => String(a.student?.name || "").localeCompare(String(b.student?.name || "")))).map((r) => {
-        const o = { pos: list.filter((x) => x.avg > r.avg).length + 1, name: r.student?.name || "", adm: r.student?.admissionNo || "", tot: Math.floor(Number(r.total) + 1e-9), avg: r1(r.avg), gr: r.grade?.grade || r.grade?.label || "—", op: overallRank(r) };
-        subs.forEach((s, i) => { const x = (r.subjects || []).find((y) => y.subject === s.subject); o[`s${i}`] = !x ? "—" : scored(x) ? Math.floor(Number(x.score) + 1e-9) : (x.display && !String(x.display).endsWith("%") ? x.display : x.optional ? "—" : "AB"); });
+        const o = { pos: list.filter((x) => x.avg > r.avg).length + 1, name: r.student?.name || "", adm: r.student?.admissionNo || "", tot: Math.round(Number(r.total) + 1e-9), avg: r1(r.avg), gr: r.grade?.grade || r.grade?.label || "—", op: overallRank(r) };
+        subs.forEach((s, i) => { const x = (r.subjects || []).find((y) => y.subject === s.subject); o[`s${i}`] = !x ? "—" : scored(x) ? Math.round(Number(x.score) + 1e-9) : (x.display && !String(x.display).endsWith("%") ? x.display : x.optional ? "—" : "AB"); });
         return o;
       }),
       totals: { name: "Subject mean", ...Object.fromEntries(subs.map((s, i) => [`s${i}`, meanOf.get(s.subject) ?? "—"])) },
@@ -299,7 +299,7 @@ export function supportListSpec(ctx) {
     // below the pass mark, plus papers they were registered for but missed (AB), all in code order
     const absent = (s) => !scored(s) && (s.status === "absent" || s.display === "AB");
     return (r?.subjects || []).filter((s) => (scored(s) && Number(s.score) < passMark) || absent(s)).sort((a, b) => compareSubjectCodes(a.code, b.code))
-      .map((s) => `${s.code || s.subject} (${absent(s) ? "AB" : Math.floor(Number(s.score) + 1e-9)})`).join(", ");
+      .map((s) => `${s.code || s.subject} (${absent(s) ? "AB" : Math.round(Number(s.score) + 1e-9)})`).join(", ");
   };
   return base(ctx, {
     type: "list", title: "Learners Needing Support", ref: "support-list",
@@ -375,7 +375,7 @@ export function individualSpec(ctx, ids = null) {
         columns: [{ key: "code", header: "Code" }, { key: "s", header: "Subject" }, { key: "m", header: "Mark", align: "center" }, { key: "mean", header: "Mean (all)", align: "center" }, { key: "cm", header: "Class mean", align: "center" }, { key: "d", header: "Difference", align: "center" }, { key: "hi", header: "Highest", align: "center" }, ...(ctx.showPositions ? [{ key: "p", header: "Position", align: "center" }] : [])],
         rows: prof.map((p) => ({ code: p.code || "—", s: p.subject, m: p.display, mean: p.mean ?? "—", cm: p.classMean ?? "—", d: signed(p.diff), hi: p.highest ?? "—", p: p.position ? `${p.position} of ${p.of}` : "—" })),
       },
-      { bars: { items: prof.filter((p) => p.score != null).map((p) => ({ label: `${p.code ? `${p.code} ` : ""}${p.subject}`, value: Math.floor(p.score + 1e-9), sub: p.mean != null ? `mean ${p.mean}` : undefined })), max: 100, unit: "%", mark: passMark } },
+      { bars: { items: prof.filter((p) => p.score != null).map((p) => ({ label: `${p.code ? `${p.code} ` : ""}${p.subject}`, value: Math.round(p.score + 1e-9), sub: p.mean != null ? `mean ${p.mean}` : undefined })), max: 100, unit: "%", mark: passMark } },
       { heading: "Remarks", text: [
         above.length ? `Strong against the group in ${above.slice(0, 4).join(", ")}.` : "",
         below.length ? `Needs more work in ${below.slice(0, 4).join(", ")}.` : "",
