@@ -13,6 +13,7 @@ import BillingPlanPanel from "../../components/finance/BillingPlanPanel";
 import MarketDesk from "../../components/market/MarketDesk";
 import LiveDesk from "../../components/live/LiveDesk";
 import TeacherDocsDesk from "../../components/teacherDocs/TeacherDocsDesk";
+import WalletsDesk from "../../components/finance/WalletsDesk";
 import FestiveDesk from "../../components/festive/FestiveDesk";
 import SchoolsDesk from "../../components/schools/SchoolsDesk";
 import SignupDesk from "../../components/signup/SignupDesk";
@@ -583,6 +584,8 @@ function FinanceDashboardPage() {
           ? "Live Classes: public classes, M-Pesa orders, refunds, monthly teacher payouts and the commission."
           : platformView === "tdocs"
           ? "Teacher Docs: schemes of work, records and lesson plans bought by independent teachers at /schemes. Orders, refunds, prices."
+          : platformView === "wallets"
+          ? "Doravo wallets: money schools, teachers and learners paid in advance. It never expires; send it back by M-Pesa and record the code here."
           : platformView === "schools"
           ? "Schools: add a school's database without touching Render or restarting, suspend a school, and keep the login directory that makes sign-in fast."
           : platformView === "signups"
@@ -677,6 +680,18 @@ function FinanceDashboardPage() {
             <span style={{ minWidth: 0 }}>
               <span className="fin-inst-name">Teacher Docs</span>
               <span className="fin-inst-sub">Schemes and lesson plans sold, prices</span>
+            </span>
+          </button>
+          {/* Update 71: Doravo wallets (money paid in advance in the Marketplace, Subscription & payments, Teacher Docs, Live Classes). */}
+          <button
+            type="button"
+            className={`fin-inst${platformView === "wallets" ? " is-active" : ""}`}
+            onClick={() => { setPlatformView("wallets"); setMessage(null); }}
+          >
+            <span className="fin-inst-icon"><Wallet size={15} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span className="fin-inst-name">Doravo wallets</span>
+              <span className="fin-inst-sub">Money paid in advance, refunds</span>
             </span>
           </button>
           {/* Update 52: the central school list + login directory (scaling steps 1 and 2). */}
@@ -785,6 +800,7 @@ function FinanceDashboardPage() {
           {platformView === "market" && <MarketDesk api={API} />}
           {platformView === "live" && <LiveDesk api={API} />}
           {platformView === "tdocs" && <TeacherDocsDesk api={API} />}
+          {platformView === "wallets" && <WalletsDesk api={API} />}
           {platformView === "festive" && <FestiveDesk api={API} />}
           {platformView === "schools" && <SchoolsDesk api={API} />}
           {platformView === "signups" && <SignupDesk api={API} onChanged={askSignupAlerts} />}

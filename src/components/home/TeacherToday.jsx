@@ -14,6 +14,7 @@ import {
   CalendarCheck, PenSquare, ClipboardPlus, PenLine, Undo2, LifeBuoy, Clock, MapPin, Users, CalendarClock,
   DoorOpen, Plus, ShieldCheck,
 } from "lucide-react";
+import usePaperMarksStatus from "../../hooks/usePaperMarksStatus";
 import API from "../../api";
 import { Panel, Button, Skeleton, greeting, longDate } from "../dashboard/DashboardKit";
 import { Welcome, TodayCard, DayList, TaskList, Shortcuts, StatusChip } from "./HomeKit";
@@ -48,12 +49,14 @@ export default function TeacherToday({ firstName, data, loading, pageOn }) {
   const learners = classes.reduce((s, c) => s + (c.students || 0), 0);
   const todo = data?.todo || {};
   const can = (p) => pageOn(p);
+  const marksStatus = usePaperMarksStatus();
 
   const shortcuts = [
     can("/teacher/attendance") && { key: "att", label: "Take attendance", hint: "Open the class register", Icon: CalendarCheck, onClick: () => navigate("/teacher/attendance"), main: true },
     can("/teacher/courses") ? { key: "asg", label: "Create assignment", hint: "In one of your courses", Icon: ClipboardPlus, onClick: () => navigate("/teacher/courses") }
       : can("/teacher/assessments") && { key: "asg", label: "Create assessment", hint: "Set a CAT or assignment", Icon: ClipboardPlus, onClick: () => navigate("/teacher/assessments") },
-    can("/teacher/marks") && { key: "marks", label: "Enter marks", hint: "Marks entry", Icon: PenSquare, onClick: () => navigate("/teacher/marks") },
+    // update 70: only while the office is asking this teacher for paper-exam marks
+    can("/teacher/marks") && marksStatus.show && { key: "marks", label: "Enter exam marks", hint: `${marksStatus.papers} paper${marksStatus.papers === 1 ? "" : "s"} to mark`, Icon: PenSquare, onClick: () => navigate("/teacher/marks") },
   ].filter(Boolean);
   if (shortcuts.length && !shortcuts.some((s) => s.main)) shortcuts[0].main = true;
 

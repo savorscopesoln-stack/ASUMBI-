@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Search, Radio, Clock, Users, FileText, Star, Play, CheckCircle2, Loader2, Smartphone, ArrowLeft, Gift, PenTool, LogIn, Calendar, ShieldCheck,
+  Search, Radio, Clock, Users, FileText, Star, Play, CheckCircle2, Loader2, Smartphone, ArrowLeft, Gift, PenTool, LogIn, Calendar, ShieldCheck, Wallet,
 } from "lucide-react";
 import { Button, EmptyState, StatusCard, Badge, Panel, PageOverlay } from "../dashboard/DashboardKit";
 import { Field } from "../market/marketShared";
 import { LiveUiStyles, ClassCard, SessionBadge, Stars, RecapView, CalendarLink } from "./LiveParts";
 import { errText, fmtWhen, fmtDay, money, untilText, BILLING_LABEL, SUBJECTS } from "./liveUtil";
 import { startPoll } from "../../utils/smartPoll";
+import { PayAmount, WalletCard } from "../wallet/WalletPay";
+import { amountOk, readAmount } from "../../utils/walletPay";
+import useDoravoWallet from "../../utils/useDoravoWallet";
 
 /* Live Classes for learners (update 35): the public catalogue, one class page (enrol, M-Pesa, trial
    lesson, join, recap, rating) and "my classes". Used by the public /learn portal (learner login) and by
@@ -66,6 +69,8 @@ export function ClassPage({ api, id, signedIn, onNeedLogin, onJoin, onBack, defa
   const [busy, setBusy] = useState("");
   const [recapFor, setRecapFor] = useState(null);
   const [rate, setRate] = useState({ stars: 0, comment: "" });
+  const [payAmount, setPayAmount] = useState(""); // update 71: typed before the prompt; extra goes to the Doravo wallet
+  const [wallet, reloadWallet] = useDoravoWallet(api, "/live/my/wallet", signedIn);
   const poll = useRef(null);
 
   const load = useCallback(async () => {
@@ -94,11 +99,12 @@ export function ClassPage({ api, id, signedIn, onNeedLogin, onJoin, onBack, defa
   const need = () => { if (!signedIn) { onNeedLogin && onNeedLogin(); return true; } return false; };
   const enrolFree = async () => { if (need()) return; setBusy("enrol"); try { await api.post(`/live/classes/${room.id}/enrol`); say("You are enrolled. You will be notified before each lesson."); load(); } catch (e) { say(errText(e), "bad"); } finally { setBusy(""); } };
   const trial = async (s) => { if (need()) return; setBusy(`trial${s.id}`); try { await api.post(`/live/classes/${room.id}/trial`, { sessionId: s.id }); say("Your free trial lesson is booked. Join it from this page when it starts."); load(); } catch (e) { say(errText(e), "bad"); } finally { setBusy(""); } };
-  const pay = async () => {
+  const pay = async (fromWallet = false) => {
     if (need()) return;
-    setBusy("pay"); setMsg(null);
+    setBusy(fromWallet ? "wallet" : "pay"); setMsg(null);
     try {
-      const r = await api.post(`/live/classes/${room.id}/pay`, { phone, sessionId: perLesson ? paySession?.id : undefined });
+      const r = await api.post(`/live/classes/${room.id}/pay`, { sessionId: perLesson ? paySession?.id : undefined, ...(fromWallet ? { useWallet: true } : { phone, amount: readAmount(payAmount) }) });
+      if (r.data.status === "paid") { setOrder(null); setPayAmount(""); say(r.data.message || "Paid from your Doravo wallet. You are in!"); setPaySession(null); load(); reloadWallet(); return; }
       setOrder({ id: r.data.orderId, status: "pending", message: r.data.message });
       clearInterval(poll.current);
       const started = Date.now();
@@ -108,12 +114,12 @@ export function ClassPage({ api, id, signedIn, onNeedLogin, onJoin, onBack, defa
           if (o.status !== "pending" || Date.now() - started > 3 * 60000) {
             clearInterval(poll.current);
             setOrder((x) => ({ ...x, ...o }));
-            if (o.status === "paid") { say(`Payment received (M-Pesa ${o.receipt}). You are in!`); setPaySession(null); load(); }
+            if (o.status === "paid") { say(`Payment received (M-Pesa ${o.receipt}). You are in! Anything extra is in your Doravo wallet.`); setPaySession(null); setPayAmount(""); load(); reloadWallet(); }
             else if (o.status !== "pending") say(o.failureReason || "The payment did not go through. Try again.", "bad");
           }
         } catch { /* keep polling */ }
       }, 4000);
-    } catch (e) { say(errText(e), "bad"); } finally { setBusy(""); }
+    } catch (e) { say(errText(e), "bad"); reloadWallet(); } finally { setBusy(""); }
   };
   const leave = async () => { setBusy("leave"); try { await api.post(`/live/classes/${room.id}/leave`); say("You left the class."); load(); } catch (e) { say(errText(e), "bad"); } finally { setBusy(""); } };
   const sendRating = async () => { setBusy("rate"); try { await api.post(`/live/classes/${room.id}/rate`, rate); say("Thank you for rating this class."); load(); } catch (e) { say(errText(e), "bad"); } finally { setBusy(""); } };
@@ -194,9 +200,10 @@ export function ClassPage({ api, id, signedIn, onNeedLogin, onJoin, onBack, defa
               {signedIn && (payBox || (paid && enrolled && room.billing === "monthly" && room.status === "open")) && (!perLesson || paySession) && (
                 <div className="lc-list">
                   {perLesson && paySession && <div className="lc-small">Lesson: <b>{paySession.title || "Lesson"}</b>, {fmtWhen(paySession.startsAt)}</div>}
+                  <PayAmount price={room.price} wallet={wallet} amount={payAmount} setAmount={setPayAmount} onPayFromWallet={() => pay(true)} walletBusy={busy === "wallet"} disabled={!!busy || order?.status === "pending"} />
                   <Field label="M-Pesa number"><input className="dc-input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" /></Field>
-                  <Button variant="primary" Icon={busy === "pay" ? Loader2 : Smartphone} disabled={busy === "pay" || order?.status === "pending" || !phone.trim()} onClick={pay}>
-                    Pay {money(room.price)} with M-Pesa
+                  <Button variant="primary" Icon={busy === "pay" ? Loader2 : Smartphone} disabled={!!busy || order?.status === "pending" || !phone.trim() || !amountOk(room.price, wallet, payAmount)} onClick={() => pay(false)}>
+                    Pay {money(readAmount(payAmount) || room.price)} with M-Pesa
                   </Button>
                   {order?.status === "pending" && <div className="lc-note" style={{ margin: 0 }}><Loader2 size={14} className="lc-spin" /> {order.message || "Check your phone and enter your M-Pesa PIN."} Waiting for M-Pesa…</div>}
                   <p className="lc-muted lc-small" style={{ margin: 0 }}><ShieldCheck size={12} /> Paid to Doravo's M-Pesa paybill. The teacher is paid by Doravo.</p>
@@ -219,6 +226,16 @@ export function ClassPage({ api, id, signedIn, onNeedLogin, onJoin, onBack, defa
 }
 
 /* "My classes": public classes you joined, and (school students) your school's classrooms. */
+/* update 71: the learner's Doravo wallet (Payments tab) */
+export function MyWallet({ api, defaultPhone = "" }) {
+  const [wallet, reload] = useDoravoWallet(api, "/live/my/wallet");
+  return (
+    <Panel title="My Doravo wallet" Icon={Wallet} style={{ marginBottom: 14 }} desc="Add money once and pay for your next classes from the wallet, with no M-Pesa prompt each time.">
+      <WalletCard api={api} path="/live/my/wallet" wallet={wallet} reload={reload} defaultPhone={defaultPhone} />
+    </Panel>
+  );
+}
+
 export function MyClasses({ api, onOpenClass, onJoin, onBrowse }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState("");

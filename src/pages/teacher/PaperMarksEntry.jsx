@@ -5,7 +5,9 @@ import API from "../../api";
 import { Panel, Badge, Button, EmptyState } from "../../components/dashboard/DashboardKit";
 
 /* Marks for paper-and-pen main exams (backend: routes/paperMarks.js).
-   Teachers see only the papers of the subjects they teach, in the classes they teach them.
+   update 70: the office chooses the marker of every paper in every class and presses "Request marks".
+   A teacher (fixed) sees only their own papers and classes as one list — no exam, subject or class to
+   pick — and opens one straight away. The office (not fixed) keeps the exam / paper / class steps.
    A saved mark can be changed until the office releases it or the paper's last day for marks passes. */
 
 const fmtDay = (v) => {
@@ -20,7 +22,10 @@ function StepTitle({ n, done, children }) {
   return <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="me-step-n" data-done={done ? "true" : undefined}>{done ? <CheckCircle2 size={13} /> : n}</span>{children}</span>;
 }
 
-export default function PaperMarksEntry({ exams, onReload, notify }) {
+/* A teacher's work list: one item per paper and class across the requested exams. */
+const itemsOf = (exams) => exams.flatMap((e) => e.papers.flatMap((p) => p.classes.map((c) => ({ exam: e, paper: p, cls: c, key: `${p.sessionId}:${c.classId}` }))));
+
+export default function PaperMarksEntry({ exams, onReload, notify, fixed = false }) {
   const [examId, setExamId] = useState(exams[0]?.id ?? null);
   const [sessionId, setSessionId] = useState(null);
   const [classId, setClassId] = useState(null);
@@ -31,6 +36,7 @@ export default function PaperMarksEntry({ exams, onReload, notify }) {
   const [saving, setSaving] = useState(false);
   const [importPreview, setImportPreview] = useState([]);
   const inputRefs = useRef({});
+  const loadSeq = useRef(0); // only the latest class list counts (switching quickly cannot mix two classes)
 
   const exam = exams.find((e) => e.id === examId) || null;
   const paper = exam?.papers.find((p) => p.sessionId === sessionId) || null;
@@ -38,21 +44,38 @@ export default function PaperMarksEntry({ exams, onReload, notify }) {
   useEffect(() => { if (!exam && exams.length) setExamId(exams[0].id); }, [exams, exam]);
 
   const loadSheet = useCallback(async (sid, cid) => {
+    const seq = ++loadSeq.current;
     setLoading(true); setSheet(null); setDraft({}); setErrors({}); setImportPreview([]);
     try {
       const r = await API.get(`/paper-marks/papers/${sid}/classes/${cid}`);
+      if (seq !== loadSeq.current) return;
       setSheet(r.data);
       const d = {};
       (r.data.students || []).forEach((s) => { d[s.id] = s.score == null ? "" : String(s.score); });
       setDraft(d);
     } catch (e) {
-      notify(e?.response?.data?.message || "Could not load the class list.", "error");
-    } finally { setLoading(false); }
+      if (seq === loadSeq.current) notify(e?.response?.data?.message || "Could not load the class list.", "error");
+    } finally { if (seq === loadSeq.current) setLoading(false); }
   }, [notify]);
 
   const pickExam = (id) => { setExamId(id); setSessionId(null); setClassId(null); setSheet(null); setImportPreview([]); };
   const pickPaper = (sid) => { setSessionId(sid); setClassId(null); setSheet(null); setImportPreview([]); };
   const pickClass = (cid) => { setClassId(cid); loadSheet(sessionId, cid); };
+  // teacher: one press opens a paper and class
+  const items = fixed ? itemsOf(exams) : [];
+  const openItem = useCallback((it) => {
+    setExamId(it.exam.id); setSessionId(it.paper.sessionId); setClassId(it.cls.classId);
+    loadSheet(it.paper.sessionId, it.cls.classId);
+  }, [loadSheet]);
+  const onlyKey = fixed && items.length === 1 ? items[0].key : "";
+  const opened = useRef("");
+  useEffect(() => {
+    // a teacher with a single paper and class goes straight to the mark boxes
+    if (!onlyKey || opened.current === onlyKey) return;
+    opened.current = onlyKey;
+    const it = itemsOf(exams).find((x) => x.key === onlyKey);
+    if (it) Promise.resolve().then(() => openItem(it));
+  }, [onlyKey, exams, openItem]);
 
   const max = sheet?.paper?.maxMarks || paper?.maxMarks || 100;
   const students = sheet?.students || [];
@@ -119,18 +142,34 @@ export default function PaperMarksEntry({ exams, onReload, notify }) {
     reader.onload = (ev) => {
       const wb = XLSX.read(new Uint8Array(ev.target.result), { type: "array" });
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-      setImportPreview(rows.map((row) => {
+      const preview = rows.map((row) => {
         const id = row["Student ID"];
         const adm = String(row["Admission No"] ?? "").trim().toLowerCase();
         const name = String(row["Student Name"] || row.Name || "").toLowerCase().trim();
         const raw = row.Marks ?? row.Score;
-        const st = students.find((s) => String(s.id) === String(id))
+        const byName = name ? students.filter((s) => String(s.name || "").toLowerCase().trim() === name) : [];
+        const st = (!blank(id) && students.find((s) => String(s.id) === String(id).trim()))
           || (adm && students.find((s) => String(s.admissionNo || "").toLowerCase() === adm))
-          || students.find((s) => String(s.name || "").toLowerCase().trim() === name);
+          || (byName.length === 1 ? byName[0] : null);
         const score = blank(raw) ? "" : String(raw).trim();
         const bad = !blank(score) && (!Number.isFinite(Number(score)) || Number(score) < 0 || Number(score) > max);
-        return { studentId: st?.id ?? null, name: st?.name || name, score, matched: !!st && !st.released && !bad, note: !st ? "Not in this class" : st.released ? "Already released" : bad ? `Must be 0 to ${max}` : "Matched" };
-      }));
+        const base = { studentId: st?.id ?? null, name: st?.name || name, score };
+        if (!st && byName.length > 1) return { ...base, matched: false, tone: "danger", note: `Name matches ${byName.length} students: add the Student ID` };
+        if (!st) return { ...base, matched: false, tone: "danger", note: "Not in this class" };
+        if (st.released) return { ...base, matched: false, tone: "danger", note: "Already released" };
+        if (bad) return { ...base, matched: false, tone: "danger", note: `Must be 0 to ${max}` };
+        if (blank(score)) {
+          // an empty cell clears a saved mark; with no saved mark it changes nothing
+          return st.score != null
+            ? { ...base, matched: true, tone: "warning", note: `Will clear the saved mark (${st.score})` }
+            : { ...base, matched: false, tone: "neutral", note: "Empty: no change" };
+        }
+        return { ...base, matched: true, tone: "success", note: "Matched" };
+      });
+      // the same student on two rows: neither row is applied
+      const seen = new Map();
+      preview.forEach((r) => { if (r.studentId != null) seen.set(r.studentId, (seen.get(r.studentId) || 0) + 1); });
+      setImportPreview(preview.map((r) => (r.studentId != null && seen.get(r.studentId) > 1 ? { ...r, matched: false, tone: "danger", note: "On more than one row: keep one" } : r)));
     };
     reader.readAsArrayBuffer(file);
   };
@@ -139,12 +178,29 @@ export default function PaperMarksEntry({ exams, onReload, notify }) {
     importPreview.forEach((r) => { if (r.matched) map[r.studentId] = r.score; });
     setDraft((p) => ({ ...p, ...map }));
     setImportPreview([]);
-    notify(`Applied ${Object.keys(map).length} imported marks. Review them, then save.`);
+    const clears = importPreview.filter((r) => r.matched && blank(r.score)).length;
+    notify(`Applied ${Object.keys(map).length} imported rows${clears ? ` (${clears} will clear a saved mark)` : ""}. Review them, then save.`);
   };
   const matchedCount = importPreview.filter((r) => r.matched).length;
 
-  return (
-    <>
+  const steps = fixed ? (
+    <Panel title="Your papers" desc="The office chose these for you. Press one to type its marks." Icon={ListChecks} style={{ marginBottom: 20 }}>
+      <div className="me-chips">
+        {items.map((it) => {
+          const on = it.paper.sessionId === sessionId && it.cls.classId === classId;
+          return (
+            <button key={it.key} type="button" className="me-chip me-item" aria-pressed={on} onClick={() => openItem(it)}>
+              <span style={{ fontWeight: 600 }}>{it.paper.name} · {it.cls.className}</span>
+              <span className="dc-muted" style={{ fontSize: 11.5 }}>
+                {[it.exam.name, `out of ${it.paper.maxMarks}`, it.paper.marksDue ? `marks by ${fmtDay(it.paper.marksDue)}` : ""].filter(Boolean).join(" · ")}
+                {it.cls.released ? ` · ${it.cls.released} released` : it.cls.entered ? ` · ${it.cls.entered} entered` : ""}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </Panel>
+  ) : (
       <div className="me-steps">
         <Panel title={<StepTitle n={1} done={!!exam}>Main exam</StepTitle>} style={{ alignSelf: "start" }}>
           <div className="me-chips">
@@ -161,7 +217,7 @@ export default function PaperMarksEntry({ exams, onReload, notify }) {
                 <button key={p.sessionId} type="button" className="me-chip" aria-pressed={p.sessionId === sessionId} onClick={() => pickPaper(p.sessionId)}>{p.name}</button>
               ))}
             </div>
-          ) : <EmptyState Icon={BookOpen} title="No papers for you" hint="Papers of the subjects you teach appear here. Ask the office if a subject or class is missing from your teaching assignments." />}
+          ) : <EmptyState Icon={BookOpen} title="No papers yet" hint="This exam has no papers marked on paper yet. Add them in the exam timetable." />}
           {paper && (
             <p className="dc-muted" style={{ margin: "10px 0 0", fontSize: 12.5, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
               <CalendarClock size={13} />
@@ -182,6 +238,11 @@ export default function PaperMarksEntry({ exams, onReload, notify }) {
           )}
         </Panel>
       </div>
+  );
+
+  return (
+    <>
+      {steps}
 
       {sheet && !canSave && (
         <div className="dc-inline" data-tone="warning" style={{ marginTop: 0, marginBottom: 20 }}>
@@ -205,7 +266,7 @@ export default function PaperMarksEntry({ exams, onReload, notify }) {
               <thead><tr><th>Name</th><th className="dc-num">Marks</th><th>Status</th></tr></thead>
               <tbody>
                 {importPreview.map((r, i) => (
-                  <tr key={i}><td>{r.name || "—"}</td><td className="dc-num">{r.score === "" ? "—" : r.score}</td><td><Badge tone={r.matched ? "success" : "danger"}>{r.note}</Badge></td></tr>
+                  <tr key={i}><td>{r.name || "—"}</td><td className="dc-num">{r.score === "" ? "—" : r.score}</td><td><Badge tone={r.tone || (r.matched ? "success" : "danger")}>{r.note}</Badge></td></tr>
                 ))}
               </tbody>
             </table>
@@ -269,7 +330,7 @@ export default function PaperMarksEntry({ exams, onReload, notify }) {
       ) : sheet ? (
         <Panel><EmptyState Icon={ClipboardList} title="No students" hint={`No active students are in ${sheet.className} for this exam.`} /></Panel>
       ) : (
-        <Panel><EmptyState Icon={ListChecks} title="Pick a paper and class" hint="The class list with mark boxes appears here." /></Panel>
+        <Panel><EmptyState Icon={ListChecks} title={fixed ? "Pick one of your papers" : "Pick a paper and class"} hint="The class list with mark boxes appears here." /></Panel>
       )}
     </>
   );

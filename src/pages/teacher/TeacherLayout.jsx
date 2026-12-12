@@ -17,6 +17,7 @@ import useUnreadNotifications from "../../hooks/useUnreadNotifications";
 import { AppShell } from "../../components/dashboard/DashboardKit";
 import { signOut } from "../../utils/signOut";
 import useShellContext from "../../hooks/useShellContext";
+import usePaperMarksStatus from "../../hooks/usePaperMarksStatus";
 
 // Exported: the admin Portal Pages screen reads this same registry,
 // so a page added here becomes controllable there automatically.
@@ -32,6 +33,7 @@ export const NAV_GROUPS = [
   {
     label: "Academics",
     items: [
+      // update 70: shown only while the office asks this teacher for paper-exam marks (usePaperMarksStatus)
       { name: "Marks Entry",   path: "/teacher/marks",         Icon: PenSquare },
       // lms: true → shown only when the school has the LMS licence.
       { name: "Courses",       path: "/teacher/courses",       Icon: BookOpen, lms: true },
@@ -74,6 +76,7 @@ export default function TeacherLayout() {
   const { loaded: pagesLoaded, isEnabled, isPathDisabled, isPathNotInPlan } = usePortalPageAccess("teacher");
   const lmsLicence = useLmsLicence();
   const profile = useInstitutionProfile();
+  const marksStatus = usePaperMarksStatus();
 
   useEffect(() => {
     if (!pagesLoaded) return;
@@ -86,7 +89,8 @@ export default function TeacherLayout() {
   // Menu: one entry per module hub (moduleHubs.js, decision M8); the hub's pages open as a list under it.
   // Show nothing until the disabled-pages list is known, so hidden pages never flash in.
   const hubs = pagesLoaded
-    ? visibleHubs("teacher", (tab) => isEnabled(tab.path) && (!LMS_PATHS.has(tab.path) || lmsLicence.enabled) && profileAllowsTab(tab, profile))
+    ? visibleHubs("teacher", (tab) => isEnabled(tab.path) && (!LMS_PATHS.has(tab.path) || lmsLicence.enabled) && profileAllowsTab(tab, profile)
+        && (tab.path !== "/teacher/marks" || marksStatus.show))
     : [];
   // A hub with several pages opens the list of its pages in the sidebar (no tabs in the top bar any more).
   const shell = useHubShell("teacher", hubs, {

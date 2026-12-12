@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Radio, Search, BookOpen } from "lucide-react";
+import { Radio, Search, BookOpen, Wallet } from "lucide-react";
 import API from "../../api";
 import { Screen, PageHeader, Tabs, ConfirmProvider } from "../../components/dashboard/DashboardKit";
-import { Catalog, ClassPage, MyClasses } from "../../components/live/LearnParts";
+import { Catalog, ClassPage, MyClasses, MyWallet } from "../../components/live/LearnParts";
 
 /* /student/live (update 35): the student's live classes — their school's classrooms and public classes
    they joined — plus the public catalogue, where a school student can enrol or pay with M-Pesa using
@@ -22,9 +22,11 @@ export default function StudentLive() {
         ) : (
           <>
             <div data-guide="live-student-tabs" style={{ marginBottom: 14 }}>
-              <Tabs value={tab} onChange={setTab} tabs={[{ key: "mine", label: "My live classes", Icon: BookOpen }, { key: "find", label: "Find a class", Icon: Search }]} />
+              <Tabs value={tab} onChange={setTab} tabs={[{ key: "mine", label: "My live classes", Icon: BookOpen }, { key: "find", label: "Find a class", Icon: Search }, { key: "wallet", label: "My wallet", Icon: Wallet }]} />
             </div>
-            {tab === "mine" ? <MyClasses api={API} onJoin={join} onOpenClass={setOpen} onBrowse={() => setTab("find")} /> : <Catalog api={API} onOpen={setOpen} />}
+            {tab === "mine" && <MyClasses api={API} onJoin={join} onOpenClass={setOpen} onBrowse={() => setTab("find")} />}
+            {tab === "find" && <Catalog api={API} onOpen={setOpen} />}
+            {tab === "wallet" && <MyWallet api={API} />}
           </>
         )}
       </Screen>

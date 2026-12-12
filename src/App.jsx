@@ -65,6 +65,7 @@ import {
   Ranks,
   RegistrationPage,
   MarksEntry,
+  TeacherPaperMarks,
   LeaveOut,
   PortalPages,
   Practicum,
@@ -1452,7 +1453,7 @@ export default function App() {
 
         <Route
           path="marks"
-          element={<MarksEntry />}
+          element={<TeacherPaperMarks />}
         />
 
         <Route

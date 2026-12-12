@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Radio, Search, BookOpen, LogOut, LogIn, UserRound, Bell, Receipt, GraduationCap, Wifi, Wallet, PenTool } from "lucide-react";
 import { Screen, Button, Tabs, Panel, EmptyState, StatusCard, Badge, PasswordField, ConfirmProvider, PageOverlay, TopActions } from "../../components/dashboard/DashboardKit";
 import { Field } from "../../components/market/marketShared";
-import { Catalog, ClassPage, MyClasses } from "../../components/live/LearnParts";
+import { Catalog, ClassPage, MyClasses, MyWallet } from "../../components/live/LearnParts";
 import { LiveUiStyles } from "../../components/live/LiveParts";
 import PortalGuides from "../../guides/PortalGuides";
 import StickyUnder from "../../components/StickyUnder";
@@ -96,13 +96,13 @@ function Mine({ api, me, onJoin, onOpenClass, onBrowse, reloadMe }) {
         <Tabs value={tab} onChange={setTab} tabs={[
           { key: "classes", label: "My classes", Icon: BookOpen },
           { key: "notices", label: "Notices", Icon: Bell, count: me?.unread || undefined },
-          { key: "orders", label: "Payments", Icon: Receipt },
+          { key: "orders", label: "Payments & wallet", Icon: Receipt },
           { key: "account", label: "Account", Icon: UserRound },
         ]} />
       </div>
       {tab === "classes" && <MyClasses api={api} onJoin={onJoin} onOpenClass={onOpenClass} onBrowse={onBrowse} />}
       {tab === "notices" && <Notices api={api} onRead={reloadMe} />}
-      {tab === "orders" && <Orders api={api} />}
+      {tab === "orders" && <><MyWallet api={api} defaultPhone={me?.learner?.phone ? `0${String(me.learner.phone).slice(-9)}` : ""} /><Orders api={api} /></>}
       {tab === "account" && <Account key={JSON.stringify(me?.learner || {})} api={api} me={me} onSaved={reloadMe} />}
     </>
   );

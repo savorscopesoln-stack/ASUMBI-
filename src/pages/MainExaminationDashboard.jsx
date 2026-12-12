@@ -10,7 +10,7 @@ import {
   Table2, PlayCircle, CalendarDays, ChevronLeft, ChevronRight, Printer,
   ChevronDown, Search, UserCircle2, HelpCircle, Gauge, Timer, ClipboardCheck,
   AlertCircle, Target, Download, FileSpreadsheet, Building2, Eye, X,
-  Key, Copy, RotateCw, Undo2, TimerReset,
+  Key, Copy, RotateCw, Undo2, TimerReset, PenSquare,
 } from "lucide-react";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
@@ -24,6 +24,7 @@ import {
 } from "../components/mainExams/shared";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import ExamInsights from "../components/mainExams/ExamInsights";
+import PaperMarkersTab from "../components/mainExams/PaperMarkersTab";
 import {
   Screen, PageHeader, Tabs, MetricStrip, Panel, Button, Badge, Skeleton, Toast,
   ThemeToggle as KitThemeToggle, PageOverlay, ConfirmProvider, useConfirm,
@@ -42,6 +43,8 @@ const TABS = [
   { key: "overview", label: "Overview", icon: LayoutGrid },
   { key: "subjects", label: "Subjects", icon: BookOpenCheck },
   { key: "timetable", label: "Timetable", icon: Table2 },
+  // update 70: paper-and-pen exams only — choose the markers and ask them for marks
+  { key: "markers", label: "Marks", icon: PenSquare, paperOnly: true },
   { key: "candidates", label: "Candidates", icon: Users },
   { key: "results", label: "Results", icon: ListChecks },
   { key: "analytics", label: "Analytics", icon: BarChart3 },
@@ -196,7 +199,7 @@ export default function MainExaminationDashboard() {
         {/* ── Summary (§10) ── */}
         <SummaryCards summary={summary} />
 
-        <Tabs value={activeTab} onChange={setActiveTab} tabs={TABS.map((t) => ({ key: t.key, label: t.label, Icon: t.icon }))} />
+        <Tabs value={activeTab} onChange={setActiveTab} tabs={TABS.filter((t) => !t.paperOnly || examination.delivery_mode === "paper").map((t) => ({ key: t.key, label: t.label, Icon: t.icon }))} />
       </div>
 
       <TabErrorBoundary resetKey={activeTab}>
@@ -218,6 +221,10 @@ export default function MainExaminationDashboard() {
 
         {activeTab === "timetable" && (
           <TimetableTab id={id} subjects={subjects} examination={examination} onChanged={loadDashboard} showToast={showToast} />
+        )}
+
+        {activeTab === "markers" && examination.delivery_mode === "paper" && (
+          <PaperMarkersTab id={id} showToast={showToast} onChanged={loadDashboard} />
         )}
 
         {activeTab === "candidates" && (

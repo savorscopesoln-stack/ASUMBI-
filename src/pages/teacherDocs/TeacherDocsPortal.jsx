@@ -11,6 +11,9 @@ import SchoolSignInLink from "../../components/SchoolSignInLink";
 import { Screen, Button, Tabs, Panel, EmptyState, StatusCard, Badge, PasswordField, ConfirmProvider, PageOverlay, Skeleton, useConfirm, TopActions } from "../../components/dashboard/DashboardKit";
 import { tokenApi, hasToken, saveToken, dropToken, errText, fmtDay, money } from "../../components/live/liveUtil";
 import { saveBlob } from "../../utils/serverPdf";
+import { PayAmount, WalletCard } from "../../components/wallet/WalletPay";
+import { amountOk, readAmount } from "../../utils/walletPay";
+import useDoravoWallet from "../../utils/useDoravoWallet";
 import { SchemeTable, LessonPlanForm, SloOpenerSwitch, CoursebookPicker, PROF_DOCS_CSS } from "../../components/profDocs/ProfDocsWorkspace";
 import { parseOutline, capacityNote, sloOpenerOn, sloOpenerText } from "../../components/profDocs/profDocsUtil";
 import { designGroups } from "../../utils/designGroups";
@@ -286,7 +289,7 @@ function Mine({ api, meta, me, reloadMe, onOpen }) {
           { key: "docs", label: "My documents", Icon: FileText },
           { key: "scheme", label: "New scheme of work", Icon: Plus },
           { key: "plan", label: "New lesson plan", Icon: NotebookPen },
-          { key: "orders", label: "Payments", Icon: Receipt },
+          { key: "orders", label: "Payments & wallet", Icon: Receipt },
           { key: "account", label: "Account", Icon: UserRound },
         ]} />
       </div>
@@ -294,7 +297,7 @@ function Mine({ api, meta, me, reloadMe, onOpen }) {
       {tab === "scheme" && me && <NewScheme api={api} meta={meta} me={me} onSaved={onOpen} />}
       {tab === "plan" && me && <NewPlan api={api} meta={meta} me={me} onSaved={onOpen} />}
       {(tab === "scheme" || tab === "plan") && !me && <Skeleton h={160} />}
-      {tab === "orders" && <Orders api={api} />}
+      {tab === "orders" && <><MyWallet api={api} me={me} /><Orders api={api} /></>}
       {tab === "account" && me && <Account key={JSON.stringify(me)} api={api} meta={meta} me={me} onSaved={reloadMe} />}
     </>
   );
@@ -720,8 +723,20 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
 }
 
 /* M-Pesa: STK prompt, then poll the order every 4 s for up to 3 minutes (the callback marks it paid). */
+/* update 71: the teacher's Doravo wallet: pay more once, download the next documents with no M-Pesa prompt */
+function MyWallet({ api, me }) {
+  const [wallet, reload] = useDoravoWallet(api, "/doc-shop/app/wallet");
+  return (
+    <Panel title="My Doravo wallet" Icon={Wallet} style={{ marginBottom: 14 }} desc="Add money once and download your next documents straight from the wallet, with no M-Pesa prompt each time.">
+      <WalletCard api={api} path="/doc-shop/app/wallet" wallet={wallet} reload={reload} defaultPhone={localPhone(me?.phone)} />
+    </Panel>
+  );
+}
+
 function PayBox({ api, meta, me, doc, lockedCount, bundle, onPaid }) {
   const [phone, setPhone] = useState(localPhone(me?.phone));
+  const [wallet, reloadWallet] = useDoravoWallet(api, "/doc-shop/app/wallet"); // update 71
+  const [payAmount, setPayAmount] = useState("");
   const [order, setOrder] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -740,14 +755,14 @@ function PayBox({ api, meta, me, doc, lockedCount, bundle, onPaid }) {
       else setOrder((o) => ({ ...o, slow: true }));
     }, 4000);
   };
-  const pay = async () => {
-    stop(); setBusy(true); setError("");
+  const pay = async (fromWallet = false) => {
+    stop(); setBusy(fromWallet ? "wallet" : "mpesa"); setError("");
     try {
-      const r = await api.post(`/doc-shop/app/docs/${doc.id}/pay`, { phone });
+      const r = await api.post(`/doc-shop/app/docs/${doc.id}/pay`, fromWallet ? { useWallet: true } : { phone, amount: readAmount(payAmount) });
       setOrder({ ...r.data, id: r.data.orderId });
       if (r.data.status === "paid") onPaid(r.data);
       else if (!r.data.manual) poll(r.data.orderId, Date.now());
-    } catch (e) { setError(errText(e)); }
+    } catch (e) { setError(errText(e)); reloadWallet(); }
     setBusy(false);
   };
   const recheck = () => { if (order?.id) { setOrder((o) => ({ ...o, slow: false })); poll(order.id, Date.now()); } };
@@ -775,10 +790,13 @@ function PayBox({ api, meta, me, doc, lockedCount, bundle, onPaid }) {
       )}
       {error && <Note tone="bad">{error}</Note>}
       {!waiting && !(order && order.manual) && (
-        <div className="td-pay-row">
-          <Field label="M-Pesa number"><input className="dc-input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" /></Field>
-          <Button variant="primary" Icon={Smartphone} loading={busy} disabled={!phone.trim() || !meta.enabled} onClick={pay}>Pay {money(amount)} with M-Pesa</Button>
-        </div>
+        <>
+          <PayAmount price={amount} wallet={wallet} amount={payAmount} setAmount={setPayAmount} onPayFromWallet={() => pay(true)} walletBusy={busy === "wallet"} disabled={!!busy || !meta.enabled} />
+          <div className="td-pay-row" style={{ marginTop: 10 }}>
+            <Field label="M-Pesa number"><input className="dc-input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" /></Field>
+            <Button variant="primary" Icon={Smartphone} loading={busy === "mpesa"} disabled={!!busy || !phone.trim() || !meta.enabled || !amountOk(amount, wallet, payAmount)} onClick={() => pay(false)}>Pay {money(readAmount(payAmount) || amount)} with M-Pesa</Button>
+          </div>
+        </>
       )}
       {order && order.status === "failed" && <Note tone="bad">{order.failureReason || "The payment did not go through."} You can try again.</Note>}
       {order && order.status === "cancelled" && <Note tone="bad">The M-Pesa request was cancelled. You can try again.</Note>}

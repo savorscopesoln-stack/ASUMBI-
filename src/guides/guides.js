@@ -415,16 +415,15 @@ const FIRST_GUIDES = [
     title: "Find your way around", summary: "The menu, Back and Home, Guides, dark mode and your profile.",
     steps: [{ go: "/teacher/dashboard" }, ...tour("teacher")] },
 
+  // update 70: teachers type marks only for paper-and-pen exams the office asks them for
   { id: "teacher-marks", portal: "teacher", cat: "Marks & reports", icon: "PenSquare", route: "/teacher/marks",
-    title: "Enter marks", summary: "Pick the assessment, subject and class, type the marks, save.",
+    title: "Enter exam marks", summary: "When the office asks for marks: open your paper and class, type the marks, save.",
     steps: [
       { go: "/teacher/marks" },
-      { to: [{ css: ".me-chip", within: "Assessment" }, { heading: "Assessment", hint: true }], act: "click", safe: true, title: "1. Assessment", body: "Pick the assessment. The administrator creates them: if the list is empty, ask the office." },
-      { to: [{ css: ".me-chip", within: "Subject" }, { heading: "Subject", hint: true }], act: "click", safe: true, title: "2. Subject", body: "Pick the subject." },
-      { to: [{ css: ".me-chip", within: "Class" }, { heading: "Class", headingOnly: true, hint: true }], act: "click", safe: true, title: "3. Class", body: "Pick the class. The students' list opens." },
-      { to: [{ css: ".dc-main table input" }, { css: ".dc-main table" }], act: "look", title: "Type the marks", body: "Type each student's mark. Moving down with Enter or Tab is quickest." },
-      { to: { button: "Import Excel" }, act: "look", title: "Or from Excel", body: "Download the Template, fill it in, then Import Excel." },
-      { to: { button: "Save all" }, act: "click", final: true, title: "Save", body: "Press Save all. Students see the marks straight away and get a notice." },
+      { to: [{ css: ".me-item" }, { heading: "Your papers", hint: true }], act: "click", safe: true, title: "1. Your paper and class", body: "The office chose these for you, so there is no subject to pick. Press one to open its class list. Marks entry shows in your menu only while the office is asking for marks." },
+      { to: [{ css: ".dc-main table input" }, { css: ".dc-main table" }], act: "look", title: "2. Type the marks", body: "Type each student's mark. Leave a box empty for a student with no mark. Moving down with Enter is quickest." },
+      { to: { button: "Import Excel" }, act: "look", title: "Or from Excel", body: "Download the Template, fill it in, then Import Excel. Check the preview before you apply it." },
+      { to: [{ button: "Save" }, { css: ".me-tools .dc-btn-primary" }], act: "click", final: true, title: "3. Save", body: "Press Save. You can change a mark until the marks date or until the office releases the marks to students." },
     ] },
 
   { id: "teacher-subject-report", portal: "teacher", cat: "Marks & reports", icon: "BarChart3", route: "/teacher/reports",

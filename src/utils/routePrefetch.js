@@ -84,7 +84,7 @@ const TABLE = [
   ["/teacher", [P.TeacherDashboard], () => [["/assessments"], ["/subjects"], ["/students"]]],
   ["/teacher/dashboard", [P.TeacherDashboard], () => [["/assessments"], ["/subjects"], ["/students"]]],
   ["/teacher/students", [P.TeacherStudents], () => [["/students"]]],
-  ["/teacher/marks", [P.MarksEntry]],
+  ["/teacher/marks", [P.TeacherPaperMarks]],
   ["/teacher/assessments", [P.TeacherAssessments]],
   ["/teacher/reports", [P.TeacherReports]],
   ["/teacher/competencies", [P.CompetencyRatings]],

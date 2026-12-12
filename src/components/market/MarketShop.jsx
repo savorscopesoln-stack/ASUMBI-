@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Search, ShoppingBag, Library, Receipt, Inbox, Smartphone, CheckCircle2, AlertTriangle, FileDown, MonitorCheck, Database,
-  Flag, Star, BookOpen, Send, ChevronLeft, ChevronRight, RefreshCw,
+  Flag, Star, BookOpen, Send, ChevronLeft, ChevronRight, RefreshCw, Wallet,
 } from "lucide-react";
 import { Panel, Button, Tabs, EmptyState, Toast, PageOverlay, Badge, StatusCard } from "../dashboard/DashboardKit";
 import { MarketStyles, Field, StatusBadge, Stars, StarPicker, Verified } from "./marketShared";
 import { money, fmtDate, fmtDateTime, errText, blobError, downloadFrom, imgUrl, durationText, useMarketMeta } from "./marketUtil";
+import { PayAmount, WalletCard } from "../wallet/WalletPay";
+import { amountOk, readAmount } from "../../utils/walletPay";
+import useDoravoWallet from "../../utils/useDoravoWallet";
 
 /* =========================================================================
    Marketplace shop (update 33) — schools browse papers made by verified teachers,
@@ -30,7 +33,7 @@ export default function MarketShop({ api, canBuy, isTeacher }) {
   const tabs = [
     { key: "browse", label: "Browse", Icon: ShoppingBag },
     { key: "library", label: "Our library", Icon: Library },
-    ...(canBuy ? [{ key: "orders", label: "Orders", Icon: Receipt }, { key: "requests", label: "Teacher requests", Icon: Inbox }] : []),
+    ...(canBuy ? [{ key: "orders", label: "Orders", Icon: Receipt }, { key: "requests", label: "Teacher requests", Icon: Inbox }, { key: "wallet", label: "Doravo wallet", Icon: Wallet }] : []),
   ];
   return (
     <>
@@ -42,9 +45,20 @@ export default function MarketShop({ api, canBuy, isTeacher }) {
         {tab === "library" && <LibraryList api={api} onOpen={setLibOpen} onBrowse={() => setTab("browse")} />}
         {tab === "orders" && <Orders api={api} onOpen={setDetail} />}
         {tab === "requests" && <Requests api={api} onOpen={setDetail} notify={notify} />}
+        {tab === "wallet" && <SchoolWallet api={api} />}
       </div>
       <Toast toast={toast} />
     </>
+  );
+}
+
+/* update 71: the school's Doravo wallet (the same one Subscription & payments uses) */
+function SchoolWallet({ api }) {
+  const [wallet, reload] = useDoravoWallet(api, "/market/shop/wallet");
+  return (
+    <Panel title="Doravo wallet" Icon={Wallet} desc="The school's money with Doravo. Pay for marketplace items and Doravo invoices from it, with no M-Pesa prompt. Shared with Subscription & payments.">
+      <WalletCard api={api} path="/market/shop/wallet" wallet={wallet} reload={reload} canTopup={wallet ? wallet.canTopup !== false : true} defaultPhone={localStorage.getItem("mkt_phone") || ""} />
+    </Panel>
   );
 }
 
@@ -215,6 +229,9 @@ function RequestBox({ api, item, notify }) {
    from the M-Pesa callback). The page checks every few seconds for up to 3 minutes. */
 function BuyBox({ api, item, pendingOrder, mpesaReady, notify, onPaid }) {
   const [phone, setPhone] = useState(() => localStorage.getItem("mkt_phone") || "");
+  const [wallet, reloadWallet] = useDoravoWallet(api, "/market/shop/wallet"); // update 71
+  const [amount, setAmount] = useState("");
+  const [asked, setAsked] = useState(0);
   const [order, setOrder] = useState(pendingOrder ? { orderId: pendingOrder.id, status: "pending" } : null);
   const [state, setState] = useState(pendingOrder ? "waiting" : "idle");
   const [msg, setMsg] = useState("");
@@ -229,7 +246,7 @@ function BuyBox({ api, item, pendingOrder, mpesaReady, notify, onPaid }) {
       if (stop) return;
       try {
         const r = await api.get(`/market/shop/orders/${order.orderId}`);
-        if (r.data.status === "paid") { setState("paid"); cb.current.notify("Payment received. The paper is in your library."); setTimeout(() => cb.current.onPaid(r.data.licenceId), 1200); return; }
+        if (r.data.status === "paid") { setState("paid"); cb.current.notify("Payment received. The paper is in your library. Anything extra is in the school's Doravo wallet."); setTimeout(() => cb.current.onPaid(r.data.licenceId), 1200); return; }
         if (["failed", "cancelled"].includes(r.data.status)) { setState("failed"); setMsg(r.data.failureReason || (r.data.status === "cancelled" ? "The payment was cancelled on the phone." : "The payment did not go through.")); return; }
       } catch { /* keep waiting */ }
       if (Date.now() - started.current > 180000) { setState("slow"); return; }
@@ -239,19 +256,21 @@ function BuyBox({ api, item, pendingOrder, mpesaReady, notify, onPaid }) {
     return () => { stop = true; clearTimeout(t); };
   }, [state, order, api]);
 
-  async function buy() {
-    setBusy(true); setMsg("");
+  async function buy(fromWallet = false) {
+    setBusy(fromWallet ? "wallet" : "mpesa"); setMsg("");
     try {
-      const r = await api.post(`/market/shop/items/${item.id}/buy`, { phone });
-      localStorage.setItem("mkt_phone", phone);
+      const r = await api.post(`/market/shop/items/${item.id}/buy`, fromWallet ? { useWallet: true } : { phone, amount: readAmount(amount) });
+      if (!fromWallet) localStorage.setItem("mkt_phone", phone);
+      setAsked(r.data.payAmount || item.price);
       setOrder(r.data); started.current = Date.now(); setState("waiting"); setMsg(r.data.message || "");
-    } catch (e) { setMsg(errText(e)); setState("idle"); } finally { setBusy(false); }
+    } catch (e) { setMsg(errText(e)); setState("idle"); reloadWallet(); } finally { setBusy(false); }
   }
   if (state === "paid") return <div className="mk-note" data-tone="ok"><CheckCircle2 size={14} style={{ verticalAlign: -2 }} /> Paid. Opening your library…</div>;
   if (state === "waiting") return (
     <div className="mk-note">
       <strong><Smartphone size={14} style={{ verticalAlign: -2 }} /> Check the phone</strong>
-      <p style={{ margin: "6px 0" }}>An M-Pesa request for {money(item.price)} to <strong>Doravo</strong> was sent{phone ? ` to ${phone}` : ""}. Enter the M-Pesa PIN to pay. This page updates by itself.</p>
+      {order?.paidFrom === "wallet" ? <p style={{ margin: "6px 0" }}>Paid {money(item.price)} from the school's Doravo wallet. Opening your library…</p>
+        : <p style={{ margin: "6px 0" }}>An M-Pesa request for {money(asked || item.price)} to <strong>Doravo</strong> was sent{phone ? ` to ${phone}` : ""}. Enter the M-Pesa PIN to pay. This page updates by itself.</p>}
       <span className="mk-muted" style={{ fontSize: 12 }}>Order DCM{order?.orderId}</span>
     </div>
   );
@@ -261,10 +280,11 @@ function BuyBox({ api, item, pendingOrder, mpesaReady, notify, onPaid }) {
       {state === "slow" && <div className="mk-note" data-tone="warn">No answer from M-Pesa yet. If money left the phone, the item appears in your library as soon as M-Pesa confirms (keep the M-Pesa message). Otherwise try again.
         <div style={{ marginTop: 6 }}><Button size="sm" Icon={RefreshCw} onClick={() => { started.current = Date.now(); setState("waiting"); }}>Check again</Button></div></div>}
       {state === "idle" && msg && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{msg}</span></div>}
+      <PayAmount price={item.price} wallet={wallet} amount={amount} setAmount={setAmount} onPayFromWallet={() => buy(true)} walletBusy={busy === "wallet"} disabled={!!busy} />
       <Field label="M-Pesa phone number" hint="The phone gets a request to pay Doravo. Enter the PIN to finish.">
         <input className="dc-input" value={phone} inputMode="tel" placeholder="0712 345 678" onChange={(e) => setPhone(e.target.value)} />
       </Field>
-      <Button variant="primary" Icon={Smartphone} loading={busy} disabled={!mpesaReady || !phone.trim()} onClick={buy}>Pay {money(item.price)} with M-Pesa</Button>
+      <Button variant="primary" Icon={Smartphone} loading={busy === "mpesa"} disabled={!mpesaReady || !phone.trim() || !!busy || !amountOk(item.price, wallet, amount)} onClick={() => buy(false)}>Pay {money(readAmount(amount) || item.price)} with M-Pesa</Button>
     </>
   );
 }

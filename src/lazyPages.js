@@ -71,6 +71,7 @@ export const Graduation = lazyPage(() => import("./pages/Graduation"));
 export const Ranks = lazyPage(() => import("./pages/Ranks"));
 export const RegistrationPage = lazyPage(() => import("./pages/RegistrationPage"));
 export const MarksEntry = lazyPage(() => import("./pages/teacher/MarksEntry"));
+export const TeacherPaperMarks = lazyPage(() => import("./pages/teacher/TeacherPaperMarks")); // update 70
 export const LeaveOut = lazyPage(() => import("./pages/LeaveOut"));
 export const PortalPages = lazyPage(() => import("./pages/PortalPages"));
 export const Practicum = lazyPage(() => import("./pages/Practicum"));
