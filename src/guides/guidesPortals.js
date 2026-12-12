@@ -236,6 +236,20 @@ export const PORTAL_GUIDES = [
       { to: { tab: "Ledger" }, act: "look", final: true, title: "Ledger and audit log", body: "Every movement of credits, and every Finance action in the audit log." },
     ] },
 
+  // update 68: automatic billing for one school, and the price list for every school
+  { id: "fin-billing-plan", portal: "finance", cat: "Credits and billing", icon: "Receipt",
+    title: "A school's automatic billing plan", summary: "Plan, price, due date and grace days; the school pays in the app with M-Pesa.",
+    steps: [
+      FIN,
+      { to: { css: ".fin-inst-list .fin-inst" }, act: "click", safe: true, title: "Choose the institution", body: "Press the institution on the left." },
+      { to: { button: "Credits & billing" }, act: "click", safe: true, title: "Credits and billing", body: "Press Credits & billing." },
+      { to: { tab: "Billing plan (automatic)" }, act: "click", safe: true, title: "Billing plan",
+        body: "Five plans; per learner per year is the default. Set the price, the next due date, the grace and read-only days. Reminders go 7, 3 and 1 day before and on the day; then grace, read-only, and paused. Exams are never cut off." },
+      { to: [{ heading: "What happened" }], act: "look", title: "What happened", body: "Every reminder, invoice, payment and pause for this school." },
+      { to: [{ heading: "Price list for every school" }], act: "look", final: true, title: "Price list",
+        body: "Exam credits, AI marking top-ups and SMS bundles every school can buy in Subscription & payments. Save after changing it." },
+    ] },
+
   { id: "fin-invoices", portal: "finance", cat: "Credits and billing", icon: "FileText",
     title: "Invoices, payments and receipts", summary: "Invoice a school, verify its payment and send the receipt.",
     steps: [
@@ -244,6 +258,30 @@ export const PORTAL_GUIDES = [
       { to: { tab: "Invoices" }, act: "click", safe: true, title: "Invoices", body: "Create an invoice, download it as PDF or Word, or void it." },
       { to: { tab: "Verify payment" }, act: "click", safe: true, title: "Verify payment", body: "Match the M-Pesa or bank payment to the invoice. The credits are released when it is verified." },
       { to: { tab: "Receipts" }, act: "look", final: true, title: "Receipts", body: "Every receipt, ready to download and send to the school." },
+    ] },
+
+  // update 71: Doravo wallets (one per school, Teacher Docs teacher and Live buyer); money never expires
+  { id: "fin-wallets", portal: "finance", cat: "Credits and billing", icon: "Wallet",
+    title: "Doravo wallets", summary: "Money paid in advance: balances, top ups to confirm, the minimum top up and refunds.",
+    steps: [
+      FIN,
+      { to: { button: "Doravo wallets" }, act: "click", safe: true, title: "Doravo wallets", body: "Press Doravo wallets on the left. One wallet per school, per Teacher Docs teacher and per Live buyer." },
+      { to: [{ heading: "Wallet settings" }], act: "look", title: "Wallet settings", body: "The smallest top up (KSh 100 to start with) and whether wallets are on." },
+      { to: [{ field: "Doravo wallets" }, { button: "Open" }], act: "look", title: "Open a wallet",
+        body: "Search, then press Open on a wallet to see its balance and every movement. Top ups not confirmed can be confirmed with the M-Pesa code." },
+      { to: [{ button: "Send by M-Pesa" }, { heading: "Doravo wallets", hint: true }], act: "look", final: true, title: "Give money back",
+        body: "Refunds go only through Finance. Send by M-Pesa takes the money out of the wallet and sends it from Doravo's paybill. Sent it another way? Record money sent back with the code." },
+    ] },
+
+  // update 72: every refund and creator payout sent with M-Pesa (phone, till or paybill)
+  { id: "fin-payouts", portal: "finance", cat: "Credits and billing", icon: "Send",
+    title: "Send refunds and payouts by M-Pesa", summary: "Send by M-Pesa from Doravo's paybill; the code is recorded by itself. Follow up in M-Pesa payouts.",
+    steps: [
+      FIN,
+      { to: { button: "M-Pesa payouts" }, act: "click", safe: true, title: "M-Pesa payouts", body: "Press M-Pesa payouts on the left: every refund and payout sent, waiting or not sent." },
+      { to: [{ field: "Status" }, { heading: "M-Pesa payouts", hint: true }], act: "look", title: "Find one", body: "Filter by status or kind. Follow up opens one to check it with M-Pesa or fix the number." },
+      { to: [{ text: "Send by M-Pesa" }, { heading: "M-Pesa payouts", hint: true }], act: "look", final: true, title: "Send by M-Pesa",
+        body: "On a refund or payout (Marketplace, Live Classes, Teacher Docs, sign-up or wallets) press Send by M-Pesa, choose phone, till or paybill, check the amount and type your password again. The M-Pesa code is recorded when Safaricom answers. If M-Pesa fails, type the code yourself." },
     ] },
 
   { id: "fin-access", portal: "finance", cat: "Access and licensing", icon: "KeyRound",

@@ -889,6 +889,19 @@ function AdminEAssessmentsPage() {
     } finally { setSaving(false); }
   };
 
+  // update 83: fill the e-assessment markers list from Who teaches what (only missing rows), then edit it here
+  const copyFromTeaching = async () => {
+    if (!(await askConfirm("Copy every Who teaches what row that is not on this list yet? You can edit or remove them afterwards. Who teaches what does not change."))) return;
+    try {
+      setSaving(true);
+      const res = await API.post("/e-assessments/admin/markers/copy-teaching", {});
+      showToast(res.data?.message || "Copied");
+      loadAll();
+    } catch (err) {
+      showToast(err?.response?.data?.message || "Could not copy from Who teaches what", "error");
+    } finally { setSaving(false); }
+  };
+
   // "Distribute Equally" / "Auto-Assign All". The server decides how to split:
   // MORE TEACHERS THAN SUBMISSIONS -> the answered questions are counted and
   // shared out among all the teachers; otherwise whole submissions are shared
@@ -1613,9 +1626,14 @@ function AdminEAssessmentsPage() {
           </div>
 
           <SectionHeader title="Assigned Teachers" />
-          <p className="ea-teaching-note">The same list as Staff &amp; Users → <button type="button" onClick={() => navigate("/teaching-assignments")}>Who teaches what</button>, where you can also set each class teacher.</p>
+          <p className="ea-teaching-note">
+            For e-assessments only: who marks each subject in each class, and what each teacher may set. The timetable, paper-and-pen marks and class lists use <button type="button" onClick={() => navigate("/teaching-assignments")}>Who teaches what</button> instead. A teacher who sets an assessment marks it once you approve it.
+          </p>
+          <div className="ea-teaching-actions">
+            <MiniBtn onClick={copyFromTeaching} icon={<IconUsers size={12} />} title="Add every Who teaches what row that is not on this list yet. You can edit the list afterwards.">Copy from Who teaches what</MiniBtn>
+          </div>
           {assignedTeachers.length === 0 ? (
-            <EmptyState icon={<IconUsers size={26} />} text="No teacher assignments yet. Use 'Assign Teacher' above." />
+            <EmptyState icon={<IconUsers size={26} />} text="No e-assessment markers yet. Use 'Assign Teacher' above, or Copy from Who teaches what." />
           ) : (
             <div style={sx.assignGrid}>
               {teacherCards.map((t) => {
@@ -2500,6 +2518,7 @@ function AdminEAssessmentsPage() {
 
       {assignOpen && (
         <Modal title="Assign Teachers to Subjects & Classes" onClose={() => setAssignOpen(false)}>
+          <p style={sx.formHint}>For e-assessments only. This does not change Who teaches what, the timetable or paper-and-pen marks.</p>
           <FieldLabel>Teacher(s) *</FieldLabel>
           <CheckList items={teachers.map((t) => ({ value: t.id, label: t.name }))} value={assignForm.teacher_ids}
             onChange={(v) => setAssignForm({ ...assignForm, teacher_ids: v })} allLabel="All teachers" />
@@ -2521,7 +2540,7 @@ function AdminEAssessmentsPage() {
 
           <SaveButton onClick={assignTeacher} loading={saving} label="Assign Teacher" />
           <p style={sx.formHint}>
-            After assigning, use <strong style={{ color: C.textPri }}>Distribute Equally</strong> on the Submissions tab to split work across teachers.
+            After assigning, use <strong style={{ color: C.textPri }}>Distribute Equally</strong> on the Submissions tab to split work across teachers. A teacher&apos;s own approved assessment goes to them without this.
           </p>
         </Modal>
       )}
@@ -3047,7 +3066,7 @@ function AssignmentHistory({ batches, saving, onUndo }) {
   const [all, setAll] = useState(false);
   if (!batches || batches.length === 0) return null;
   const shown = all ? batches : batches.slice(0, 5);
-  const KIND = { submission: "Submissions", question: "By question", teacher_subject: "Teacher / subject / class" };
+  const KIND = { submission: "Submissions", question: "By question", teacher_subject: "Who teaches what", ea_marker: "E-assessment markers" };
   return (
     <div className="dash-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 16, marginBottom: 24 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
@@ -5182,7 +5201,8 @@ function s(C) {
    scrollbar/reduced-motion handled globally by dash-tokens
 ═══════════════════════════════════════════════════════════ */
 const globalStyles = `
-.ea-teaching-note { margin: -4px 0 12px; font-size: 12.5px; color: var(--text-secondary); }
+.ea-teaching-note { margin: -4px 0 8px; font-size: 12.5px; color: var(--text-secondary); }
+.ea-teaching-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
 .ea-teaching-note button { border: 0; background: transparent; padding: 0; font: inherit; font-weight: 600; color: var(--primary); cursor: pointer; text-decoration: underline; }
 
   .row-hover:hover td { background: var(--hover); }

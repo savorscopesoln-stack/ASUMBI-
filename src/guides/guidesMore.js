@@ -670,10 +670,13 @@ export const MORE_GUIDES = [
     ] },
 
   { id: "t-students-directory", portal: "teacher", cat: "My account", icon: "Users", route: "/teacher/students",
-    title: "Find a learner", summary: "Search the student directory by name or admission number.",
+    title: "My students", summary: "The students you teach and the subject, or your whole class as class teacher.",
     steps: [
       { go: "/teacher/students" },
-      { to: { field: "Search name or admission no." }, act: "type", example: "Achieng", title: "Search", body: "Type a name or admission number to find a learner and their class." },
+      { to: [{ heading: "Student directory" }], act: "look", title: "Only your students",
+        body: "The students of the classes you teach, with the subject you teach them. As class teacher you see your whole class, marked Class teacher. Nothing listed? Ask the admin to assign you your subjects and classes." },
+      { to: { field: "Search name or admission no." }, act: "type", example: "Achieng", title: "Search", body: "Type a name or admission number to find a learner." },
+      { to: [{ field: "Filter by class" }], act: "look", title: "Class and subject", body: "Show one class or one subject at a time. Press a student to see their profile." },
     ] },
 
   { id: "t-notifications", portal: "teacher", cat: "My account", icon: "Bell", route: "/teacher/notifications",

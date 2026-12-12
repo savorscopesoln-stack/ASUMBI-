@@ -170,11 +170,23 @@ const FIRST_GUIDES = [
       { go: "/teaching-assignments" },
       { to: { tab: "By class" }, act: "click", safe: true, title: "One class at a time", body: "Pick the class at the top of the list." },
       { to: [{ heading: "Subjects in" }], act: "look", title: "Each subject's teacher",
-        body: "Pick a teacher next to each subject. Press × on a name to take it away. The class teacher is chosen in the box above the list. The timetable, marks entry, e-assessments and the teacher's Students page all use this." },
+        body: "Pick a teacher next to each subject. Press × on a name to take it away. The class teacher is chosen in the box above the list. The timetable, paper-and-pen marks and the teacher's Students page use this. E-assessments have their own list." },
       { to: { tab: "By teacher" }, act: "click", safe: true, title: "One teacher at a time",
         body: "Pick a teacher on the left to see everything they teach." },
       { to: [{ heading: "Add classes and subjects" }], act: "look", final: true, title: "Give several at once",
         body: "Tick the classes and the subjects, then press Add. Every subject you tick is added in every class you tick." },
+    ] },
+
+  // update 80: one class teacher per class, on top of a teacher's rank
+  { id: "class-teachers", portal: "admin", cat: "Staff & users", icon: "Award", route: "/ranks",
+    title: "Set the class teachers", summary: "One class teacher for each class, on top of the teacher's rank.",
+    steps: [
+      { go: "/ranks" },
+      { to: { tab: "Teachers" }, act: "click", safe: true, title: "Teachers", body: "Open the Teachers tab." },
+      { to: [{ heading: "Class teachers" }], act: "look", title: "Class teachers",
+        body: "Every class is listed with a teacher box. Search class finds one quickly. Being class teacher does not replace the teacher's rank: an HOD can also be class teacher of Form 2 East." },
+      { to: [{ field: "Search classes" }, { heading: "Class teachers", hint: true }], act: "look", final: true, title: "Pick the teacher",
+        body: "Pick a teacher in the class's box, or No class teacher. It is saved at once. Each class has one class teacher, so a new one replaces the old one (the old signature is cleared; the class stamp stays)." },
     ] },
 
   { id: "new-e-assessment", portal: "admin", cat: "Exams & results", icon: "MonitorCheck", route: "/e-assessments",
@@ -405,6 +417,25 @@ const FIRST_GUIDES = [
       { to: [{ heading: "Officials" }], act: "look", title: "Officials and class teachers", body: "Add the principal and other officials with their signatures, and the class teachers. They sign report cards automatically." },
     ] },
 
+  // update 68 + 71: pay Doravo with M-Pesa or from the school's Doravo wallet
+  { id: "pay-doravo", portal: "admin", cat: "Settings", icon: "Receipt", route: "/billing",
+    title: "Pay Doravo and top up the Doravo wallet", summary: "Invoices, your plan, the school's Doravo wallet and receipts, paid with M-Pesa.",
+    steps: [
+      { go: "/billing" },
+      { to: [{ heading: "To pay" }], act: "look", title: "To pay",
+        body: "Each invoice from Doravo with its due date. Invoice PDF downloads it. Reminders come 7, 3 and 1 day before the due date and on the day." },
+      { to: [{ heading: "Your plan" }], act: "look", title: "Your plan",
+        body: "Your plan, its price and the next due date. A late payment gives some days when everything still works, then a few read-only days, then the school is paused until it is paid. Exams in progress are never stopped." },
+      { to: [{ heading: "Doravo wallet" }], act: "look", title: "Doravo wallet",
+        body: "The school's money with Doravo. Invoices, exam credits, AI marking, SMS and marketplace items can be paid from it with no M-Pesa prompt. It never expires." },
+      { to: [{ button: "Top up wallet" }, { heading: "Doravo wallet", hint: true }], act: "click", safe: true, title: "Top up",
+        body: "Press Top up wallet, type the amount (at least KSh 100) and the M-Pesa number, then send the prompt and enter your PIN on the phone." },
+      { to: [{ heading: "Buy more" }], act: "look", title: "Buy more",
+        body: "Exam credits, money for AI marking and SMS bundles, at the prices Doravo set. Each one is paid the same way as an invoice." },
+      { to: [{ button: "Pay", within: "To pay" }, { heading: "To pay", hint: true }], act: "click", final: true, title: "Pay an invoice",
+        body: "Press Pay on the invoice. Pay from the wallet, or type the amount and send the M-Pesa prompt. Anything more than the price stays in the wallet. The receipt is made by itself under Paid and receipts." },
+    ] },
+
   { id: "offline-ready", portal: "admin", cat: "Settings", icon: "WifiOff", route: "/offline-school",
     title: "Make a computer work without internet", summary: "Give an office computer a key so it keeps a copy.",
     steps: [
@@ -467,11 +498,48 @@ const FIRST_GUIDES = [
     ] },
 
   { id: "teacher-e-assessments", portal: "teacher", cat: "Exams", icon: "MonitorCheck", route: "/teacher/e-assessments",
-    title: "My online exams and marking", summary: "Your e-assessments, questions and marking.",
+    title: "My online exams and marking", summary: "Your e-assessments, whether they are approved, their questions and marking.",
     steps: [
       { go: "/teacher/e-assessments" },
-      { to: { field: "Search title, subject or teacher" }, act: "type", example: "Maths", title: "Find an exam", body: "Search your e-assessments." },
-      { to: [{ css: ".dc-main table" }, { css: ".dc-main .dc-panel" }], act: "look", title: "Questions and marking", body: "Open an e-assessment to add questions, see who submitted and mark the answers that need a teacher." },
+      { to: { field: "Search title, subject or teacher" }, act: "type", example: "Maths", title: "Find an exam", body: "Search your e-assessments, or show only the approved, waiting or rejected ones." },
+      { to: [{ css: ".dc-main .dc-panel" }], act: "look", title: "Your assessment cards",
+        body: "An assessment you set has the admin's buttons: Manage, Stats, Desktop only, Safe Exam Browser, Edit, Delete and Start. Start works once the admin has approved it. Ones you only teach or mark show Questions, Submissions and Marking." },
+      { to: [{ css: ".dc-main .dc-panel" }], act: "look", title: "Questions and marking", body: "Add questions, see who submitted and mark the answers that need a teacher. You mark an assessment you set: once it is approved its scripts come to you. Once students have handed in, only the admin can delete the assessment." },
+    ] },
+
+  // update 79 + 81: a teacher sets an assessment for a subject they teach; the admin approves it
+  { id: "t-new-assessment", portal: "teacher", cat: "Exams", icon: "ClipboardList", route: "/teacher/e-assessments",
+    title: "Set an online assessment", summary: "For a subject and class you teach, for the students you pick. The admin approves it.",
+    steps: [
+      { go: "/teacher/e-assessments" },
+      { to: { button: "New assessment" }, act: "click", safe: true, title: "New assessment", body: "Press New assessment." },
+      { to: { field: "Subject and class" }, act: "choose", title: "Subject and class",
+        body: "Only the subjects and classes the admin assigned to you in E-Assessments are listed. None? Ask the admin to assign you your subjects and classes." },
+      { to: { field: "Title" }, act: "type", example: "CAT 2: Algebra", title: "Title", body: "Type the name students will see, then the time allowed and the marks it is out of." },
+      { to: [{ heading: "Who sits it" }], act: "look", title: "Who sits it",
+        body: "Everybody in the class is ticked. Untick the students who do not sit it. Only the ticked students can see it." },
+      { to: [{ heading: "Counts towards the main exam" }], act: "look", title: "Counts towards the main exam",
+        body: "Tick it, pick the main examination and type the marks it counts for (N). The subject mark is then this assessment for N marks and the exam paper for 100 − N. A ticked student who does not sit it gets 0 for that part." },
+      { to: [{ heading: "Exam access and questions" }], act: "look", title: "Password, deadline and helpers",
+        body: "The same settings the admin has: an exam password, an add-questions deadline, other teachers who may add questions, and the music or art drawing tools. LMS coursework shows when the school has the LMS." },
+      { to: { button: "Send for approval" }, act: "click", final: true, title: "Send for approval",
+        body: "Press Send for approval. The admin gets a notice and approves or rejects it. A rejected assessment shows the reason; change it and send it again." },
+    ] },
+
+  { id: "t-run-assessment", portal: "teacher", cat: "Exams", icon: "ShieldCheck", route: "/teacher/e-assessments",
+    title: "Run my assessment: who, when, devices and Start", summary: "The admin's controls on your own assessment: schedule, devices, security, Start and Stop.",
+    steps: [
+      { go: "/teacher/e-assessments" },
+      { to: [{ button: "Manage" }], act: "look", title: "Who can sit and when",
+        body: "Manage picks the students of the class who can sit it and the time it opens and closes by itself." },
+      { to: [{ button: "Desktop only" }], act: "look", title: "Desktop only",
+        body: "Only Windows and Mac computers can take it; phones and tablets are blocked, even mid-exam." },
+      { to: [{ button: "Require Safe Exam Browser" }], act: "look", title: "Safe Exam Browser and security",
+        body: "Require Safe Exam Browser, then the camera, screen sharing, fullscreen and lock-after-violations switches below it. Auto capital letters and auto full stop help students type." },
+      { to: [{ button: "Stats" }], act: "look", title: "Stats and attendance",
+        body: "Stats shows how many handed in, were marked and released, and the average. Attendance PDF lists who sat it and who did not." },
+      { to: [{ button: "Start" }], act: "click", final: true, title: "Start and Stop",
+        body: "Start opens it to the students once the admin has approved it. Stop closes it again. Only the admin can approve." },
     ] },
 
   { id: "teacher-exam-room", portal: "teacher", cat: "Exams", icon: "DoorOpen", route: "/teacher/exam-room",

@@ -168,6 +168,19 @@ export const DEEP_GUIDES = [
       ...questionSteps,
     ] },
 
+  // update 70: a paper-and-pen exam: the office picks a marker per paper and class, then asks for the marks
+  { id: "main-exam-marks", portal: "admin", cat: "Exams & results", icon: "PenSquare", route: "/main-exams",
+    title: "Ask teachers for the marks of a main exam", summary: "Pick the marker of each paper and class, then Request marks and Stop request.",
+    steps: [
+      { go: "/main-exams" },
+      openExam,
+      examTab("Marks", "Open the Marks tab. It shows on examinations written on paper."),
+      { to: [{ heading: "Markers" }], act: "look", title: "Markers",
+        body: "Each paper and class with a teacher box. Fill from teaching assignments picks the teacher who teaches it (Staff & Users → Who teaches what). Change any box, then press Save." },
+      { to: [{ button: ["Request marks", "Stop request"] }, { heading: "Ask teachers for marks", hint: true }], act: "click", final: true, title: "Request marks",
+        body: "Press Request marks. Each marker gets a notice and Marks entry appears in their menu with only their papers. Stop request takes it away again; marks already typed are kept. Only Closed locks the marks." },
+    ] },
+
   /* ================================================================ ADMIN · my account */
   { id: "admin-passkey", portal: "admin", cat: "My account", icon: "Fingerprint", route: "/dashboard",
     title: "Sign in with fingerprint or face", summary: "Set up this phone or computer to sign in without typing your password.",
@@ -178,7 +191,7 @@ export const DEEP_GUIDES = [
       { to: [{ heading: "Fingerprint / face sign-in" }], act: "look", title: "Fingerprint / face sign-in",
         body: "The devices that can sign in to your account without a password are listed here." },
       { to: [{ button: "Turn on for this device" }, { heading: "Fingerprint / face sign-in", hint: true }], act: "click", final: true, title: "Turn it on",
-        body: "Press Turn on for this device and follow your phone or computer. Remove a device you no longer use." },
+        body: "Press Turn on for this device and follow your phone or computer. Remove a device you no longer use. You can also set it up on the sign-in page: the fingerprint button sits below the username and password boxes. On a computer it shows only when Windows Hello or Touch ID is set up there. In the Android app, every open just scans and signs you in." },
     ] },
 
   /* ================================================================ TEACHER · e-assessments */

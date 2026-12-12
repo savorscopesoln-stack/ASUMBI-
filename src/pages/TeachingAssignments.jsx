@@ -1,8 +1,8 @@
 /* =========================================================================
    UPDATE 80: STAFF & USERS → WHO TEACHES WHAT
    The admin sets which teacher teaches each subject in each class (TeacherSubjects) and each class's class
-   teacher (one per class). Read by the timetable generator, marks entry, e-assessments (a teacher can only set
-   one for a subject they teach) and the teacher's Students page.
+   teacher (one per class). Read by the timetable generator, paper-and-pen marks entry and the teacher's Students page.
+   Update 83: e-assessments have their own list (E-Assessments → Assign Teacher); it can copy this one.
    API: /api/teaching (backend routes/teaching.js, Teachers page)
      GET /   PUT /cell {class_id, subject_id, teacher_ids}   POST /add {teacher_ids, subject_ids, class_ids}
      DELETE / {ids}   PUT /class-teacher {class_id, teacher_id|null}
@@ -49,7 +49,7 @@ export default function TeachingAssignments() {
       <style>{TA_CSS}</style>
       <Toast toast={toast} />
       <PageHeader title="Who teaches what" Icon={BookOpenCheck}
-        desc="Set the teacher of each subject in each class, and each class's class teacher. The timetable, marks entry, e-assessments and each teacher's Students page use this." />
+        desc="Set the teacher of each subject in each class, and each class's class teacher. The timetable, paper-and-pen marks entry and each teacher's Students page use this. E-assessments have their own list." />
 
       <MetricStrip loading={loading} items={[
         { label: "Subjects set", value: sum.entries, Icon: Layers, foot: "Teacher, subject and class" },
