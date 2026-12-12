@@ -74,12 +74,11 @@ test("update 63: the way back to the school sign-in turns the mode off and needs
   assert.doesNotThrow(() => goToSchoolSignIn(null));
 });
 
-test("update 63 wiring: the button is in the Teacher Docs top bar and under both sign-in forms, outside the signed-in pages", () => {
+test("update 63/75 wiring: the button is under both sign-in forms; update 75 took it out of the Teacher Docs top bar", () => {
   const portal = fs.readFileSync(new URL("../src/pages/teacherDocs/TeacherDocsPortal.jsx", import.meta.url), "utf8");
   const bar = portal.slice(portal.indexOf('<header className="td-top"'), portal.indexOf("</header>"));
-  assert.ok(bar.includes('<SchoolSignInLink variant="bar" />'), "top bar");
-  const bi = bar.indexOf("<SchoolSignInLink"), si = bar.indexOf("{signedIn ?");
-  assert.ok(bi > 0 && si > bi, "not inside the signed-in branch");
+  assert.ok(!bar.includes("<SchoolSignInLink"), "no School sign-in button in the Teacher Docs top bar (update 75)");
+  assert.ok(bar.includes('data-guide="td-signin"'), "the Log in button is still there");
   const gate = portal.slice(portal.indexOf("function Gate("), portal.indexOf("/* ---------------- signed in"));
   assert.ok(gate.includes("<SchoolSignInLink />"), "Teacher Docs log in / create account");
   const contrib = fs.readFileSync(new URL("../src/pages/market/ContributorPortal.jsx", import.meta.url), "utf8");

@@ -78,8 +78,8 @@ export default function TeacherDocsPortal() {
           {signedIn && <button type="button" data-guide="td-my" className={page === "my" || page === "doc" ? "on" : ""} onClick={() => navigate("/schemes/my")}><ClipboardList size={15} /> <span>My documents</span></button>}
           {/* update 44: the marketplace for teachers on their own (sell papers, live classes) */}
           <button type="button" onClick={() => navigate("/contribute")} title="Sell your papers and live classes"><Store size={15} /> <span>Marketplace</span></button>
-          {/* update 63: the way back to the school sign-in, outside any login (pressed the Teacher Docs card by mistake) */}
-          <SchoolSignInLink variant="bar" />
+          {/* update 75: the "School sign-in" button was removed from this bar on request; the way back stays under the
+              log in / create account form (the "Signing in to your school?" note) and in Account → "Use the full Doravo app" */}
           {signedIn ? <button type="button" onClick={signOut}><LogOut size={15} /> <span>Sign out</span></button> : <button type="button" className="cta" data-guide="td-signin" onClick={() => setGate(true)}><LogIn size={15} /> <span>Log in</span></button>}
         </nav>
       </header>
