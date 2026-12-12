@@ -1,7 +1,7 @@
 {
   "name": "doravo-core-frontend",
   "private": true,
-  "version": "3.3.7",
+  "version": "3.3.8",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -28,7 +28,8 @@
     "test:festive-posters": "node scripts/test-festive-posters.mjs",
     "test:shared-picker": "node scripts/test-shared-picker.mjs",
     "test:setup-template": "node scripts/test-setup-template.mjs",
-    "test:start-school": "node scripts/test-start-school.mjs"
+    "test:start-school": "node scripts/test-start-school.mjs",
+    "test:home": "node scripts/test-home.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",

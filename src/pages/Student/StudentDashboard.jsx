@@ -8,10 +8,10 @@ import {
   CheckCircle2, Clock, AlertTriangle, ArrowRight, CalendarClock, MapPin,
 } from "lucide-react";
 import {
-  MetricStrip, Panel, Button, Badge, ProgressBar, EmptyState, Skeleton,
-  greeting, longDate, useDashboardStyles,
+  Panel, Button, Badge, ProgressBar, EmptyState, Skeleton, useDashboardStyles,
 } from "../../components/dashboard/DashboardKit";
 import StudentInsights from "../../components/dashboard/StudentInsights";
+import StudentToday from "../../components/home/StudentToday";
 
 /* KNEC grading */
 const getKnecGrade = (score = 0) => {
@@ -40,7 +40,6 @@ export default function StudentDashboard() {
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const studentId = user.id;
-  const firstName = String(user.name || "").trim().split(/\s+/)[0] || "there";
 
   const [marks, setMarks] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -57,6 +56,7 @@ export default function StudentDashboard() {
   // This is a read-only summary; exam entry is still authorised by the start-exam check.
   const [examDash, setExamDash] = useState({ active: [], upcoming: [], completed: [] });
   const [examLoading, setExamLoading] = useState(true);
+  const [insights, setInsights] = useState(null); // update 69: /dashboard/student, read once by StudentInsights
 
   const loadExamDash = async () => {
     try {
@@ -123,7 +123,6 @@ export default function StudentDashboard() {
     return rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
   }, [subjects, marks]);
 
-  const bestSubject = subjectScores.find((r) => r.score !== null);
 
   /* ── leaves ── */
   const activeLeaves = leaves.filter((l) => l.status === "approved");
@@ -146,34 +145,11 @@ export default function StudentDashboard() {
 
   const showMeals = !featureOff.meals && pageOn("/student/meals");
   const showLeave = !featureOff.leave && pageOn("/student/leave");
-  const metrics = [
-    { label: "Average",   value: analytics.avg, suffix: "%", Icon: Percent,
-      foot: analytics.count ? `Across ${analytics.count} subject${analytics.count === 1 ? "" : "s"}` : "No marks yet" },
-    { label: "Grade",     value: analytics.count ? analytics.grade.label : "—", Icon: Award,
-      foot: analytics.count ? `KNEC grade ${analytics.grade.grade}` : "" },
-    { label: "Highest",   value: analytics.highest, suffix: "%", Icon: TrendingUp,
-      foot: bestSubject ? bestSubject.subject : "" },
-    { label: "Lowest",    value: analytics.lowest, suffix: "%", Icon: TrendingDown, foot: "" },
-    ...(showMeals ? [{ label: "Meals left", value: mealCard?.meals_remaining ?? 0, Icon: Utensils,
-      foot: mealCard ? `About ${totalDays} day${totalDays === 1 ? "" : "s"}` : "No meal card" }] : []),
-  ];
-
-  const subline = [user.admissionNo, user.studentClass].filter(Boolean).join(" · ");
 
   return (
     <div className="dc-page">
-      <header className="dc-hero dc-rise" style={{ "--d": 0 }}>
-        <div>
-          <div className="dc-eyebrow">{longDate()}</div>
-          <h1 className="dc-h1">{greeting()}, {firstName}</h1>
-          {subline && <p className="dc-lede">{subline}</p>}
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Button Icon={BarChart3} onClick={() => navigate("/student/marks")}>Marks</Button>
-          <Button Icon={CalendarClock} onClick={() => navigate("/student/timetable")}>Timetable</Button>
-        </div>
-      </header>
-
+      {/* update 69: Welcome back, Next up with today's lessons, due work, notices and a discreet fee line */}
+      <StudentToday user={user} pageOn={pageOn} examDash={examDash} fees={insights?.fees}>
       {loadError && !loading && (
         <div className="dc-alert" role="alert">
           <AlertTriangle size={16} />
@@ -212,10 +188,84 @@ export default function StudentDashboard() {
         </section>
       )}
 
-      <MetricStrip items={metrics} loading={loading} delay={2} />
+      </StudentToday>
 
-      {/* update 34: progress, subject averages, mark spread, attendance and fees charts */}
-      <StudentInsights pageOn={pageOn} />
+      <div className={showLeave ? "dc-grid dc-grid-2" : "dc-grid"}>
+        {/* Leave requests (hidden while Finance has Leave-outs switched off) */}
+        {showLeave && <Panel
+          title="Leave requests"
+          Icon={DoorOpen}
+          actions={<Button size="sm" variant="ghost" onClick={() => navigate("/student/leave")}>View all <ArrowRight size={14} /></Button>}
+          delay={5}
+        >
+          {loading ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} h={34} />)}
+            </div>
+          ) : leaveRows.length === 0 ? (
+            <EmptyState Icon={DoorOpen} title="No open leave requests" />
+          ) : (
+            <div className="dc-list">
+              {leaveRows.map((l) => (
+                <div key={l.id} className="dc-list-row">
+                  <div className="sd-row-icon" data-tone={l._tone}>
+                    {l._tone === "success" ? <CheckCircle2 size={15} /> : <Clock size={15} />}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="dc-list-title">{l.reason}</div>
+                    <div className="dc-list-sub">{l._tone === "success" ? "Approved" : "Waiting for approval"}</div>
+                  </div>
+                  <Badge tone={l._tone}>{l._tone === "success" ? "Approved" : "Pending"}</Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>}
+
+        {/* Upcoming exams */}
+        <Panel title="Upcoming exams" Icon={CalendarClock} delay={6}
+          actions={examDash.upcoming.length > 0 && <Badge>{examDash.upcoming.length}</Badge>}
+        >
+          {examLoading ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} h={34} />)}
+            </div>
+          ) : examDash.upcoming.length === 0 ? (
+            <EmptyState Icon={CalendarClock} title="Nothing scheduled" hint="Upcoming main examinations will be listed here." />
+          ) : (
+            <div className="dc-list">
+              {examDash.upcoming.slice(0, 5).map((e, i) => (
+                <div key={e.session_id ?? i} className="dc-list-row">
+                  <div className="sd-date-tile">
+                    {e.exam_date ? (
+                      <>
+                        <span>{new Date(e.exam_date).toLocaleDateString("en-KE", { month: "short" })}</span>
+                        <b>{new Date(e.exam_date).getDate()}</b>
+                      </>
+                    ) : <b>—</b>}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="dc-list-title">{e.subject}</div>
+                    <div className="dc-list-sub">
+                      {e.main_examination_name}{e.venue ? ` · ${e.venue}` : ""}
+                    </div>
+                  </div>
+                  {i === 0 && <Badge tone="primary">Next</Badge>}
+                </div>
+              ))}
+            </div>
+          )}
+          {!examLoading && examDash.completed.length > 0 && (
+            <div className="dc-muted" style={{ fontSize: 12.5, marginTop: 14 }}>
+              {examDash.completed.length} completed {examDash.completed.length === 1 ? "session" : "sessions"}
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      <h2 className="hm-section-title">Your progress <span>Marks, subjects and attendance</span></h2>
+      {/* update 34: progress, subject averages, mark spread and attendance charts (fees: the line above) */}
+      <StudentInsights pageOn={pageOn} hideFees onData={setInsights} />
 
       {/* update 9: the install prompt is the InstallBanner line under the NavBar (App.jsx) */}
 
@@ -290,79 +340,6 @@ export default function StudentDashboard() {
             </div>
           )}
         </Panel>}
-      </div>
-
-      <div className={showLeave ? "dc-grid dc-grid-2" : "dc-grid"}>
-        {/* Leave requests (hidden while Finance has Leave-outs switched off) */}
-        {showLeave && <Panel
-          title="Leave requests"
-          Icon={DoorOpen}
-          actions={<Button size="sm" variant="ghost" onClick={() => navigate("/student/leave")}>View all <ArrowRight size={14} /></Button>}
-          delay={5}
-        >
-          {loading ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} h={34} />)}
-            </div>
-          ) : leaveRows.length === 0 ? (
-            <EmptyState Icon={DoorOpen} title="No open leave requests" />
-          ) : (
-            <div className="dc-list">
-              {leaveRows.map((l) => (
-                <div key={l.id} className="dc-list-row">
-                  <div className="sd-row-icon" data-tone={l._tone}>
-                    {l._tone === "success" ? <CheckCircle2 size={15} /> : <Clock size={15} />}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="dc-list-title">{l.reason}</div>
-                    <div className="dc-list-sub">{l._tone === "success" ? "Approved" : "Waiting for approval"}</div>
-                  </div>
-                  <Badge tone={l._tone}>{l._tone === "success" ? "Approved" : "Pending"}</Badge>
-                </div>
-              ))}
-            </div>
-          )}
-        </Panel>}
-
-        {/* Upcoming exams */}
-        <Panel title="Upcoming exams" Icon={CalendarClock} delay={6}
-          actions={examDash.upcoming.length > 0 && <Badge>{examDash.upcoming.length}</Badge>}
-        >
-          {examLoading ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} h={34} />)}
-            </div>
-          ) : examDash.upcoming.length === 0 ? (
-            <EmptyState Icon={CalendarClock} title="Nothing scheduled" hint="Upcoming main examinations will be listed here." />
-          ) : (
-            <div className="dc-list">
-              {examDash.upcoming.slice(0, 5).map((e, i) => (
-                <div key={e.session_id ?? i} className="dc-list-row">
-                  <div className="sd-date-tile">
-                    {e.exam_date ? (
-                      <>
-                        <span>{new Date(e.exam_date).toLocaleDateString("en-KE", { month: "short" })}</span>
-                        <b>{new Date(e.exam_date).getDate()}</b>
-                      </>
-                    ) : <b>—</b>}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="dc-list-title">{e.subject}</div>
-                    <div className="dc-list-sub">
-                      {e.main_examination_name}{e.venue ? ` · ${e.venue}` : ""}
-                    </div>
-                  </div>
-                  {i === 0 && <Badge tone="primary">Next</Badge>}
-                </div>
-              ))}
-            </div>
-          )}
-          {!examLoading && examDash.completed.length > 0 && (
-            <div className="dc-muted" style={{ fontSize: 12.5, marginTop: 14 }}>
-              {examDash.completed.length} completed {examDash.completed.length === 1 ? "session" : "sessions"}
-            </div>
-          )}
-        </Panel>
       </div>
 
       <style>{STUDENT_CSS}</style>

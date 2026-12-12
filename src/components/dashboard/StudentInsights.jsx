@@ -14,7 +14,9 @@ import { TONE, BAND_COLOURS, scoreTone, ksh, monthLabel, shortDay, DASH_CHART_CS
 
 const termLabel = (x) => [x.term ? `Term ${x.term}` : "", x.year || ""].filter(Boolean).join(" ");
 
-export default function StudentInsights({ pageOn = () => true }) {
+/* update 69: the student home shows fees as one discreet line, so it passes hideFees and reads the data
+   through onData (one request for both). */
+export default function StudentInsights({ pageOn = () => true, hideFees = false, onData }) {
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -23,17 +25,17 @@ export default function StudentInsights({ pageOn = () => true }) {
   useEffect(() => {
     let live = true;
     API.get("/dashboard/student")
-      .then((r) => { if (live) { setData(r.data); setFailed(false); } })
+      .then((r) => { if (live) { setData(r.data); setFailed(false); onData?.(r.data); } })
       .catch(() => { if (live) setFailed(true); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (failed) return null; // the rest of the dashboard still works
   const marks = data?.marks;
   const trend = (marks?.trend || []).map((x) => ({ ...x, label: x.name }));
   const showAttendance = pageOn("/student/attendance") && (loading || data?.attendance);
-  const showFees = pageOn("/student/fees") && (loading || data?.fees);
+  const showFees = !hideFees && pageOn("/student/fees") && (loading || data?.fees);
   const a = data?.attendance;
   const f = data?.fees;
   const improving = (marks?.subjects || []).filter((s) => s.change != null).sort((x, y) => y.change - x.change);

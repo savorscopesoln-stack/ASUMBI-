@@ -11,6 +11,7 @@ import { visibleHubs } from "../../moduleHubs";
 import useInstitutionProfile from "../../hooks/useInstitutionProfile";
 import { profileAllowsTab } from "../../utils/institutionProfile";
 import { signOut } from "../../utils/signOut";
+import useShellContext from "../../hooks/useShellContext";
 
 /* =========================================================================
    ADMIN LAYOUT — keeps the admin sidebar on every admin page (it used to exist on the Dashboard only, and
@@ -37,6 +38,9 @@ function AdminShell({ user }) {
   const { canSee } = useHubAccess("admin");
   const profile = useInstitutionProfile();
   const hubs = visibleHubs("admin", (tab) => canSee(tab) && profileAllowsTab(tab, profile));
+  const context = useShellContext();
+  // update 69: the bell opens the notifications inbox (only for accounts that have that page)
+  const inboxTab = hubs.flatMap((g) => g.hubs).flatMap((h) => h.tabs).find((t) => t.page === "Notifications");
 
   const { groups, isActive, onNavigate, onIntent } = useHubShell("admin", hubs, {
     badgeFor: (hub, tab) => (tab
@@ -84,6 +88,8 @@ function AdminShell({ user }) {
       user={{ name: user.username || "User", meta: formatRole(user.role || "sub_admin"), onClick: () => navigate("/profile") }}
       onLogout={logout}
       routeKey={pathname}
+      context={context}
+      notifications={inboxTab ? { count: unread, onOpen: () => navigate(inboxTab.route) } : undefined}
     >
       {demoEnds && (
         <div className="dc-alert" data-tone="warning" role="status" style={{ margin: "0 0 12px" }} data-testid="demo-banner">

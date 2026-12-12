@@ -16,6 +16,7 @@ import { visibleHubs } from "../../moduleHubs";
 import useHubShell from "../../hooks/useHubShell";
 import { AppShell } from "../../components/dashboard/DashboardKit";
 import { signOut } from "../../utils/signOut";
+import useShellContext from "../../hooks/useShellContext";
 
 // Exported: the admin Portal Pages screen reads this same registry,
 // so a page added here becomes controllable there automatically.
@@ -95,6 +96,9 @@ export default function StudentLayout() {
     return location.pathname.startsWith(path);
   };
 
+  const context = useShellContext();
+  const canInbox = hubs.some((g) => g.hubs.some((h) => h.tabs.some((t) => t.path === "/student/notifications")));
+
   const logout = () => signOut(); // update 31: clears everything of this person; Back then shows the landing page
 
   const currentName =
@@ -117,6 +121,8 @@ export default function StudentLayout() {
       onLogout={logout}
       title={currentName}
       routeKey={location.pathname}
+      context={context}
+      notifications={canInbox ? { count: unreadCount, onOpen: () => navigate("/student/notifications") } : undefined}
     >
       {/* Pages the fees office paused for overdue fees show a "Pay fees" notice instead (the API enforces it too). */}
       {!pagesLoaded ? null

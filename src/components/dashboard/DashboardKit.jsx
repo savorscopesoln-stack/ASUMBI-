@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronLeft, ChevronRight, Menu, LogOut, Sun, Moon, GraduationCap, X, Inbox, Eye, EyeOff, ArrowLeft, AlertTriangle,
+  Search, Bell, UserRound, CornerDownLeft,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useMyPhoto } from "../../utils/profilePhoto";
@@ -35,10 +36,16 @@ html:root, html:root > body, .dc-app, .dc-scope {
   --warning: #B45309;  --warning-tint: #FCF3E6;
   --destructive: #DC2626; --destructive-solid: #DC2626; --destructive-tint: #FDEFEF;
   --info: #1D4ED8;     --info-tint: #EDF2FD;
+  /* update 69: one muted teal second accent (calm highlights only) and the glass used by the top bar,
+     the Today panel and floating menus — nothing else is glass. */
+  --accent-2: #2F7A72; --accent-2-tint: #E7F2F0;
+  --glass: rgba(255, 255, 255, 0.8);
+  --glass-border: rgba(232, 230, 226, 0.9);
+  --glass-shadow: 0 1px 2px rgba(28, 25, 23, 0.04), 0 10px 30px -12px rgba(28, 25, 23, 0.14);
   --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.05);
   --shadow: 0 1px 2px rgba(28, 25, 23, 0.04), 0 4px 14px rgba(28, 25, 23, 0.05);
   --shadow-lg: 0 24px 48px -12px rgba(28, 25, 23, 0.25);
-  --radius: 14px;
+  --radius: 16px;
   --radius-sm: 10px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --backdrop: transparent;
@@ -76,6 +83,10 @@ html[data-theme='dark'], html[data-theme='dark'] > body, html > body[data-theme=
   --warning: #FBBF24;  --warning-tint: rgba(251, 191, 36, 0.11);
   --destructive: #F87171; --destructive-solid: #C53030; --destructive-tint: rgba(248, 113, 113, 0.11);
   --info: #93B4FF;     --info-tint: rgba(147, 180, 255, 0.11);
+  --accent-2: #7CC4BA; --accent-2-tint: rgba(124, 196, 186, 0.12);
+  --glass: rgba(22, 22, 24, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px -12px rgba(0, 0, 0, 0.6);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 14px rgba(0, 0, 0, 0.25);
   --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
@@ -113,7 +124,7 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 /* ── sidebar ── */
 .dc-sidebar {
   position: sticky; top: var(--navbar-h, 0px); height: calc(100vh - var(--navbar-h, 0px)); flex-shrink: 0;
-  width: 264px;
+  width: 248px;
   background: var(--sidebar);
   border-right: 1px solid var(--border);
   transition: width .38s var(--ease), background-color .3s ease, transform .38s var(--ease);
@@ -152,8 +163,8 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-group + .dc-group { margin-top: 18px; }
 .dc-group-label {
   position: relative; height: 22px; display: flex; align-items: center;
-  padding: 0 10px; margin-bottom: 2px;
-  font-size: 11.5px; font-weight: 500; color: var(--text-muted);
+  padding: 0 10px; margin-bottom: 4px;
+  font-size: 12px; font-weight: 600; letter-spacing: .01em; color: var(--text-muted);
 }
 .dc-group-label::after {
   content: ""; position: absolute; left: 14px; right: 14px; top: 50%; height: 1px;
@@ -161,31 +172,37 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 }
 .dc-sidebar[data-collapsed='true'] .dc-group-label::after { opacity: 1; }
 
-/* Sliding pill (the current page). It is a maroon copy of the whole menu laid over the real one and cut to the
-   current row with clip-path, so the row's text turns white exactly where the pill is, even mid-slide.
+/* Sliding pill (the current page). It is a copy of the whole menu laid over the real one and cut to the
+   current row with clip-path, so the row's colour changes exactly where the pill is, even mid-slide.
    AppShell moves the pill's edges separately: the leading edge arrives first and the trailing edge catches up,
-   so the pill stretches towards the new row and then settles. */
+   so the pill stretches towards the new row and then settles.
+   update 69: a quiet tint (opaque, so the real menu never shows through) with a small maroon marker on the
+   left made of a background bar (not a border), instead of a solid maroon row with white text. */
 .dc-nav-list { position: relative; }
 .dc-nav-pill {
   position: absolute; inset: 0; z-index: 2; pointer-events: none; user-select: none;
-  background: var(--primary-solid); color: #fff;
-  clip-path: inset(0 0 100% 0 round 9px);
+  background: color-mix(in srgb, var(--primary) 8%, var(--sidebar)); color: var(--primary);
+  clip-path: inset(0 0 100% 0 round 10px);
   opacity: 0;
   transition: opacity .2s ease !important; /* never transition clip-path: it is written every frame */
 }
 .dc-nav-pill[data-on='true'] { opacity: 1; }
-.dc-nav-pill :is(.dc-nav-item, .dc-sub-item, .dc-nav-icon, .dc-nav-chev, .dc-nav-text) { color: #fff !important; }
-.dc-nav-pill .dc-group-label { color: rgba(255, 255, 255, .72) !important; }
-.dc-nav-pill .dc-group-label::after { background: rgba(255, 255, 255, .3) !important; }
-.dc-nav-pill .dc-nav-count { background: #fff !important; color: var(--primary-solid) !important; }
-.dc-nav-pill .dc-nav-dot { background: #fff !important; box-shadow: none !important; }
+.dc-nav-pill :is(.dc-nav-item, .dc-sub-item, .dc-nav-icon, .dc-nav-chev, .dc-nav-text) { color: var(--primary) !important; }
+.dc-nav-pill :is(.dc-nav-item, .dc-sub-item) { font-weight: 600; }
+.dc-nav-pill :is(.dc-nav-item, .dc-sub-item)::before {
+  content: ""; position: absolute; left: 3px; top: 50%; width: 4px; height: 16px; margin-top: -8px;
+  border-radius: 4px; background: var(--primary-solid);
+}
+.dc-nav-pill .dc-group-label { color: var(--text-muted) !important; }
+.dc-nav-pill .dc-nav-count { background: var(--primary-solid) !important; color: #fff !important; }
+.dc-nav-pill .dc-nav-dot { background: var(--primary-solid) !important; box-shadow: none !important; }
 
 .dc-nav-item {
   position: relative; z-index: 1;
   display: flex; align-items: center; gap: 12px;
-  width: 100%; height: 36px; padding: 0 10px; margin: 1px 0;
-  border: 0; border-radius: 9px; background: transparent; cursor: pointer;
-  font: inherit; font-size: 13.5px; font-weight: 500; text-align: left;
+  width: 100%; height: 38px; padding: 0 10px 0 12px; margin: 1px 0;
+  border: 0; border-radius: 10px; background: transparent; cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 500; text-align: left;
   color: var(--text-secondary);
   transition: background-color .15s ease, color .15s ease;
 }
@@ -219,9 +236,9 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-sub-item {
   position: relative; z-index: 1;
   display: flex; align-items: center; gap: 8px;
-  width: calc(100% - 32px); height: 32px; margin: 1px 0 1px 32px; padding: 0 10px;
-  border: 0; border-radius: 8px; background: transparent; cursor: pointer;
-  font: inherit; font-size: 13px; font-weight: 500; text-align: left; white-space: nowrap;
+  width: calc(100% - 32px); height: 34px; margin: 1px 0 1px 32px; padding: 0 10px 0 14px;
+  border: 0; border-radius: 9px; background: transparent; cursor: pointer;
+  font: inherit; font-size: 13.5px; font-weight: 500; text-align: left; white-space: nowrap;
   color: var(--text-secondary);
   transition: background-color .15s ease, color .15s ease;
 }
@@ -294,7 +311,7 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-avatar.has-photo { background: var(--hover); box-shadow: 0 0 0 1.5px var(--card, var(--bg)), 0 0 0 3px var(--primary-tint); }
 .dc-avatar-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; opacity: 0; transition: opacity .35s ease; }
 .dc-avatar-img[data-on='true'] { opacity: 1; }
-.dc-top-avatar { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; flex-shrink: 0; transition: transform .12s ease; }
+.dc-top-avatar { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; flex-shrink: 0; transition: transform .12s ease; }
 .dc-top-avatar:hover .dc-avatar { box-shadow: 0 0 0 1.5px var(--card, var(--bg)), 0 0 0 3px var(--primary); }
 .dc-top-avatar:active { transform: scale(.94); }
 .dc-top-avatar:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -320,18 +337,73 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-topbar {
   position: sticky; top: var(--navbar-h, 0px); z-index: 30;
   height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 32px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  backdrop-filter: saturate(1.4) blur(10px);
-  -webkit-backdrop-filter: saturate(1.4) blur(10px);
-  border-bottom: 1px solid transparent;
-  transition: border-color .2s ease, background-color .3s ease;
+  background: var(--glass);
+  backdrop-filter: saturate(1.3) blur(12px);
+  -webkit-backdrop-filter: saturate(1.3) blur(12px);
+  border-bottom: 1px solid var(--glass-border);
+  transition: border-color .2s ease, background-color .3s ease, box-shadow .2s ease;
 }
-.dc-topbar.is-scrolled { border-bottom-color: var(--border); }
+.dc-topbar.is-scrolled { border-bottom-color: var(--border); box-shadow: var(--glass-shadow); }
 .dc-topbar-title { font-size: 14px; font-weight: 600; color: var(--text); letter-spacing: -0.005em; }
 .dc-topbar-crumb { font-size: 14px; color: var(--text-muted); }
 .dc-topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .dc-date { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
 .dc-menu-btn { display: none !important; }
+/* update 69: top bar context (school · term), page search, notifications and the profile menu */
+.dc-topbar-where { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dc-context {
+  display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 6px; max-width: 320px; min-width: 0;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text);
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.dc-context-logo { width: 24px; height: 24px; border-radius: 999px; flex-shrink: 0; display: grid; place-items: center; overflow: hidden; background: var(--primary-tint); color: var(--primary); }
+.dc-context-logo img { width: 100%; height: 100%; object-fit: cover; }
+.dc-context-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dc-context-term { font-weight: 500; color: var(--text-muted); padding-left: 8px; box-shadow: inset 1px 0 0 var(--border); }
+.dc-search { position: relative; }
+.dc-search-box {
+  display: flex; align-items: center; gap: 8px; height: 36px; width: 240px; padding: 0 10px 0 12px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text-muted);
+  transition: border-color .15s ease, box-shadow .15s ease, width .3s var(--ease);
+}
+.dc-search-box:focus-within { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); box-shadow: 0 0 0 3px var(--ring); width: 280px; }
+.dc-search-box input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font: inherit; font-size: 13.5px; color: var(--text); }
+.dc-search-box input::placeholder { color: var(--text-muted); }
+.dc-search-key { font-size: 11.5px; font-weight: 600; color: var(--text-muted); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; }
+/* Floating menus (search results, profile): glass, anchored to their button — menus, not popups (no backdrop). */
+.dc-floating {
+  position: absolute; top: calc(100% + 8px); z-index: 70; min-width: 240px; padding: 6px;
+  background: var(--glass); border: 1px solid var(--glass-border); border-radius: 14px; box-shadow: var(--shadow-lg);
+  backdrop-filter: saturate(1.3) blur(14px); -webkit-backdrop-filter: saturate(1.3) blur(14px);
+  animation: dcSlideDown .18s var(--ease) both;
+}
+.dc-floating[data-align='right'] { right: 0; }
+.dc-floating-head { padding: 8px 10px 6px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.dc-floating-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 6px 10px;
+  border: 0; border-radius: 9px; background: transparent; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 500;
+  color: var(--text); text-align: left;
+}
+.dc-floating-item:hover, .dc-floating-item[data-on='true'] { background: var(--primary-tint); color: var(--primary); }
+.dc-floating-item small { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
+.dc-floating-item.is-danger:hover { background: var(--destructive-tint); color: var(--destructive); }
+.dc-floating-sep { height: 1px; background: var(--border); margin: 6px 4px; }
+.dc-floating-empty { padding: 12px 10px; font-size: 13px; color: var(--text-muted); }
+.dc-bell-count {
+  position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+  display: grid; place-items: center; background: var(--primary-solid); color: #fff; font-size: 10.5px; font-weight: 700;
+  box-shadow: 0 0 0 2px var(--card);
+}
+.dc-icon-btn.dc-bell { overflow: visible; }
+.dc-profile { position: relative; }
+.dc-profile-who { padding: 10px 10px 8px; display: flex; align-items: center; gap: 10px; }
+.dc-profile-who b { display: block; font-size: 13.5px; color: var(--text); }
+.dc-profile-who span { display: block; font-size: 12.5px; color: var(--text-muted); text-transform: capitalize; }
+@media (max-width: 1180px) { .dc-context-term, .dc-date-today { display: none; } .dc-search-box { width: 200px; } }
+.dc-topbar-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dc-topbar-where .dc-topbar-crumb { white-space: nowrap; }
+@media (max-width: 1040px) { .dc-topbar-where .dc-context { display: none; } }
+@media (max-width: 640px) { .dc-search { display: none; } }
 .dc-content { flex: 1; padding: 12px 32px 64px; min-width: 0; --sticky-top: calc(var(--navbar-h, 0px) + 64px); }
 /* fill "backwards": no transform is left behind after the entrance, so position:fixed children (exam lock screens, overlays) stay viewport-relative */
 .dc-route { animation: dcPageIn .55s var(--ease) backwards; }
@@ -394,10 +466,10 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
   box-shadow: var(--shadow-sm); min-width: 0;
   transition: border-color .2s ease, box-shadow .3s ease, background-color .3s ease;
 }
-.dc-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 0; }
+.dc-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 22px 0; }
 .dc-panel-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); display: flex; align-items: center; gap: 8px; }
 .dc-panel-desc { margin: 3px 0 0; font-size: 13px; color: var(--text-muted); }
-.dc-panel-body { padding: 16px 20px 20px; }
+.dc-panel-body { padding: 16px 22px 22px; }
 .dc-panel-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 /* update 47: controls live at the top and stay there while you scroll (nothing important at the bottom).
    A page header with buttons sticks under the top bar; a panel header with buttons sticks under that. */
@@ -1242,6 +1314,120 @@ function NavTree({ groups, copy, activeKey, currentKey, openKey, flyKey, collaps
   ));
 }
 
+/* update 69: the top bar's page search. Lists every page of the menu (module pages included) that matches what
+   is typed; Enter or a press opens it. "/" anywhere (outside a text box) jumps here. A menu, not a popup. */
+function pageIndex(groups) {
+  const out = [];
+  for (const g of groups) for (const item of g.items) {
+    const kids = item.children && item.children.length > 1 ? item.children : null;
+    if (!kids) out.push({ key: item.key, label: item.label, where: g.label || "", node: item });
+    else for (const c of kids) out.push({ key: c.key, label: c.label, where: item.label, node: c });
+  }
+  return out;
+}
+function ShellSearch({ groups, onGo }) {
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(0);
+  const boxRef = useRef(null);
+  const inputRef = useRef(null);
+  const needle = q.trim().toLowerCase();
+  const hits = needle
+    ? pageIndex(groups).filter((p) => p.label.toLowerCase().includes(needle) || p.where.toLowerCase().includes(needle))
+      .sort((a, b) => Number(!a.label.toLowerCase().startsWith(needle)) - Number(!b.label.toLowerCase().startsWith(needle))).slice(0, 8)
+    : [];
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      inputRef.current?.focus();
+    };
+    const onDown = (e) => { if (!boxRef.current?.contains(e.target)) setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown); };
+  }, []);
+  const pick = (p) => { setQ(""); setOpen(false); inputRef.current?.blur(); onGo(p.node); };
+  const onKeyDown = (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => Math.min(i + 1, Math.max(0, hits.length - 1))); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
+    else if (e.key === "Enter" && hits[at]) { e.preventDefault(); pick(hits[at]); }
+    else if (e.key === "Escape") { setOpen(false); inputRef.current?.blur(); }
+  };
+  return (
+    <div className="dc-search" ref={boxRef}>
+      <label className="dc-search-box">
+        <Search size={15} strokeWidth={2} aria-hidden="true" />
+        <input
+          ref={inputRef} type="search" value={q} placeholder="Find a page" aria-label="Find a page"
+          role="combobox" aria-expanded={open && !!needle} aria-controls="dc-search-list" aria-autocomplete="list"
+          onChange={(e) => { setQ(e.target.value); setAt(0); setOpen(true); }}
+          onFocus={() => setOpen(true)} onKeyDown={onKeyDown}
+        />
+        {!q && <span className="dc-search-key" aria-hidden="true">/</span>}
+      </label>
+      {open && needle && (
+        <div className="dc-floating" id="dc-search-list" role="listbox" aria-label="Pages" style={{ left: 0, width: 300 }}>
+          {hits.length ? hits.map((p, i) => (
+            <button key={p.key} type="button" role="option" aria-selected={i === at} className="dc-floating-item" data-on={String(i === at)}
+              onMouseEnter={() => setAt(i)} onClick={() => pick(p)}>
+              <span>{p.label}</span>
+              {p.where && <small>{p.where}</small>}
+              {i === at && <CornerDownLeft size={13} aria-hidden="true" style={{ marginLeft: p.where ? 0 : "auto", opacity: .6 }} />}
+            </button>
+          )) : <div className="dc-floating-empty">No page called "{q.trim()}".</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* update 69: the avatar in the top bar opens a small menu: who is signed in, My profile, Notifications, Log out. */
+function ProfileMenu({ user, photo, notifications, onLogout }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey); };
+  }, [open]);
+  const act = (fn) => () => { setOpen(false); fn?.(); };
+  return (
+    <div className="dc-profile" ref={ref}>
+      <button
+        type="button" className="dc-top-avatar" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}
+        title={user.name ? `${user.name} · Account` : "Account"} aria-label={`Signed in as ${user.name || "user"}. Account menu.`}
+      >
+        <Avatar name={user.name} photo={photo.url} thumb={photo.thumb} size={38} />
+      </button>
+      {open && (
+        <div className="dc-floating" data-align="right" role="menu" aria-label="Account" style={{ width: 250 }}>
+          <div className="dc-profile-who">
+            <Avatar name={user.name} photo={photo.url} thumb={photo.thumb} size={36} />
+            <span style={{ minWidth: 0 }}><b>{user.name || "User"}</b>{user.meta && <span>{user.meta}</span>}</span>
+          </div>
+          <div className="dc-floating-sep" />
+          {user.onClick && <button type="button" role="menuitem" className="dc-floating-item" onClick={act(user.onClick)}><UserRound size={15} /> My profile</button>}
+          {notifications?.onOpen && (
+            <button type="button" role="menuitem" className="dc-floating-item" onClick={act(notifications.onOpen)}>
+              <Bell size={15} /> Notifications {notifications.count > 0 && <small>{notifications.count} unread</small>}
+            </button>
+          )}
+          {onLogout && <>
+            <div className="dc-floating-sep" />
+            <button type="button" role="menuitem" className="dc-floating-item is-danger" onClick={act(onLogout)}><LogOut size={15} /> Log out</button>
+          </>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* App frame shared by the admin, student and teacher portals.
    groups: [{ label, items: [{ key, label, Icon, badge, children?: [{ key, label, badge }] }] }]
    A module with two or more pages opens the list of its pages under it when clicked (instead of tabs at the
@@ -1252,6 +1438,7 @@ export function AppShell({
   groups = [], isActive, onNavigate, onIntent,
   user = {}, onLogout,
   title, headerRight, routeKey, children,
+  context, notifications,
 }) {
   useDashboardStyles();
   const myPhoto = useMyPhoto(); // update 32: the signed-in person's photo for both avatars
@@ -1525,27 +1712,40 @@ export function AppShell({
           >
             <Menu size={18} />
           </button>
-          <span className="dc-topbar-crumb">{activeChild ? activeItem.label : (brand.subtitle || brand.title)}</span>
-          <span className="dc-topbar-crumb" aria-hidden="true">/</span>
-          <span className="dc-topbar-title">{title || activeLabel || "Dashboard"}</span>
+          {/* update 69: which school (and term, when the school sets one), then where you are */}
+          <div className="dc-topbar-where">
+            {context?.school && (
+              <span className="dc-context" title={[context.fullName || context.school, context.term].filter(Boolean).join(" · ")}>
+                <span className="dc-context-logo" aria-hidden="true">
+                  {context.logo ? <img src={context.logo} alt="" /> : <GraduationCap size={13} strokeWidth={2.2} />}
+                </span>
+                <span className="dc-context-name">{context.school}</span>
+                {context.term && <span className="dc-context-term">{context.term}</span>}
+              </span>
+            )}
+            <span className="dc-topbar-crumb">{activeChild ? activeItem.label : (brand.subtitle || brand.title)}</span>
+            <span className="dc-topbar-crumb" aria-hidden="true">/</span>
+            <span className="dc-topbar-title">{title || activeLabel || "Dashboard"}</span>
+          </div>
           <div className="dc-topbar-right">
+            <ShellSearch groups={groups} onGo={go} />
             {slotRight}
             {headerRight}
-            <span className="dc-date">
+            <span className="dc-date dc-date-today">
               {new Date().toLocaleDateString("en-KE", { weekday: "short", day: "numeric", month: "short" })}
             </span>
             <ThemeToggle theme={theme} onToggle={onToggleTheme} inShell />
-            {user.onClick && (
+            {notifications?.onOpen && (
               <button
-                type="button"
-                className="dc-top-avatar"
-                onClick={user.onClick}
-                title={user.name ? `${user.name} · Profile` : "Profile"}
-                aria-label={`Signed in as ${user.name || "user"}. Open profile.`}
+                type="button" className="dc-icon-btn dc-bell" onClick={notifications.onOpen}
+                aria-label={notifications.count > 0 ? `Notifications, ${notifications.count} unread` : "Notifications"}
+                title="Notifications"
               >
-                <Avatar name={user.name} photo={photo.url} thumb={photo.thumb} size={42} />
+                <Bell size={17} strokeWidth={1.9} />
+                {notifications.count > 0 && <span className="dc-bell-count" aria-hidden="true">{notifications.count > 99 ? "99+" : notifications.count}</span>}
               </button>
             )}
+            {(user.onClick || onLogout) && <ProfileMenu user={user} photo={photo} notifications={notifications} onLogout={onLogout} />}
           </div>
         </header>
 

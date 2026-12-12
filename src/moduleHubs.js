@@ -22,13 +22,57 @@ import {
    Student / teacher tabs: path = the portal route (also the Portal Pages key).
 ========================================================================= */
 
+/* update 69: the menu is grouped the same way in every portal — Overview, then teaching and learning, then the
+   school's day-to-day operations, then everything else. Hub ids and pages are unchanged (guides and Portal
+   pages rely on them). */
 export const ADMIN_HUBS = [
   { group: "Overview", hubs: [
     { id: "dashboard", label: "Dashboard", Icon: LayoutDashboard, module: "core", tabs: [
       { label: "Dashboard", page: "Dashboard", route: "/dashboard" },
     ] },
   ] },
-  { group: "People", hubs: [
+  { group: "Teaching & learning", hubs: [
+    { id: "academics", label: "Academics", Icon: FolderOpen, module: "core", tabs: [
+      { label: "Reports", page: "Reports", route: "/reports" },
+      { label: "Report centre", page: "Reports", route: "/report-centre" },
+      { label: "Progress reports", page: "Reports", route: "/progress-reports" },
+      { label: "Issued documents", page: "Reports", route: "/issued-documents", fullAdmin: true }, // update 19: admin / module admin only
+      // needs: shown only for institution types that use it (utils/institutionProfile.js profileAllowsTab).
+      { label: "Competencies & values", page: "Reports", route: "/competencies", needs: "competencies" },
+      { label: "CBET mark sheet", page: "Reports", route: "/cbet-marks", needs: "cbet" },
+      // update 27: schemes of work, lesson plans and records of work (review queue, submission report, library)
+      { label: "Professional documents", page: "Professional Documents", route: "/professional-documents" },
+    ] },
+    { id: "exams", label: "Examinations", Icon: MonitorCheck, module: "exams", tabs: [
+      { label: "E-Assessments", page: "E-Assessments", route: "/e-assessments" },
+      { label: "Main examinations", page: "E-Assessments", route: "/main-exams" },
+      { label: "Invigilation", page: "Invigilator", route: "/invigilation" },
+      // anyStaff: every staff account sees it (an invigilator need not have the Invigilation page); the API shows only their rooms.
+      { label: "Exam room", page: "Invigilator", anyStaff: true, route: "/exam-room" },
+      { label: "Examination wallet", page: "Wallet", route: "/wallet" },
+    ] },
+    { id: "lms", label: "Learning (LMS)", Icon: BookOpen, module: "lms", tabs: [
+      { label: "LMS", page: "LMS", route: "/lms" },
+    ] },
+    { id: "timetable", label: "Timetabling", Icon: CalendarClock, module: "timetable", tabs: [
+      // tt_fixed / tt_registration: Curriculum setup -> timetableMode (utils/institutionProfile.js profileAllowsTab).
+      { label: "Class timetable", page: "Timetable", route: "/timetable", needs: "tt_fixed" },
+      { label: "Course bulletin", page: "Timetable", route: "/course-bulletin", needs: "tt_registration" },
+      { label: "Exam timetable", page: "Timetable", route: "/exam-timetable", needs: "tt_registration" },
+    ] },
+    // update 35: Live Classes (module "live", sold separately) — the school's live classrooms, lessons and attendance
+    { id: "live", label: "Live Classes", Icon: Radio, module: "live", tabs: [
+      { label: "Live Classes", page: "Live Classes", route: "/live" },
+    ] },
+    { id: "practicum", label: "Practicum", Icon: FlaskConical, module: "practicum", tabs: [
+      { label: "Practicum", page: "Practicum", route: "/practicum" },
+    ] },
+    // update 33: Doravo Contributors Marketplace — buy exams, assignments and question sets from verified teachers
+    { id: "market", label: "Marketplace", Icon: ShoppingBag, module: "core", tabs: [
+      { label: "Marketplace", page: "Marketplace", route: "/marketplace" },
+    ] },
+  ] },
+  { group: "School operations", hubs: [
     { id: "students", label: "Students", Icon: Users, module: "core", tabs: [
       { label: "Students", page: "Students", route: "/students" },
       { label: "Registration", page: "Registration", route: "/registration" },
@@ -41,38 +85,6 @@ export const ADMIN_HUBS = [
       { label: "Ranks", page: "Teachers", alsoPage: "Students", route: "/ranks" },
       { label: "Users", page: "Users", route: "/users" },
       { label: "Password reset", page: "Password Reset", route: "/password-reset" },
-    ] },
-  ] },
-  { group: "Modules", hubs: [
-    { id: "academics", label: "Academics", Icon: FolderOpen, module: "core", tabs: [
-      { label: "Reports", page: "Reports", route: "/reports" },
-      { label: "Report centre", page: "Reports", route: "/report-centre" },
-      { label: "Progress reports", page: "Reports", route: "/progress-reports" },
-      { label: "Issued documents", page: "Reports", route: "/issued-documents", fullAdmin: true }, // update 19: admin / module admin only
-      // needs: shown only for institution types that use it (utils/institutionProfile.js profileAllowsTab).
-      { label: "Competencies & values", page: "Reports", route: "/competencies", needs: "competencies" },
-      { label: "CBET mark sheet", page: "Reports", route: "/cbet-marks", needs: "cbet" },
-      // update 27: schemes of work, lesson plans and records of work (review queue, submission report, library)
-      { label: "Professional documents", page: "Professional Documents", route: "/professional-documents" },
-    ] },
-    // update 33: Doravo Contributors Marketplace — buy exams, assignments and question sets from verified teachers
-    { id: "market", label: "Marketplace", Icon: ShoppingBag, module: "core", tabs: [
-      { label: "Marketplace", page: "Marketplace", route: "/marketplace" },
-    ] },
-    // update 35: Live Classes (module "live", sold separately) — the school's live classrooms, lessons and attendance
-    { id: "live", label: "Live Classes", Icon: Radio, module: "live", tabs: [
-      { label: "Live Classes", page: "Live Classes", route: "/live" },
-    ] },
-    { id: "exams", label: "Examinations", Icon: MonitorCheck, module: "exams", tabs: [
-      { label: "E-Assessments", page: "E-Assessments", route: "/e-assessments" },
-      { label: "Main examinations", page: "E-Assessments", route: "/main-exams" },
-      { label: "Invigilation", page: "Invigilator", route: "/invigilation" },
-      // anyStaff: every staff account sees it (an invigilator need not have the Invigilation page); the API shows only their rooms.
-      { label: "Exam room", page: "Invigilator", anyStaff: true, route: "/exam-room" },
-      { label: "Examination wallet", page: "Wallet", route: "/wallet" },
-    ] },
-    { id: "lms", label: "Learning (LMS)", Icon: BookOpen, module: "lms", tabs: [
-      { label: "LMS", page: "LMS", route: "/lms" },
     ] },
     { id: "attendance", label: "Attendance", Icon: CalendarCheck, module: "attendance", tabs: [
       { label: "Attendance report", page: "AttendanceReport", route: "/attendance-report" },
@@ -87,23 +99,14 @@ export const ADMIN_HUBS = [
       { label: "Meals", page: "Meals", route: "/meals" },
       { label: "Kitchen", page: "Kitchen", route: "/kitchen" },
     ] },
+  ] },
+  { group: "More", hubs: [
     { id: "council", label: "Voting", Icon: Vote, module: "council", tabs: [
       { label: "Voting", page: "Student Council", route: "/student-council" },
-    ] },
-    { id: "timetable", label: "Timetabling", Icon: CalendarClock, module: "timetable", tabs: [
-      // tt_fixed / tt_registration: Curriculum setup -> timetableMode (utils/institutionProfile.js profileAllowsTab).
-      { label: "Class timetable", page: "Timetable", route: "/timetable", needs: "tt_fixed" },
-      { label: "Course bulletin", page: "Timetable", route: "/course-bulletin", needs: "tt_registration" },
-      { label: "Exam timetable", page: "Timetable", route: "/exam-timetable", needs: "tt_registration" },
-    ] },
-    { id: "practicum", label: "Practicum", Icon: FlaskConical, module: "practicum", tabs: [
-      { label: "Practicum", page: "Practicum", route: "/practicum" },
     ] },
     { id: "website", label: "Website", Icon: Globe, module: "website", tabs: [
       { label: "Website", page: "Website", route: "/website" },
     ] },
-  ] },
-  { group: "Settings", hubs: [
     { id: "settings", label: "Settings", Icon: Settings, module: "core", tabs: [
       { label: "School settings", page: "School Settings", route: "/school-settings" },
       { label: "Curriculum setup", page: "School Settings", route: "/curriculum-setup" },
@@ -115,9 +118,6 @@ export const ADMIN_HUBS = [
       // update 10: every office account (to enter this computer's key); computers + clashes tabs are admin only
       { label: "Offline mode", page: "School Settings", anyStaff: true, route: "/offline-school" },
     ] },
-  ] },
-  // update 11: interactive guides (pages/Guides.jsx); every admin-portal account, like the NavBar's Guides button
-  { group: "Help", hubs: [
     { id: "guides", label: "Guides", Icon: LifeBuoy, module: "guides", tabs: [
       { label: "Guides", anyStaff: true, module: "guides", route: "/guides" },
     ] },
@@ -125,13 +125,19 @@ export const ADMIN_HUBS = [
 ];
 
 export const STUDENT_HUBS = [
-  { group: "", hubs: [
+  { group: "Overview", hubs: [
     { id: "s-dashboard", label: "Dashboard", Icon: LayoutDashboard, module: "core", tabs: [{ label: "Dashboard", path: "/student" }] },
+  ] },
+  { group: "Learning", hubs: [
     { id: "s-learning", label: "Learning", Icon: BookOpen, module: "lms", tabs: [
       { label: "My learning", path: "/student/learning" },
       { label: "Planner", path: "/student/planner" },
       { label: "Announcements", path: "/student/announcements" },
       { label: "Courses", path: "/student/courses" },
+    ] },
+    { id: "s-timetable", label: "Timetable", Icon: CalendarClock, module: "timetable", tabs: [
+      { label: "My timetable", path: "/student/my-timetable" },
+      { label: "Course registration", path: "/student/course-registration", needs: "tt_registration" },
     ] },
     { id: "s-results", label: "My Results", Icon: BarChart3, module: "core", tabs: [
       { label: "Marks & grades", path: "/student/marks" },
@@ -142,18 +148,18 @@ export const STUDENT_HUBS = [
       { label: "E-Assessments", path: "/student/e-assessments" },
       { label: "Timetable", path: "/student/timetable" },
     ] },
-    { id: "s-timetable", label: "Timetable", Icon: CalendarClock, module: "timetable", tabs: [
-      { label: "My timetable", path: "/student/my-timetable" },
-      { label: "Course registration", path: "/student/course-registration", needs: "tt_registration" },
-    ] },
+    { id: "s-live", label: "Live Classes", Icon: Radio, module: "live", tabs: [{ label: "Live classes", path: "/student/live" }] }, // update 35
+  ] },
+  { group: "School life", hubs: [
     { id: "s-attendance", label: "Attendance", Icon: CalendarCheck, module: "attendance", tabs: [{ label: "Attendance", path: "/student/attendance" }] },
     { id: "s-fees", label: "Fees & Finance", Icon: Wallet, module: "fees", tabs: [{ label: "Fees & Finance", path: "/student/fees" }] },
     { id: "s-boarding", label: "Boarding", Icon: Utensils, module: "boarding", tabs: [
       { label: "Meals & dining", path: "/student/meals" },
       { label: "Leave requests", path: "/student/leave" },
     ] },
-    { id: "s-live", label: "Live Classes", Icon: Radio, module: "live", tabs: [{ label: "Live classes", path: "/student/live" }] }, // update 35
     { id: "s-council", label: "Voting", Icon: Vote, module: "council", tabs: [{ label: "Voting", path: "/student/council" }] },
+  ] },
+  { group: "More", hubs: [
     { id: "s-profile", label: "Profile", Icon: UserRound, module: "core", badge: "notifications", tabs: [
       { label: "Profile", path: "/student/profile" },
       { label: "Notifications", path: "/student/notifications" },
@@ -163,8 +169,10 @@ export const STUDENT_HUBS = [
 ];
 
 export const TEACHER_HUBS = [
-  { group: "", hubs: [
+  { group: "Overview", hubs: [
     { id: "t-dashboard", label: "Dashboard", Icon: LayoutDashboard, module: "core", tabs: [{ label: "Dashboard", path: "/teacher/dashboard" }] },
+  ] },
+  { group: "Teaching & learning", hubs: [
     { id: "t-marks", label: "Marks & Reports", Icon: PenSquare, module: "core", tabs: [
       { label: "Marks entry", path: "/teacher/marks" },
       { label: "Assessments", path: "/teacher/assessments" },
@@ -172,26 +180,30 @@ export const TEACHER_HUBS = [
       { label: "Competencies & values", path: "/teacher/competencies", needs: "competencies" },
       { label: "CBET mark sheet", path: "/teacher/cbet-marks", needs: "cbet" },
     ] },
+    { id: "t-courses", label: "Courses", Icon: BookOpen, module: "lms", tabs: [{ label: "Courses", path: "/teacher/courses" }] },
     { id: "t-exams", label: "Examinations", Icon: MonitorCheck, module: "exams", tabs: [
       { label: "E-Assessments", path: "/teacher/e-assessments" },
       { label: "Marking board", path: "/teacher/marking-leaderboard" },
       { label: "Exam room", path: "/teacher/exam-room" },
     ] },
-    { id: "t-courses", label: "Courses", Icon: BookOpen, module: "lms", tabs: [{ label: "Courses", path: "/teacher/courses" }] },
-    { id: "t-attendance", label: "Attendance", Icon: CalendarCheck, module: "attendance", tabs: [
-      { label: "Class register", path: "/teacher/attendance" },
-      { label: "Attendance report", path: "/teacher/attendance-report" },
-      { label: "Check-in", path: "/teacher/attendance-checkin" },
-    ] },
+    { id: "t-timetable", label: "Timetable", Icon: CalendarClock, module: "timetable", tabs: [{ label: "My timetable", path: "/teacher/timetable" }] },
     // update 27: schemes of work, lesson plans, records of work (the HoD / Deputy review tab shows inside for reviewers)
     { id: "t-profdocs", label: "Professional Documents", Icon: NotebookPen, module: "core", tabs: [{ label: "Professional documents", path: "/teacher/professional-documents" }] },
     // update 33: shop (school's bought papers, ask the office to buy) + the contributor studio (sell your own papers)
     // update 35: Live Classes — classrooms, live lessons with screen share / board / notes, attendance, selling public classes
     { id: "t-live", label: "Live Classes", Icon: Radio, module: "live", tabs: [{ label: "Live classes", path: "/teacher/live" }] },
-    { id: "t-market", label: "Marketplace", Icon: ShoppingBag, module: "core", tabs: [{ label: "Marketplace", path: "/teacher/marketplace" }] },
-    { id: "t-timetable", label: "Timetable", Icon: CalendarClock, module: "timetable", tabs: [{ label: "My timetable", path: "/teacher/timetable" }] },
     { id: "t-practicum", label: "Practicum", Icon: FlaskConical, module: "practicum", tabs: [{ label: "Practicum", path: "/teacher/practicum" }] },
+  ] },
+  { group: "My classes", hubs: [
+    { id: "t-attendance", label: "Attendance", Icon: CalendarCheck, module: "attendance", tabs: [
+      { label: "Class register", path: "/teacher/attendance" },
+      { label: "Attendance report", path: "/teacher/attendance-report" },
+      { label: "Check-in", path: "/teacher/attendance-checkin" },
+    ] },
     { id: "t-students", label: "Students", Icon: Users, module: "core", tabs: [{ label: "Students", path: "/teacher/students" }] },
+  ] },
+  { group: "More", hubs: [
+    { id: "t-market", label: "Marketplace", Icon: ShoppingBag, module: "core", tabs: [{ label: "Marketplace", path: "/teacher/marketplace" }] },
     { id: "t-profile", label: "Profile", Icon: UserRound, module: "core", badge: "notifications", tabs: [
       { label: "Profile", path: "/teacher/profile" },
       { label: "Notifications", path: "/teacher/notifications" },

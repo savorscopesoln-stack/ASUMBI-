@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import API from "../../api";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
-import { Panel, Button, Badge, EmptyState, Skeleton, greeting, longDate } from "./DashboardKit";
+import { Panel, Button, Badge, EmptyState, Skeleton, ProgressBar } from "./DashboardKit";
+import TeacherToday from "../home/TeacherToday";
 import { TrendChart, Bars, Ring, ActionTile } from "./DashCharts";
 import { TONE, BAND_COLOURS, scoreTone, shortDay, weekday, DASH_CHART_CSS } from "./dashChartUtil";
 
@@ -40,55 +41,35 @@ export default function TeacherOverview({ firstName }) {
   }, []);
 
   const classes = data?.classes || [];
-  const learners = classes.reduce((s, c) => s + (c.students || 0), 0);
-  const uniqueClasses = new Set(classes.map((c) => c.className)).size;
   const todo = data?.todo || {};
   const docsOn = pageOn("/teacher/professional-documents");
-  const marking = pageOn("/teacher/e-assessments");
 
   return (
     <section aria-label="Overview" style={{ marginBottom: 28 }}>
       <style>{DASH_CHART_CSS}</style>
-      <header className="dc-hero dc-rise" style={{ "--d": 0 }}>
-        <div>
-          <div className="dc-eyebrow">{longDate()}</div>
-          <h1 className="dc-h1">{greeting()}, {firstName}</h1>
-          <p className="dc-lede">
-            {loading ? "Loading your classes…" : classes.length
-              ? `${classes.length} subject class${classes.length === 1 ? "" : "es"} · ${uniqueClasses} class${uniqueClasses === 1 ? "" : "es"} · ${learners.toLocaleString("en-KE")} learners`
-              : "Your teaching at a glance"}
-          </p>
-        </div>
-        {docsOn && (
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Button Icon={Plus} onClick={() => navigate("/teacher/professional-documents?new=lesson_plan")}>New lesson plan</Button>
-          </div>
-        )}
-      </header>
+      {/* update 69: the daily planner (greeting, shortcuts, next class, today's lessons, marking queue, deadlines) */}
+      <TeacherToday firstName={firstName} data={data} loading={loading} pageOn={pageOn} />
 
       {failed ? null : (
         <>
-          <div className="dch-actions dc-rise" style={{ "--d": 1 }}>
-            {marking && <ActionTile Icon={PenLine} label="Scripts to mark" count={todo.toMark} tone="warning" onClick={() => navigate("/teacher/e-assessments")} hint={loading ? "" : todo.toMark ? "Submitted, not yet marked" : "All caught up"} />}
-            {docsOn && <ActionTile Icon={Undo2} label="Documents returned" count={todo.docsReturned} tone="danger" onClick={() => navigate("/teacher/professional-documents")} hint={todo.docsReturned ? "Need your changes" : "Nothing returned"} />}
-            <ActionTile Icon={LifeBuoy} label="Learners below 50%" count={data?.learners?.support?.length || 0} tone="warning" onClick={() => document.getElementById("to-support")?.scrollIntoView({ behavior: "smooth", block: "start" })} hint="Across your subjects" />
-            {data?.attendance && <ActionTile Icon={CalendarCheck} label="Attendance, 14 days" suffix="%" count={data.attendance.rate == null ? 0 : Math.round(data.attendance.rate)} tone={scoreTone(data.attendance.rate)} hint="Your classes checked in" onClick={() => navigate("/teacher/attendance")} />}
-          </div>
-
+          <h2 className="hm-section-title">Class snapshot <span>How your classes are doing</span></h2>
           <div className="dc-grid dc-grid-main">
             <Panel title="My classes" Icon={Users} desc="Average mark of each class in the subject you teach them." delay={2}>
               {loading ? <Skeleton h={220} r={12} /> : !classes.length ? (
                 <EmptyState Icon={Users} title="No classes assigned yet" hint="Ask the office to assign your subjects and classes." />
               ) : classes.some((c) => c.avg != null) ? (
-                <Bars
-                  data={classes.map((c) => ({ ...c, label: `${c.className} · ${c.code || c.subject}` }))}
-                  xKey="label" yKey="avg" name="Average" layout="vertical" domain={[0, 100]}
-                  height={Math.max(150, classes.length * 32 + 30)}
-                  colorOf={(r) => TONE[scoreTone(r.avg)]}
-                  labelFormat={(l, p) => `${p?.className} · ${p?.subject} (${p?.students} learners, ${p?.assessments} assessment${p?.assessments === 1 ? "" : "s"})`}
-                  tickFormat={(v) => (String(v).length > 16 ? `${String(v).slice(0, 15)}…` : v)}
-                  ariaLabel={`Class averages: ${classes.map((c) => `${c.className} ${c.subject} ${c.avg ?? "no marks"}`).join(", ")}`}
-                />
+                <div className="dc-list">
+                  {classes.map((c) => (
+                    <div key={`${c.subjectId}:${c.classId}`} className="dc-list-row">
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="dc-list-title">{c.className}</div>
+                        <div className="dc-list-sub">{c.code ? `${c.code} · ` : ""}{c.subject} · {c.students} learners · {c.assessments} assessment{c.assessments === 1 ? "" : "s"}</div>
+                      </div>
+                      {c.avg != null && <span style={{ width: 90 }}><ProgressBar value={c.avg} tone={scoreTone(c.avg)} height={6} /></span>}
+                      <Badge tone={c.avg == null ? undefined : scoreTone(c.avg)}>{c.avg == null ? "No marks yet" : `${c.avg}%`}</Badge>
+                    </div>
+                  ))}
+                </div>
               ) : (
                 <div className="dc-list">
                   {classes.map((c) => (

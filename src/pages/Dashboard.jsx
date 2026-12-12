@@ -2,7 +2,6 @@ import useTenantPageAccess from "../hooks/useTenantPageAccess";
 import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import API from "../api";
 import * as XLSX from "xlsx";
-import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, ClipboardList, Users, UserRound, ShieldCheck,
   MonitorCheck, FolderOpen, DoorOpen, FlaskConical, Utensils,
@@ -13,10 +12,10 @@ import {
 } from "lucide-react";
 import { hasPage } from "../permissions";
 import {
-  useShellHeaderRight, MetricStrip, Panel, Button, Badge, ProgressBar, EmptyState,
-  Skeleton, Toast, greeting, longDate
+  useShellHeaderRight, Panel, Button, Badge, ProgressBar, EmptyState,
+  Skeleton, Toast,
 } from "../components/dashboard/DashboardKit";
-import AdminInsights from "../components/dashboard/AdminInsights";
+import AdminHome from "../components/home/AdminHome";
 import { startPoll } from "../utils/smartPoll";
 
 /* The sidebar and top bar come from components/dashboard/AdminLayout.jsx (shared by every admin page). */
@@ -62,7 +61,6 @@ export default function DashboardPage() {
 
 function Dashboard() {
   const user    = JSON.parse(localStorage.getItem("user") || "{}");
-  const navigate = useNavigate();
 
   const { isAdminPageOff } = useTenantPageAccess();
   const canSee = (page) => hasPage(user, page) && !isAdminPageOff(page);
@@ -409,14 +407,6 @@ function Dashboard() {
   };
 
   /* ─── derived ─── */
-  const activePct = stats.students ? Math.round((stats.activeStudents / stats.students) * 100) : 0;
-  const metrics = [
-    { label: "Students",        value: stats.students,       Icon: GraduationCap, foot: `${stats.activeStudents.toLocaleString()} currently active` },
-    { label: "Teachers",        value: stats.teachers,       Icon: UserRound,     foot: stats.teachers && stats.students ? `1 : ${Math.round(stats.students / stats.teachers)} teacher–student ratio` : "—" },
-    { label: "Active students", value: stats.activeStudents, Icon: Activity,      foot: <span style={{ display: "flex", alignItems: "center", gap: 8, width: "100%" }}><span style={{ flex: 1, maxWidth: 90 }}><ProgressBar value={activePct} tone="success" height={4} /></span>{activePct}%</span> },
-    { label: "User accounts",   value: stats.users,          Icon: Users,         foot: `${roles.length} role${roles.length === 1 ? "" : "s"}` },
-    { label: "Graduated",       value: graduated.length,     Icon: Award,         foot: "All-time records" },
-  ];
   const roleTotal = roles.reduce((s, r) => s + r.value, 0);
   const sortedRoles = [...roles].sort((a, b) => b.value - a.value);
   const isCoreType = CORE_TYPES.includes(uploadType);
@@ -439,19 +429,6 @@ function Dashboard() {
       <Toast toast={toast} />
 
       <div className="dc-page">
-        <header className="dc-hero dc-rise" style={{ "--d": 0 }}>
-          <div>
-            <div className="dc-eyebrow">{longDate()}</div>
-            <h1 className="dc-h1">{greeting()}, {user.username || "there"}</h1>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {canSee("Students") && <Button Icon={Users} onClick={() => navigate(ROUTES.Students)}>Students</Button>}
-            {canSee("Reports") && <Button Icon={FolderOpen} onClick={() => navigate(ROUTES.Reports)}>Reports</Button>}
-            {canSee("Fees") && <Button Icon={Wallet} onClick={() => navigate(ROUTES.Fees)}>Fees</Button>}
-            {canSee("Notifications") && <Button Icon={Bell} onClick={() => navigate(ROUTES.Notifications)}>Send a notice</Button>}
-          </div>
-        </header>
-
         {statsError && !statsLoading && (
           <div className="dc-alert" role="alert">
             <AlertTriangle size={16} />
@@ -460,11 +437,11 @@ function Dashboard() {
           </div>
         )}
 
-        <MetricStrip items={metrics} loading={statsLoading} delay={1} />
+        {/* update 69: greeting + Quick action, four metric cards, School pulse, Needs attention, Recent payments,
+            and the update-34 charts under "More insights" (components/home/AdminHome.jsx) */}
+        <AdminHome user={user} canSee={canSee} stats={stats} statsLoading={statsLoading} graduated={graduated.length} />
 
-        {/* update 34: approvals, fee collection, attendance, enrolment, performance and recent activity */}
-        <AdminInsights canSee={canSee} />
-
+        <h2 className="hm-section-title">Records <span>Graduates, accounts and the data manager</span></h2>
         <div className="dc-grid dc-grid-main">
           {/* ── Graduation records ── */}
           <Panel

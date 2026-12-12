@@ -16,6 +16,7 @@ import useHubShell from "../../hooks/useHubShell";
 import useUnreadNotifications from "../../hooks/useUnreadNotifications";
 import { AppShell } from "../../components/dashboard/DashboardKit";
 import { signOut } from "../../utils/signOut";
+import useShellContext from "../../hooks/useShellContext";
 
 // Exported: the admin Portal Pages screen reads this same registry,
 // so a page added here becomes controllable there automatically.
@@ -97,6 +98,9 @@ export default function TeacherLayout() {
   const isActivePath = (path) =>
     location.pathname === path || location.pathname.startsWith(`${path}/`);
 
+  const context = useShellContext();
+  const canInbox = hubs.some((g) => g.hubs.some((h) => h.tabs.some((t) => t.path === "/teacher/notifications")));
+
   const logout = () => signOut(); // update 31: one sign-out for every role (utils/signOut.js)
 
   const currentName =
@@ -119,6 +123,8 @@ export default function TeacherLayout() {
       onLogout={logout}
       title={currentName}
       routeKey={location.pathname}
+      context={context}
+      notifications={canInbox ? { count: unreadCount, onOpen: () => navigate("/teacher/notifications") } : undefined}
     >
       {!pagesLoaded ? null
         : isPathNotInPlan(location.pathname) ? <NotInPlanPage portal="teacher" pageKey={location.pathname} />

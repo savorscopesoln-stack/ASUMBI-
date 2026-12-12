@@ -41,26 +41,33 @@ const ago = (iso) => {
 };
 const CHANNEL = { mpesa: "M-Pesa", bank: "Bank", cash: "Cash", cheque: "Cheque", card: "Card", manual: "Manual" };
 
-export default function AdminInsights({ canSee = () => true }) {
+/* update 69: the admin home (components/home/AdminHome.jsx) loads /dashboard/admin itself and passes `data` /
+   `loading` here, with hide={["approvals"]} because its Needs attention panel already lists them. Without
+   `data` this loads and polls on its own as before. */
+export default function AdminInsights({ canSee = () => true, data: given, loading: givenLoading, hide = [] }) {
   const navigate = useNavigate();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const external = given !== undefined;
+  const [own, setOwn] = useState(null);
+  const [ownLoading, setOwnLoading] = useState(!external);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async (quiet) => {
     if (quiet) setRefreshing(true);
-    try { const r = await API.get("/dashboard/admin"); setData(r.data); setFailed(false); }
+    try { const r = await API.get("/dashboard/admin"); setOwn(r.data); setFailed(false); }
     catch { setFailed(true); }
-    finally { setLoading(false); setRefreshing(false); }
+    finally { setOwnLoading(false); setRefreshing(false); }
   }, []);
   useEffect(() => {
+    if (external) return undefined;
     load();
     return startPoll(() => load(true), 120000);
-  }, [load]);
+  }, [load, external]);
+  const data = external ? given : own;
+  const loading = external ? !!givenLoading : ownLoading;
 
-  if (failed && !data) return null;
-  const approvals = (data?.approvals || []).filter((a) => canSee(APPROVAL_PAGE[a.key] || "Dashboard"));
+  if ((failed || external) && !data && !loading) return null;
+  const approvals = hide.includes("approvals") ? [] : (data?.approvals || []).filter((a) => canSee(APPROVAL_PAGE[a.key] || "Dashboard"));
   const fees = canSee("Fees") ? data?.fees : null;
   const att = canSee("AttendanceReport") ? data?.attendance : null;
   const people = data?.people;
@@ -72,7 +79,7 @@ export default function AdminInsights({ canSee = () => true }) {
     <>
       <style>{DASH_CHART_CSS}</style>
 
-      {(loading || approvals.length > 0) && (
+      {((loading && !hide.includes("approvals")) || approvals.length > 0) && (
         <section aria-label="Waiting for you" className="dc-rise" style={{ "--d": 2 }}>
           <div className="dch-section-title">
             <Inbox size={14} /> Waiting for you {pending > 0 && <Badge tone="warning">{pending}</Badge>}
