@@ -557,20 +557,20 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .lg-bio { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 0 4px; }
 .lg-or { align-self: stretch; display: flex; align-items: center; gap: 12px; color: var(--text-muted); font-size: 12.5px; }
 .lg-or::before, .lg-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-.lg-bio-btn { width: 148px; height: 148px; border-radius: 50%; border: 2px solid rgba(139,30,45,.28); background: var(--card); color: #8B1E2D; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; cursor: pointer; box-shadow: 0 6px 20px rgba(139,30,45,.12); transition: transform .15s var(--ease), box-shadow .2s var(--ease); -webkit-tap-highlight-color: transparent; }
+.lg-bio-btn { min-width: 148px; min-height: 96px; padding: 8px 16px; border: 0; border-radius: 12px; background: transparent; color: #8B1E2D; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; cursor: pointer; box-shadow: none; transition: transform .15s var(--ease); -webkit-tap-highlight-color: transparent; } /* update 80: no circle, just the fingerprint and its label */
 .lg-bio-btn:active { transform: scale(.97); }
 .lg-bio-btn:focus-visible { outline: 3px solid rgba(139,30,45,.35); outline-offset: 3px; }
 .lg-bio-btn:disabled { cursor: default; }
-.lg-bio-btn.is-scanning { border-color: #8B1E2D; animation: lgBioPulse 1.4s ease-in-out infinite; }
+.lg-bio-btn.is-scanning svg { animation: lgBioPulse 1.4s ease-in-out infinite; }
 .lg-bio-label { font-size: 13px; font-weight: 600; color: var(--text); }
 .lg-bio-msg { margin: 0; font-size: 15px; font-weight: 500; text-align: center; color: var(--text-secondary); min-height: 22px; }
 .lg-bio-btn.is-scanning + .lg-bio-msg { color: #8B1E2D; }
 .lg-bio-alt { border: 0; background: transparent; color: #8B1E2D; font: inherit; font-size: 14px; font-weight: 600; padding: 10px 12px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; border-radius: 8px; align-self: center; }
 .lg-bio-alt:disabled { opacity: .5; cursor: default; }
-[data-theme="dark"] .lg-bio-btn { color: #e7a3ad; border-color: rgba(231,163,173,.35); }
+[data-theme="dark"] .lg-bio-btn { color: #e7a3ad; }
 [data-theme="dark"] .lg-bio-alt, [data-theme="dark"] .lg-bio-btn.is-scanning + .lg-bio-msg { color: #e7a3ad; }
-@keyframes lgBioPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(139,30,45,.28); } 50% { box-shadow: 0 0 0 14px rgba(139,30,45,0); } }
-@media (prefers-reduced-motion: reduce) { .lg-bio-btn.is-scanning { animation: none; } }
+@keyframes lgBioPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.94); } }
+@media (prefers-reduced-motion: reduce) { .lg-bio-btn.is-scanning svg { animation: none; } }
 .dc-auth .dc-input, .dc-auth .dc-select { height: 44px; font-size: 16px; }
 .dc-auth .dc-btn-lg { height: 46px; font-size: 14.5px; justify-content: center; width: 100%; }
 .dc-pw { position: relative; }

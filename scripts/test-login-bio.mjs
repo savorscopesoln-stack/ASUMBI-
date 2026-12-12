@@ -94,10 +94,11 @@ test("app: remembers the person who uses fingerprint; each time the app opens on
 
 test("the big button keeps the house colours and is easy to press", () => {
   const css = src("src/components/dashboard/DashboardKit.jsx");
-  assert.match(css, /\.lg-bio-btn \{ width: 148px; height: 148px;[^}]*color: #8B1E2D/);
+  assert.match(css, /\.lg-bio-btn \{ min-width: 148px; min-height: 96px;[^}]*border: 0;[^}]*background: transparent; color: #8B1E2D;[^}]*box-shadow: none;/, "update 80: no circle around the fingerprint");
+  assert.doesNotMatch(css, /\.lg-bio-btn \{[^}]*border-radius: 50%/);
   assert.match(css, /\.lg-or::before, \.lg-or::after \{/);
   assert.match(css, /\.lg-bio-alt \{[^}]*min-height: 44px/);
-  assert.match(css, /prefers-reduced-motion: reduce\) \{ \.lg-bio-btn\.is-scanning \{ animation: none; \} \}/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{ \.lg-bio-btn\.is-scanning svg \{ animation: none; \} \}/);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

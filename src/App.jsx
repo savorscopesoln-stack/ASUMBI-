@@ -63,6 +63,7 @@ import {
   CbetMarkSheet,
   Graduation,
   Ranks,
+  TeachingAssignments,
   RegistrationPage,
   MarksEntry,
   TeacherPaperMarks,
@@ -960,6 +961,17 @@ export default function App() {
             page={["Teachers", "Students"]}
           >
             <Ranks />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/teaching-assignments"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Teachers"
+          >
+            <TeachingAssignments />
           </ProtectedRoute>
         }
       />

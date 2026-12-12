@@ -164,6 +164,19 @@ const FIRST_GUIDES = [
         body: "Pick the person and the rank, add a note if you like (for example Sciences) and press Save rank. Each person holds one rank." },
     ] },
 
+  { id: "who-teaches-what", portal: "admin", cat: "Staff & users", icon: "School", route: "/teaching-assignments",
+    title: "Set who teaches what", summary: "The teacher of each subject in each class, and each class teacher.",
+    steps: [
+      { go: "/teaching-assignments" },
+      { to: { tab: "By class" }, act: "click", safe: true, title: "One class at a time", body: "Pick the class at the top of the list." },
+      { to: [{ heading: "Subjects in" }], act: "look", title: "Each subject's teacher",
+        body: "Pick a teacher next to each subject. Press × on a name to take it away. The class teacher is chosen in the box above the list. The timetable, marks entry, e-assessments and the teacher's Students page all use this." },
+      { to: { tab: "By teacher" }, act: "click", safe: true, title: "One teacher at a time",
+        body: "Pick a teacher on the left to see everything they teach." },
+      { to: [{ heading: "Add classes and subjects" }], act: "look", final: true, title: "Give several at once",
+        body: "Tick the classes and the subjects, then press Add. Every subject you tick is added in every class you tick." },
+    ] },
+
   { id: "new-e-assessment", portal: "admin", cat: "Exams & results", icon: "MonitorCheck", route: "/e-assessments",
     title: "Create an online exam (e-assessment)", summary: "Set the title, time, marks and access code.",
     steps: [

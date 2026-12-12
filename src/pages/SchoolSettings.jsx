@@ -468,7 +468,7 @@ function SchoolSettingsInner() {
     }
     try {
       const sameClassCount = classTeachers.filter((c) => c.className === newClassTeacher.className).length;
-      await API.post("/school-settings/class-teachers", {
+      const r = await API.post("/school-settings/class-teachers", {
         className: newClassTeacher.className,
         title: newClassTeacher.title.trim() || "Class Teacher / Lecturer",
         name: newClassTeacher.name.trim(),
@@ -478,6 +478,7 @@ function SchoolSettingsInner() {
         stampUrl: newClassTeacher.stampUrl || null,
       });
       setNewClassTeacher({ className: "", title: "Class Teacher / Lecturer", name: "", teacherId: "", signatureUrl: "", stampUrl: "" });
+      if (r?.data?.replaced) showToast("success", "Each class has one class teacher, so the old one was replaced.");
       await refresh();
     } catch (err) {
       showToast("error", err?.response?.data?.message || "Failed to add class teacher");
@@ -885,7 +886,7 @@ function SchoolSettingsInner() {
       <div style={{ ...sx.card, marginTop: 0 }}>
         <h3 style={sx.cardTitle}>Class teachers and lecturers</h3>
         <p style={{ margin: "-10px 0 16px", fontSize: 12.5, color: C.textMuted }}>
-          The teacher or lecturer in charge of each class. The title defaults to "Class Teacher / Lecturer" and can be renamed (for example "Form Tutor"). The top-ranked entry for a class is printed on that class's report cards instead of a blank signature line.
+          The one teacher or lecturer in charge of each class (also set under Staff &amp; Users → Ranks). Adding one for a class that already has one replaces it. The title defaults to "Class Teacher / Lecturer" and can be renamed (for example "Form Tutor"). It is printed on that class's report cards instead of a blank signature line.
         </p>
 
         {classTeachers.length === 0 && (

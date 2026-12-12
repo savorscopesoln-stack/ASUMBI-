@@ -1621,6 +1621,7 @@ function AdminEAssessmentsPage() {
           </div>
 
           <SectionHeader title="Assigned Teachers" />
+          <p className="ea-teaching-note">The same list as Staff &amp; Users → <button type="button" onClick={() => navigate("/teaching-assignments")}>Who teaches what</button>, where you can also set each class teacher.</p>
           {assignedTeachers.length === 0 ? (
             <EmptyState icon={<IconUsers size={26} />} text="No teacher assignments yet. Use 'Assign Teacher' above." />
           ) : (
@@ -5631,6 +5632,9 @@ function s(C) {
    scrollbar/reduced-motion handled globally by dash-tokens
 ═══════════════════════════════════════════════════════════ */
 const globalStyles = `
+.ea-teaching-note { margin: -4px 0 12px; font-size: 12.5px; color: var(--text-secondary); }
+.ea-teaching-note button { border: 0; background: transparent; padding: 0; font: inherit; font-weight: 600; color: var(--primary); cursor: pointer; text-decoration: underline; }
+
   .row-hover:hover td { background: var(--hover); }
   .btn-hover:hover { filter: brightness(1.08); }
   .btn-hover:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {

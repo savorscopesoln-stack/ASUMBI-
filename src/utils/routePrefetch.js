@@ -40,6 +40,7 @@ const TABLE = [
   ["/students", [P.Students], () => [recordsOf("students")]],
   ["/teachers", [P.Teachers], () => [recordsOf("teachers")]],
   ["/users", [P.Users], () => [["/users"]]],
+  ["/teaching-assignments", [P.TeachingAssignments]], // update 80 (its data is never cached: edited and read straight back)
   ["/reports", [P.Reports], () => [["/assessments"], ["/students"], ["/subjects"]]],
   ["/progress-reports", [P.ProgressReports], () => [["/student-classes"]]],
   ["/competencies", [P.CompetencyRatings]],

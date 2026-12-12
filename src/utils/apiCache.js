@@ -48,6 +48,7 @@ export const NEVER_PREFIXES = [
   "/student-fees", // balances, payments, M-Pesa status polling: always live
   "/offline-exams", // exam packs, tickets, room status: always live
   "/graduation", "/ranks", "/report-notes", // ceremonies (fees, clearance, gowns) and rank holders change by the minute
+  "/teaching", "/teacher/my-students", // update 80: who teaches what is edited here and read straight back
 ];
 
 /* …except these read-only reference endpoints under a NEVER prefix. */

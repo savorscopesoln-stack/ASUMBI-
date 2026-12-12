@@ -69,6 +69,7 @@ export const CompetencyRatings = lazyPage(() => import("./pages/CompetencyRating
 export const CbetMarkSheet = lazyPage(() => import("./pages/CbetMarkSheet"));
 export const Graduation = lazyPage(() => import("./pages/Graduation"));
 export const Ranks = lazyPage(() => import("./pages/Ranks"));
+export const TeachingAssignments = lazyPage(() => import("./pages/TeachingAssignments")); // update 80: who teaches what
 export const RegistrationPage = lazyPage(() => import("./pages/RegistrationPage"));
 export const MarksEntry = lazyPage(() => import("./pages/teacher/MarksEntry"));
 export const TeacherPaperMarks = lazyPage(() => import("./pages/teacher/TeacherPaperMarks")); // update 70

@@ -82,6 +82,7 @@ export const ADMIN_HUBS = [
     ] },
     { id: "staff", label: "Staff & Users", Icon: UserRound, module: "core", tabs: [
       { label: "Teachers", page: "Teachers", route: "/teachers" },
+      { label: "Who teaches what", page: "Teachers", route: "/teaching-assignments" }, // update 80
       { label: "Ranks", page: "Teachers", alsoPage: "Students", route: "/ranks" },
       { label: "Users", page: "Users", route: "/users" },
       { label: "Password reset", page: "Password Reset", route: "/password-reset" },

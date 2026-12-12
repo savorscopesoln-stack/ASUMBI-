@@ -1,7 +1,7 @@
 {
   "name": "doravo-core-frontend",
   "private": true,
-  "version": "3.4.7",
+  "version": "3.4.8",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -35,7 +35,8 @@
     "test:app-signin": "node scripts/test-app-signin.mjs",
     "test:quiet-offline": "node scripts/test-quiet-offline.mjs",
     "test:login-bio": "node scripts/test-login-bio.mjs",
-    "test:teacher-assess": "node scripts/test-teacher-assess.mjs"
+    "test:teacher-assess": "node scripts/test-teacher-assess.mjs",
+    "test:teaching": "node scripts/test-teaching.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",

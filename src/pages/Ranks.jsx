@@ -17,6 +17,7 @@ import API from "../api";
 import {
   Screen, PageHeader, Panel, Tabs, Button, Badge, EmptyState, Toast, MetricStrip, ConfirmProvider, useConfirm, TopActions
 } from "../components/dashboard/DashboardKit";
+import ClassTeachersPanel from "../components/teaching/ClassTeachersPanel"; // update 80
 
 const KINDS = [
   { key: "teacher", label: "Teachers", Icon: UserRound, people: "/teachers", numberLabel: "Staff no." },
@@ -85,7 +86,7 @@ function RanksInner() {
     <Screen>
       <style>{RK_CSS}</style>
       <Toast toast={toast} />
-      <PageHeader title="Ranks" Icon={Award} desc="Positions held by teachers and students. Choose the titles, then give each person their rank." />
+      <PageHeader title="Ranks" Icon={Award} desc="Positions held by teachers and students. Choose the titles, then give each person their rank. Class teachers are set per class on the Teachers tab." />
 
       <Tabs value={kind} onChange={(k) => { setKind(k); setFilter(""); }} tabs={KINDS.map((k) => ({ key: k.key, label: k.label, Icon: k.Icon }))} />
       <div style={{ height: 16 }} />
@@ -128,6 +129,8 @@ function RanksInner() {
               </div>
             )}
           </Panel>
+
+          {kind === "teacher" && canManage && <ClassTeachersPanel notify={notify} />}
 
           {kind === "student" && (
             <Panel title="Elected council members" Icon={Vote} desc="Winners of each post in elections whose results have been published (Voting). Listed automatically.">
@@ -336,4 +339,5 @@ const RK_CSS = `
 .rk-icon:disabled{opacity:.35;cursor:default}
 .rk-add{display:flex;gap:8px;margin-top:12px}
 .rk-add .dc-input{flex:1;min-width:0}
+.rk-ct-select{min-width:220px;max-width:360px;width:100%}
 `;
