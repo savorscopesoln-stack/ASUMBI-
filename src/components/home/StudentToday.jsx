@@ -108,7 +108,7 @@ export default function StudentToday({ user, pageOn, examDash, fees, attendance 
   const shortcuts = [
     lmsOn && { key: "learn", label: "My learning", hint: tasks.length ? `${tasks.length} to do` : "Lessons and assignments", Icon: BookOpen, onClick: () => navigate("/student/learning"), main: true },
     pageOn("/student/e-assessments") && { key: "eas", label: "E-assessments", hint: nextExam ? `Next: ${nextExam.subject}` : "Tests and exams", Icon: MonitorCheck, onClick: () => navigate("/student/e-assessments") },
-    !featureOff.leave && pageOn("/student/leave") && { key: "leave", label: "Leave-out", hint: leaveHint, Icon: DoorOpen, onClick: () => navigate("/student/leave") },
+    !featureOff.leave && pageOn("/student/leave") && { key: "leave", label: "Leave-out", hint: leaveHint, Icon: DoorOpen, onClick: () => navigate("/student/leave?new=1") },
     pageOn("/student/report") && { key: "report", label: "Report card", hint: "This term's report", Icon: FileText, onClick: () => navigate("/student/report") },
     pageOn("/student/my-timetable") ? { key: "tt", label: "My timetable", hint: "This week's lessons", Icon: CalendarClock, onClick: () => navigate("/student/my-timetable") }
       : pageOn("/student/timetable") && { key: "tt", label: "Class timetable", hint: "This week's lessons", Icon: CalendarClock, onClick: () => navigate("/student/timetable") },

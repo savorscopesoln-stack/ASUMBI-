@@ -1,4 +1,4 @@
-// Update 78: the login page's fingerprint options. Phones get a big fingerprint button in place of the Username box;
+// Update 78/79: the login page's fingerprint options. Phones get a big fingerprint button BELOW the Username and Password boxes;
 // computers show nothing about fingerprints unless the computer can do it and it was turned on there.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -47,33 +47,55 @@ test("computer: passkeys the browser already holds are offered in the Username b
   assert.match(L, /if \(live && e\?\.name !== "AbortError"\) setError\(e\.message\);/);
 });
 
-test("phone: a big fingerprint button in place of the Username and Password boxes", () => {
-  assert.match(L, /const phoneBio = onPhone && passkeyOk && !usePassword;/);
-  assert.match(L, /\{!mfaStep && phoneBio \? \(\s*<div className="lg-bio">/);
-  assert.match(L, /className=\{`lg-bio-btn\$\{scanning \? " is-scanning" : ""\}`\} onClick=\{loginWithPasskey\}/);
-  assert.match(L, /<Fingerprint size=\{64\}/);
+test("phone (update 79): the boxes always show, with the big round fingerprint button below them", () => {
+  assert.match(L, /const phoneBio = onPhone && passkeyOk;/);
+  assert.doesNotMatch(L, /usePassword/);
+  assert.match(L, /\{!mfaStep \? \(\s*<form onSubmit=\{login\}/);
+  const form = L.slice(L.indexOf("<form onSubmit={login}"), L.indexOf("</form>", L.indexOf("<form onSubmit={login}")));
+  assert.ok(form.indexOf('id="username"') < form.indexOf("{phoneBio && ("), "button sits below the Username box");
+  assert.ok(form.indexOf('id="password"') < form.indexOf("{phoneBio && ("), "button sits below the Password box");
+  assert.match(form, /className=\{`lg-bio-btn\$\{scanning \? " is-scanning" : ""\}`\} onClick=\{pressBio\}/);
+  assert.match(L, /<Fingerprint size=\{56\}/);
   assert.match(L, /window\.matchMedia\("\(pointer: coarse\)"\)\.matches && window\.matchMedia\("\(max-width: 820px\)"\)\.matches/);
   assert.match(L, /if \(usesAppKey\(\)\) return true;/);
+  assert.match(L, /autoFocus=\{!onPhone\}/);
 });
 
 test("phone: pressing it says to touch the fingerprint sensor, read out by screen readers", () => {
-  assert.match(L, /aria-live="polite">\s*\{scanning \? "Touch the fingerprint sensor to sign in"/);
+  assert.match(L, /aria-live="polite">\s*\{scanning\s*\? \(enrolling \? "Touch the fingerprint sensor to set up fingerprint sign-in" : "Touch the fingerprint sensor to sign in"\)/);
   assert.match(L, /const loginWithPasskey = async \(\) => \{\s*setLoading\(true\);\s*setScanning\(true\);/);
   assert.match(L, /finally \{\s*setLoading\(false\);\s*setScanning\(false\);/);
 });
 
-test("phone: username and password stay one press away, and fingerprint one press back", () => {
-  assert.match(L, /setUsePassword\(true\); \}\} disabled=\{scanning\}>\s*Use username and password/);
-  assert.match(L, /\{passkeyOk && onPhone && usePassword && \([\s\S]{0,200}Use fingerprint instead/);
-  // not set up on this phone: told why, and the boxes open
-  assert.match(L, /if \(usesAppKey\(\) && !appKeyReady\(\)\) \{ setUsePassword\(true\); \}/);
-  assert.match(L, /Not set up yet\? Sign in with your password, then turn it on\./);
-  assert.match(L, /autoFocus=\{!onPhone \|\| usePassword\}/);
+test("phone: set up here = fingerprint sign-in; not set up = sign in with the typed password, then set it up", () => {
+  assert.match(L, /if \(bioSetHere\) \{ cancelPasskeyAutofill\(\); loginWithPasskey\(\); return; \}/);
+  assert.match(L, /if \(!username\.trim\(\) \|\| !password\) \{\s*setError\("To set up fingerprint sign-in, type your username and password above, then press the fingerprint\."\)/);
+  assert.match(L, /enrolRef\.current = true;\s*login\(null\);/);
+  assert.match(L, /const enrol = enrolRef\.current;/);
+  // set up only after a normal sign-in, never before the first-sign-in password change
+  const i = L.indexOf("const login = async");
+  const body = L.slice(i, L.indexOf("const verifyMfaCode", i));
+  assert.ok(body.indexOf("if (user.mustChangePassword)") < body.indexOf("if (enrol) await enrolHere(user);"));
+  assert.match(body, /if \(enrol\) await enrolHere\(user\);\s*finishSignIn\(user\);/);
+  assert.match(L, /await registerThisDevice\(usesAppKey\(\) \? "Android phone \(app\)" : "Phone"\);\s*rememberBioUser\(user, username\);\s*setBioSetHere\(true\);/);
+  assert.match(L, /\{bioSetHere \? "Sign in with fingerprint" : "Set up fingerprint"\}/);
+  // no longer set up (key removed, fingerprints changed): the button goes back to setting it up
+  assert.match(L, /if \(usesAppKey\(\) && !appKeyReady\(\)\) \{ setBioSetHere\(false\); \}/);
+});
+
+test("app: remembers the person who uses fingerprint; each time the app opens one scan signs in", () => {
+  assert.match(P, /export function rememberBioUser\(user, username\)/);
+  assert.match(P, /localStorage\.removeItem\(HERE\); localStorage\.removeItem\(WHO\);/);
+  assert.match(L, /useState\(\(\) => \(usesAppKey\(\) && bioHere\(\) && bioUser\(\)\?\.username\) \|\| ""\)/);
+  assert.match(L, /if \(ready && !manual && !signedIn && !autoBio\.current\)/);
+  assert.match(L, /loginWithPasskeyRef\.current\?\.\(\);/);
+  assert.match(L, /sign in as \$\{bioUser\(\)\.first\}/);
 });
 
 test("the big button keeps the house colours and is easy to press", () => {
   const css = src("src/components/dashboard/DashboardKit.jsx");
-  assert.match(css, /\.lg-bio-btn \{ width: 168px; height: 168px;[^}]*color: #8B1E2D/);
+  assert.match(css, /\.lg-bio-btn \{ width: 148px; height: 148px;[^}]*color: #8B1E2D/);
+  assert.match(css, /\.lg-or::before, \.lg-or::after \{/);
   assert.match(css, /\.lg-bio-alt \{[^}]*min-height: 44px/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.lg-bio-btn\.is-scanning \{ animation: none; \} \}/);
 });

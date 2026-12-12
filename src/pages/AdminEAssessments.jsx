@@ -21,6 +21,7 @@ import SuggestedRemarksPanel from "../components/eassessment/SuggestedRemarksPan
 import MarkingDeadlinePanel from "../components/eassessment/MarkingDeadlinePanel";
 import { LmsShareCreateFields, LmsSharePanel } from "../components/eassessment/LmsShare";
 import { applyShareToNew } from "../components/eassessment/lmsShareApi";
+import { TeacherApproval, CountsToExamRow, CountsToExamPanel } from "../components/eassessment/CountsToExam"; // update 79
 import { downloadTablesPdf } from "../utils/pdfExport";
 import { downloadCsv, objectsToTable } from "../utils/tableExport";
 import ExportButtons from "../components/ExportButtons";
@@ -266,6 +267,7 @@ function AdminEAssessmentsPage() {
   const [answerModal,  setAnswerModal]  = useState(null);
   const [photoModal,   setPhotoModal]   = useState(null); // { name, loading, evidence, zoom }
   const [quickStats,   setQuickStats]   = useState(null);
+  const [countsFor, setCountsFor] = useState(null); // update 79: "Counts towards the main exam" for this assessment
   const [accessModal,  setAccessModal]  = useState(null); // { a, loading, data } — "Who can sit & schedule"
 
   /* selections */
@@ -1484,6 +1486,11 @@ function AdminEAssessmentsPage() {
 
       <Toast toast={toast} />
 
+      {countsFor && (
+        <CountsToExamPanel a={countsFor} onClose={() => setCountsFor(null)}
+          onSaved={(msg) => { setCountsFor(null); showToast(msg); loadAll(); }} />
+      )}
+
       {/* ── Page header ── */}
       <PageHeader
         title="E-assessments"
@@ -1723,6 +1730,9 @@ function AdminEAssessmentsPage() {
                   onDelete={() => deleteAssessments([a.id])}
                   onAddQuestions={() => navigate(`/admin-e-assessments/${a.id}/questions`)}
                   onOpenExam={a.main_exam_id ? () => navigate(`/main-exams/${a.main_exam_id}`) : undefined}
+                  onCounts={() => setCountsFor(a)}
+                  onReviewed={loadAll}
+                  showToast={showToast}
                 />
               ))}
             </div>
@@ -2922,7 +2932,7 @@ function ThemeToggle({ theme, onToggle }) {
 /* ═══════════════════════════════════════════════════════════
    ASSESSMENT CARD
 ═══════════════════════════════════════════════════════════ */
-function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onToggleDesktop, onToggleMusic, onToggleArt, onToggleWritingAid, onToggleSecurity, onSaveSeb, onUploadSebConfig, onRemoveSebConfig, onStats, onAttendance, attendanceBusy, onEdit, onDelete, onAddQuestions, onOpenExam }) {
+function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onToggleDesktop, onToggleMusic, onToggleArt, onToggleWritingAid, onToggleSecurity, onSaveSeb, onUploadSebConfig, onRemoveSebConfig, onStats, onAttendance, attendanceBusy, onEdit, onDelete, onAddQuestions, onOpenExam, onCounts, onReviewed, showToast }) {
   const [sebKeysDraft, setSebKeysDraft] = React.useState(a.seb_keys || "");
   const [sebSaving, setSebSaving] = React.useState(false);
   const sebKeysDirty = (sebKeysDraft || "").trim() !== (a.seb_keys || "").trim();
@@ -2999,6 +3009,10 @@ function AssessmentCard({ a, selected, onSelect, onStart, onStop, onAccess, onTo
         </div>
         <MiniBtn icon={<Users size={12} />} onClick={onAccess} title="Choose which trainees can sit this paper and set its start and finish date/time">Manage</MiniBtn>
       </div>
+
+      {/* update 79: a teacher's assessment: approve / reject, and whether it counts towards a main exam */}
+      <TeacherApproval a={a} onDone={onReviewed} showToast={showToast} />
+      {onCounts && <CountsToExamRow a={a} onChange={onCounts} />}
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 8, padding: "10px 14px", background: C.bgAlt, borderRadius: 8, border: `1px solid ${a.desktop_only ? C.accent : C.border}` }}>
         <div style={{ minWidth: 0 }}>

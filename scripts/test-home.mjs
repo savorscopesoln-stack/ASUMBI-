@@ -207,6 +207,13 @@ test("update 76: students get their everyday pages as tiles under the greeting, 
   assert.doesNotMatch(t, /key: "notices", label: "Notices"/);
   assert.match(t, /!featureOff\.leave && pageOn\("\/student\/leave"\)/, "Leave-out also needs the feature on");
   assert.match(t, /!featureOff\.meals && pageOn\("\/student\/meals"\)/, "Meals also needs the feature on");
+  // update 79: the Leave-out tile opens the request form, not just the list
+  assert.match(t, /key: "leave", label: "Leave-out"[^\n]*navigate\("\/student\/leave\?new=1"\)/);
+  const lv = src("pages/Student/StudentLeaveOut.jsx");
+  assert.match(lv, /get\("new"\) === "1"/);
+  assert.match(lv, /className="lv-new"/);
+  assert.match(lv, /\.lv-asking > \.lv-new \{ order: -1; \}/);
+  assert.match(lv, /ref=\{reasonRef\}/);
   const order = ["\"learn\"", "\"eas\"", "\"leave\"", "\"report\"", "\"tt\"", "\"live\"", "\"fees\"", "\"attendance\"", "\"meals\""].map((k) => t.indexOf(`key: ${k}`));
   assert.deepEqual([...order].sort((x, y) => x - y), order, "tile order");
   assert.match(t, /lmsOn && \{ key: "learn", label: "My learning"/);

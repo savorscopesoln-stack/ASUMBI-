@@ -83,7 +83,7 @@ const TABLE = [
   /* ---- teacher portal ---- */
   ["/teacher", [P.TeacherDashboard], () => [["/assessments"], ["/subjects"], ["/students"]]],
   ["/teacher/dashboard", [P.TeacherDashboard], () => [["/assessments"], ["/subjects"], ["/students"]]],
-  ["/teacher/students", [P.TeacherStudents], () => [["/students"]]],
+  ["/teacher/students", [P.TeacherStudents], () => [["/teacher/my-students"]]], // update 79: only the students they teach
   ["/teacher/marks", [P.TeacherPaperMarks]],
   ["/teacher/assessments", [P.TeacherAssessments]],
   ["/teacher/reports", [P.TeacherReports]],

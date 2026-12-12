@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import API from "../../api";
 import { downloadServerGet } from "../../utils/serverPdf";
 import {
@@ -41,6 +42,8 @@ const LV_CSS = `
 .lv-issued-code { margin: 8px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 26px; font-weight: 600; letter-spacing: .12em; color: var(--text); }
 .lv-error { font-size: 12.5px; color: var(--destructive); margin-top: 4px; }
 @media (max-width: 640px) { .lv-row { flex-direction: column; } }
+/* update 79: the home Leave-out tile opens this page at the request form (?new=1); on one-column screens it comes first */
+@media (max-width: 1080px) { .lv-asking > .lv-new { order: -1; } }
 `;
 
 export default function StudentLeaveOut() {
@@ -53,6 +56,20 @@ export default function StudentLeaveOut() {
   const [reasonError, setReasonError] = useState("");
   const [issued, setIssued] = useState(null);
   const [toast, setToast] = useState(null);
+  // update 79: arriving from the home "Leave-out" tile (?new=1) goes straight to the request form
+  const location = useLocation();
+  const asking = new URLSearchParams(location.search).get("new") === "1";
+  const reasonRef = useRef(null);
+  useEffect(() => {
+    if (!asking) return undefined;
+    const t = setTimeout(() => {
+      const el = reasonRef.current;
+      if (!el) return;
+      try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch { /* ignore */ }
+      try { el.focus({ preventScroll: true }); } catch { /* ignore */ }
+    }, 150);
+    return () => clearTimeout(t);
+  }, [asking]);
 
   const showToast = (msg, type = "success") => {
     setToast({ msg, type, id: Date.now() });
@@ -180,7 +197,7 @@ export default function StudentLeaveOut() {
         />
       </div>
 
-      <div className="dc-grid dc-grid-main">
+      <div className={`dc-grid dc-grid-main${asking ? " lv-asking" : ""}`}>
         <div style={{ display: "grid", gap: 20, alignContent: "start", minWidth: 0 }}>
           <Panel title="Active permits" Icon={CheckCircle2} actions={<Badge tone={active.length ? "success" : undefined}>{active.length}</Badge>}>
             {listOrEmpty(active, "No active permits", (l) => (
@@ -248,7 +265,7 @@ export default function StudentLeaveOut() {
           </Panel>
         </div>
 
-        <Panel style={{ alignSelf: "start" }} title="New request" Icon={FileEdit} desc="You get a code as soon as you submit. Give it to the staff member who reviews your request; the same code opens the gate once approved.">
+        <Panel className="lv-new" style={{ alignSelf: "start" }} title="New request" Icon={FileEdit} desc="You get a code as soon as you submit. Give it to the staff member who reviews your request; the same code opens the gate once approved.">
           {issued && (
             <div className="lv-issued" role="status">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
@@ -269,6 +286,7 @@ export default function StudentLeaveOut() {
             <label className="dc-field-label" htmlFor="lv-reason">Reason for leave</label>
             <input
               id="lv-reason"
+              ref={reasonRef}
               className="dc-input"
               placeholder="For example, medical appointment"
               value={form.reason}

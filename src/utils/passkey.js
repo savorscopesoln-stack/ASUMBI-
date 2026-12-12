@@ -24,8 +24,20 @@ export const usesAppKey = () => nativeBioSupported();
    On a computer the option is shown only then; passkeys saved elsewhere (a synced one) are still offered by the
    browser itself in the Username box (signInWithPasskeyAutofill). */
 const HERE = "dv:bio-here";
+const WHO = "dv:bio-user"; // update 79: see rememberBioUser
 export const markBioHere = () => { try { localStorage.setItem(HERE, "1"); } catch { /* ignore */ } };
-export const forgetBioHere = () => { try { localStorage.removeItem(HERE); } catch { /* ignore */ } };
+export const forgetBioHere = () => { try { localStorage.removeItem(HERE); localStorage.removeItem(WHO); } catch { /* ignore */ } };
+/* update 79: who set fingerprint sign-in up on this phone (username + first name), so the login page can greet them
+   and fill the Username box. Nothing secret: the fingerprint check and the server key do the signing in. */
+export function rememberBioUser(user, username) {
+  try {
+    const first = String(user?.name || user?.fullName || "").trim().split(/\s+/)[0] || "";
+    localStorage.setItem(WHO, JSON.stringify({ username: String(username || user?.username || ""), first }));
+  } catch { /* ignore */ }
+}
+export function bioUser() {
+  try { const v = JSON.parse(localStorage.getItem(WHO) || "null"); return v && typeof v === "object" ? v : null; } catch { return null; }
+}
 export function bioHere() {
   if (nativeBioSupported()) return nativeBioInfo().key;
   try { return localStorage.getItem(HERE) === "1"; } catch { return false; }

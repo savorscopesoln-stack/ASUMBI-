@@ -555,7 +555,9 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-auth-foot { font-size: 12px; color: var(--text-muted); text-align: center; }
 /* update 78: the phone login's big fingerprint button (pages/Login.jsx) */
 .lg-bio { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 0 4px; }
-.lg-bio-btn { width: 168px; height: 168px; border-radius: 50%; border: 2px solid rgba(139,30,45,.28); background: var(--card); color: #8B1E2D; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; cursor: pointer; box-shadow: 0 6px 20px rgba(139,30,45,.12); transition: transform .15s var(--ease), box-shadow .2s var(--ease); -webkit-tap-highlight-color: transparent; }
+.lg-or { align-self: stretch; display: flex; align-items: center; gap: 12px; color: var(--text-muted); font-size: 12.5px; }
+.lg-or::before, .lg-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.lg-bio-btn { width: 148px; height: 148px; border-radius: 50%; border: 2px solid rgba(139,30,45,.28); background: var(--card); color: #8B1E2D; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; cursor: pointer; box-shadow: 0 6px 20px rgba(139,30,45,.12); transition: transform .15s var(--ease), box-shadow .2s var(--ease); -webkit-tap-highlight-color: transparent; }
 .lg-bio-btn:active { transform: scale(.97); }
 .lg-bio-btn:focus-visible { outline: 3px solid rgba(139,30,45,.35); outline-offset: 3px; }
 .lg-bio-btn:disabled { cursor: default; }

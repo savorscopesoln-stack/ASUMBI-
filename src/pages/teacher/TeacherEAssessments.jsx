@@ -3,9 +3,11 @@ import { useNavigate } from "react-router-dom";
 import API from "../../api";
 import {
   MonitorCheck, Search, X, RefreshCw, Layers, CheckCircle2, Clock, XCircle, AlertTriangle, Inbox,
-  BookOpen, Users, FileText, Upload, PenLine,
+  BookOpen, Users, FileText, Upload, PenLine, Plus, Scale, Settings2,
 } from "lucide-react";
-import { Screen, PageHeader, Panel, MetricStrip, Badge, Button, EmptyState } from "../../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, MetricStrip, Badge, Button, EmptyState, Toast } from "../../components/dashboard/DashboardKit";
+import TeacherAssessmentForm from "../../components/eassessment/TeacherAssessmentForm";
+import { countsLine } from "../../components/eassessment/teacherAssessmentMath.js";
 
 const TE_CSS = `
 .tea-search { position: relative; }
@@ -32,6 +34,9 @@ const TE_CSS = `
 .tea-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
 .tea-actions .dc-btn { justify-content: center; }
 .tea-actions .tea-wide { grid-column: 1 / -1; }
+.tea-counts-line { display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px; line-height: 1.45; color: var(--text); padding: 8px 10px; border-radius: var(--radius-sm); background: var(--accent-2-tint); }
+.tea-counts-line svg { flex: none; margin-top: 2px; color: var(--accent-2); }
+.tea-comment { font-size: 12.5px; color: var(--destructive); margin: 0; }
 @media (max-width: 760px) { .tea-search .dc-input { width: 100%; } }
 `;
 
@@ -41,7 +46,7 @@ const STATUS = {
   rejected: { tone: "danger", Icon: XCircle },
 };
 
-function AssessmentCard({ a, navigate }) {
+function AssessmentCard({ a, navigate, onEdit }) {
   const status = String(a.status || "pending").toLowerCase();
   const st = STATUS[status] || STATUS.pending;
   const StatusIcon = st.Icon;
@@ -64,6 +69,7 @@ function AssessmentCard({ a, navigate }) {
           <Badge tone={st.tone}><StatusIcon size={12} />{status.charAt(0).toUpperCase() + status.slice(1)}</Badge>
           <Badge tone={isActive ? undefined : "danger"}>{isActive ? "Active" : "Inactive"}</Badge>
           {Number(a.assigned_only) === 1 && <Badge tone="info">Assigned to you</Badge>}
+          {Number(a.restrict_students) === 1 && a.allowed_count != null && <Badge>{a.allowed_count} picked</Badge>}
         </div>
       </div>
 
@@ -72,6 +78,9 @@ function AssessmentCard({ a, navigate }) {
         <div><span>Submitted</span><b>{hasSubmissionData ? a.total_submissions : "—"}</b></div>
         <div><span>Not submitted</span><b>{hasPendingData ? a.pending_students : "—"}</b></div>
       </div>
+
+      {countsLine(a) && <div className="tea-counts-line"><Scale size={13} /><span>{countsLine(a)}</span></div>}
+      {status === "rejected" && a.admin_comment && <p className="tea-comment">Admin: {a.admin_comment}</p>}
 
       <dl className="tea-dl">
         <dt>Class</dt><dd>{a.class_name || a.class_id || "N/A"}</dd>
@@ -83,6 +92,10 @@ function AssessmentCard({ a, navigate }) {
         <Button Icon={FileText} onClick={() => navigate(`/teacher/e-assessments/${a.id}/questions`)}>Questions</Button>
         <Button Icon={Upload} onClick={() => navigate(`/teacher/e-assessments/${a.id}/submissions`)}>Submissions</Button>
         <Button variant="primary" Icon={PenLine} className="tea-wide" onClick={() => navigate(`/teacher/e-assessments/${a.id}/all-questions-marking`)}>Mark submissions</Button>
+        {/* update 79: the teacher's own assessment: subject, students and how it counts */}
+        {Number(a.assigned_only) !== 1 && !a.main_exam_id && (
+          <Button Icon={Settings2} className="tea-wide" onClick={() => onEdit(a)}>{status === "rejected" ? "Edit and send again" : "Edit and students"}</Button>
+        )}
       </div>
     </article>
   );
@@ -96,6 +109,9 @@ export default function TeacherEAssessments() {
   const [error, setError] = useState(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  // update 79: a teacher sets assessments for the subjects they teach (admin approves them)
+  const [formFor, setFormFor] = useState(null); // null | "new" | assessment
+  const [toast, setToast] = useState(null);
 
 
   /* ── Fetch ── */
@@ -144,9 +160,20 @@ export default function TeacherEAssessments() {
 
   const filtersOn = search || statusFilter !== "all";
 
+  if (formFor) {
+    return (
+      <TeacherAssessmentForm
+        assessment={formFor === "new" ? null : formFor}
+        onClose={() => setFormFor(null)}
+        onSaved={(msg) => { setFormFor(null); setToast({ msg, type: "success" }); setTimeout(() => setToast(null), 4000); fetchAssessments(); }}
+      />
+    );
+  }
+
   return (
     <Screen>
       <style>{TE_CSS}</style>
+      <Toast toast={toast} />
       <PageHeader
         title="E-assessments"
         desc="Set questions, follow submissions and mark scripts."
@@ -165,6 +192,7 @@ export default function TeacherEAssessments() {
               <option value="rejected">Rejected</option>
             </select>
             <Button Icon={RefreshCw} onClick={fetchAssessments} disabled={loading} aria-label="Refresh" title="Refresh" />
+            <Button variant="primary" Icon={Plus} onClick={() => setFormFor("new")}>New assessment</Button>
           </div>
         }
       />
@@ -198,10 +226,10 @@ export default function TeacherEAssessments() {
             {filtersOn && <Button size="sm" onClick={() => { setSearch(""); setStatusFilter("all"); }}>Clear filters</Button>}
           </div>
           {filtered.length === 0 ? (
-            <Panel><EmptyState Icon={Inbox} title="No assessments found" hint={filtersOn ? "Try a different search or status." : "Assessments assigned to you appear here."} /></Panel>
+            <Panel><EmptyState Icon={Inbox} title="No assessments found" hint={filtersOn ? "Try a different search or status." : "Press New assessment to set one for a subject you teach. Assessments assigned to you also appear here."} /></Panel>
           ) : (
             <div className="tea-grid">
-              {filtered.map((a) => <AssessmentCard key={a.id} a={a} navigate={navigate} />)}
+              {filtered.map((a) => <AssessmentCard key={a.id} a={a} navigate={navigate} onEdit={setFormFor} />)}
             </div>
           )}
         </>

@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react";
 import API from "../../api";
 import useApiQuery from "../../hooks/useApiQuery";
-import { Users, Search, IdCard, GraduationCap, Wallet, Phone, UserX } from "lucide-react";
+import { Users, Search, IdCard, GraduationCap, Wallet, Phone, UserX, BookOpen } from "lucide-react";
 import { Screen, PageHeader, Panel, Badge, Button, EmptyState, Skeleton, PageOverlay, initials } from "../../components/dashboard/DashboardKit";
 
 const TS_CSS = `
@@ -24,6 +24,10 @@ const TS_CSS = `
 .tst-who .dc-avatar { width: 48px; height: 48px; font-size: 16px; }
 .tst-who h2 { margin: 0; font-size: 18px; font-weight: 600; color: var(--text); }
 .tst-who p { margin: 2px 0 0; font-size: 13px; color: var(--text-secondary); }
+.tst-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tst-filters .dc-select { width: auto; min-width: 150px; }
+.tst-subjects { display: flex; flex-wrap: wrap; gap: 4px; }
+@media (max-width: 760px) { .tst-filters .dc-select { flex: 1 1 140px; } }
 @media (max-width: 760px) { .tst-sections { grid-template-columns: minmax(0, 1fr); } .tst-search .dc-input { width: 100%; } .tst-hide-sm { display: none; } }
 `;
 
@@ -45,23 +49,36 @@ export default function TeacherStudents() {
   const [search, setSearch] = useState("");
 
   const [selected, setSelected] = useState(null);
+  const [classFilter, setClassFilter] = useState("");
+  const [subjectFilter, setSubjectFilter] = useState("");
+
 
   /* ================= LOAD STUDENTS =================
-     Stale-while-revalidate: a revisit paints the last list instantly and re-checks in the
-     background (and the list is usually already warm from prefetch). */
-  const { data, loading } = useApiQuery("teacher:students", () => API.get("/students"), {
-    select: (res) => res.data || [],
+     update 79: only the students this teacher teaches (the classes of their subjects, plus their own class as class
+     teacher), each with the subject(s) they teach them — GET /api/teacher/my-students (backend routes/teacherMyStudents.js).
+     Stale-while-revalidate: a revisit paints the last list instantly and re-checks in the background. */
+  const { data, loading } = useApiQuery("teacher:my-students", () => API.get("/teacher/my-students"), {
+    select: (res) => res.data || {},
   });
-  const students = useMemo(() => data || [], [data]);
+  const students = useMemo(() => (Array.isArray(data?.students) ? data.students : []), [data]);
+  const classOptions = useMemo(() => (Array.isArray(data?.classes) ? data.classes : []), [data]);
+  const subjectOptions = useMemo(() => (Array.isArray(data?.subjects) ? data.subjects : []), [data]);
+  const hasClassTeacher = useMemo(() => students.some((s) => s.class_teacher), [students]);
+  const notAssigned = !loading && data?.message;
+
 
   /* ================= FILTER LOGIC ================= */
   const filteredStudents = useMemo(() => {
     return students.filter((s) => {
       const nameString = s.name ? String(s.name) : "";
       const admString = s.admissionNo ? String(s.admissionNo) : "";
+      if (classFilter && String(s.studentClass || "").trim() !== classFilter) return false;
+      if (subjectFilter === "__ct") { if (!s.class_teacher) return false; }
+      else if (subjectFilter && !(s.subjects || []).includes(subjectFilter)) return false;
       return `${nameString} ${admString}`.toLowerCase().includes(search.toLowerCase());
     });
-  }, [students, search]);
+  }, [students, search, classFilter, subjectFilter]);
+  const filtersOn = !!(search || classFilter || subjectFilter);
 
   const openOnKey = (e, s) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -101,6 +118,8 @@ export default function TeacherStudents() {
             <Row label="Class">{cls || "—"}</Row>
             <Row label="Stream">{selected.stream || "—"}</Row>
             <Row label="Status">{selected.status || "Active"}</Row>
+            <Row label="You teach">{(selected.subjects || []).join(", ") || "—"}</Row>
+            {selected.class_teacher && <Row label="Your role">Class teacher</Row>}
           </Section>
           <Section title="Administrative" Icon={Wallet}>
             <Row label="Admitted">{selected.admissionDate || "—"}</Row>
@@ -121,17 +140,28 @@ export default function TeacherStudents() {
   return (
     <Screen>
       <style>{TS_CSS}</style>
-      <PageHeader title="Students" desc="Learners in your classes. Select a row to see the full record." Icon={Users} />
+      <PageHeader title="Students" desc="Only the students you teach, and the subjects you teach them. Press a row to see the full record." Icon={Users} />
 
       <Panel
         title="Student directory"
         desc={loading ? "Loading…" : `${filteredStudents.length} of ${students.length} students`}
         Icon={Users}
         actions={
-          <label className="tst-search">
-            <Search size={15} />
-            <input className="dc-input" type="search" placeholder="Search name or admission no." aria-label="Search students" value={search} onChange={(e) => setSearch(e.target.value)} />
-          </label>
+          <div className="tst-filters">
+            <label className="tst-search">
+              <Search size={15} />
+              <input className="dc-input" type="search" placeholder="Search name or admission no." aria-label="Search students" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+            <select className="dc-select" aria-label="Filter by class" value={classFilter} onChange={(e) => setClassFilter(e.target.value)}>
+              <option value="">All my classes</option>
+              {classOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <select className="dc-select" aria-label="Filter by subject" value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)}>
+              <option value="">All my subjects</option>
+              {subjectOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+              {hasClassTeacher && <option value="__ct">My class (class teacher)</option>}
+            </select>
+          </div>
         }
       >
         {loading ? (
@@ -139,8 +169,10 @@ export default function TeacherStudents() {
             {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={36} />)}
           </div>
         ) : filteredStudents.length === 0 ? (
-          <EmptyState Icon={UserX} title={students.length ? "No matches" : "No students yet"} hint={students.length ? "Try a different name or admission number." : "Students assigned to your classes appear here."}>
-            {search && <Button size="sm" onClick={() => setSearch("")}>Clear search</Button>}
+          <EmptyState Icon={UserX}
+            title={students.length ? "No matches" : notAssigned ? "No subjects assigned to you yet" : "No students yet"}
+            hint={students.length ? "Try a different name, class or subject." : notAssigned ? data.message : "Students of the classes you teach appear here."}>
+            {filtersOn && <Button size="sm" onClick={() => { setSearch(""); setClassFilter(""); setSubjectFilter(""); }}>Clear filters</Button>}
           </EmptyState>
         ) : (
           <div className="dc-table-wrap">
@@ -150,6 +182,7 @@ export default function TeacherStudents() {
                   <th>Name</th>
                   <th>Admission no.</th>
                   <th>Class</th>
+                  <th>Subject you teach</th>
                   <th className="tst-hide-sm">Gender</th>
                   <th className="tst-hide-sm">Boarding</th>
                   <th>Status</th>
@@ -163,6 +196,13 @@ export default function TeacherStudents() {
                     </td>
                     <td><span className="tst-code">{s.admissionNo || "—"}</span></td>
                     <td>{[s.class || s.studentClass, s.stream].filter(Boolean).join(" ") || "—"}</td>
+                    <td>
+                      <span className="tst-subjects">
+                        {(s.subjects || []).map((sub) => <Badge key={sub}><BookOpen size={11} />{sub}</Badge>)}
+                        {s.class_teacher && <Badge tone="info">Class teacher</Badge>}
+                        {!(s.subjects || []).length && !s.class_teacher && "—"}
+                      </span>
+                    </td>
                     <td className="tst-hide-sm">{s.gender || "—"}</td>
                     <td className="tst-hide-sm">{s.boarding || "Day"}</td>
                     <td><Badge tone={s.status === "Inactive" ? "danger" : "success"}>{s.status || "Active"}</Badge></td>
