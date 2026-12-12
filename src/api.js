@@ -247,6 +247,21 @@ API.interceptors.response.use(
     }
 
     // ============================
+    // DORAVO SUBSCRIPTION NOT PAID (update 68, backend utils/billing)
+    // BILLING_READ_ONLY: the school can look but not change anything. BILLING_BLOCKED: the school is paused; its admin
+    // goes to the Subscription & payments page (pages/Billing.jsx), everyone else sees the lock (components/BillingBanner.jsx).
+    // Neither ends the session (not even on the exam pages: a student in an exam always finishes it).
+    // ============================
+    if (status === 403 && ["BILLING_READ_ONLY", "BILLING_BLOCKED"].includes(error.response?.data?.code)) {
+      const code = error.response.data.code;
+      try { window.dispatchEvent(new CustomEvent("doravo:billing", { detail: { code } })); } catch { /* old browser */ }
+      if (code === "BILLING_BLOCKED" && error.response.data.payer && window.location.pathname !== "/billing") {
+        window.location.href = "/billing";
+      }
+      return Promise.reject(error);
+    }
+
+    // ============================
     // MANDATORY PASSWORD CHANGE
     // Stay logged in (the token is still valid) but bounce to the
     // forced change-password screen instead of wiping the session.

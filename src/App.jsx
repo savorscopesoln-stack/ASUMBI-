@@ -194,6 +194,7 @@ import StudentLayout from "./pages/Student/StudentLayout";
 import TeacherLayout from "./pages/teacher/TeacherLayout";
 import AdminLayout from "./components/dashboard/AdminLayout";
 import TrialBanner from "./components/TrialBanner";
+import BillingBanner from "./components/BillingBanner"; // update 68: Doravo subscription reminders + lock
 import { signOut } from "./utils/signOut";
 const Landing = lazyPage(() => import("./pages/Landing"));
 const FeaturePage = lazyPage(() => import("./pages/FeaturePage"));
@@ -203,6 +204,7 @@ const StartSchoolForm = lazyPage(() => import("./pages/StartSchool"));
 const StartSchoolOrder = lazyPage(() => import("./pages/StartSchool").then((m) => ({ default: m.StartSchoolOrder })));
 const SchoolSetup = lazyPage(() => import("./pages/SchoolSetup"));
 const DemoDecision = lazyPage(() => import("./pages/DemoDecision")); // update 62
+const Billing = lazyPage(() => import("./pages/Billing")); // update 68: Subscription & payments
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
 const AttendanceCheckin = React.lazy(() => import("./pages/AttendanceCheckin"));
@@ -510,6 +512,7 @@ export default function App() {
     <ReauthPanel />
     <AutoTableExport />
     <TrialBanner />
+    <BillingBanner />
     <BiometricPrompt />
     <PrefetchManager />
     <NavProgress />
@@ -666,6 +669,17 @@ export default function App() {
         element={
           <ProtectedRoute allowedRoles={[ROLES.ADMIN]}>
             <Suspense fallback={<PageFallback />}><DemoDecision /></Suspense>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* SUBSCRIPTION & PAYMENTS (update 68) — the school admin pays Doravo with M-Pesa (renewals, invoices, exam credits,
+          AI-marking money, SMS bundles). Outside AdminLayout: the only page that works while the school is paused. */}
+      <Route
+        path="/billing"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN]}>
+            <Suspense fallback={<PageFallback />}><Billing /></Suspense>
           </ProtectedRoute>
         }
       />

@@ -9,6 +9,7 @@ import API from "../../api";
 import AiFinanceWalletPanel from "../../components/aiMarking/AiFinanceWalletPanel";
 import AiFinanceAnalyticsPanel from "../../components/aiMarking/AiFinanceAnalyticsPanel";
 import TrialPanel from "../../components/finance/TrialPanel";
+import BillingPlanPanel from "../../components/finance/BillingPlanPanel";
 import MarketDesk from "../../components/market/MarketDesk";
 import LiveDesk from "../../components/live/LiveDesk";
 import TeacherDocsDesk from "../../components/teacherDocs/TeacherDocsDesk";
@@ -95,7 +96,7 @@ const FIN_CSS = `
 .fin-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 `;
 
-const TABS = ["Overview", "Invoices", "Verify Payment", "Receipts", "Issue Credits", "Reverse Credits", "Ledger", "Audit Log", "Trial Period", "Institution Type", "LMS Licence", "Page Access", "AI Marking Wallet", "AI Marking Analytics"];
+const TABS = ["Overview", "Billing Plan", "Invoices", "Verify Payment", "Receipts", "Issue Credits", "Reverse Credits", "Ledger", "Audit Log", "Trial Period", "Institution Type", "LMS Licence", "Page Access", "AI Marking Wallet", "AI Marking Analytics"];
 
 const EMPTY_ITEM = { description: "", quantity: "1", unitPrice: "" };
 const EMPTY_INVOICE_FORM = {
@@ -134,17 +135,17 @@ function saveBlob(data, filename, type) {
 }
 
 const TAB_GROUPS = [
-  { key: "billing", label: "Credits & billing", tabs: ["Overview", "Invoices", "Verify Payment", "Receipts", "Issue Credits", "Reverse Credits", "Ledger", "Audit Log"] },
+  { key: "billing", label: "Credits & billing", tabs: ["Overview", "Billing Plan", "Invoices", "Verify Payment", "Receipts", "Issue Credits", "Reverse Credits", "Ledger", "Audit Log"] },
   { key: "access", label: "Access & licensing", tabs: ["Trial Period", "Institution Type", "LMS Licence", "Page Access"] },
   { key: "ai", label: "AI marking", tabs: ["AI Marking Wallet", "AI Marking Analytics"] },
 ];
 const TAB_LABELS = {
-  "Verify Payment": "Verify payment", "Issue Credits": "Issue credits", "Reverse Credits": "Reverse credits", "Audit Log": "Audit log",
+  "Billing Plan": "Billing plan (automatic)", "Verify Payment": "Verify payment", "Issue Credits": "Issue credits", "Reverse Credits": "Reverse credits", "Audit Log": "Audit log",
   "Trial Period": "Trial period", "Institution Type": "Institution type", "LMS Licence": "Modules & plan", "Page Access": "Page access",
   "AI Marking Wallet": "AI marking wallet", "AI Marking Analytics": "AI marking analytics",
 };
 const TAB_ICONS = {
-  Overview: LayoutGrid, Invoices: FileText, "Verify Payment": BadgeCheck, Receipts: Receipt, "Issue Credits": Coins,
+  Overview: LayoutGrid, "Billing Plan": RefreshCw, Invoices: FileText, "Verify Payment": BadgeCheck, Receipts: Receipt, "Issue Credits": Coins,
   "Reverse Credits": Undo2, Ledger: History, "Audit Log": ScrollText, "Trial Period": Hourglass, "Institution Type": School, "LMS Licence": GraduationCap,
   "Page Access": KeyRound, "AI Marking Wallet": Wallet, "AI Marking Analytics": LineChart,
 };
@@ -824,6 +825,7 @@ function FinanceDashboardPage() {
                 <Tabs value={tab} onChange={switchTab} tabs={group.tabs.map((t) => ({ key: t, label: TAB_LABELS[t] || t, Icon: TAB_ICONS[t] }))} />
 
                 <div key={tab} className="dc-route">
+                  {tab === "Billing Plan" && <BillingPlanPanel key={selected} api={API} tenantKey={selected} />}
                   {tab === "Trial Period" && <TrialPanel key={selected} api={API} tenantKey={selected} onChanged={refreshInstitutions} />}
                   {tab === "Institution Type" && <InstitutionTypePanel key={selected} api={API} tenantKey={selected} />}
                   {tab === "LMS Licence" && <ModulesPanel key={selected} api={API} tenantKey={selected} />}

@@ -110,6 +110,8 @@ export const ADMIN_HUBS = [
       { label: "Notifications", page: "Notifications", route: "/notifications" },
       { label: "Notification settings", fullAdmin: true, route: "/notification-settings" },
       { label: "Portal pages", fullAdmin: true, route: "/portal-pages" },
+      // update 68: pay Doravo with M-Pesa (pages/Billing.jsx, outside AdminLayout so it works while the school is paused)
+      { label: "Subscription & payments", fullAdmin: true, route: "/billing" },
       // update 10: every office account (to enter this computer's key); computers + clashes tabs are admin only
       { label: "Offline mode", page: "School Settings", anyStaff: true, route: "/offline-school" },
     ] },
