@@ -10,7 +10,7 @@
 ========================================================================= */
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CalendarClock, Clock, MapPin, ClipboardList, Bell, BookOpen, Wallet, ArrowRight, GraduationCap, IdCard, Megaphone, MonitorCheck, BarChart3, FileText, Radio } from "lucide-react";
+import { CalendarClock, Clock, MapPin, ClipboardList, Bell, BookOpen, Wallet, ArrowRight, GraduationCap, IdCard, Megaphone, MonitorCheck, FileText, Radio, DoorOpen, CalendarCheck, Utensils } from "lucide-react";
 import API from "../../api";
 import { Panel, Button, Skeleton, longDate } from "../dashboard/DashboardKit";
 import { ksh } from "../dashboard/dashChartUtil";
@@ -26,7 +26,7 @@ const ago = (iso) => {
   return new Date(t).toLocaleDateString("en-KE", { day: "numeric", month: "short" });
 };
 
-export default function StudentToday({ user, pageOn, examDash, fees, children }) {
+export default function StudentToday({ user, pageOn, examDash, fees, attendance = null, leaves = [], mealCard = null, featureOff = {}, children }) {
   const navigate = useNavigate();
   const lmsOn = pageOn("/student/learning");
   const [tt, setTt] = useState(null);
@@ -97,18 +97,25 @@ export default function StudentToday({ user, pageOn, examDash, fees, children })
   const pct = showFees ? Math.max(0, Math.min(100, Math.round(Number(fees.percentPaid) || 0))) : 0;
 
   /* update 76: what students open most, one press away as tiles (no dropdown menu); each only when the school
-     has that page on for students. An "Exam in progress" card (children) stays above them. */
-  const unread = notices.filter((n) => !n.isRead).length;
+     has that page on for students. An "Exam in progress" card (children) stays above them.
+     update 78: Leave-out in place of Marks & grades, Attendance in place of Notices, and Meals & dining added
+     (Leave-out and Meals also need the feature on for the school: featureOff from the dashboard). */
+  const pendingLeave = (leaves || []).filter((l) => String(l.status || "").toLowerCase() === "pending").length;
+  const approvedLeave = (leaves || []).some((l) => String(l.status || "").toLowerCase() === "approved");
+  const leaveHint = pendingLeave ? `${pendingLeave} waiting for approval` : approvedLeave ? "Leave-out approved" : "Ask to go out or home";
+  const attRate = attendance && Number.isFinite(Number(attendance.rate)) ? Math.round(Number(attendance.rate)) : null;
+  const mealsLeft = mealCard && String(mealCard.status || "").toLowerCase() === "active" && Number.isFinite(Number(mealCard.meals_remaining)) ? Number(mealCard.meals_remaining) : null;
   const shortcuts = [
     lmsOn && { key: "learn", label: "My learning", hint: tasks.length ? `${tasks.length} to do` : "Lessons and assignments", Icon: BookOpen, onClick: () => navigate("/student/learning"), main: true },
     pageOn("/student/e-assessments") && { key: "eas", label: "E-assessments", hint: nextExam ? `Next: ${nextExam.subject}` : "Tests and exams", Icon: MonitorCheck, onClick: () => navigate("/student/e-assessments") },
-    pageOn("/student/marks") && { key: "marks", label: "Marks & grades", hint: "Your latest results", Icon: BarChart3, onClick: () => navigate("/student/marks") },
+    !featureOff.leave && pageOn("/student/leave") && { key: "leave", label: "Leave-out", hint: leaveHint, Icon: DoorOpen, onClick: () => navigate("/student/leave") },
     pageOn("/student/report") && { key: "report", label: "Report card", hint: "This term's report", Icon: FileText, onClick: () => navigate("/student/report") },
     pageOn("/student/my-timetable") ? { key: "tt", label: "My timetable", hint: "This week's lessons", Icon: CalendarClock, onClick: () => navigate("/student/my-timetable") }
       : pageOn("/student/timetable") && { key: "tt", label: "Class timetable", hint: "This week's lessons", Icon: CalendarClock, onClick: () => navigate("/student/timetable") },
     pageOn("/student/live") && { key: "live", label: "Live classes", hint: "Join a class", Icon: Radio, onClick: () => navigate("/student/live") },
     pageOn("/student/fees") && { key: "fees", label: balance > 0 ? "Pay fees" : "Fees", hint: balance > 0 ? `${ksh(balance)} to pay` : "Statement and receipts", Icon: Wallet, onClick: () => navigate("/student/fees") },
-    pageOn("/student/notifications") && { key: "notices", label: "Notices", hint: unread ? `${unread} new` : "From your school", Icon: Bell, onClick: () => navigate("/student/notifications") },
+    pageOn("/student/attendance") && { key: "attendance", label: "Attendance", hint: attRate !== null ? `${attRate}% attended` : "Your attendance record", Icon: CalendarCheck, onClick: () => navigate("/student/attendance") },
+    !featureOff.meals && pageOn("/student/meals") && { key: "meals", label: "Meals & dining", hint: mealsLeft !== null ? `${mealsLeft} meal${mealsLeft === 1 ? "" : "s"} left` : "Your meal card", Icon: Utensils, onClick: () => navigate("/student/meals") },
   ].filter(Boolean);
   if (shortcuts.length && !shortcuts.some((x) => x.main)) shortcuts[0].main = true;
 

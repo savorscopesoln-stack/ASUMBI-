@@ -198,10 +198,17 @@ test("update 74: the background never blocks a press, never prints, stops for re
 
 test("update 76: students get their everyday pages as tiles under the greeting, each behind its page switch, no menu", () => {
   const t = src("components/home/StudentToday.jsx");
-  for (const [label, page] of [["E-assessments", "/student/e-assessments"], ["Marks & grades", "/student/marks"], ["Report card", "/student/report"],
-    ["My timetable", "/student/my-timetable"], ["Live classes", "/student/live"], ["Notices", "/student/notifications"]]) {
+  // update 78: Leave-out in place of Marks & grades, Attendance in place of Notices, Meals & dining added
+  for (const [label, page] of [["E-assessments", "/student/e-assessments"], ["Leave-out", "/student/leave"], ["Report card", "/student/report"],
+    ["My timetable", "/student/my-timetable"], ["Live classes", "/student/live"], ["Attendance", "/student/attendance"], ["Meals & dining", "/student/meals"]]) {
     assert.match(t, new RegExp(`pageOn\\("${page}"\\) (&&|\\?) \\{ key: "[a-z]+", label: "${label}"`), label);
   }
+  assert.doesNotMatch(t, /label: "Marks & grades"/);
+  assert.doesNotMatch(t, /key: "notices", label: "Notices"/);
+  assert.match(t, /!featureOff\.leave && pageOn\("\/student\/leave"\)/, "Leave-out also needs the feature on");
+  assert.match(t, /!featureOff\.meals && pageOn\("\/student\/meals"\)/, "Meals also needs the feature on");
+  const order = ["\"learn\"", "\"eas\"", "\"leave\"", "\"report\"", "\"tt\"", "\"live\"", "\"fees\"", "\"attendance\"", "\"meals\""].map((k) => t.indexOf(`key: ${k}`));
+  assert.deepEqual([...order].sort((x, y) => x - y), order, "tile order");
   assert.match(t, /lmsOn && \{ key: "learn", label: "My learning"/);
   assert.match(t, /pageOn\("\/student\/fees"\) && \{ key: "fees", label: balance > 0 \? "Pay fees" : "Fees"/);
   assert.ok(t.indexOf("{children}") < t.indexOf("<Shortcuts items={shortcuts} />"), "an exam in progress stays above the tiles");

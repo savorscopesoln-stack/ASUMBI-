@@ -158,7 +158,7 @@ export default function StudentDashboard() {
   return (
     <div className="dc-page">
       {/* update 69: Welcome back, Next up with today's lessons, due work, notices and a discreet fee line */}
-      <StudentToday user={user} pageOn={pageOn} examDash={examDash} fees={insights?.fees}>
+      <StudentToday user={user} pageOn={pageOn} examDash={examDash} fees={insights?.fees} attendance={insights?.attendance} leaves={leaves} mealCard={mealCard} featureOff={featureOff}>
       {loadError && !loading && (
         <div className="dc-alert" role="alert">
           <AlertTriangle size={16} />

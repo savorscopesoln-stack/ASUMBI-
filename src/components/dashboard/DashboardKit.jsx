@@ -553,6 +553,22 @@ html:has(.dc-app[data-theme='dark']), html:has(.dc-app[data-theme='dark']) body 
 .dc-auth-title { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.022em; }
 .dc-auth-desc { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--text-secondary); }
 .dc-auth-foot { font-size: 12px; color: var(--text-muted); text-align: center; }
+/* update 78: the phone login's big fingerprint button (pages/Login.jsx) */
+.lg-bio { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 0 4px; }
+.lg-bio-btn { width: 168px; height: 168px; border-radius: 50%; border: 2px solid rgba(139,30,45,.28); background: var(--card); color: #8B1E2D; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; cursor: pointer; box-shadow: 0 6px 20px rgba(139,30,45,.12); transition: transform .15s var(--ease), box-shadow .2s var(--ease); -webkit-tap-highlight-color: transparent; }
+.lg-bio-btn:active { transform: scale(.97); }
+.lg-bio-btn:focus-visible { outline: 3px solid rgba(139,30,45,.35); outline-offset: 3px; }
+.lg-bio-btn:disabled { cursor: default; }
+.lg-bio-btn.is-scanning { border-color: #8B1E2D; animation: lgBioPulse 1.4s ease-in-out infinite; }
+.lg-bio-label { font-size: 13px; font-weight: 600; color: var(--text); }
+.lg-bio-msg { margin: 0; font-size: 15px; font-weight: 500; text-align: center; color: var(--text-secondary); min-height: 22px; }
+.lg-bio-btn.is-scanning + .lg-bio-msg { color: #8B1E2D; }
+.lg-bio-alt { border: 0; background: transparent; color: #8B1E2D; font: inherit; font-size: 14px; font-weight: 600; padding: 10px 12px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; border-radius: 8px; align-self: center; }
+.lg-bio-alt:disabled { opacity: .5; cursor: default; }
+[data-theme="dark"] .lg-bio-btn { color: #e7a3ad; border-color: rgba(231,163,173,.35); }
+[data-theme="dark"] .lg-bio-alt, [data-theme="dark"] .lg-bio-btn.is-scanning + .lg-bio-msg { color: #e7a3ad; }
+@keyframes lgBioPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(139,30,45,.28); } 50% { box-shadow: 0 0 0 14px rgba(139,30,45,0); } }
+@media (prefers-reduced-motion: reduce) { .lg-bio-btn.is-scanning { animation: none; } }
 .dc-auth .dc-input, .dc-auth .dc-select { height: 44px; font-size: 16px; }
 .dc-auth .dc-btn-lg { height: 46px; font-size: 14.5px; justify-content: center; width: 100%; }
 .dc-pw { position: relative; }

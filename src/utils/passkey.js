@@ -4,7 +4,7 @@
 //    Android WebView has no WebAuthn. Same functions, so the login page, the profile card, the "Sign in faster"
 //    offer and "Confirm it's you" work in both without knowing which one is used (update 77).
 import API from "../api";
-import { startRegistration, startAuthentication, browserSupportsWebAuthn, platformAuthenticatorIsAvailable } from "@simplewebauthn/browser";
+import { startRegistration, startAuthentication, browserSupportsWebAuthn, platformAuthenticatorIsAvailable, browserSupportsWebAuthnAutofill, WebAuthnAbortService } from "@simplewebauthn/browser";
 import { nativeBioSupported, nativeBioInfo, nativeBioEnrol, nativeBioSign, nativeBioForget } from "./nativeBio";
 
 /** true when this browser + device can use fingerprint / face / screen-lock sign-in */
@@ -19,6 +19,41 @@ export async function passkeysAvailable() {
 /** In the app: this phone already has a Doravo sign-in key (the login page offers the scan, and starts it by itself). */
 export const appKeyReady = () => nativeBioSupported() && nativeBioInfo().key;
 export const usesAppKey = () => nativeBioSupported();
+
+/* update 78: this device turned fingerprint / face sign-in on (or signed in with it), so the login page may offer it.
+   On a computer the option is shown only then; passkeys saved elsewhere (a synced one) are still offered by the
+   browser itself in the Username box (signInWithPasskeyAutofill). */
+const HERE = "dv:bio-here";
+export const markBioHere = () => { try { localStorage.setItem(HERE, "1"); } catch { /* ignore */ } };
+export const forgetBioHere = () => { try { localStorage.removeItem(HERE); } catch { /* ignore */ } };
+export function bioHere() {
+  if (nativeBioSupported()) return nativeBioInfo().key;
+  try { return localStorage.getItem(HERE) === "1"; } catch { return false; }
+}
+
+export { bioName } from "./bioName.js";
+
+/** The browser offers saved passkeys in the Username box (input autocomplete="username webauthn"). */
+export async function passkeyAutofillAvailable() {
+  if (nativeBioSupported()) return false;
+  try { return await browserSupportsWebAuthnAutofill(); } catch { return false; }
+}
+/** Waits until the person picks a saved passkey in the Username box; returns { token, user }. Rejects with
+    name "AbortError" when cancelled (another sign-in started, or the page left). */
+export async function signInWithPasskeyAutofill() {
+  // Nobody pressed anything yet: until a passkey is picked every failure is quiet (name "AbortError").
+  let response, data;
+  try {
+    ({ data } = await API.post("/auth/passkey/login/options"));
+    response = await startAuthentication({ optionsJSON: data.options, useBrowserAutofill: true });
+  } catch (err) { throw named(friendly(err), "AbortError"); }
+  try {
+    const res = await API.post("/auth/passkey/login/verify", { response, challengeToken: data.challengeToken });
+    markBioHere();
+    return res.data;
+  } catch (err) { throw named(friendly(err)); }
+}
+export const cancelPasskeyAutofill = () => { try { WebAuthnAbortService.cancelCeremony(); } catch { /* ignore */ } };
 
 const named = (message, name) => { const e = new Error(message); if (name) e.name = name; return e; };
 const friendly = (err) => {
@@ -67,6 +102,7 @@ export async function registerThisDevice(label) {
     const { data } = await API.post("/auth/passkey/register/options");
     const response = await startRegistration({ optionsJSON: data.options });
     const res = await API.post("/auth/passkey/register/verify", { response, challengeToken: data.challengeToken, label });
+    markBioHere();
     return res.data;
   } catch (err) { throw named(friendly(err), err?.name); }
 }
@@ -78,6 +114,7 @@ export async function signInWithPasskey() {
     const { data } = await API.post("/auth/passkey/login/options");
     const response = await startAuthentication({ optionsJSON: data.options });
     const res = await API.post("/auth/passkey/login/verify", { response, challengeToken: data.challengeToken });
+    markBioHere();
     return res.data;
   } catch (err) { throw named(friendly(err), err?.name); }
 }

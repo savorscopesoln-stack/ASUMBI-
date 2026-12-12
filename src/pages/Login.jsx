@@ -6,7 +6,7 @@ import useSchoolSettings from "../hooks/useSchoolSettings";
 import { useTheme } from "../context/ThemeContext";
 import { getDefaultRoute } from "../permissions";
 import { prefetchAfterLogin } from "../utils/routePrefetch";
-import { passkeysAvailable, signInWithPasskey, usesAppKey, appKeyReady } from "../utils/passkey";
+import { passkeysAvailable, signInWithPasskey, usesAppKey, appKeyReady, bioHere, bioName, forgetBioHere, passkeyAutofillAvailable, signInWithPasskeyAutofill, cancelPasskeyAutofill } from "../utils/passkey";
 import { PasswordField, Button, ThemeToggle, useDashboardStyles } from "../components/dashboard/DashboardKit";
 import LoginShowcase from "../components/auth/LoginShowcase";
 import WelcomeBack from "../components/auth/WelcomeBack";
@@ -139,6 +139,18 @@ export default function Login() {
 
   /* ================= FINGERPRINT / FACE (passkey) SIGN-IN ================= */
   const [passkeyOk, setPasskeyOk] = useState(false);
+  /* update 78: on a phone a big fingerprint button takes the place of the Username and Password boxes ("Use username
+     and password" brings them back). On a computer nothing about fingerprints shows unless this computer can do it
+     AND fingerprint / face sign-in was turned on here: then one "Sign in with Windows Hello / Touch ID" button.
+     Passkeys saved elsewhere are offered by the browser itself when the Username box is pressed. */
+  const [onPhone] = useState(() => {
+    if (usesAppKey()) return true;
+    try { return window.matchMedia("(pointer: coarse)").matches && window.matchMedia("(max-width: 820px)").matches; } catch { return false; }
+  });
+  const [usePassword, setUsePassword] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [bioSetHere, setBioSetHere] = useState(() => bioHere());
+  const phoneBio = onPhone && passkeyOk && !usePassword;
   /* update 77: in the Android app the button shows only when this phone has a Doravo sign-in key (turned on after a
      password sign-in), and the scan starts by itself: one fingerprint or face scan and you are in. Not after the
      person pressed Sign out (utils/signOut.js leaves a mark), and only once per visit to this page. */
@@ -147,7 +159,9 @@ export default function Login() {
   useEffect(() => {
     if (usesAppKey()) {
       const ready = appKeyReady();
-      setPasskeyOk(ready);
+      // update 78: the big fingerprint button shows on any phone with a fingerprint and screen lock; not set up yet,
+      // pressing it says so and opens the Username and Password boxes (turn it on after signing in)
+      passkeysAvailable().then((ok) => setPasskeyOk(!!ok || ready));
       let manual = false;
       try { manual = sessionStorage.getItem("dv:signed-out") === "1"; sessionStorage.removeItem("dv:signed-out"); } catch { /* ignore */ }
       const signedIn = (() => { try { return !!localStorage.getItem("token"); } catch { return false; } })();
@@ -164,27 +178,60 @@ export default function Login() {
 
   const loginWithPasskey = async () => {
     setLoading(true);
+    setScanning(true);
     setError("");
     try {
       const { token, user } = await signInWithPasskey();
       if (!token || !user) { setError("Invalid server response."); return; }
-      // this device already uses fingerprint/face: never offer the setup prompt here
-      try { localStorage.setItem(`doravo_bio_done_${String(user?.role || "").toLowerCase()}_${user?.id}`, "1"); } catch { /* ignore */ }
-      localStorage.setItem("token", token);
-      localStorage.setItem("user", JSON.stringify(user));
-      const now = String(Date.now());
-      localStorage.setItem("loginAt", now);
-      localStorage.setItem("lastActivityAt", now);
-      finishSignIn(user);
+      bioFinish(token, user);
     } catch (e) {
       // update 77: a cancelled scan just leaves the password form; the phone's key turned off shows why
       if (e?.name !== "NotAllowedError") setError(e.message || "Fingerprint / face sign-in failed. Use your password.");
-      if (usesAppKey()) setPasskeyOk(appKeyReady());
+      // not set up on this phone (or turned off): straight to the Username and Password boxes
+      if (usesAppKey() && !appKeyReady()) { setUsePassword(true); }
+      if (!usesAppKey() && e?.name !== "NotAllowedError") { forgetBioHere(); setBioSetHere(false); }
+      if (onPhone && !usesAppKey() && e?.name === "NotAllowedError") {
+        setUsePassword(true);
+        setError("Fingerprint sign-in didn't finish. Use your username and password, or press Use fingerprint instead to try again. Not set up yet? Sign in with your password, then turn it on.");
+      }
     } finally {
       setLoading(false);
+      setScanning(false);
     }
   };
   loginWithPasskeyRef.current = loginWithPasskey;
+  /* fingerprint / face / passkey sign-in done (the button, or a passkey picked in the Username box). This device
+     already uses fingerprint/face: never offer the setup prompt here. */
+  function bioFinish(token, user) {
+    try { localStorage.setItem(`doravo_bio_done_${String(user?.role || "").toLowerCase()}_${user?.id}`, "1"); } catch { /* ignore */ }
+    localStorage.setItem("token", token);
+    localStorage.setItem("user", JSON.stringify(user));
+    const now = String(Date.now());
+    localStorage.setItem("loginAt", now);
+    localStorage.setItem("lastActivityAt", now);
+    finishSignIn(user);
+  }
+  const finishRef = useRef(null);
+  finishRef.current = bioFinish;
+
+  /* update 78: the browser lists this site's saved passkeys under the Username box (no button needed); picking one
+     signs in after the fingerprint / face / Windows Hello check. Waits quietly; cancelled when the page closes. */
+  const formShown = !phoneBio && !mfaStep;
+  useEffect(() => {
+    if (!formShown || usesAppKey()) return undefined;
+    let live = true;
+    (async () => {
+      if (!(await passkeyAutofillAvailable()) || !live) return;
+      try {
+        const { token, user } = await signInWithPasskeyAutofill();
+        if (live && token && user) finishRef.current(token, user);
+      } catch (e) {
+        // only after a passkey was picked (the server refused it); waiting, cancelled or unsupported stays silent
+        if (live && e?.name !== "AbortError") setError(e.message);
+      }
+    })();
+    return () => { live = false; cancelPasskeyAutofill(); };
+  }, [formShown]);
 
   /* Update 10, offline school: on a computer the admin approved, staff who signed in here online before can sign in
      with no internet (password checked against the copy kept on this computer). Returns true when signed in. */
@@ -416,7 +463,9 @@ export default function Login() {
         <p className="dc-auth-desc">
           {mfaStep
             ? "Enter the 6-digit code from your authenticator app."
-            : "Use the username and password issued by your school."}
+            : phoneBio
+              ? "Use your fingerprint, or the username and password issued by your school."
+              : "Use the username and password issued by your school."}
         </p>
       </div>
 
@@ -427,7 +476,21 @@ export default function Login() {
         </div>
       )}
 
-      {!mfaStep ? (
+      {!mfaStep && phoneBio ? (
+        <div className="lg-bio">
+          <button type="button" className={`lg-bio-btn${scanning ? " is-scanning" : ""}`} onClick={loginWithPasskey} disabled={loading}
+            aria-describedby="lg-bio-msg">
+            <Fingerprint size={64} strokeWidth={1.6} aria-hidden="true" />
+            <span className="lg-bio-label">Sign in with fingerprint</span>
+          </button>
+          <p id="lg-bio-msg" className="lg-bio-msg" aria-live="polite">
+            {scanning ? "Touch the fingerprint sensor to sign in" : "Press the fingerprint, then touch the sensor"}
+          </p>
+          <button type="button" className="lg-bio-alt" onClick={() => { cancelPasskeyAutofill(); setError(""); setUsePassword(true); }} disabled={scanning}>
+            Use username and password
+          </button>
+        </div>
+      ) : !mfaStep ? (
         <form onSubmit={login} noValidate style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <label className="dc-field" htmlFor="username">
             <span className="dc-field-label">Username</span>
@@ -437,11 +500,11 @@ export default function Login() {
               className="dc-input"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
+              autoComplete={usesAppKey() ? "username" : "username webauthn"}
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              autoFocus
+              autoFocus={!onPhone || usePassword}
               required
             />
             <span className="dc-field-hint">Capital letters matter: type it exactly as given to you.</span>
@@ -460,9 +523,14 @@ export default function Login() {
             {loading ? "Signing in…" : "Sign in"}
           </Button>
 
-          {passkeyOk && (
+          {passkeyOk && onPhone && usePassword && (
+            <button type="button" className="lg-bio-alt" onClick={() => { setError(""); setUsePassword(false); }} disabled={loading}>
+              <Fingerprint size={16} aria-hidden="true" /> Use fingerprint instead
+            </button>
+          )}
+          {passkeyOk && !onPhone && bioSetHere && (
             <Button type="button" variant="secondary" className="dc-btn-lg" Icon={Fingerprint} onClick={loginWithPasskey} disabled={loading}>
-              Sign in with fingerprint or face
+              {`Sign in with ${bioName()}`}
             </Button>
           )}
         </form>
