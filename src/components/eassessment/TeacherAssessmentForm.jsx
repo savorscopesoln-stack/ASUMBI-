@@ -8,12 +8,18 @@
      students not picked keep the exam paper in full.
    - Saved assessments wait for the admin's approval. After approval only the admin can change how it counts.
    Backend: routes/eAssessments.js (/teacher/setup, /teacher/class-students, /teacher/:id/students), utils/catExamShare.js.
+   UPDATE 81: everything the admin's Create / Edit has, too: exam password, add-questions deadline, teachers who
+   may add questions (/teacher/colleagues), music / art drawing tools, LMS coursework share and the cover page.
+   Approving stays with the admin.
 ========================================================================= */
 import React, { useEffect, useMemo, useState } from "react";
-import API from "../../api";
-import { ClipboardPlus, Search, Users, Scale, AlertTriangle, Send, Info } from "lucide-react";
-import { PageOverlay, Panel, Button, Badge, EmptyState } from "../dashboard/DashboardKit";
-import { blendExample, pairKey, parseCountsWeight } from "./teacherAssessmentMath.js";
+import API, { resolveFileUrl } from "../../api";
+import { ClipboardPlus, Search, Users, Scale, AlertTriangle, Send, Info, KeyRound, FileText, BookOpen } from "lucide-react";
+import { PageOverlay, Panel, Button, Badge, EmptyState, useConfirm } from "../dashboard/DashboardKit";
+import { blendExample, pairKey, parseCountsWeight, toDatetimeLocal, isMusicSubject, isArtSubject } from "./teacherAssessmentMath.js";
+import useModules from "../../hooks/useModules";
+import { LmsShareCreateFields, LmsSharePanel } from "./LmsShare";
+import { applyShareToNew } from "./lmsShareApi";
 
 const TF_CSS = `
 .taf-grid { display: grid; gap: 16px; }
@@ -38,11 +44,17 @@ const TF_CSS = `
 .taf-split span { display: block; font-size: 11.5px; color: var(--text-muted); }
 .taf-split b { font-size: 18px; font-variant-numeric: tabular-nums; }
 .taf-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.taf-setters { border: 1px solid var(--border); border-radius: var(--radius-sm); max-height: 200px; overflow: auto; }
+.taf-cover { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.taf-cover a { color: var(--primary); font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 640px) { .taf-2 { grid-template-columns: minmax(0, 1fr); } }
 `;
 
 export default function TeacherAssessmentForm({ assessment = null, onClose, onSaved }) {
   const editing = !!assessment;
+  const askConfirm = useConfirm();
+  const { has: hasModule } = useModules();
+  const lmsAvailable = hasModule("lms");
   const approved = editing && String(assessment.status || "").toLowerCase() === "approved";
   const [setup, setSetup] = useState(null); // { pairs, exams, message }
   const [loadErr, setLoadErr] = useState("");
@@ -55,7 +67,18 @@ export default function TeacherAssessmentForm({ assessment = null, onClose, onSa
     counts: Number(assessment?.counts_to_weight) > 0,
     exam_id: assessment?.counts_to_exam_id ? String(assessment.counts_to_exam_id) : "",
     weight: Number(assessment?.counts_to_weight) > 0 ? String(Number(assessment.counts_to_weight)) : "30",
+    // update 81: the same extras as the admin's form
+    exam_password: assessment?.exam_password || "",
+    questions_deadline: assessment?.questions_deadline ? toDatetimeLocal(assessment.questions_deadline) : "",
+    setters: Array.isArray(assessment?.question_setter_teacher_ids) ? assessment.question_setter_teacher_ids.map(Number) : [],
+    music_paper: null, // null = decide from the subject (as the server does)
+    art_paper: null,
+    lms: { enabled: false, weight: "30" },
   }));
+  const [colleagues, setColleagues] = useState(null);
+  const [coverUrl, setCoverUrl] = useState(assessment?.cover_page_url || "");
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverMsg, setCoverMsg] = useState("");
   const [students, setStudents] = useState([]);
   const [picked, setPicked] = useState(() => new Set());
   const [studentsLoading, setStudentsLoading] = useState(false);
@@ -84,6 +107,15 @@ export default function TeacherAssessmentForm({ assessment = null, onClose, onSa
       .catch((e) => { if (live) setLoadErr(e?.response?.data?.message || "Your subjects and classes did not load. Try again."); });
     return () => { live = false; };
   }, [assessment]);
+
+  /* other teachers who may be allowed to add questions */
+  useEffect(() => {
+    let live = true;
+    API.get("/e-assessments/teacher/colleagues")
+      .then((res) => { if (live) setColleagues(res.data?.teachers || []); })
+      .catch(() => { if (live) setColleagues([]); });
+    return () => { live = false; };
+  }, []);
 
   const pair = useMemo(() => (setup?.pairs || []).find((p) => pairKey(p) === form.pair) || null, [setup, form.pair]);
   const classId = pair?.class_id || null;
@@ -122,6 +154,33 @@ export default function TeacherAssessmentForm({ assessment = null, onClose, onSa
   const weightN = parseCountsWeight(form.weight);
   const example = form.counts && weightN ? blendExample(weightN) : null;
   const countsLocked = approved; // after approval only the admin changes how it counts
+  const musicOn = form.music_paper == null ? isMusicSubject(pair?.subject) : form.music_paper;
+  const artOn = form.art_paper == null ? isArtSubject(pair?.subject) : form.art_paper;
+  const toggleSetter = (id) => set("setters", form.setters.includes(id) ? form.setters.filter((x) => x !== id) : [...form.setters, id]);
+
+  /* cover page (a PDF students see before they start): uploaded on its own, like the admin's Edit */
+  const uploadCover = async (file) => {
+    if (!file || !editing) return;
+    const fd = new FormData();
+    fd.append("cover_page", file);
+    setCoverBusy(true); setCoverMsg("");
+    try {
+      const res = await API.post(`/e-assessments/${assessment.id}/cover-page`, fd, { headers: { "Content-Type": "multipart/form-data" } });
+      setCoverUrl(res.data?.cover_page_url || ""); setCoverMsg("Cover page uploaded.");
+    } catch (e) {
+      setCoverMsg(e?.response?.data?.message || "The cover page was not uploaded.");
+    } finally { setCoverBusy(false); }
+  };
+  const removeCover = async () => {
+    if (!(await askConfirm("Remove this assessment's cover page?"))) return;
+    setCoverBusy(true); setCoverMsg("");
+    try {
+      await API.delete(`/e-assessments/${assessment.id}/cover-page`);
+      setCoverUrl(""); setCoverMsg("Cover page removed.");
+    } catch (e) {
+      setCoverMsg(e?.response?.data?.message || "The cover page was not removed.");
+    } finally { setCoverBusy(false); }
+  };
   const studentsLocked = released > 0;
 
   const save = async () => {
@@ -133,6 +192,9 @@ export default function TeacherAssessmentForm({ assessment = null, onClose, onSa
       if (!form.exam_id) { setError("Pick the main examination it counts towards."); return; }
       if (!weightN) { setError("The marks it counts for must be more than 0 and less than 100."); return; }
     }
+    const lmsOn = !editing && lmsAvailable && form.lms?.enabled;
+    const lmsWeight = Number(form.lms?.weight);
+    if (lmsOn && !(lmsWeight > 0 && lmsWeight < 100)) { setError("The LMS share must be more than 0% and less than 100%."); return; }
     const body = {
       title: form.title.trim(),
       subject: pair.subject,
@@ -143,12 +205,25 @@ export default function TeacherAssessmentForm({ assessment = null, onClose, onSa
       ...(studentsLocked ? {} : { student_ids: [...picked] }),
       ...(countsLocked ? {} : { counts_to_exam_id: form.counts ? Number(form.exam_id) : null, counts_to_weight: form.counts ? weightN : null }),
     };
-    if (editing) { body.exam_password = assessment.exam_password || ""; body.questions_deadline = assessment.questions_deadline || null; }
+    body.exam_password = form.exam_password.trim();
+    body.questions_deadline = form.questions_deadline || null;
+    body.question_setter_teacher_ids = form.setters;
+    if (!editing) {
+      body.music_paper = musicOn;
+      body.art_paper = artOn;
+    }
     setSaving(true);
     try {
-      if (editing) await API.put(`/e-assessments/${assessment.id}`, body);
-      else await API.post("/e-assessments", body);
-      onSaved?.(editing ? "Saved." : "Saved. It now waits for the admin's approval.");
+      if (editing) {
+        await API.put(`/e-assessments/${assessment.id}`, body);
+        onSaved?.("Saved.");
+      } else {
+        const res = await API.post("/e-assessments", body);
+        const failed = lmsOn ? (await applyShareToNew([{ id: res.data?.assessment_id, subject: pair.subject }], lmsWeight)).filter((x) => !x.ok) : [];
+        onSaved?.(failed.length
+          ? `Saved. It now waits for the admin's approval. The LMS share was not set (${failed[0].message}). Open Edit to link a course.`
+          : "Saved. It now waits for the admin's approval.");
+      }
     } catch (e) {
       setError(e?.response?.data?.message || "The assessment was not saved. Try again.");
     } finally {
@@ -292,6 +367,79 @@ export default function TeacherAssessmentForm({ assessment = null, onClose, onSa
             )}
           </div>
         </Panel>
+
+        <Panel title="Exam access and questions" Icon={KeyRound} desc="The same settings the admin has on an assessment.">
+          <div className="taf-grid">
+            <label className="dc-field">
+              <span className="dc-field-label">Exam password (optional)</span>
+              <input className="dc-input" value={form.exam_password} onChange={(e) => set("exam_password", e.target.value)} placeholder="For example, MATHS2026" maxLength={100} autoComplete="off" />
+              <span className="dc-field-hint">Students can join at the shared exam link with their username and this password, without signing in to the portal. Leave it empty to use the normal sign-in.</span>
+            </label>
+            <label className="dc-field">
+              <span className="dc-field-label">Add-questions deadline (optional)</span>
+              <input className="dc-input" type="datetime-local" value={form.questions_deadline} onChange={(e) => set("questions_deadline", e.target.value)} />
+              <span className="dc-field-hint">After this time nobody can add more questions. Questions already added stay. Leave it empty for no deadline.</span>
+            </label>
+            <div className="dc-field">
+              <span className="dc-field-label">Other teachers who may add questions (optional)</span>
+              <div className="taf-setters" role="group" aria-label="Teachers who may add questions">
+                {colleagues == null ? (
+                  <p className="dc-muted" role="status" style={{ margin: 0, padding: "9px 12px", fontSize: 13 }}>Loading teachers…</p>
+                ) : !colleagues.length ? (
+                  <p className="dc-muted" style={{ margin: 0, padding: "9px 12px", fontSize: 13 }}>No other teachers found.</p>
+                ) : colleagues.map((t) => (
+                  <label key={t.id} className="taf-st">
+                    <input type="checkbox" checked={form.setters.includes(Number(t.id))} onChange={() => toggleSetter(Number(t.id))} />
+                    <span>{t.name}</span>
+                    <small>{t.staffId || ""}</small>
+                  </label>
+                ))}
+              </div>
+              <span className="dc-field-hint">{form.setters.length ? `${form.setters.length} picked. ` : ""}They can open this assessment and add questions, and it shows on their E-assessments page.</span>
+            </div>
+            {!editing && (
+              <>
+                <label className="taf-toggle">
+                  <input type="checkbox" checked={musicOn} onChange={(e) => set("music_paper", e.target.checked)} />
+                  <span>Music paper: students can draw staves, notes and rests on essay questions</span>
+                </label>
+                <label className="taf-toggle">
+                  <input type="checkbox" checked={artOn} onChange={(e) => set("art_paper", e.target.checked)} />
+                  <span>Art &amp; Craft paper: students can draw and colour their answers</span>
+                </label>
+                <span className="dc-field-hint" style={{ marginTop: -8 }}>After saving you can change these, the device rules, Safe Exam Browser and exam security on the assessment&apos;s card.</span>
+              </>
+            )}
+          </div>
+        </Panel>
+
+        {lmsAvailable && (
+          <Panel title="LMS coursework (optional)" Icon={BookOpen} desc="Let part of the mark come from the students' LMS course work.">
+            {editing ? (
+              <LmsSharePanel key={assessment.id} eAssessmentId={assessment.id} bare showToast={(msg, type) => (type === "error" ? setError(msg) : setCoverMsg(msg))} />
+            ) : (
+              <LmsShareCreateFields value={form.lms} onChange={(lms) => set("lms", lms)} subject={pair?.subject || null} classId={pair?.class_id || null} yearOfStudy={null} />
+            )}
+          </Panel>
+        )}
+
+        {editing && (
+          <Panel title="Cover page (PDF, optional)" Icon={FileText} desc="Students see it before they start this assessment.">
+            <div className="taf-grid">
+              <div className="taf-cover">
+                {coverUrl ? (
+                  <>
+                    <a href={resolveFileUrl(coverUrl)} target="_blank" rel="noreferrer"><FileText size={14} />View the cover page</a>
+                    <Button size="sm" variant="danger" onClick={removeCover} disabled={coverBusy}>Remove</Button>
+                  </>
+                ) : <span className="dc-muted">No cover page yet.</span>}
+              </div>
+              <input type="file" accept="application/pdf" aria-label="Upload a cover page PDF" disabled={coverBusy} onChange={(e) => { uploadCover(e.target.files?.[0]); e.target.value = ""; }} />
+              {coverBusy && <span className="dc-muted" role="status" style={{ fontSize: 12.5 }}>Please wait…</span>}
+              {coverMsg && <span style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>{coverMsg}</span>}
+            </div>
+          </Panel>
+        )}
 
         <div className="taf-actions">
           <Button onClick={onClose} disabled={saving}>Cancel</Button>

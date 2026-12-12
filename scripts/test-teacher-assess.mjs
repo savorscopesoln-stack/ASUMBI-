@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { blendFinal, blendExample, parseCountsWeight, pairKey, countsLine } from "../src/components/eassessment/teacherAssessmentMath.js";
+import { blendFinal, blendExample, parseCountsWeight, pairKey, countsLine, toDatetimeLocal, isMusicSubject, isArtSubject } from "../src/components/eassessment/teacherAssessmentMath.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = (f) => fs.readFileSync(path.join(here, "..", f), "utf8");
@@ -46,7 +46,7 @@ test("teacher form: only their subjects + classes, 'Ask the admin…' when none,
 test("teacher page: New assessment button, edit own assessments, the counting line on the card", () => {
   const p = src("src/pages/teacher/TeacherEAssessments.jsx");
   assert.match(p, /onClick=\{\(\) => setFormFor\("new"\)\}>New assessment<\/Button>/);
-  assert.match(p, /Number\(a\.assigned_only\) !== 1 && !a\.main_exam_id && \(/);
+  assert.match(p, /Number\(a\.assigned_only\) === 1 \|\| a\.main_exam_id/);
   assert.match(p, /\{countsLine\(a\) && <div className="tea-counts-line">/);
   assert.match(p, /<Toast toast=\{toast\} \/>/);
 });
@@ -56,10 +56,10 @@ test("admin: Approve / Reject (with a reason) on a teacher's assessment, and cha
   assert.match(c, /API\.put\(`\/e-assessments\/admin\/\$\{a\.id\}\/review`, \{ status, admin_comment/);
   assert.match(c, /Write why, so the teacher knows what to change\./);
   assert.match(c, /API\.put\(`\/e-assessments\/admin\/\$\{a\.id\}\/counts-to-exam`/);
-  const a = src("src/pages/AdminEAssessments.jsx");
-  assert.match(a, /<TeacherApproval a=\{a\} onDone=\{onReviewed\} showToast=\{showToast\} \/>/);
-  assert.match(a, /\{onCounts && <CountsToExamRow a=\{a\} onChange=\{onCounts\} \/>\}/);
-  assert.match(a, /<CountsToExamPanel a=\{countsFor\}/);
+  const card = src("src/components/eassessment/AssessmentCard.jsx");
+  assert.match(card, /\{!teacherMode && <TeacherApproval a=\{a\} onDone=\{onReviewed\} showToast=\{showToast\} \/>\}/);
+  assert.match(card, /\{onCounts && <CountsToExamRow a=\{a\} onChange=\{onCounts\} \/>\}/);
+  assert.match(src("src/pages/AdminEAssessments.jsx"), /<CountsToExamPanel a=\{countsFor\}/);
 });
 
 test("Students page: only the students the teacher teaches, the subject column, class teacher tag, filters", () => {
@@ -71,6 +71,44 @@ test("Students page: only the students the teacher teaches, the subject column, 
   assert.match(s, /aria-label="Filter by subject"/);
   assert.match(s, /aria-label="Filter by class"/);
   assert.match(src("src/utils/routePrefetch.js"), /\["\/teacher\/students", \[P\.TeacherStudents\], \(\) => \[\["\/teacher\/my-students"\]\]\]/);
+});
+
+test("update 81: the teacher's form has the admin's extras (password, deadline, setters, music / art, LMS, cover page)", () => {
+  assert.equal(toDatetimeLocal(""), "");
+  assert.equal(toDatetimeLocal("not a date"), "");
+  assert.match(toDatetimeLocal("2026-12-01T08:30:00"), /^2026-12-01T08:30$/);
+  assert.equal(isMusicSubject("Music"), true);
+  assert.equal(isMusicSubject("Mathematics"), false);
+  assert.equal(isArtSubject("Art & Craft"), true);
+  assert.equal(isArtSubject("Creative Arts"), true);
+  assert.equal(isArtSubject("Partnership"), false, "whole words only");
+  const f = src("src/components/eassessment/TeacherAssessmentForm.jsx");
+  assert.match(f, /body\.exam_password = form\.exam_password\.trim\(\);/);
+  assert.match(f, /body\.questions_deadline = form\.questions_deadline \|\| null;/);
+  assert.match(f, /body\.question_setter_teacher_ids = form\.setters;/);
+  assert.match(f, /API\.get\("\/e-assessments\/teacher\/colleagues"\)/);
+  assert.match(f, /body\.music_paper = musicOn;/);
+  assert.match(f, /applyShareToNew\(\[\{ id: res\.data\?\.assessment_id, subject: pair\.subject \}\], lmsWeight\)/);
+  assert.match(f, /<LmsSharePanel key=\{assessment\.id\}/);
+  assert.match(f, /API\.post\(`\/e-assessments\/\$\{assessment\.id\}\/cover-page`/);
+  assert.match(f, /API\.delete\(`\/e-assessments\/\$\{assessment\.id\}\/cover-page`\)/);
+});
+
+test("update 81: the teacher runs their own assessment with the admin's card; Start waits for approval; no Approve", () => {
+  const p = src("src/pages/teacher/TeacherEAssessments.jsx");
+  assert.match(p, /<SharedAssessmentCard\s+a=\{a\}\s+teacherMode/);
+  for (const h of ["onStart", "onStop", "onAccess", "onToggleDesktop", "onToggleMusic", "onToggleArt", "onToggleWritingAid", "onToggleSecurity", "onSaveSeb", "onUploadSebConfig", "onRemoveSebConfig", "onStats", "onAttendance", "onDelete", "onAddQuestions"]) {
+    assert.match(p, new RegExp(`${h}=\\{`), h);
+  }
+  assert.match(p, /<AccessScheduleForm a=\{ctl\.access\.a\}/);
+  assert.match(p, /return <ConfirmProvider><TeacherEAssessmentsPage \/><\/ConfirmProvider>;/);
+  const card = src("src/components/eassessment/AssessmentCard.jsx");
+  assert.match(card, /const startBlocked = teacherMode && String\(a\.status \|\| ""\)\.toLowerCase\(\) !== "approved";/);
+  assert.match(card, /disabled=\{isActive \|\| startBlocked\}/);
+  const h = src("src/components/eassessment/useAssessmentControls.js");
+  assert.doesNotMatch(h, /\/review`/, "the teacher's Start never approves");
+  for (const u of ["toggle-active", "desktop-only", "/access`", "/security`", "/seb`", "/seb-config`", "/quick-stats`", "/attendance-pdf`", "delete-assessments", "music-paper", "art-paper", "writing-aids"]) assert.ok(h.includes(u), u);
+  assert.match(src("src/pages/AdminEAssessments.jsx"), /import AssessmentCard, \{ AccessScheduleForm \} from "\.\.\/components\/eassessment\/AssessmentCard";/);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

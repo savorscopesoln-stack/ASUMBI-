@@ -3,10 +3,13 @@ import { useNavigate } from "react-router-dom";
 import API from "../../api";
 import {
   MonitorCheck, Search, X, RefreshCw, Layers, CheckCircle2, Clock, XCircle, AlertTriangle, Inbox,
-  BookOpen, Users, FileText, Upload, PenLine, Plus, Scale, Settings2,
+  BookOpen, FileText, Upload, PenLine, Plus, Scale, Settings2, CalendarClock, BarChart3,
 } from "lucide-react";
-import { Screen, PageHeader, Panel, MetricStrip, Badge, Button, EmptyState, Toast } from "../../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, MetricStrip, Badge, Button, EmptyState, Toast, PageOverlay, ConfirmProvider, useConfirm } from "../../components/dashboard/DashboardKit";
 import TeacherAssessmentForm from "../../components/eassessment/TeacherAssessmentForm";
+// update 81: the teacher who set an assessment runs it with the admin's card (approval stays with the admin)
+import SharedAssessmentCard, { AccessScheduleForm } from "../../components/eassessment/AssessmentCard";
+import useAssessmentControls from "../../components/eassessment/useAssessmentControls";
 import { countsLine } from "../../components/eassessment/teacherAssessmentMath.js";
 
 const TE_CSS = `
@@ -37,6 +40,12 @@ const TE_CSS = `
 .tea-counts-line { display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px; line-height: 1.45; color: var(--text); padding: 8px 10px; border-radius: var(--radius-sm); background: var(--accent-2-tint); }
 .tea-counts-line svg { flex: none; margin-top: 2px; color: var(--accent-2); }
 .tea-comment { font-size: 12.5px; color: var(--destructive); margin: 0; }
+.tea-own { display: flex; flex-direction: column; min-width: 0; }
+.tea-wait { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text); padding: 8px 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--warning) 12%, transparent); }
+.tea-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.tea-stats > div { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
+.tea-stats span { display: block; font-size: 12px; color: var(--text-muted); }
+.tea-stats b { display: block; margin-top: 2px; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .tea-search .dc-input { width: 100%; } }
 `;
 
@@ -101,8 +110,33 @@ function AssessmentCard({ a, navigate, onEdit }) {
   );
 }
 
+/* update 81: the quick stats of one assessment (the same numbers as the admin's Stats) */
+function QuickStatsView({ stats, onClose }) {
+  const d = stats.data || {};
+  const items = [
+    ["Submitted", d.submitted_count], ["Marked", d.marked_count], ["Released", d.released_count], ["Remarks", d.remark_count],
+    ...(d.average_score != null ? [["Average", `${d.average_score}%`], ["Highest", d.highest_score], ["Lowest", d.lowest_score]] : []),
+  ];
+  return (
+    <PageOverlay title="Stats" desc={stats.a.title} Icon={BarChart3} onClose={onClose} backLabel="Back to e-assessments">
+      <Panel>
+        {stats.loading ? <p className="dc-muted" role="status" style={{ margin: 0 }}>Loading stats…</p> : (
+          <div className="tea-stats">
+            {items.map(([label, value]) => <div key={label}><span>{label}</span><b>{value ?? "—"}</b></div>)}
+          </div>
+        )}
+      </Panel>
+    </PageOverlay>
+  );
+}
+
 export default function TeacherEAssessments() {
+  return <ConfirmProvider><TeacherEAssessmentsPage /></ConfirmProvider>;
+}
+
+function TeacherEAssessmentsPage() {
   const navigate = useNavigate();
+  const askConfirm = useConfirm();
 
   const [assessments, setAssessments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -159,6 +193,23 @@ export default function TeacherEAssessments() {
   }, [assessments]);
 
   const filtersOn = search || statusFilter !== "all";
+
+  const showToast = (msg, type = "success") => { setToast({ msg, type }); setTimeout(() => setToast(null), 4000); };
+  const ctl = useAssessmentControls({ setList: setAssessments, reload: fetchAssessments, showToast, askConfirm });
+
+  if (ctl.access) {
+    return (
+      <PageOverlay title="Who can sit and when" desc={ctl.access.a.title} Icon={CalendarClock} onClose={() => ctl.setAccess(null)} backLabel="Back to e-assessments">
+        <Toast toast={toast} />
+        <Panel>
+          {ctl.access.loading || !ctl.access.data
+            ? <p className="dc-muted" role="status" style={{ margin: 0 }}>Loading students…</p>
+            : <AccessScheduleForm a={ctl.access.a} data={ctl.access.data} onSave={(payload) => ctl.saveAccess(ctl.access.a, payload)} />}
+        </Panel>
+      </PageOverlay>
+    );
+  }
+  if (ctl.stats) return <><style>{TE_CSS}</style><QuickStatsView stats={ctl.stats} onClose={() => ctl.setStats(null)} /></>;
 
   if (formFor) {
     return (
@@ -229,7 +280,43 @@ export default function TeacherEAssessments() {
             <Panel><EmptyState Icon={Inbox} title="No assessments found" hint={filtersOn ? "Try a different search or status." : "Press New assessment to set one for a subject you teach. Assessments assigned to you also appear here."} /></Panel>
           ) : (
             <div className="tea-grid">
-              {filtered.map((a) => <AssessmentCard key={a.id} a={a} navigate={navigate} onEdit={setFormFor} />)}
+              {filtered.map((a) => (Number(a.assigned_only) === 1 || a.main_exam_id
+                ? <AssessmentCard key={a.id} a={a} navigate={navigate} onEdit={setFormFor} />
+                : (
+                  <div key={a.id} className="tea-own">
+                    <SharedAssessmentCard
+                      a={a}
+                      teacherMode
+                      onStart={() => ctl.start(a)}
+                      onStop={() => ctl.stop(a)}
+                      onAccess={() => ctl.openAccess(a)}
+                      onToggleDesktop={() => ctl.toggleDesktop(a)}
+                      onToggleMusic={() => ctl.toggleMusic(a)}
+                      onToggleArt={() => ctl.toggleArt(a)}
+                      onToggleWritingAid={(field) => ctl.toggleWritingAid(a, field)}
+                      onToggleSecurity={(key) => ctl.toggleSecurity(a, key)}
+                      onSaveSeb={(payload) => ctl.saveSeb(a, payload)}
+                      onUploadSebConfig={(file) => ctl.uploadSebConfig(a, file)}
+                      onRemoveSebConfig={() => ctl.removeSebConfig(a)}
+                      onStats={() => ctl.openStats(a)}
+                      onAttendance={() => ctl.downloadAttendance(a)}
+                      attendanceBusy={ctl.attendanceBusy === a.id}
+                      onEdit={() => setFormFor(a)}
+                      onDelete={() => ctl.remove(a)}
+                      onAddQuestions={() => navigate(`/teacher/e-assessments/${a.id}/questions`)}
+                      onCounts={() => setFormFor(a)}
+                      showToast={showToast}
+                    >
+                      {String(a.status || "").toLowerCase() === "rejected" && a.admin_comment && <p className="tea-comment" style={{ marginTop: 10 }}>Admin: {a.admin_comment}</p>}
+                      {String(a.status || "").toLowerCase() === "pending" && <p className="tea-wait">Waiting for the admin&apos;s approval. You can set everything now and start it once it is approved.</p>}
+                    </SharedAssessmentCard>
+                    <div className="tea-actions" style={{ marginTop: 10 }}>
+                      <Button Icon={Upload} onClick={() => navigate(`/teacher/e-assessments/${a.id}/submissions`)}>Submissions</Button>
+                      <Button variant="primary" Icon={PenLine} onClick={() => navigate(`/teacher/e-assessments/${a.id}/all-questions-marking`)}>Mark submissions</Button>
+                      <Button Icon={Settings2} className="tea-wide" onClick={() => setFormFor(a)}>{String(a.status || "").toLowerCase() === "rejected" ? "Edit and send again" : "Edit and students"}</Button>
+                    </div>
+                  </div>
+                )))}
             </div>
           )}
         </>

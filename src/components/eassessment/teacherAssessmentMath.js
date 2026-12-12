@@ -36,3 +36,17 @@ export function countsLine(a) {
   if (!(w > 0) || !a?.counts_to_exam_id) return null;
   return `Counts for ${nice(w)} marks of ${a.subject || "the subject"} in ${a.counts_to_exam_name || "the main exam"}`;
 }
+
+// Update 81: the extras the teacher's form shares with the admin's.
+/** A server DATETIME as the value an <input type="datetime-local"> wants (local time, no seconds). */
+export function toDatetimeLocal(v) {
+  if (!v) return "";
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+/** Same guesses as the server makes when a new assessment is saved (eAssessment.controller.js). */
+export const isMusicSubject = (subject) => /music/i.test(String(subject || ""));
+const ART_SUBJECT_RE = /\b(art|arts|craft|crafts|visual art|visual arts|creative arts?|fine art|art\s*(and|&)\s*craft|art\s*(and|&)\s*design)\b/i;
+export const isArtSubject = (subject) => ART_SUBJECT_RE.test(String(subject || ""));
