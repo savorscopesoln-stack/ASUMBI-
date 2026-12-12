@@ -182,9 +182,11 @@ export function StartSchoolForm() {
             <>
               <p className="ss-sub">{demo ? `Pick the type of school. Your demo school works for ${dayWord(offer.days)}.` : "Pick the type of school. The fee is paid once to open the school."}</p>
               <div className="ss-types" role="group" aria-label="School type">
-                {(plans?.types || []).map((t) => (
+                {/* update 65: the offer's own list. A demo offers EVERY school type (plans.demo.types), even ones with no
+                    school fee set yet; plans.types (priced types only) left the demo page with few or no types to pick. */}
+                {(offer?.types || []).map((t) => (
                   <button key={t.type} type="button" className="ss-type" aria-pressed={f.type === t.type} onClick={() => set({ type: t.type })} data-testid={`type-${t.type}`}>
-                    <b>{t.label}</b>{demo ? (free ? <span>Free</span> : <span>{money(t.price)}</span>) : <span>{money(t.price)}</span>}
+                    <b>{t.label}</b>{demo ? (free ? <span>Free</span> : <span>{money(offer.fee)}</span>) : <span>{money(t.price)}</span>}
                   </button>
                 ))}
               </div>
