@@ -4,6 +4,8 @@ import { Panel, Button, Tabs, EmptyState, MetricStrip, Toast, PageOverlay, Badge
 import { Field } from "../market/marketShared";
 import { LiveUiStyles, RoomBadge } from "./LiveParts";
 import { errText, money, fmtDay, fmtWhen } from "./liveUtil";
+import { SendMoneyButton } from "../finance/SendMoneyDialog";
+import { useSendouts } from "../../utils/sendMoneyView";
 
 /* =========================================================================
    Doravo Finance → "Live classes" desk (update 35)
@@ -119,6 +121,9 @@ function Orders({ api, notify }) {
   const [act, setAct] = useState(null); // { type: "confirm"|"refund", order }
   const [text, setText] = useState("");
   const TONE = { paid: "success", pending: "warning", failed: "danger", cancelled: "neutral", refunded: "info" };
+  // update 72: refunds are sent with M-Pesa (or into the learner's Doravo wallet)
+  const [sent, reloadSent] = useSendouts(api, "live_refund", ((d && d.orders) || []).filter((o) => o.status === "paid" || o.status === "refunded").map((o) => o.id));
+  const afterSend = () => { load(); reloadSent(); };
   const run = async () => {
     try {
       if (act.type === "confirm") await api.post(`/live/desk/orders/${act.order.id}/confirm`, { receipt: text });
@@ -132,7 +137,7 @@ function Orders({ api, notify }) {
     return (
       <PageOverlay title={act.type === "confirm" ? "Confirm an M-Pesa payment" : "Refund an order"} Icon={act.type === "confirm" ? CheckCircle2 : RotateCcw} onClose={() => setAct(null)}
         desc={`${o.member} · ${o.title} · ${money(o.amount)} · ${o.phone}`}>
-        <div className="lc-note" data-tone={act.type === "confirm" ? "ok" : "warn"}>{act.type === "confirm" ? "Use this when the learner paid but M-Pesa's message never reached Doravo. Check the receipt in the paybill statement first." : "Send the money back to the learner by M-Pesa first, then record it here. The learner loses access and the teacher's share is reversed (or deducted next month if already paid)."}</div>
+        <div className="lc-note" data-tone={act.type === "confirm" ? "ok" : "warn"}>{act.type === "confirm" ? "Use this when the learner paid but M-Pesa's message never reached Doravo. Check the receipt in the paybill statement first." : "Use this only if you sent the money another way. Otherwise close this and press Refund and send. The learner loses access and the teacher's share is reversed."}</div>
         <Field label={act.type === "confirm" ? "M-Pesa receipt code" : "Reason and refund receipt"}><input className="dc-input" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder={act.type === "confirm" ? "e.g. SKL4ABCD12" : "e.g. Teacher cancelled — refunded via B2C SKM1…"} /></Field>
         <div className="lc-row" style={{ marginTop: 12 }}><Button variant={act.type === "confirm" ? "primary" : "danger"} disabled={!text.trim()} onClick={run}>{act.type === "confirm" ? "Confirm payment" : "Record refund"}</Button><Button onClick={() => setAct(null)}>Cancel</Button></div>
       </PageOverlay>
@@ -154,7 +159,9 @@ function Orders({ api, notify }) {
                 <td>{o.receipt || "—"}</td>
                 <td>
                   {(o.status === "pending" || o.status === "failed" || o.status === "cancelled") && <Button size="sm" Icon={CheckCircle2} onClick={() => setAct({ type: "confirm", order: o })}>Confirm</Button>}
-                  {o.status === "paid" && <Button size="sm" variant="ghost" Icon={RotateCcw} onClick={() => setAct({ type: "refund", order: o })}>Refund</Button>}
+                  {o.status === "paid" && <><SendMoneyButton api={api} area="live_refund" refId={o.id} title={`Refund class order ${o.id} to ${o.member}`} label="Refund and send" last={sent[o.id]} onDone={afterSend} variant="danger" />
+                    <Button size="sm" variant="ghost" Icon={RotateCcw} onClick={() => setAct({ type: "refund", order: o })}>Refund only</Button></>}
+                  {o.status === "refunded" && <SendMoneyButton api={api} area="live_refund" refId={o.id} title={`Refund class order ${o.id} to ${o.member}`} label="Send the money" last={sent[o.id]} onDone={afterSend} />}
                 </td></tr>
             ))}</tbody>
           </table>
@@ -173,6 +180,9 @@ function Payouts({ api, notify }) {
   const [list, listErr, reloadList] = useLoad(api, `/live/desk/payouts?month=${month}`);
   const [paying, setPaying] = useState(null);
   const [receipt, setReceipt] = useState("");
+  // update 72: "Send by M-Pesa" pays the teacher and records the M-Pesa code by itself
+  const [sent, reloadSent] = useSendouts(api, "live_payout", ((list && list.payouts) || []).filter((p) => p.status === "pending").map((p) => p.id));
+  const afterSend = () => { reloadList(); reloadSent(); };
   const create = async () => {
     if (!(await confirm(`Create ${pv.pay.length} payout(s) for ${month}? Each teacher's earnings are locked into the payout.`, { confirmLabel: "Create payouts" }))) return;
     try { const r = await api.post("/live/desk/payouts/run", { month }); notify(`${r.data.created} payout(s) created; ${r.data.carried} carried to next month.`); reloadPv(); reloadList(); } catch (e) { notify(errText(e), "error"); }
@@ -225,7 +235,8 @@ function Payouts({ api, notify }) {
               <tbody>{list.payouts.map((p) => (
                 <tr key={p.id}><td>{p.id}</td><td>{p.name || p.fullName}</td><td>{p.phone}</td><td>{p.sales}</td><td>{money(p.amount)}</td>
                   <td><Badge tone={p.status === "paid" ? "success" : p.status === "cancelled" ? "danger" : "warning"}>{p.status}</Badge></td><td>{p.receipt || "—"}</td><td>{p.paidAt ? fmtDay(p.paidAt) : "—"}</td>
-                  <td>{p.status === "pending" && <><Button size="sm" Icon={CheckCircle2} onClick={() => setPaying(p)}>Mark paid</Button><Button size="sm" variant="ghost" Icon={XCircle} onClick={() => cancel(p)}>Cancel</Button></>}</td></tr>
+                  <td>{p.status === "pending" && <><SendMoneyButton api={api} area="live_payout" refId={p.id} title={`Payout ${month} to ${p.name || p.fullName}`} last={sent[p.id]} onDone={afterSend} variant="primary" />
+                    <Button size="sm" variant="ghost" Icon={CheckCircle2} onClick={() => setPaying(p)} title="Paid another way: type the M-Pesa code">Type code</Button><Button size="sm" variant="ghost" Icon={XCircle} onClick={() => cancel(p)}>Cancel</Button></>}</td></tr>
               ))}</tbody>
             </table>
           </div>

@@ -1,8 +1,10 @@
-import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ChevronLeft, ChevronRight, Menu, LogOut, Sun, Moon, GraduationCap, X, Inbox, Eye, EyeOff, ArrowLeft, AlertTriangle,
-  Search, Bell, UserRound, CornerDownLeft,
+  Search, Bell, UserRound, CornerDownLeft, Waves,
 } from "lucide-react";
+import AmbientBackground from "./AmbientBackground";
+import { ambientOn, setAmbientOn, subscribeAmbient } from "../../utils/ambient";
 import { createPortal } from "react-dom";
 import { useMyPhoto } from "../../utils/profilePhoto";
 import { useCapsLock } from "../../utils/capsLock";
@@ -1397,6 +1399,7 @@ function ProfileMenu({ user, photo, notifications, onLogout }) {
     return () => { document.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey); };
   }, [open]);
   const act = (fn) => () => { setOpen(false); fn?.(); };
+  const moving = useSyncExternalStore(subscribeAmbient, ambientOn, () => true);
   return (
     <div className="dc-profile" ref={ref}>
       <button
@@ -1418,6 +1421,10 @@ function ProfileMenu({ user, photo, notifications, onLogout }) {
               <Bell size={15} /> Notifications {notifications.count > 0 && <small>{notifications.count} unread</small>}
             </button>
           )}
+          {/* update 74: the moving glass background, kept on this device */}
+          <button type="button" role="menuitemcheckbox" aria-checked={moving} className="dc-floating-item" onClick={() => setAmbientOn(!moving)}>
+            <Waves size={15} /> Moving background <small>{moving ? "On" : "Off"}</small>
+          </button>
           {onLogout && <>
             <div className="dc-floating-sep" />
             <button type="button" role="menuitem" className="dc-floating-item is-danger" onClick={act(onLogout)}><LogOut size={15} /> Log out</button>
@@ -1606,6 +1613,7 @@ export function AppShell({
   return (
     <ShellHeaderCtx.Provider value={setSlotRight}>
     <div className="dc-app" data-theme={theme}>
+      <AmbientBackground theme={theme} />
       <div className={`dc-backdrop${mobileOpen ? " is-open" : ""}`} onClick={() => setMobileOpen(false)} aria-hidden="true" />
 
       <aside

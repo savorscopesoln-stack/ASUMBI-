@@ -6,6 +6,8 @@ import {
 import { Panel, Button, Tabs, EmptyState, MetricStrip, Toast, PageOverlay, Badge, StatusCard, useConfirm, TopActions } from "../dashboard/DashboardKit";
 import { MarketStyles, Field, StatusBadge, Stars } from "./marketShared";
 import { money, fmtDate, fmtDateTime, errText, blobError, downloadFrom, imgUrl } from "./marketUtil";
+import { SendMoneyButton } from "../finance/SendMoneyDialog";
+import { useSendouts } from "../../utils/sendMoneyView";
 
 /* =========================================================================
    Doravo Finance — Contributors marketplace desk (update 33). Finance role only (the API
@@ -338,12 +340,15 @@ function Orders({ api, notify }) {
   const [input, setInput] = useState({});
   const load = useCallback(() => api.get("/market/desk/orders", { params: { status: status || undefined, q: q || undefined } }).then((r) => setRows(r.data.orders)).catch((e) => notify(errText(e), "error")), [api, status, q, notify]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
+  // update 72: refunds are sent with M-Pesa (or into the school's Doravo wallet) from here
+  const [sent, reloadSent] = useSendouts(api, "market_refund", (rows || []).filter((o) => o.status === "paid" || o.status === "refunded").map((o) => o.id));
+  const afterSend = () => { load(); reloadSent(); };
   async function confirm(o) {
     if (!(await askConfirm(`Record order DCM${o.id} as paid with M-Pesa receipt ${String(input[o.id] || "").toUpperCase()}? Check the receipt on the paybill statement first.`, { confirmLabel: "Record payment" }))) return;
     try { await api.post(`/market/desk/orders/${o.id}/confirm`, { receipt: input[o.id] || "" }); notify("Recorded: the school has the item and the contributor's share is on hold."); load(); } catch (e) { notify(errText(e), "error"); }
   }
   async function refund(o) {
-    if (!(await askConfirm(`Refund DCM${o.id}? The school loses the item and the contributor's share is reversed. Send the money back on M-Pesa yourself.`, { confirmLabel: "Refund", danger: true }))) return;
+    if (!(await askConfirm(`Refund DCM${o.id} without sending money? The school loses the item and the contributor's share is reversed. Use this only if you send the money another way; otherwise press Refund and send.`, { confirmLabel: "Refund only", danger: true }))) return;
     try { await api.post(`/market/desk/orders/${o.id}/refund`, { reason: input[o.id] || "" }); notify("Refunded."); load(); } catch (e) { notify(errText(e), "error"); }
   }
   return (
@@ -371,9 +376,12 @@ function Orders({ api, notify }) {
                       <Button size="sm" onClick={() => confirm(o)} disabled={!input[o.id]}>Record payment</Button></>
                   )}
                   {o.status === "paid" && o.earning !== "paid" && !o.inPayout && (
-                    <><input className="dc-input" style={{ height: 30, marginBottom: 6 }} placeholder="Refund reason" aria-label="Refund reason" value={input[o.id] || ""} onChange={(e) => setInput({ ...input, [o.id]: e.target.value })} />
-                      <Button size="sm" variant="danger" onClick={() => refund(o)} disabled={!input[o.id]}>Refund</Button></>
+                    <><div className="mk-row" style={{ marginBottom: 6 }}><SendMoneyButton api={api} area="market_refund" refId={o.id} title={`Refund ${o.ref} to ${o.school}`} label="Refund and send" last={sent[o.id]} onDone={afterSend} variant="danger" /></div>
+                      <details><summary className="mk-muted" style={{ cursor: "pointer", fontSize: 12 }}>Refund only (money sent another way)</summary>
+                        <input className="dc-input" style={{ height: 30, margin: "6px 0" }} placeholder="Refund reason" aria-label="Refund reason" value={input[o.id] || ""} onChange={(e) => setInput({ ...input, [o.id]: e.target.value })} />
+                        <Button size="sm" variant="danger" onClick={() => refund(o)} disabled={!input[o.id]}>Refund only</Button></details></>
                   )}
+                  {o.status === "refunded" && <SendMoneyButton api={api} area="market_refund" refId={o.id} title={`Refund ${o.ref} to ${o.school}`} label="Send the money" last={sent[o.id]} onDone={afterSend} />}
                   {o.status === "paid" && (o.earning === "paid" || o.inPayout) && <span className="mk-muted" style={{ fontSize: 12 }}>Contributor paid — no refund</span>}
                 </td>
               </tr>
@@ -398,8 +406,11 @@ function Payouts({ api, notify }) {
     api.get("/market/desk/payouts", { params: { month } }).then((r) => setRows(r.data.payouts)).catch((e) => notify(errText(e), "error"));
   }, [api, month, notify]);
   useEffect(() => { load(); }, [load]);
+  // update 72: "Send by M-Pesa" pays the contributor and records the M-Pesa code by itself
+  const [sent, reloadSent] = useSendouts(api, "market_payout", (rows || []).filter((p) => p.status === "pending").map((p) => p.id));
+  const afterSend = () => { load(); reloadSent(); };
   async function run() {
-    if (!(await askConfirm(`Create ${prev.pay.length} payout(s) for ${month}, total ${money(prev.total)}? Then send each one on M-Pesa (B2C / bulk) and record the receipt.`, { confirmLabel: "Create payouts" }))) return;
+    if (!(await askConfirm(`Create ${prev.pay.length} payout(s) for ${month}, total ${money(prev.total)}? Then press Send by M-Pesa on each one.`, { confirmLabel: "Create payouts" }))) return;
     setBusy("run");
     try { const r = await api.post("/market/desk/payouts/run", { month }); notify(`${r.data.created.length} payout(s) created.`); load(); } catch (e) { notify(errText(e), "error"); } finally { setBusy(""); }
   }
@@ -440,8 +451,10 @@ function Payouts({ api, notify }) {
                 <tr key={p.id}><td>{p.name}<div className="mk-muted" style={{ fontSize: 12 }}>{p.fullName}</div></td><td>{p.phone}</td><td>{p.sales}</td><td><strong>{money(p.amount)}</strong></td>
                   <td><StatusBadge status={p.status} />{p.note && <div className="mk-muted" style={{ fontSize: 11.5 }}>{p.note}</div>}</td><td>{p.receipt || "—"}{p.paidAt && <div className="mk-muted" style={{ fontSize: 11.5 }}>{fmtDate(p.paidAt)} · {p.paidBy}</div>}</td>
                   <td style={{ minWidth: 220 }}>{p.status === "pending" && (
-                    <><input className="dc-input" style={{ height: 30, marginBottom: 6 }} placeholder="M-Pesa receipt" aria-label="Payout receipt" value={rc[p.id] || ""} onChange={(e) => setRc({ ...rc, [p.id]: e.target.value })} />
-                      <span className="mk-row"><Button size="sm" variant="primary" disabled={!rc[p.id]} onClick={() => paid(p)}>Mark paid</Button><Button size="sm" variant="ghost" onClick={() => cancel(p)}>Cancel</Button></span></>
+                    <><div className="mk-row" style={{ marginBottom: 6 }}><SendMoneyButton api={api} area="market_payout" refId={p.id} title={`Payout ${month} to ${p.name}`} last={sent[p.id]} onDone={afterSend} variant="primary" /></div>
+                      <details><summary className="mk-muted" style={{ cursor: "pointer", fontSize: 12 }}>Paid another way? Type the code</summary>
+                        <input className="dc-input" style={{ height: 30, margin: "6px 0" }} placeholder="M-Pesa receipt" aria-label="Payout receipt" value={rc[p.id] || ""} onChange={(e) => setRc({ ...rc, [p.id]: e.target.value })} />
+                        <span className="mk-row"><Button size="sm" disabled={!rc[p.id]} onClick={() => paid(p)}>Mark paid</Button><Button size="sm" variant="ghost" onClick={() => cancel(p)}>Cancel payout</Button></span></details></>
                   )}</td></tr>
               ))}</tbody></table>
           </div>

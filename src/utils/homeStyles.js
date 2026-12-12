@@ -6,12 +6,14 @@ import { useEffect } from "react";
    a faint colour wash sits behind the greeting. No one-sided accent borders (UI_RULES §1). */
 export const HOME_CSS = `
 .hm-welcome {
-  position: relative; isolation: isolate; margin: 4px 0 22px; padding: 26px 28px; border-radius: 20px; overflow: hidden;
+  /* update 74: no overflow:hidden here — it clipped the admin "Quick action" menu so it showed nothing.
+     z-index lifts the open menu above the cards below; the colour wash keeps the rounded corners itself. */
+  position: relative; isolation: isolate; z-index: 3; margin: 4px 0 22px; padding: 26px 28px; border-radius: 20px;
   border: 1px solid var(--border); background: var(--card);
   display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; flex-wrap: wrap;
 }
 .hm-welcome::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
   background:
     radial-gradient(60% 120% at 0% 0%, color-mix(in srgb, var(--primary) 9%, transparent) 0%, transparent 60%),
     radial-gradient(50% 120% at 100% 0%, color-mix(in srgb, var(--accent-2) 10%, transparent) 0%, transparent 65%);
@@ -151,6 +153,13 @@ button.hm-task:hover { background: var(--hover); }
 .hm-notice small { display: block; margin-top: 4px; font-size: 12.5px; color: var(--text-muted); }
 @media (max-width: 640px) {
   .hm-welcome { padding: 20px 18px; }
+  /* the actions wrap under the greeting on the left, so the menu opens to the right and stays on screen */
+  .hm-actions .dc-floating[data-align='right'] { left: 0; right: auto; max-width: calc(100vw - 48px); }
+  /* teacher quick things: two compact columns so My day stays near the top */
+  .hm-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .hm-shortcut { padding: 11px 12px; gap: 10px; font-size: 13.5px; min-width: 0; }
+  .hm-shortcut > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+  .hm-shortcut small { display: none; }
   .hm-title { font-size: 23px; }
   .hm-day li { grid-template-columns: 72px minmax(0, 1fr); }
   .hm-day li > :last-child:not(:nth-child(2)) { grid-column: 2; justify-self: start; }

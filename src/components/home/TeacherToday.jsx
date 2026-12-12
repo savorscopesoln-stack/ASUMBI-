@@ -1,7 +1,8 @@
 /* =========================================================================
    TEACHER TODAY (update 69) — the top of the teacher dashboard: a daily planner, not an analytics console.
      • "Good morning, Name" and My day
-     • Shortcuts: Take attendance (strongest), Create assignment, Enter marks
+     • Shortcuts: Take attendance (strongest), Create assignment, Enter marks; update 74 adds the other
+       everyday jobs as tiles (lesson plan, mark scripts, live class, timetable, students, notices) — no menu button
      • Next class (glass Today card) with its time, class and room, and Take attendance / Open class,
        followed by today's short timetable
      • Marking queue and upcoming deadlines (invigilation duties in the next 14 days)
@@ -12,7 +13,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   CalendarCheck, PenSquare, ClipboardPlus, PenLine, Undo2, LifeBuoy, Clock, MapPin, Users, CalendarClock,
-  DoorOpen, Plus, ShieldCheck,
+  DoorOpen, ShieldCheck, NotebookPen, Radio, GraduationCap, Bell,
 } from "lucide-react";
 import usePaperMarksStatus from "../../hooks/usePaperMarksStatus";
 import API from "../../api";
@@ -57,6 +58,13 @@ export default function TeacherToday({ firstName, data, loading, pageOn }) {
       : can("/teacher/assessments") && { key: "asg", label: "Create assessment", hint: "Set a CAT or assignment", Icon: ClipboardPlus, onClick: () => navigate("/teacher/assessments") },
     // update 70: only while the office is asking this teacher for paper-exam marks
     can("/teacher/marks") && marksStatus.show && { key: "marks", label: "Enter exam marks", hint: `${marksStatus.papers} paper${marksStatus.papers === 1 ? "" : "s"} to mark`, Icon: PenSquare, onClick: () => navigate("/teacher/marks") },
+    // update 74: everyday jobs one press away, each only when the school has that page on for teachers
+    can("/teacher/professional-documents") && { key: "plan", label: "New lesson plan", hint: "Professional documents", Icon: NotebookPen, onClick: () => navigate("/teacher/professional-documents?new=lesson_plan") },
+    can("/teacher/e-assessments") && { key: "scripts", label: "Mark scripts", hint: todo.toMark > 0 ? `${todo.toMark} waiting` : "E-assessments", Icon: PenLine, onClick: () => navigate("/teacher/e-assessments") },
+    can("/teacher/live") && { key: "live", label: "Live class", hint: "Start or join one", Icon: Radio, onClick: () => navigate("/teacher/live") },
+    can("/teacher/timetable") && { key: "tt", label: "My timetable", hint: "This week's lessons", Icon: CalendarClock, onClick: () => navigate("/teacher/timetable") },
+    can("/teacher/students") && { key: "students", label: "My students", hint: "Class lists and profiles", Icon: GraduationCap, onClick: () => navigate("/teacher/students") },
+    can("/teacher/notifications") && { key: "notices", label: "Notices", hint: "From the office", Icon: Bell, onClick: () => navigate("/teacher/notifications") },
   ].filter(Boolean);
   if (shortcuts.length && !shortcuts.some((s) => s.main)) shortcuts[0].main = true;
 
@@ -86,7 +94,6 @@ export default function TeacherToday({ firstName, data, loading, pageOn }) {
           {!ttLoading && published && <span><Clock size={15} /> {rows.length ? `${lessonsLeft} of ${rows.length} lesson${rows.length === 1 ? "" : "s"} left today` : "No lessons today"}</span>}
           {!loading && classes.length > 0 && <span><Users size={15} /> {classes.length} subject class{classes.length === 1 ? "" : "es"} · {learners.toLocaleString("en-KE")} learners</span>}
         </>}
-        actions={can("/teacher/professional-documents") ? <Button Icon={Plus} onClick={() => navigate("/teacher/professional-documents?new=lesson_plan")}>New lesson plan</Button> : null}
       />
 
       <Shortcuts items={shortcuts} />

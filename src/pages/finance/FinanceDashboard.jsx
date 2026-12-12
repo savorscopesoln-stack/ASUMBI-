@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Landmark, Building2, Search, BarChart3, Coins, Lock, ShoppingCart, Radio, CheckCircle2, AlertTriangle, RefreshCw,
   LayoutGrid, FileText, BadgeCheck, Receipt, Undo2, History, ScrollText, Hourglass, GraduationCap, KeyRound, School,
-  Wallet, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban, FileType2, Settings2,
+  Wallet, Send, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban, FileType2, Settings2,
   PartyPopper, Server, Rocket,
 } from "lucide-react";
 import API from "../../api";
@@ -14,6 +14,7 @@ import MarketDesk from "../../components/market/MarketDesk";
 import LiveDesk from "../../components/live/LiveDesk";
 import TeacherDocsDesk from "../../components/teacherDocs/TeacherDocsDesk";
 import WalletsDesk from "../../components/finance/WalletsDesk";
+import SendoutsDesk from "../../components/finance/SendoutsDesk";
 import FestiveDesk from "../../components/festive/FestiveDesk";
 import SchoolsDesk from "../../components/schools/SchoolsDesk";
 import SignupDesk from "../../components/signup/SignupDesk";
@@ -585,7 +586,9 @@ function FinanceDashboardPage() {
           : platformView === "tdocs"
           ? "Teacher Docs: schemes of work, records and lesson plans bought by independent teachers at /schemes. Orders, refunds, prices."
           : platformView === "wallets"
-          ? "Doravo wallets: money schools, teachers and learners paid in advance. It never expires; send it back by M-Pesa and record the code here."
+          ? "Doravo wallets: money schools, teachers and learners paid in advance. It never expires; send it back with Send by M-Pesa."
+          : platformView === "sendouts"
+          ? "M-Pesa payouts: every refund and creator payout sent from Doravo's paybill, with the M-Pesa code. Follow up any that M-Pesa has not answered."
           : platformView === "schools"
           ? "Schools: add a school's database without touching Render or restarting, suspend a school, and keep the login directory that makes sign-in fast."
           : platformView === "signups"
@@ -692,6 +695,18 @@ function FinanceDashboardPage() {
             <span style={{ minWidth: 0 }}>
               <span className="fin-inst-name">Doravo wallets</span>
               <span className="fin-inst-sub">Money paid in advance, refunds</span>
+            </span>
+          </button>
+          {/* Update 72: refunds and payouts sent with M-Pesa B2C / B2B. */}
+          <button
+            type="button"
+            className={`fin-inst${platformView === "sendouts" ? " is-active" : ""}`}
+            onClick={() => { setPlatformView("sendouts"); setMessage(null); }}
+          >
+            <span className="fin-inst-icon"><Send size={15} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span className="fin-inst-name">M-Pesa payouts</span>
+              <span className="fin-inst-sub">Refunds and payouts sent</span>
             </span>
           </button>
           {/* Update 52: the central school list + login directory (scaling steps 1 and 2). */}
@@ -801,6 +816,7 @@ function FinanceDashboardPage() {
           {platformView === "live" && <LiveDesk api={API} />}
           {platformView === "tdocs" && <TeacherDocsDesk api={API} />}
           {platformView === "wallets" && <WalletsDesk api={API} />}
+          {platformView === "sendouts" && <SendoutsDesk api={API} />}
           {platformView === "festive" && <FestiveDesk api={API} />}
           {platformView === "schools" && <SchoolsDesk api={API} />}
           {platformView === "signups" && <SignupDesk api={API} onChanged={askSignupAlerts} />}

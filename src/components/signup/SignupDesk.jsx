@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Rocket, Settings2, Inbox, RefreshCw, CheckCircle2, XCircle, RotateCcw, ReceiptText, Save, ExternalLink, CalendarPlus, BadgeCheck, UserCheck, Hourglass, Wallet, Trash2, Phone } from "lucide-react";
 import { Panel, Button, Badge, EmptyState, StatusCard, Tabs, MetricStrip, Switch, useConfirm } from "../dashboard/DashboardKit";
 import SharedSchoolPicker from "../schools/SharedSchoolPicker";
+import { SendMoneyButton } from "../finance/SendMoneyDialog";
+import { useSendouts } from "../../utils/sendMoneyView";
 import { pickFromSetup, setupFromPick, STATUS_TONE, STATUS_LABEL } from "./signupPick";
 
 /* =========================================================================
@@ -73,6 +75,9 @@ export default function SignupDesk({ api, onChanged }) {
     enabled: form.enabled, prices: form.prices, hosts: form.hosts, supportPhone: form.supportPhone, manualPay: form.manualPay, welcome: form.welcome, setup: setupFromPick(form.pick),
     demo: { enabled: form.demo.enabled, fee: form.demo.fee === "" ? 0 : Number(form.demo.fee), days: form.demo.days === "" ? 7 : Number(form.demo.days) },
   }));
+
+  // update 72: half the demo fee is sent with M-Pesa from Refunds due; the code is recorded by itself
+  const [sentRefunds, reloadSent] = useSendouts(api, "demo_refund", ((view && view.signups) || []).filter((s) => s.refundStatus === "due").map((s) => s.id));
 
   if (!view) return <StatusCard loading={!err} error={err || null} title={err ? "Online sign-up" : undefined} message={err}>{err && <Button onClick={load}>Try again</Button>}</StatusCard>;
 
@@ -202,12 +207,12 @@ export default function SignupDesk({ api, onChanged }) {
       )}
 
       {tab === "refunds" && (
-        <Panel title="Refunds due" Icon={Wallet} desc="Half the fee of a paid demo school that was deleted. Send it by M-Pesa, then type the M-Pesa code; the school gets an SMS."
+        <Panel title="Refunds due" Icon={Wallet} desc="Half the fee of a paid demo school that was deleted. Press Send by M-Pesa: the M-Pesa code is recorded by itself and the school gets an SMS. Paid another way? Type the code."
           actions={<Button size="sm" Icon={RefreshCw} onClick={load}>Refresh</Button>} style={{ marginTop: 12 }}>
           {!refunds.length ? <EmptyState Icon={Wallet} title="No refunds due" hint="When a paid demo school is deleted, half its fee shows here." /> : (
             <div style={{ overflowX: "auto" }}>
               <table className="dc-table">
-                <thead><tr><th>School</th><th>Name</th><th>Phone</th><th>Demo fee</th><th>Refund</th><th>Deleted</th><th>M-Pesa code</th></tr></thead>
+                <thead><tr><th>School</th><th>Name</th><th>Phone</th><th>Demo fee</th><th>Refund</th><th>Deleted</th><th>Send</th></tr></thead>
                 <tbody>
                   {refunds.map((s) => (
                     <tr key={s.id} data-testid={`refund-${s.key}`}>
@@ -217,7 +222,8 @@ export default function SignupDesk({ api, onChanged }) {
                       <td>{money(s.paidAmount)}</td>
                       <td><b>{money(s.refundAmount)}</b></td>
                       <td>{date(s.outcomeAt)}<div style={{ fontSize: 12, color: "var(--text-muted)" }}>{s.outcomeBy}</div></td>
-                      <td style={{ minWidth: 220 }}>
+                      <td style={{ minWidth: 240 }}>
+                        <div style={{ marginBottom: 6 }}><SendMoneyButton api={api} area="demo_refund" refId={s.id} title={`Demo refund to ${s.schoolName}`} last={sentRefunds[s.id]} variant="primary" onDone={() => { load(); reloadSent(); }} /></div>
                         <div style={{ display: "flex", gap: 6 }}>
                           <input className="dc-input" style={{ minWidth: 0, flex: 1 }} placeholder="M-Pesa code" aria-label={`Refund code for ${s.schoolName}`} value={receipts[`r${s.id}`] || ""}
                             onChange={(e) => setReceipts({ ...receipts, [`r${s.id}`]: e.target.value.toUpperCase() })} />

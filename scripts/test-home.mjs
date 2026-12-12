@@ -157,5 +157,44 @@ test("homes: admin metric cards + pulse + needs attention + payments; teacher pl
   assert.match(src("pages/Student/StudentDashboard.jsx"), /<StudentInsights pageOn=\{pageOn\} hideFees onData=\{setInsights\} \/>/);
 });
 
+/* update 74: admin Quick action menu not clipped; teacher quick tiles; the moving glass background */
+test("update 74: the greeting banner does not clip the Quick action menu, which stays on screen on phones", () => {
+  const css = src("utils/homeStyles.js");
+  const welcome = css.slice(css.indexOf(".hm-welcome {"), css.indexOf("}", css.indexOf(".hm-welcome {"))).replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.doesNotMatch(welcome, /overflow:\s*hidden/);
+  assert.match(welcome, /z-index:\s*\d/);
+  assert.match(css, /\.hm-actions \.dc-floating\[data-align='right'\] \{ left: 0; right: auto;/);
+});
+test("update 74: teachers get the everyday jobs as tiles, each behind its page switch, no menu button", () => {
+  const t = src("components/home/TeacherToday.jsx");
+  for (const [label, page] of [["New lesson plan", "/teacher/professional-documents"], ["Mark scripts", "/teacher/e-assessments"], ["Live class", "/teacher/live"],
+    ["My timetable", "/teacher/timetable"], ["My students", "/teacher/students"], ["Notices", "/teacher/notifications"]]) {
+    assert.match(t, new RegExp(`can\\("${page}"\\) && \\{ key: "[a-z]+", label: "${label}"`), label);
+  }
+  assert.doesNotMatch(t, /Quick action/);
+});
+const { waveY, liteDevice, ambientPalette } = await import("../src/utils/ambient.js");
+test("update 74: ambient waves bend toward the pointer, ripples push them, house colours only", () => {
+  const band = { y0: 500, amp: 20, len: 900, speed: 0.3, phase: 0 };
+  const flat = waveY(400, 1, band, null, null);
+  assert.ok(waveY(400, 1, band, { x: 400, y: 500, pull: 1 }, null) < flat - 30, "lifts under the pointer");
+  assert.equal(waveY(400, 1, band, { x: 400, y: 2000, pull: 1 }, null).toFixed(3), flat.toFixed(3), "far pointer: no bend");
+  const pushed = waveY(400, 1, band, null, [{ x: 400, y: 560, r: 50, strength: 1 }]);
+  assert.ok(Math.abs(pushed - flat) <= 14 && pushed !== flat, "a ripple moves the wave a little");
+  assert.equal(liteDevice({ hardwareConcurrency: 4 }), true);
+  assert.equal(liteDevice({ hardwareConcurrency: 8, deviceMemory: 8 }), false);
+  assert.equal(liteDevice({ hardwareConcurrency: 8, connection: { saveData: true } }), true);
+  assert.deepEqual(ambientPalette("light").maroon, [139, 30, 45]);
+  assert.deepEqual(ambientPalette("light").teal, [47, 122, 114]);
+});
+test("update 74: the background never blocks a press, never prints, stops for reduced motion, has a switch", () => {
+  const a = src("components/dashboard/AmbientBackground.jsx");
+  assert.match(a, /\.dc-ambient-canvas \{[^}]*z-index: -1; pointer-events: none;/);
+  assert.match(a, /@media print \{ \.dc-ambient-canvas \{ display: none !important; \} \}/);
+  assert.match(a, /if \(still\) return/);
+  assert.match(a, /document\.hidden/);
+  assert.match(src("components/dashboard/DashboardKit.jsx"), /role="menuitemcheckbox"[\s\S]{0,240}<Waves size=\{15\} \/> Moving background/);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

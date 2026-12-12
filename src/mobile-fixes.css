@@ -89,23 +89,18 @@ canvas {
   }
 }
 
-/* ---- fallback horizontal scroll for any <table> that isn't
-   already wrapped in its own scroll container. Harmless when a
-   wrapper already exists (it just becomes a no-op nested
-   scroller), but rescues the few pages that render a bare
-   <table> straight into the page. ---- */
+/* ---- fallback horizontal scroll for a bare <table> rendered straight into the page.
+   update 73: tables already inside their own scroll box (.dc-table-wrap, .pd-scroll, any "*wrap*" /
+   "*scroll*" class or an inline overflow style) are left as real tables. thead and tbody are NO LONGER
+   set to display: table — that made them two separate tables with their own column widths, so on phones
+   (and in the Doravo apps) the headers stopped lining up with their columns. With display: block on the
+   table only, the browser keeps one table box inside it, so the columns stay aligned. ---- */
 @media (max-width: 700px) {
-  table {
+  table:not([class*="wrap"] > table):not([class*="scroll"] > table):not([style*="overflow"] > table):not([class*="Wrap"] > table):not([class*="Scroll"] > table) {
     display: block;
     max-width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-  }
-
-  table thead,
-  table tbody {
-    display: table;
-    width: 100%;
   }
 }
 

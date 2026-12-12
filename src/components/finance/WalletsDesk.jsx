@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Wallet, Search, Settings2, ArrowDownLeft, ArrowUpRight, CheckCircle2, RefreshCw } from "lucide-react";
 import { Panel, Button, EmptyState, MetricStrip, Toast, PageOverlay, Badge, StatusCard } from "../dashboard/DashboardKit";
 import { kshText, MOVE_LABEL } from "../../utils/walletPay";
+import { SendMoneyButton } from "./SendMoneyDialog";
 
 /* =========================================================================
    Doravo Finance → "Doravo wallets" (update 71)
@@ -138,10 +139,11 @@ function WalletDetail({ api, id, notify, onClose }) {
       {!d && !error && <StatusCard loading title="Loading…" />}
       {d && (
         <>
-          <Panel title={`Balance ${kshText(w.balance)}`} Icon={Wallet} desc="Send money back only after you have sent it by M-Pesa. Type the M-Pesa code of your payment.">
+          <Panel title={`Balance ${kshText(w.balance)}`} Icon={Wallet} desc="Send by M-Pesa takes the money out of the wallet and sends it from Doravo's paybill; if M-Pesa fails it comes back. Sent it another way? Use Record money sent back and type the code.">
             {!form && (
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <Button variant="primary" Icon={ArrowUpRight} disabled={!(w.balance > 0)} onClick={() => setForm({ direction: "out", amount: String(w.balance), receipt: "", reason: "" })}>Send money back</Button>
+                {w.balance > 0 && <SendMoneyButton api={api} area="wallet_out" refId={w.id} title={`Send money back to ${w.name}`} label="Send by M-Pesa" size={undefined} variant="primary" onDone={load} />}
+                <Button Icon={ArrowUpRight} disabled={!(w.balance > 0)} onClick={() => setForm({ direction: "out", amount: String(w.balance), receipt: "", reason: "" })}>Record money sent back</Button>
                 <Button Icon={ArrowDownLeft} onClick={() => setForm({ direction: "in", amount: "", receipt: "", reason: "" })}>Add money</Button>
               </div>
             )}

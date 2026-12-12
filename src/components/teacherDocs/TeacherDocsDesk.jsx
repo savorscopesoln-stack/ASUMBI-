@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { FileText, Users, Receipt, Settings2, History, Wallet, CheckCircle2, RotateCcw, Ban, Undo2, Clock3, KeyRound, Smartphone, AlertTriangle } from "lucide-react";
 import { Panel, Button, Tabs, EmptyState, MetricStrip, Toast, PageOverlay, Badge, StatusCard, Switch, TopActions } from "../dashboard/DashboardKit";
 import { errText, money, fmtDay, fmtWhen } from "../live/liveUtil";
+import { SendMoneyButton } from "../finance/SendMoneyDialog";
+import { useSendouts } from "../../utils/sendMoneyView";
 
 /* =========================================================================
    Doravo Finance → "Teacher Docs" desk (update 40)
@@ -91,6 +93,9 @@ function Orders({ api, notify }) {
   const [d, error, load] = useLoad(api, `/doc-shop/desk/orders?${qs}`);
   const [act, setAct] = useState(null);
   const [text, setText] = useState("");
+  // update 72: refunds are sent with M-Pesa (or into the teacher's Doravo wallet)
+  const [sent, reloadSent] = useSendouts(api, "docs_refund", ((d && d.orders) || []).filter((o) => (o.status === "paid" || o.status === "refunded") && o.amount > 0).map((o) => o.id));
+  const afterSend = () => { load(); reloadSent(); };
   const run = async () => {
     try {
       if (act.type === "confirm") await api.post(`/doc-shop/desk/orders/${act.order.id}/confirm`, { receipt: text });
@@ -104,7 +109,7 @@ function Orders({ api, notify }) {
     return (
       <PageOverlay title={act.type === "confirm" ? "Confirm an M-Pesa payment" : "Refund an order"} Icon={act.type === "confirm" ? CheckCircle2 : RotateCcw} onClose={() => setAct(null)}
         desc={`${o.ref} · ${o.customer?.name || ""} · ${o.title} · ${money(o.amount)} · ${o.phone}`}>
-        <div className="dc-alert" role="note" style={{ marginBottom: 12 }}><span>{act.type === "confirm" ? `Use this when the teacher paid but M-Pesa's message never reached Doravo (or paid manually to the till / paybill with the DTD reference). Check the code in the M-Pesa statement first${o.claimReceipt ? `: the teacher says the code is ${o.claimReceipt}` : ""}.` : "Send the money back by M-Pesa first, then record it here. The teacher loses access to the full document."}</span></div>
+        <div className="dc-alert" role="note" style={{ marginBottom: 12 }}><span>{act.type === "confirm" ? `Use this when the teacher paid but M-Pesa's message never reached Doravo (or paid manually to the till / paybill with the DTD reference). Check the code in the M-Pesa statement first${o.claimReceipt ? `: the teacher says the code is ${o.claimReceipt}` : ""}.` : "Use this only if you sent the money another way. Otherwise close this and press Refund and send. The teacher loses access to the full document."}</span></div>
         <Field label={act.type === "confirm" ? "M-Pesa receipt code" : "Reason and refund receipt"}><input className="dc-input" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder={act.type === "confirm" ? "e.g. SKL4ABCD12" : "e.g. Paid twice, refunded SKM1…"} /></Field>
         <Row style={{ marginTop: 12 }}><Button variant={act.type === "confirm" ? "primary" : "danger"} disabled={!text.trim()} onClick={run}>{act.type === "confirm" ? "Confirm payment" : "Record refund"}</Button><Button onClick={() => setAct(null)}>Cancel</Button></Row>
       </PageOverlay>
@@ -128,7 +133,9 @@ function Orders({ api, notify }) {
                 <td>{o.receipt || "—"}{o.confirmedBy ? <Muted>by {o.confirmedBy}</Muted> : null}</td>
                 <td>
                   {(o.status === "pending" || o.status === "failed" || o.status === "cancelled") && <Button size="sm" Icon={CheckCircle2} onClick={() => { setText(o.claimReceipt || ""); setAct({ type: "confirm", order: o }); }}>Confirm</Button>}
-                  {o.status === "paid" && o.amount > 0 && <Button size="sm" variant="ghost" Icon={RotateCcw} onClick={() => setAct({ type: "refund", order: o })}>Refund</Button>}
+                  {o.status === "paid" && o.amount > 0 && <><SendMoneyButton api={api} area="docs_refund" refId={o.id} title={`Refund ${o.ref} to ${o.customer?.name || "the teacher"}`} label="Refund and send" last={sent[o.id]} onDone={afterSend} variant="danger" />
+                    <Button size="sm" variant="ghost" Icon={RotateCcw} onClick={() => setAct({ type: "refund", order: o })}>Refund only</Button></>}
+                  {o.status === "refunded" && o.amount > 0 && <SendMoneyButton api={api} area="docs_refund" refId={o.id} title={`Refund ${o.ref} to ${o.customer?.name || "the teacher"}`} label="Send the money" last={sent[o.id]} onDone={afterSend} />}
                 </td></tr>
             ))}</tbody>
           </table>
