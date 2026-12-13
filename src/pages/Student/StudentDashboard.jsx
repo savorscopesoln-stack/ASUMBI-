@@ -134,7 +134,8 @@ export default function StudentDashboard() {
 
 
   /* ── leaves ── */
-  const activeLeaves = leaves.filter((l) => l.status === "approved");
+  // update 88: a leave the gate scanned back in is finished ("returned"), not open
+  const activeLeaves = leaves.filter((l) => (l.status === "approved" || l.status === "admin_granted") && !l.reentry_time);
   const pendingLeaves = leaves.filter((l) => l.status === "pending");
   const leaveRows = [
     ...pendingLeaves.map((l) => ({ ...l, _tone: "warning" })),

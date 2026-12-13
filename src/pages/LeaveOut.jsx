@@ -31,12 +31,13 @@ const STATUS_LABELS = {
   cancelled: "Cancelled",
   revoked: "Revoked",
   expired: "Expired",
+  returned: "Returned", // update 88: went out and was scanned back in at the gate
 };
 
 const STATUS_TONE = (s) => {
   if (s === "approved" || s === "admin_granted") return "success";
   if (s === "rejected" || s === "denied") return "danger";
-  if (["cancelled", "expired", "revoked"].includes(s)) return undefined; // neutral
+  if (["cancelled", "expired", "revoked", "returned"].includes(s)) return undefined; // neutral
   return "warning"; // any pending_* stage
 };
 
@@ -78,6 +79,7 @@ export default function LeaveOutAdmin() {
   const [analytics, setAnalytics] = useState([]);
   const [students, setStudents] = useState([]);
   const [approvedLeaves, setApprovedLeaves] = useState([]);
+  const [loadedAt, setLoadedAt] = useState(0); // update 88: "overdue" is judged at the time the list was loaded
   const [loading, setLoading] = useState(true);
 
   const [autoApproveList, setAutoApproveList] = useState([]);
@@ -157,6 +159,7 @@ export default function LeaveOutAdmin() {
     try {
       const res = await API.get("/leave-outs/approved");
       setApprovedLeaves(res.data || []);
+      setLoadedAt(Date.now());
     } catch (err) {
       console.log(err);
     }
@@ -198,7 +201,7 @@ export default function LeaveOutAdmin() {
   };
 
   const canRevoke = (l) => {
-    if (["revoked", "rejected", "denied", "cancelled", "expired"].includes(l.status)) return false;
+    if (["revoked", "rejected", "denied", "cancelled", "expired", "returned"].includes(l.status)) return false;
     if (l.leave_type === "long" && role !== "admin") return false;
     return true;
   };
@@ -432,6 +435,10 @@ export default function LeaveOutAdmin() {
 
   const pendingCount = leaves.filter((l) => PENDING_STATUSES.includes(l.status) && (!isSubAdmin2 || l.leave_type === "emergency")).length;
   const outNow = approvedLeaves.filter((l) => l.exit_time && !l.reentry_time).length;
+  // update 88: out and past exit time + duration (the return time on the gate pass)
+  const dueBack = (l) => (l.exit_time && Number(l.duration) > 0 ? new Date(l.exit_time).getTime() + Number(l.duration) * 60000 : null);
+  const isOverdue = (l) => !!(loadedAt && l.exit_time && !l.reentry_time && dueBack(l) && loadedAt > dueBack(l));
+  const overdueNow = approvedLeaves.filter(isOverdue).length;
   const selectedGrantName = grantModal?.student_id ? getStudentName(Number(grantModal.student_id)) : "";
 
   const StudentCell = ({ name, sub }) => (
@@ -618,7 +625,7 @@ export default function LeaveOutAdmin() {
           items={[
             { label: "Awaiting action", value: pendingCount, Icon: Clock, foot: "Any approval stage" },
             { label: "Approved", value: approvedLeaves.length, Icon: CheckCircle2, foot: "Approved records" },
-            { label: "Out now", value: outNow, Icon: LogOut, foot: "Exited, not yet back" },
+            { label: "Out now", value: outNow, Icon: LogOut, foot: overdueNow ? `${overdueNow} overdue` : "Exited, not yet back" },
             { label: "All requests", value: leaves.length, Icon: ListChecks, foot: "Loaded for review" },
           ]}
         />
@@ -665,6 +672,7 @@ export default function LeaveOutAdmin() {
               <option value="cancelled">Cancelled</option>
               <option value="revoked">Revoked</option>
               <option value="expired">Expired</option>
+              <option value="returned">Returned</option>
             </select>
           </label>
           <label className="dc-field" style={{ flex: "1 1 160px" }}>
@@ -829,6 +837,10 @@ export default function LeaveOutAdmin() {
                       {l.exit_time ? new Date(l.exit_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}
                       <span className="dc-muted"> → </span>
                       {l.reentry_time ? new Date(l.reentry_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : <span className="dc-muted">—</span>}
+                      {isOverdue(l) && (
+                        <div style={{ marginTop: 4 }} title={`Was due back ${new Date(dueBack(l)).toLocaleString()}`}><Badge tone="danger">Overdue</Badge></div>
+                      )}
+                      {l.status === "returned" && <div style={{ marginTop: 4 }}><Badge>Returned</Badge></div>}
                     </td>
                   </tr>
                 ))}

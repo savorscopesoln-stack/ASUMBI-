@@ -101,7 +101,7 @@ export default function StudentToday({ user, pageOn, examDash, fees, attendance 
      update 78: Leave-out in place of Marks & grades, Attendance in place of Notices, and Meals & dining added
      (Leave-out and Meals also need the feature on for the school: featureOff from the dashboard). */
   const pendingLeave = (leaves || []).filter((l) => String(l.status || "").toLowerCase() === "pending").length;
-  const approvedLeave = (leaves || []).some((l) => String(l.status || "").toLowerCase() === "approved");
+  const approvedLeave = (leaves || []).some((l) => ["approved", "admin_granted"].includes(String(l.status || "").toLowerCase()) && !l.reentry_time);
   const leaveHint = pendingLeave ? `${pendingLeave} waiting for approval` : approvedLeave ? "Leave-out approved" : "Ask to go out or home";
   const attRate = attendance && Number.isFinite(Number(attendance.rate)) ? Math.round(Number(attendance.rate)) : null;
   const mealsLeft = mealCard && String(mealCard.status || "").toLowerCase() === "active" && Number.isFinite(Number(mealCard.meals_remaining)) ? Number(mealCard.meals_remaining) : null;

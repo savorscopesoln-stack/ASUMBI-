@@ -162,13 +162,15 @@ export default function StudentLeaveOut() {
   /* ================= FILTERS =================
      Emergency and long leave pass through extra stages (pending_subadmin2,
      pending_final, pending_admin) before "approved". An admin can also grant
-     a leave directly ("admin_granted"). Both count as an active permit. */
-  const active = leaves.filter((l) => l.status === "approved" || l.status === "admin_granted");
+     a leave directly ("admin_granted"). Both count as an active permit until the gate scans the student
+     back in (update 88: the leave then becomes "returned" and moves to History). */
+  const active = leaves.filter((l) => (l.status === "approved" || l.status === "admin_granted") && !l.reentry_time);
   const pending = leaves.filter((l) =>
     ["pending", "pending_subadmin2", "pending_final", "pending_admin"].includes(l.status)
   );
   const history = leaves.filter((l) =>
-    ["denied", "rejected", "expired", "revoked", "cancelled"].includes(l.status)
+    ["denied", "rejected", "expired", "revoked", "cancelled", "returned"].includes(l.status) ||
+    ((l.status === "approved" || l.status === "admin_granted") && l.reentry_time)
   );
 
   const listOrEmpty = (items, emptyTitle, render) =>
@@ -211,6 +213,11 @@ export default function StudentLeaveOut() {
                     </div>
                   )}
                   <div className="lv-row-meta">Duration: {formatDuration(l.duration)}</div>
+                  {l.exit_time && Number(l.duration) > 0 && (
+                    <div className="dc-inline" data-tone="warning" style={{ marginTop: 8, padding: "6px 10px" }}>
+                      <Clock size={13} /> Out since {new Date(l.exit_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Be back at the gate by {new Date(new Date(l.exit_time).getTime() + Number(l.duration) * 60000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}.
+                    </div>
+                  )}
                   {l.gate_code && (
                     <div className="lv-code"><KeyRound size={12} /> Gate code <b>{l.gate_code}</b></div>
                   )}
@@ -243,12 +250,18 @@ export default function StudentLeaveOut() {
           <Panel title="History" Icon={Archive} actions={<Badge>{history.length}</Badge>}>
             {listOrEmpty(history, "No past requests", (l) => {
               const isRejected = l.status === "denied" || l.status === "rejected";
-              const label = isRejected ? "Rejected" : l.status.charAt(0).toUpperCase() + l.status.slice(1);
+              const isReturned = l.status === "returned" || !!l.reentry_time;
+              const label = isRejected ? "Rejected" : isReturned && l.status !== "revoked" ? "Returned" : l.status.charAt(0).toUpperCase() + l.status.slice(1);
               return (
                 <div key={l.id} className="lv-row">
                   <div style={{ minWidth: 0 }}>
                     <div className="lv-row-title">{l.reason}</div>
                     <div className="lv-row-meta">{typeLabel(l.leave_type)}</div>
+                    {isReturned && l.exit_time && (
+                      <div className="lv-row-meta">
+                        Out {new Date(l.exit_time).toLocaleString()} · back {l.reentry_time ? new Date(l.reentry_time).toLocaleString() : "—"}
+                      </div>
+                    )}
                     {isRejected && l.rejected_by_name && (
                       <div className="lv-row-meta">Rejected by {l.rejected_by_name}{l.deny_reason ? `: ${l.deny_reason}` : ""}</div>
                     )}
