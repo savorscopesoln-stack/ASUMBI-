@@ -38,5 +38,17 @@ export function cardData(person, settings = {}, school = {}, card = null) {
     returnText: settings.returnText || "Please return this card to the school office, or hand it in at the nearest police station.",
     signatoryName: settings.signatoryName || "",
     signatoryTitle: settings.signatoryTitle || "Principal",
+    // update 98: what the renderer adds (renderCard.js finishOf): security features (on unless switched off) and
+    // the background picture (only when one is uploaded and it is for this kind of card)
+    security: {
+      guilloche: settings.secGuilloche !== false, microtext: settings.secMicrotext !== false, hologram: settings.secHologram !== false,
+      ghost: settings.secGhost !== false, watermark: settings.secWatermark !== false, stamp: settings.secStamp !== false,
+    },
+    background: {
+      on: !!(settings.hasBackground || settings.backgroundImage)
+        && (!settings.backgroundFor || settings.backgroundFor === "all" || settings.backgroundFor === (staff ? "staff" : "student")),
+      strength: Math.min(60, Math.max(10, Number(settings.backgroundStrength) || 30)),
+      sides: settings.backgroundSides === "both" ? "both" : "front",
+    },
   };
 }

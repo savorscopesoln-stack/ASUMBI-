@@ -502,7 +502,7 @@ export function IdCardsPreview() {
       <Side active="ID cards" />
       <div className="pv-main">
         <div className="pv-in" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <div style={{ flex: 1, minWidth: 120 }}><div className="pv-h">ID cards</div><div className="pv-sub">120 designs · card printer or A4</div></div>
+          <div style={{ flex: 1, minWidth: 120 }}><div className="pv-h">ID cards</div><div className="pv-sub">180 designs · card printer or A4</div></div>
           <span className="pv-tag ok">QR check</span>
         </div>
         <div className="pv-row c2" style={{ gridTemplateColumns: "1fr 1fr" }}>

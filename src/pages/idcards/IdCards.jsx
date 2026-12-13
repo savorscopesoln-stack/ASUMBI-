@@ -3,18 +3,22 @@
      Make cards   pick students (by class or name), staff, or type the details in by hand; preview the front and
                   back with the real photo; print a PDF for a PVC card printer (one CR80 card per page) or A4
                   sheets to cut out (10 landscape / 9 portrait cards, backs mirrored for double-sided printing).
-     Designs      120 designs (12 layouts x colours x patterns), filter by shape, layout and colour; pick one for
-                  this batch or set the default for students / staff.
+     Designs      180 designs (18 layouts x colours x patterns; update 98 added 6 layouts), filter by shape, layout
+                  and colour; pick one for this batch or set the default for students / staff.
      Cards issued every printed card with its QR code; reprint (same code) or cancel a lost card (its QR then
                   shows it is not valid).
-     Settings     card titles, expiry dates, "if found" text, signatory and signature, what the front shows.
+     Settings     card titles, expiry dates, "if found" text, signatory and signature, what the front shows;
+                  update 98: security features (guilloche, microtext, hologram seal, ghost photo, logo watermark,
+                  school stamp) and an optional background picture, with a live preview. The logo and the stamp come
+                  from School settings (reloaded when they change there).
    The back's QR code opens the online check (/verify/doc/:school/:code). Backend: /api/id-cards/* (routes/idCards.js).
 ========================================================================= */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   IdCard, Users, UserRound, PenLine, Palette, ListChecks, Settings, Printer, Search, RefreshCw, ChevronLeft, ChevronRight,
-  Save, Trash2, Plus, Camera, CheckCircle2, Ban, FileDown, RotateCcw, X,
+  Save, Trash2, Plus, Camera, CheckCircle2, Ban, FileDown, RotateCcw, X, ShieldCheck, ImagePlus,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import API from "../../api";
 import { Screen, PageHeader, Toast, Panel, Button, Badge, Skeleton, EmptyState, MetricStrip, Tabs, ConfirmProvider, useConfirm, Switch } from "../../components/dashboard/DashboardKit";
 import { TEMPLATES, LAYOUTS, PALETTES, templateById, DEFAULT_STUDENT_TEMPLATE, DEFAULT_STAFF_TEMPLATE, sizeOf } from "./templates";
@@ -62,6 +66,15 @@ const IDC_CSS = `
 .idc-cancel .dc-field { flex: 1 1 220px; }
 .idc-progress { font-size: 13px; color: var(--text-secondary); }
 .idc-note { font-size: 13px; color: var(--text-secondary); margin: 0; line-height: 1.45; }
+.idc-section { grid-column: 1 / -1; margin: 10px 0 0; padding-top: 12px; border-top: 1px solid var(--border); display: flex; gap: 8px; align-items: center; font-size: 14.5px; font-weight: 700; color: var(--text); }
+.idc-sec { display: grid; gap: 4px 12px; grid-template-columns: auto minmax(0, 1fr); align-items: start; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm, 10px); background: var(--card); }
+.idc-sec b { font-size: 13.5px; }
+.idc-sec span { grid-column: 2; font-size: 12.5px; color: var(--text-secondary); line-height: 1.4; }
+.idc-bg { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.idc-bg img { width: 132px; height: 84px; object-fit: cover; border: 1px solid var(--border); border-radius: 8px; }
+.idc-src { display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: center; padding: 10px 12px; border-radius: var(--radius-sm, 10px); background: var(--hover); font-size: 13px; color: var(--text); }
+.idc-src > span { display: inline-flex; gap: 6px; align-items: center; }
+.idc-range { width: 100%; accent-color: var(--primary); }
 `;
 
 const NONE = Object.freeze({});
@@ -396,7 +409,7 @@ function DesignsTab({ summary, assets, designId, setDesignId, onSaved, notify, s
     try { await API.put("/id-cards/settings", { [key]: id }); notify(`Default design for ${key === "studentTemplate" ? "students" : "staff"} saved.`); onSaved(); } catch (e) { notify(errText(e, "Could not save."), "error"); } finally { setSaving(""); }
   };
   return (
-    <Panel title={`${TEMPLATES.length} designs`} Icon={Palette} desc="12 layouts in many colours and patterns. Your logo, the photo and the details are filled in for you.">
+    <Panel title={`${TEMPLATES.length} designs`} Icon={Palette} desc={`${LAYOUTS.length} layouts in many colours and patterns. Your logo (from School settings), the photo and the details are filled in for you; every card carries the security features chosen in Settings.`}>
       <div className="idc-filters">
         <div className="idc-chips" role="group" aria-label="Shape">
           {[["all", "All"], ["L", "Landscape"], ["P", "Portrait"]].map(([k, l]) => <button key={k} type="button" className="idc-chip" aria-pressed={orient === k} onClick={() => setOrient(k)}>{l}</button>)}
@@ -534,9 +547,21 @@ function SwitchRow({ checked, onChange, label }) {
     </div>
   );
 }
-function SettingsTab({ settings, notify, onSaved }) {
+/* update 98: the security features printed on the cards (all on unless switched off). */
+const SECURITY_ROWS = [
+  ["secGuilloche", "Guilloche line-work", "Fine interlaced lines and a rosette under the details, like on bank notes. Very hard to copy or scan cleanly."],
+  ["secMicrotext", "Microtext", "The school name and card number in tiny 0.8 mm letters round the photo and along the back. It looks like a line; a magnifier reads it."],
+  ["secHologram", "Hologram seal", "A rainbow seal over the corner of the photo, so a photo stuck on top shows at once."],
+  ["secGhost", "Ghost photo", "A small faded copy of the photo on the back."],
+  ["secWatermark", "Logo watermark", "The school logo, very faint, behind the details."],
+  ["secStamp", "School stamp", "The stamp from School settings pressed over the signature on the back."],
+];
+const BG_LIMIT = 880 * 1024; // the backend takes up to 900 KB
+
+function SettingsTab({ settings, school = NONE, assets = NONE, notify, onSaved }) {
   const [f, setF] = useState(() => ({ ...settings }));
   const [saving, setSaving] = useState(false);
+  const [bgImg, setBgImg] = useState(null); // a newly picked background (not saved yet)
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const pickSig = async (e) => {
     const file = e.target.files && e.target.files[0];
@@ -544,18 +569,54 @@ function SettingsTab({ settings, notify, onSaved }) {
     if (!file) return;
     try { const r = await readImageFile(file, { maxW: 600, maxH: 200, type: "image/png" }); setF((x) => ({ ...x, signature: r.dataUrl })); } catch (err) { notify(err.message, "error"); }
   };
+  const pickBg = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      let r = await readImageFile(file, { maxW: 1400, maxH: 1400, type: "image/jpeg", quality: 0.82 });
+      if (r.dataUrl.length > BG_LIMIT) r = await readImageFile(file, { maxW: 1000, maxH: 1000, type: "image/jpeg", quality: 0.7 });
+      if (r.dataUrl.length > BG_LIMIT) throw new Error("That picture is too detailed. Try a smaller one.");
+      setBgImg(r.image);
+      setF((x) => ({ ...x, backgroundImage: r.dataUrl }));
+      notify("Background added. Check the preview, then save.");
+    } catch (err) { notify(err.message, "error"); }
+  };
+  const removeBg = () => { setBgImg(null); setF((x) => ({ ...x, backgroundImage: "" })); };
+  const hasBg = f.backgroundImage === undefined ? !!settings.hasBackground : !!f.backgroundImage;
   const save = async () => {
     setSaving(true);
     try {
-      const keys = ["studentTemplate", "staffTemplate", "studentExpiry", "staffExpiry", "studentTitle", "staffTitle", "returnText", "signatoryName", "signatoryTitle", "signature", "showGender", "showResidence", "printFormat", "mirrorBacks"];
+      const keys = ["studentTemplate", "staffTemplate", "studentExpiry", "staffExpiry", "studentTitle", "staffTitle", "returnText", "signatoryName", "signatoryTitle", "signature", "showGender", "showResidence", "printFormat", "mirrorBacks",
+        ...SECURITY_ROWS.map(([k]) => k), "backgroundStrength", "backgroundSides", "backgroundFor"];
       const body = Object.fromEntries(keys.map((k) => [k, f[k]]));
+      if (f.backgroundImage !== undefined) body.backgroundImage = f.backgroundImage; // only when picked or removed
       await API.put("/id-cards/settings", body);
-      notify("ID card settings saved."); onSaved();
+      notify("ID card settings saved.");
+      onSaved();
     } catch (e) { notify(errText(e, "Could not save the settings."), "error"); } finally { setSaving(false); }
   };
+
+  // live preview with what is on the form now (not saved yet)
+  const staffPreview = f.backgroundFor === "staff";
+  const pv = useMemo(() => {
+    const st = { ...f, hasBackground: hasBg, backgroundImage: undefined };
+    const card = { code: "IDC-SAMPLE-0001", serial: 1, expiresOn: (staffPreview ? f.staffExpiry : f.studentExpiry) || "", verifyUrl: "https://doravo.co.ke/verify/doc/sample/IDC-SAMPLE-0001" };
+    return cardData(staffPreview ? SAMPLE_STAFF : SAMPLE_PERSON, st, school, card);
+  }, [f, hasBg, school, staffPreview]);
+  const pvTpl = templateById((staffPreview ? f.staffTemplate || DEFAULT_STAFF_TEMPLATE : f.studentTemplate || DEFAULT_STUDENT_TEMPLATE));
+  const bgForPreview = f.backgroundImage === undefined ? (assets.background || null) : (f.backgroundImage ? bgImg : null);
+  const pvAssets = useMemo(() => ({ ...assets, background: bgForPreview }), [assets, bgForPreview]);
+  const pvW = pvTpl.orientation === "P" ? 190 : 300;
+
   return (
-    <Panel title="Card settings" Icon={Settings} desc="What every card shows. The school name, logo, motto and contacts come from School settings.">
-      <div className="idc-form">
+    <Panel title="Card settings" Icon={Settings} desc="What every card shows. The school name, logo, motto, contacts and stamp come from School settings.">
+      <div className="idc-src" role="status">
+        <span>{school.hasLogo ? <CheckCircle2 size={15} color="var(--success, #16a34a)" /> : <X size={15} />} School logo: {school.hasLogo ? "taken from School settings" : "not set yet. Cards show a crest with your initials."}</span>
+        <span>{school.hasStamp ? <CheckCircle2 size={15} color="var(--success, #16a34a)" /> : <X size={15} />} School stamp: {school.hasStamp ? "taken from School settings" : "not set yet"}</span>
+        <Link className="dc-btn dc-btn-secondary dc-btn-sm" to="/school-settings">Change in School settings</Link>
+      </div>
+      <div className="idc-form" style={{ marginTop: 12 }}>
         <label className="dc-field" htmlFor="ids-st"><span className="dc-field-label">Student card title</span><input id="ids-st" className="dc-input" value={f.studentTitle || ""} onChange={set("studentTitle")} maxLength={40} /></label>
         <label className="dc-field" htmlFor="ids-sf"><span className="dc-field-label">Staff card title</span><input id="ids-sf" className="dc-input" value={f.staffTitle || ""} onChange={set("staffTitle")} maxLength={40} /></label>
         <label className="dc-field" htmlFor="ids-se"><span className="dc-field-label">Student cards valid until (empty = no date)</span><input id="ids-se" type="date" className="dc-input" value={f.studentExpiry || ""} onChange={set("studentExpiry")} /></label>
@@ -581,6 +642,55 @@ function SettingsTab({ settings, notify, onSaved }) {
         <SwitchRow checked={f.showGender !== false} onChange={(v) => setF((x) => ({ ...x, showGender: v }))} label="Show gender on the front" />
         <SwitchRow checked={f.showResidence !== false} onChange={(v) => setF((x) => ({ ...x, showResidence: v }))} label="Show day / boarding on student cards" />
         <SwitchRow checked={f.mirrorBacks !== false} onChange={(v) => setF((x) => ({ ...x, mirrorBacks: v }))} label="A4: mirror the back sheet for double-sided printing" />
+
+        <h3 className="idc-section"><ShieldCheck size={17} /> Security features</h3>
+        <p className="idc-note idc-wide">Printed on every card to make copies and changed cards easy to spot. The QR code on the back is always there: scanning it shows whether the card is valid.</p>
+        {SECURITY_ROWS.map(([k, label, hint]) => (
+          <div key={k} className="idc-sec">
+            <Switch checked={f[k] !== false} onChange={(v) => setF((x) => ({ ...x, [k]: v }))} label={label} />
+            <b>{label}</b>
+            <span>{hint}</span>
+          </div>
+        ))}
+
+        <h3 className="idc-section"><ImagePlus size={17} /> Background picture (optional)</h3>
+        <div className="dc-field idc-wide">
+          <span className="dc-field-label">A photo of the school, a pattern or a texture. It goes under every design, softened so the details stay easy to read.</span>
+          <div className="idc-bg">
+            {hasBg ? (f.backgroundImage ? <img src={f.backgroundImage} alt="Background picture" /> : <span className="idc-progress">A background is saved.</span>) : <span className="idc-progress">None. The cards use their own colours.</span>}
+            <label className="dc-btn dc-btn-secondary dc-btn-sm" htmlFor="ids-bg" style={{ cursor: "pointer" }}><Camera size={14} /> {hasBg ? "Change picture" : "Add a picture"}</label>
+            <input id="ids-bg" type="file" accept="image/png,image/jpeg" onChange={pickBg} style={{ display: "none" }} />
+            {hasBg && <Button size="sm" Icon={Trash2} onClick={removeBg}>Remove</Button>}
+          </div>
+        </div>
+        {hasBg && (
+          <>
+            <label className="dc-field" htmlFor="ids-bgs"><span className="dc-field-label">How strongly it shows: {Number(f.backgroundStrength) || 30}%</span>
+              <input id="ids-bgs" type="range" min={10} max={60} step={5} className="idc-range" value={Number(f.backgroundStrength) || 30} onChange={(e) => setF((x) => ({ ...x, backgroundStrength: Number(e.target.value) }))} />
+              <span className="dc-field-hint">{(Number(f.backgroundStrength) || 30) > 45 ? "Strong: check the details are still easy to read." : "Soft: the details stay clear."}</span>
+            </label>
+            <label className="dc-field" htmlFor="ids-bgside"><span className="dc-field-label">Which sides</span>
+              <select id="ids-bgside" className="dc-input" value={f.backgroundSides || "front"} onChange={set("backgroundSides")}>
+                <option value="front">Front only</option>
+                <option value="both">Front and back</option>
+              </select>
+            </label>
+            <label className="dc-field" htmlFor="ids-bgfor"><span className="dc-field-label">Whose cards</span>
+              <select id="ids-bgfor" className="dc-input" value={f.backgroundFor || "all"} onChange={set("backgroundFor")}>
+                <option value="all">Students and staff</option>
+                <option value="student">Students only</option>
+                <option value="staff">Staff only</option>
+              </select>
+            </label>
+          </>
+        )}
+        <div className="dc-field idc-wide">
+          <span className="dc-field-label">Preview ({staffPreview ? "staff" : "student"} default design, not saved yet)</span>
+          <div className="idc-sides">
+            <div className="idc-side"><span>Front</span><CardCanvas tpl={pvTpl} data={pv} assets={pvAssets} width={pvW} title="Preview of the front" /></div>
+            <div className="idc-side"><span>Back</span><CardCanvas tpl={pvTpl} data={pv} assets={pvAssets} side="back" width={pvW} title="Preview of the back" /></div>
+          </div>
+        </div>
       </div>
       <div style={{ marginTop: 14 }}><Button variant="primary" Icon={Save} loading={saving} onClick={save}>Save settings</Button></div>
     </Panel>
@@ -596,7 +706,7 @@ function IdCardsInner() {
   const [tick, setTick] = useState(0);
   const [batch, setBatch] = useState([]);
   const [designId, setDesignId] = useState(null);
-  const [logo, setLogo] = useState(null);
+  const [pics, setPics] = useState({}); // update 98: logo / stamp / background, keyed by address + version
   const [sig, setSig] = useState(null);
   const first = useRef(true);
 
@@ -606,9 +716,22 @@ function IdCardsInner() {
     first.current = false;
     return () => { alive = false; };
   }, [tick, notify]);
-  useEffect(() => { if (sum?.school?.hasLogo) apiImage("/id-cards/logo").then(setLogo); }, [sum?.school?.hasLogo]);
+  // update 98: the logo and stamp are the ones in School settings; ?v= changes with them, so a new one shows at once
+  const logoKey = sum?.school?.hasLogo ? `/id-cards/logo?v=${encodeURIComponent(sum.school.logoUrl || "1")}` : "";
+  const stampKey = sum?.school?.hasStamp ? `/id-cards/stamp?v=${encodeURIComponent(sum.school.stampUrl || "1")}` : "";
+  const bgKey = sum?.settings?.hasBackground ? `/id-cards/background?v=${encodeURIComponent(sum.settings.backgroundVersion || "1")}` : "";
+  useEffect(() => {
+    let alive = true;
+    for (const k of [logoKey, stampKey, bgKey]) {
+      if (k) apiImage(k).then((img) => { if (alive) setPics((m) => (m[k] === img ? m : { ...m, [k]: img })); });
+    }
+    return () => { alive = false; };
+  }, [logoKey, stampKey, bgKey]);
+  const logo = (logoKey && pics[logoKey]) || null;
+  const stamp = (stampKey && pics[stampKey]) || null;
+  const background = (bgKey && pics[bgKey]) || null;
   useEffect(() => { let alive = true; imageFromUrl(sum?.settings?.signature || "").then((i) => { if (alive) setSig(i); }); return () => { alive = false; }; }, [sum?.settings?.signature]);
-  const assets = useMemo(() => ({ logo, signature: sig }), [logo, sig]);
+  const assets = useMemo(() => ({ logo, signature: sig, stamp, background }), [logo, sig, stamp, background]);
   const changed = useCallback(() => setTick((n) => n + 1), []);
 
   const reprint = (c) => {
@@ -625,7 +748,7 @@ function IdCardsInner() {
   return (
     <Screen>
       <style>{IDC_CSS}</style>
-      <PageHeader title="ID cards" Icon={IdCard} desc="Student and staff ID cards in 120 designs, with a QR code that proves each card is genuine. Print on a PVC card printer or on A4." />
+      <PageHeader title="ID cards" Icon={IdCard} desc="Student and staff ID cards in 180 designs with security printing and a QR code that proves each card is genuine. Print on a PVC card printer or on A4." />
       <Toast toast={toast} />
       <MetricStrip loading={!sum} items={[
         { label: "Valid cards", value: counts.active ?? 0, Icon: CheckCircle2 },
@@ -647,7 +770,7 @@ function IdCardsInner() {
           {tab === "make" && <MakeTab summary={sum} batch={batch} setBatch={setBatch} designId={designId} setDesignId={setDesignId} assets={assets} notify={notify} onIssued={changed} goDesigns={() => setTab("designs")} />}
           {tab === "designs" && <DesignsTab summary={sum} assets={assets} designId={designId} setDesignId={(id) => { setDesignId(id); }} onSaved={changed} notify={notify} sample={batch[0] || null} />}
           {tab === "register" && <RegisterTab notify={notify} onReprint={reprint} onChanged={changed} />}
-          {tab === "settings" && <SettingsTab key={sum.settings?.updatedAt || "s"} settings={sum.settings || {}} notify={notify} onSaved={changed} />}
+          {tab === "settings" && <SettingsTab key={sum.settings?.updatedAt || "s"} settings={sum.settings || {}} school={sum.school || NONE} assets={assets} notify={notify} onSaved={changed} />}
         </div>
       )}
     </Screen>

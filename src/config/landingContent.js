@@ -85,7 +85,7 @@ export const FEATURE_INDEX = [
   { slug: "marketplace", name: "Marketplace", icon: "money", short: "Exam papers, assignments and question sets with marking schemes, written by verified Kenyan teachers, checked by Doravo and bought with M-Pesa.", chips: ["Exam papers", "Marking schemes", "M-Pesa", "Teachers earn"] },
   { slug: "timetabling", name: "Timetabling", icon: "clock", short: "A class timetable generated without clashes, a course bulletin where students register for units, and the paper exam timetable.", chips: ["Timetable generator", "Course registration", "Exam timetable"] },
   // update 95: the newer modules
-  { slug: "id-cards", name: "ID cards", icon: "idCard", short: "Student and staff ID cards in 120 designs, filled in from your records or typed in, with a QR code that proves each card is genuine. Print on a PVC card printer or on A4.", chips: ["120 designs", "QR check", "Card printer", "A4 sheets"] },
+  { slug: "id-cards", name: "ID cards", icon: "idCard", short: "Student and staff ID cards in 180 secure designs, filled in from your records or typed in, with a QR code that proves each card is genuine. Print on a PVC card printer or on A4.", chips: ["120 designs", "QR check", "Card printer", "A4 sheets"] },
   { slug: "parent-portal", name: "Parent portal", icon: "family", short: "Parents sign in with the phone number on the admission form to see fees, results, attendance and leave, pay by M-Pesa and message the school.", chips: ["Phone sign-in", "Fees and results", "Messages", "Leave approval"] },
   { slug: "student-care", name: "Student care", icon: "heartPulse", short: "Discipline cases and decisions, private counselling notes, the sick bay and health records, with parents told what the school shares.", chips: ["Discipline", "Counselling", "Sick bay", "Health records"] },
   { slug: "library", name: "Library", icon: "library", short: "A catalogue with a QR sticker on every copy, lending and returns by scanning the sticker or the ISBN barcode, overdue lists and library clearance.", chips: ["QR stickers", "ISBN scan", "Loans", "Clearance"] },
@@ -181,7 +181,7 @@ export const PLANS = [
   },
   {
     key: "premium", name: "Premium", tagline: "Everything, including offline exams and AI marking.",
-    includes: ["Everything in Standard", "AI-assisted marking", "Secure offline exams and invigilation", "ID cards in 120 designs, the library, and stores & assets", "Practicum (teaching practice and attachment)", "LMS standard: discussions, learning paths, competency tracking and analytics, plus offline use and the guardian view"],
+    includes: ["Everything in Standard", "AI-assisted marking", "Secure offline exams and invigilation", "ID cards in 180 designs, the library, and stores & assets", "Practicum (teaching practice and attachment)", "LMS standard: discussions, learning paths, competency tracking and analytics, plus offline use and the guardian view"],
     sms: "20,000 SMS a month",
   },
 ];
@@ -208,7 +208,7 @@ export const PLAN_MATRIX = {
     ["AI-assisted marking", 0, 0, 1],
     ["Secure offline exams and invigilation", 0, 0, 1],
     ["Practicum", 0, 0, 1],
-    ["ID cards (120 designs, QR check)", 0, 0, 1],
+    ["ID cards (180 designs, QR check)", 0, 0, 1],
     ["Library", 0, 0, 1],
     ["Stores & assets", 0, 0, 1],
     ["LMS standard and add-ons", 0, 0, 1],
@@ -259,7 +259,7 @@ export const FAQ_GROUPS = [
     ["Can Doravo Core make the exam timetable?", "Yes. Doravo Core schedules the papers so that no student sits two at once, spreads each student's papers across the days, and allocates rooms and invigilators. Students see their own exam timetable."],
     ["Does Doravo Core support boarding schools?", "Yes. It handles leave-out requests and approvals, gate passes scanned out and back in, single-use meal codes and kitchen records, so movement and meals are recorded alongside academic data."],
     ["Does Doravo Core have an LMS?", "Yes. The Learning module has courses, lessons, assignments, quizzes, a gradebook, a planner and announcements. Higher tiers add discussions, learning paths, competency tracking, analytics, offline use and a read-only guardian view."],
-    ["Can Doravo Core print student and staff ID cards?", "Yes. The ID cards module makes student and staff cards in 120 designs from the details and photos already in Doravo, or from details typed in by hand. Each card has a QR code that shows anyone who scans it whether the card is genuine and still valid, and a lost card can be cancelled. Print a PDF for a PVC card printer (one CR80 card per page, front then back) or A4 sheets of 10 cards to cut out."],
+    ["Can Doravo Core print student and staff ID cards?", "Yes. The ID cards module makes student and staff cards in 180 designs from the details and photos already in Doravo, or from details typed in by hand. Each card has a QR code that shows anyone who scans it whether the card is genuine and still valid, and a lost card can be cancelled. Print a PDF for a PVC card printer (one CR80 card per page, front then back) or A4 sheets of 10 cards to cut out."],
     ["Does Doravo Core have a library system?", "Yes. Every copy gets a QR sticker, and the librarian lends and takes back books by scanning the sticker or the ISBN barcode. Loans are 14 days by default with a limit of 3 books, there are no late fines, and a lost book's price goes to the student's fees only after the librarian confirms."],
     ["Can the school record discipline and sick bay visits?", "Yes. Student care records discipline cases and the office's decisions, private counselling notes that only the counsellor and the principal can read, sick bay visits and health records. Parents see what the school chooses to share, and suspensions, expulsions and hospital visits are always shared."],
     ["Can students vote in school elections online?", "Yes. The Voting module runs student council elections: candidate applications, voter conditions, live turnout and results."],

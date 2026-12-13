@@ -1257,7 +1257,7 @@ export const MORE_GUIDES = [
       { to: [{ heading: "Preview" }, { css: ".dc-main" }], act: "look", title: "Check each card",
         body: "The front and back of each card. Previous and Next go through the cards. A missing photo shows a blank frame: add the photo on the student's record first." },
       { to: [{ button: "Change design" }, { heading: "Preview", hint: true }], act: "look", title: "Design",
-        body: "The school's default design is used. Change design opens the 120 designs for this batch only." },
+        body: "The school's default design is used. Change design opens the 180 designs for this batch only." },
       { to: [{ field: "Valid until" }, { heading: "Preview", hint: true }], act: "look", title: "Valid until",
         body: "Leave it empty to use the date in Settings, or pick another date for this batch." },
       { to: [{ button: "PDF for the card printer" }, { heading: "Preview", hint: true }], act: "look", final: true, title: "Print",
@@ -1282,7 +1282,7 @@ export const MORE_GUIDES = [
     ] },
 
   { id: "a-idcards-designs", portal: "admin", cat: "Students", icon: "Sparkles", route: "/id-cards",
-    title: "Choose the school's ID card designs", summary: "120 designs in landscape and portrait; set one for students and one for staff.",
+    title: "Choose the school's ID card designs", summary: "180 designs in landscape and portrait; set one for students and one for staff.",
     steps: [
       { go: "/id-cards" },
       { to: { tab: "Designs" }, act: "click", safe: true, title: "Designs", body: "Press Designs. Every card shows your logo and a sample person." },
@@ -1292,6 +1292,25 @@ export const MORE_GUIDES = [
         body: "Use picks a design for the cards you are making now, without changing the default." },
       { to: [{ button: "Students default" }, { css: ".dc-main" }], act: "look", final: true, title: "Set the defaults",
         body: "Students default and Staff default save the design used every time. Cards already printed keep their design." },
+    ] },
+
+  { id: "a-idcards-security", portal: "admin", cat: "Students", icon: "ShieldCheck", route: "/id-cards",
+    title: "Set ID card security and a background picture", summary: "Guilloche, microtext, hologram seal, ghost photo, watermark and stamp; a picture under every design.",
+    steps: [
+      { go: "/id-cards" },
+      { to: { tab: "Settings" }, act: "click", safe: true, title: "Settings", body: "Press Settings." },
+      { to: [{ button: "Change in School settings" }, { heading: "Card settings", hint: true }], act: "look", title: "Logo and stamp",
+        body: "The logo and the stamp come from School settings. Change them there; the cards use the new ones at once." },
+      { to: [{ heading: "Security features", headingOnly: true }, { heading: "Card settings", hint: true }], act: "look", title: "Security features",
+        body: "Every card carries all six features unless you switch one off. Press a switch to turn a feature on or off." },
+      { to: [{ button: "Hologram seal" }, { heading: "Card settings", hint: true }], act: "look", title: "Hologram and microtext",
+        body: "The hologram seal sits over the corner of the photo and the microtext runs round it, so a changed photo shows at once." },
+      { to: [{ text: ["Add a picture", "Change picture"] }, { heading: "Card settings", hint: true }], act: "look", title: "Background picture",
+        body: "Press Add a picture and pick a photo of the school or a texture. It goes under every design, softened so the details stay clear." },
+      { to: [{ field: "Which sides" }, { heading: "Card settings", hint: true }], act: "look", title: "How it shows",
+        body: "Choose how strongly it shows, which sides get it and whose cards. The preview below shows the result before you save." },
+      { to: { button: "Save settings" }, act: "look", final: true, title: "Save",
+        body: "Press Save settings. New cards are printed with these settings; cards already printed do not change." },
     ] },
 
   { id: "a-idcards-register", portal: "admin", cat: "Students", icon: "ShieldCheck", route: "/id-cards",

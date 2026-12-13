@@ -1,4 +1,4 @@
-// Update 95: ID cards (120 designs, Code 128, card printer / A4 PDFs, QR check), the visitor book page, and
+// Update 95 / 98: ID cards (180 designs, security features, background picture, Code 128, card printer / A4 PDFs, QR check), the visitor book page, and
 // selling each module on its own (Finance -> Modules & plan -> Stand-alone).
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -143,6 +143,79 @@ await t("landing page: every new module has a card and its own page, plans and F
   assert.ok(/max-width:640px\)\{\s*§ \.feat-grid\{ gap:12px; \}[\s\S]*§ \.feat ul\{ display:none; \}/.test(styles), "compact module cards on phones");
   const prev = read("src/components/LandingPreviews.jsx");
   for (const k of ["idcards:", "parents:", "care:", "library:", "stores:", "visitors:"]) assert.ok(prev.includes(k), k);
+});
+
+/* ---------------- update 98: better, more secure designs ---------------- */
+await t("update 98: 18 layouts / 180 designs; ids saved before still open the same design", () => {
+  assert.equal(LAYOUTS.length, 18);
+  assert.equal(TEMPLATES.length, 180);
+  for (const k of ["passport", "aurora", "prestige", "horizon", "spotlight", "vertex"]) assert.ok(LAYOUTS.some((l) => l.key === k), k);
+  for (const k of ["midnight", "wine", "jade", "copper", "indigo"]) assert.ok(PALETTES.some((p) => p.key === k), k);
+  for (const k of ["guilloche", "weave"]) assert.ok(PATTERNS.some((p) => p.key === k), k);
+  for (const old of ["classic-navy-waves", "executive-charcoal-lines", "heritage-maroon-kitenge", "tower-sky-chevrons"]) assert.equal(templateById(old).id, old, old);
+  assert.equal(templateById("classic-wine-weave").layout, "classic", "any layout + colour + pattern combination works");
+  assert.equal(TEMPLATES.filter((x) => x.orientation === "P").length, 60);
+});
+
+const R = await import("../src/pages/idcards/cardSecurity.js");
+await t("update 98: passport machine-readable zone uses ICAO 9303 check digits", () => {
+  // the ICAO specimen passport: L898902C< -> 3, 690806 -> 1, 940623 -> 6
+  assert.equal(R.mrzCheck("L898902C<"), "3");
+  assert.equal(R.mrzCheck("690806"), "1");
+  assert.equal(R.mrzCheck("940623"), "6");
+  const d = cardData(SAMPLE_PERSON, { studentExpiry: "2027-12-31" }, { name: "Kisumu Day Secondary School" }, { code: "IDC-1", serial: 4, expiresOn: "2027-12-31" });
+  const [l1, l2] = R.mrzLines(d);
+  assert.equal(l1.length, 36);
+  assert.equal(l2.length, 36);
+  assert.ok(l1.startsWith("IS<KDS<OTIENO<<ACHIENG<WANJIRU"), l1);
+  assert.ok(/^[A-Z0-9<]+$/.test(l1 + l2));
+  const num = l2.slice(0, 12);
+  assert.equal(num, "ADM20260142<");
+  assert.equal(l2[12], R.mrzCheck(num));
+  assert.equal(l2.slice(14, 20), "271231");
+  assert.equal(l2[20], R.mrzCheck("271231"));
+  assert.equal(l2.slice(22, 25), "4<<");
+  assert.equal(l2[35], R.mrzCheck(`${num}${l2[12]}271231${l2[20]}4<<`), "overall check");
+  const staff = R.mrzLines(cardData(SAMPLE_STAFF, {}, { name: "Ojola" }, null));
+  assert.ok(staff[0].startsWith("IT<O<MUTAI<<DANIEL<KIPROTICH"), staff[0]);
+  assert.equal(staff[1].slice(14, 20), "<<<<<<", "no expiry");
+});
+
+await t("update 98: security features on by default (also for old settings); background only when uploaded and for this card", () => {
+  const d = cardData(SAMPLE_PERSON, {}, {}, null);
+  assert.deepEqual(d.security, { guilloche: true, microtext: true, hologram: true, ghost: true, watermark: true, stamp: true });
+  assert.equal(cardData(SAMPLE_PERSON, { secMicrotext: false }, {}, null).security.microtext, false);
+  assert.equal(d.background.on, false);
+  const st = { hasBackground: true, backgroundFor: "staff", backgroundStrength: 99, backgroundSides: "both" };
+  assert.equal(cardData(SAMPLE_PERSON, st, {}, null).background.on, false, "staff only");
+  const sf = cardData(SAMPLE_STAFF, st, {}, null).background;
+  assert.deepEqual([sf.on, sf.strength, sf.sides], [true, 60, "both"]);
+  assert.equal(cardData(SAMPLE_PERSON, { backgroundImage: "data:image/jpeg;base64,AA" }, {}, null).background.on, true, "a picked, unsaved picture previews");
+  // what the renderer applies on each side
+  assert.equal(R.finishOf(sf ? cardData(SAMPLE_STAFF, st, {}, null) : null, "back", true).bgOn, true);
+  const front = cardData(SAMPLE_STAFF, { ...st, backgroundSides: "front" }, {}, null);
+  assert.equal(R.finishOf(front, "front", true).bgOn, true);
+  assert.equal(R.finishOf(front, "back", true).bgOn, false, "front only");
+  assert.equal(R.finishOf(front, "front", false).bgOn, false, "no picture loaded");
+  assert.equal(R.finishOf({}, "front", true).sec.hologram, true, "missing means on");
+  assert.ok(R.microString({ schoolName: "Ojola Mixed", number: "adm 9" }).startsWith("OJOLA MIXED \u2022 ADM 9 \u2022"));
+  assert.equal(R.shade("#000000", 1), "#ffffff");
+  assert.equal(R.shade("#ffffff", -0.5), "#808080");
+  assert.equal(R.mix("#000000", "#ffffff", 0.5), "#808080");
+});
+
+await t("update 98: the renderer draws the security features; settings page sends them and the background", () => {
+  const r = read("src/pages/idcards/renderCard.js");
+  for (const fn of ["function guillocheField(", "function photoMicro(", "function holoSeal(", "function ghostPhoto(", "function stampAt(", "function watermark(", "function quietPanel(", "function surface("]) assert.ok(r.includes(fn), fn);
+  assert.ok(r.includes('globalCompositeOperation = "multiply"'), "the stamp's white paper disappears");
+  assert.ok(r.includes("if (S.ghost) backGhost(") && r.includes("if (S.stamp && a.stamp) stampAt("));
+  assert.ok(r.includes("quietPanel(ctx, qx, qy, qs, u, p);"), "white quiet zone round the QR");
+  const s = read("src/pages/idcards/IdCards.jsx");
+  for (const k of ["secGuilloche", "secMicrotext", "secHologram", "secGhost", "secWatermark", "secStamp", "\"backgroundStrength\", \"backgroundSides\", \"backgroundFor\""]) assert.ok(s.includes(k), k);
+  assert.ok(s.includes("if (f.backgroundImage !== undefined) body.backgroundImage = f.backgroundImage;"), "the picture is only sent when it changed");
+  assert.ok(s.includes("/id-cards/logo?v=") && s.includes("/id-cards/stamp?v=") && s.includes("/id-cards/background?v="));
+  assert.ok(s.includes('to="/school-settings"') && s.includes("taken from School settings"));
+  assert.ok(s.includes('type="range" min={10} max={60}'));
 });
 
 console.log(`\n${n} ID card / visitor / stand-alone / landing checks passed`);

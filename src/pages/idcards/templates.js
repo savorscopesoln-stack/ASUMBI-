@@ -1,7 +1,8 @@
 /* =========================================================================
    ID CARD DESIGNS (update 95). A design = a layout (where the logo, photo, name and details sit, landscape or
    portrait) + a colour palette + a background pattern. 12 layouts x 10 curated colour/pattern pairs = 120
-   designs, every one different. The id is "<layout>-<palette>-<pattern>" (the backend only checks its shape and
+   designs, every one different. Update 98: 6 more layouts (passport, aurora, prestige, horizon, spotlight,
+   vertex), 5 more palettes and 2 more patterns: 18 layouts, 180 designs. Ids saved before stay the same. The id is "<layout>-<palette>-<pattern>" (the backend only checks its shape and
    stores it). The drawing itself is in renderCard.js.
 ========================================================================= */
 
@@ -24,6 +25,12 @@ export const PALETTES = [
   { key: "plum", label: "Plum", primary: "#8e2c6b", secondary: "#5e1b46", accent: "#ffd27a", ink: "#2c0d21", soft: "#fbeff6", on: "#ffffff" },
   { key: "slate", label: "Slate", primary: "#3b4a63", secondary: "#253246", accent: "#4fd1c5", ink: "#18202d", soft: "#eff2f6", on: "#ffffff" },
   { key: "coral", label: "Coral", primary: "#e0565b", secondary: "#a83337", accent: "#2b3a67", ink: "#2d1213", soft: "#fdf0f0", on: "#ffffff" },
+  // update 98
+  { key: "midnight", label: "Midnight", primary: "#1e2a4a", secondary: "#0d1426", accent: "#38bdf8", ink: "#0f172a", soft: "#eef3fb", on: "#ffffff" },
+  { key: "wine", label: "Wine & rose gold", primary: "#6d1a36", secondary: "#420e20", accent: "#e7b48f", ink: "#2a0b16", soft: "#fbf0f3", on: "#ffffff" },
+  { key: "jade", label: "Jade", primary: "#00715a", secondary: "#004737", accent: "#d9c27a", ink: "#06261e", soft: "#eaf6f2", on: "#ffffff" },
+  { key: "copper", label: "Copper", primary: "#9a4a1c", secondary: "#5e2a0d", accent: "#2dd4bf", ink: "#2b1407", soft: "#fbf2ea", on: "#ffffff" },
+  { key: "indigo", label: "Indigo", primary: "#3730a3", secondary: "#1e1b6b", accent: "#f472b6", ink: "#16143a", soft: "#efeffd", on: "#ffffff" },
 ];
 
 export const PATTERNS = [
@@ -38,6 +45,8 @@ export const PATTERNS = [
   { key: "triangles", label: "Triangles" },
   { key: "kitenge", label: "Kitenge" },
   { key: "contours", label: "Contours" },
+  { key: "guilloche", label: "Guilloche" }, // update 98
+  { key: "weave", label: "Weave" },         // update 98
 ];
 
 /* orientation: L = landscape (85.6 x 54 mm), P = portrait (54 x 85.6 mm) */
@@ -54,6 +63,13 @@ export const LAYOUTS = [
   { key: "arc", label: "Portrait arc", orientation: "P", desc: "Upright card with a curved colour top and a round photo." },
   { key: "badge", label: "Lanyard badge", orientation: "P", desc: "Upright badge with a colour top half and a big photo." },
   { key: "tower", label: "Portrait column", orientation: "P", desc: "Upright card with a side column of colour and stacked details." },
+  // update 98
+  { key: "passport", label: "Passport", orientation: "L", desc: "Government-style card: fine line-work, a ghost photo and a machine-readable zone with check digits." },
+  { key: "aurora", label: "Aurora glass", orientation: "L", desc: "Glowing colour with a round photo and the details on a frosted glass panel." },
+  { key: "prestige", label: "Prestige gold", orientation: "L", desc: "Deep colour, a double gold frame, a rosette and serif lettering." },
+  { key: "horizon", label: "Horizon waves", orientation: "L", desc: "Clean white top, a big name and layered colour waves along the bottom." },
+  { key: "spotlight", label: "Photo spotlight", orientation: "P", desc: "Upright card with the photo across the whole top and a slanted colour band." },
+  { key: "vertex", label: "Hexagon vertex", orientation: "P", desc: "Upright card with slanted bands and a hexagon photo." },
 ];
 
 const P = (k) => PALETTES.find((p) => p.key === k);
@@ -74,6 +90,13 @@ const PAIRS = {
   arc: ["royal/waves", "plum/dots", "forest/contours", "sunset/rings", "navy/kitenge", "teal/hexagons", "maroon/triangles", "slate/lines", "coral/chevrons", "emerald/grid"],
   badge: ["charcoal/waves", "sky/lines", "crimson/dots", "olive/hexagons", "purple/rings", "navy/grid", "forest/chevrons", "sunset/contours", "royal/triangles", "plum/kitenge"],
   tower: ["teal/waves", "navy/dots", "maroon/hexagons", "emerald/rings", "slate/kitenge", "royal/grid", "gold/lines", "crimson/contours", "purple/triangles", "sky/chevrons"],
+  // update 98
+  passport: ["navy/guilloche", "maroon/guilloche", "forest/guilloche", "midnight/guilloche", "wine/weave", "jade/guilloche", "slate/lines", "royal/guilloche", "charcoal/guilloche", "teal/contours"],
+  aurora: ["indigo/plain", "royal/waves", "teal/contours", "purple/dots", "midnight/rings", "sunset/plain", "emerald/guilloche", "plum/waves", "sky/hexagons", "coral/plain"],
+  prestige: ["charcoal/guilloche", "navy/guilloche", "maroon/guilloche", "wine/weave", "jade/guilloche", "forest/lines", "purple/contours", "plum/weave", "olive/guilloche", "midnight/rings"],
+  horizon: ["royal/plain", "crimson/waves", "teal/dots", "sunset/guilloche", "navy/weave", "emerald/lines", "copper/plain", "indigo/chevrons", "sky/contours", "maroon/hexagons"],
+  spotlight: ["navy/plain", "crimson/guilloche", "emerald/waves", "indigo/lines", "copper/dots", "charcoal/weave", "royal/contours", "plum/chevrons", "teal/rings", "wine/plain"],
+  vertex: ["royal/guilloche", "maroon/triangles", "forest/hexagons", "midnight/lines", "sunset/weave", "purple/plain", "jade/dots", "coral/waves", "slate/chevrons", "copper/kitenge"],
 };
 
 /* A design name people can talk about ("Classic band, Navy, Waves"). */
