@@ -33,7 +33,7 @@ export default function ParentPassword() {
   if (!session) {
     return (
       <Screen>
-        <div style={{ maxWidth: 460, margin: "0 auto" }}>
+        <div style={{ width: "100%" }}>
           <StatusCard Icon={KeyRound} title="Please sign in" message="Sign in with your phone number and password first.">
             <Button variant="primary" onClick={() => navigate("/login", { replace: true })}>Go to sign in</Button>
           </StatusCard>
@@ -73,7 +73,7 @@ export default function ParentPassword() {
   const school = session.school?.name || "your child's school";
   return (
     <Screen>
-      <div style={{ maxWidth: 460, margin: "0 auto", display: "grid", gap: 14 }}>
+      <div style={{ width: "100%", display: "grid", gap: 14 }}>
         <Panel
           title={first ? "Choose your own password" : "Change your password"}
           Icon={KeyRound}
@@ -88,13 +88,15 @@ export default function ParentPassword() {
                 <span>{error}</span>
               </div>
             )}
-            {askCurrent && (
-              <PasswordField id="pp-current" label="Current password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
-            )}
-            <PasswordField id="pp-new" label="New password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password"
-              hint={`At least ${MIN} characters. Not 1234 and not your phone number.`} />
-            <PasswordField id="pp-new2" label="Type the new password again" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" />
-            <Button type="submit" variant="primary" Icon={KeyRound} loading={busy} disabled={busy}>Save my password</Button>
+            <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", alignItems: "start" }}>
+              {askCurrent && (
+                <PasswordField id="pp-current" label="Current password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
+              )}
+              <PasswordField id="pp-new" label="New password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password"
+                hint={`At least ${MIN} characters. Not 1234 and not your phone number.`} />
+              <PasswordField id="pp-new2" label="Type the new password again" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" />
+            </div>
+            <div><Button type="submit" variant="primary" Icon={KeyRound} loading={busy} disabled={busy}>Save my password</Button></div>
           </form>
         </Panel>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>

@@ -124,7 +124,7 @@ export default function Billing() {
   };
 
   if (!info) {
-    return <Screen><div style={{ padding: 24 }}><StatusCard loading={!loadErr} error={loadErr || null} title={loadErr ? "Subscription & payments" : undefined} message={loadErr}>
+    return <Screen><div style={{ padding: "24px 0" }}><StatusCard loading={!loadErr} error={loadErr || null} title={loadErr ? "Subscription & payments" : undefined} message={loadErr}>
       {loadErr && <Button onClick={load}>Try again</Button>}</StatusCard></div></Screen>;
   }
 
@@ -142,7 +142,7 @@ export default function Billing() {
 
   return (
     <Screen>
-      <div style={{ maxWidth: 1040, margin: "0 auto", padding: "20px 16px 48px" }}>
+      <div style={{ width: "100%", padding: "20px 0 48px" }}>
         <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ margin: 0, fontSize: 22 }}>Subscription &amp; payments</h1>

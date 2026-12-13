@@ -16,7 +16,9 @@ const CSS = `
 .qs-off svg { color: var(--text-muted); }
 `;
 
-export default function QrScanner({ onResult, hint = "Point at the code on the classroom screen" }) {
+/* update 93: barcodes = also read book barcodes (EAN-13 / EAN-8 = ISBN) where the browser can (BarcodeDetector).
+   Elsewhere only QR codes are read; the pages keep a box to type the number. */
+export default function QrScanner({ onResult, hint = "Point at the code on the classroom screen", barcodes = false }) {
   const videoRef = useRef(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -76,7 +78,9 @@ export default function QrScanner({ onResult, hint = "Point at the code on the c
         if ("BarcodeDetector" in window) {
           try {
             const formats = await window.BarcodeDetector.getSupportedFormats?.();
-            if (!formats || formats.includes("qr_code")) detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+            const want = barcodes ? ["qr_code", "ean_13", "ean_8"] : ["qr_code"];
+            const use = formats ? want.filter((f) => formats.includes(f)) : want;
+            if (use.includes("qr_code")) detector = new window.BarcodeDetector({ formats: use });
           } catch { detector = null; }
         }
         if (!detector) jsQR = (await import("jsqr")).default;
@@ -91,7 +95,7 @@ export default function QrScanner({ onResult, hint = "Point at the code on the c
       cancelAnimationFrame(raf);
       if (stream) stream.getTracks().forEach((tr) => tr.stop());
     };
-  }, [attempt, onResult]);
+  }, [attempt, onResult, barcodes]);
 
   return (
     <div className="qs">

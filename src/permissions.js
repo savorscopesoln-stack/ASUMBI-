@@ -42,6 +42,9 @@ export const PAGES = [
   { key: "Discipline",       label: "Discipline",          route: "/discipline" },
   { key: "Counselling",      label: "Counselling",         route: "/counselling" },
   { key: "Sick bay",         label: "Sick bay",            route: "/sick-bay" },
+  // update 93: the librarian and the storekeeper
+  { key: "Library",          label: "Library",             route: "/library" },
+  { key: "Stores",           label: "Stores & assets",     route: "/stores" },
 ];
 
 export const PAGE_KEYS = PAGES.map((p) => p.key);

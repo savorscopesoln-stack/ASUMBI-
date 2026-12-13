@@ -15,7 +15,7 @@ import { useDashboardStyles, Button } from "./dashboard/DashboardKit";
    Only the learner's own marks and class aggregates are ever sent.
 ========================================================================= */
 const CSS = `
-.prp { font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; max-width: 980px; margin: 0 auto; padding: 18px 16px 40px; color: var(--text); }
+.prp { font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; width: 100%; padding: 18px 0 40px; color: var(--text); }
 .prp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .prp-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .prp-sub { margin: 3px 0 0; font-size: 13.5px; color: var(--text-secondary); }

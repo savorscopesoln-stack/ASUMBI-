@@ -218,6 +218,9 @@ const TeacherParentMessages = lazyPage(() => import("./pages/teacher/TeacherPare
 const Discipline = lazyPage(() => import("./pages/care/Discipline"));
 const Counselling = lazyPage(() => import("./pages/care/Counselling"));
 const SickBay = lazyPage(() => import("./pages/care/SickBay"));
+// update 93: the library and stores & assets
+const Library = lazyPage(() => import("./pages/library/Library"));
+const Stores = lazyPage(() => import("./pages/stores/Stores"));
 const TeacherDiscipline = lazyPage(() => import("./pages/teacher/TeacherDiscipline"));
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
@@ -1291,6 +1294,30 @@ export default function App() {
             page="Sick bay"
           >
             <SickBay />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/library"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Library"
+          >
+            <Library />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/stores"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Stores"
+          >
+            <Stores />
           </ProtectedRoute>
         }
       />

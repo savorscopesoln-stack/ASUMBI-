@@ -1185,6 +1185,30 @@ export const MORE_GUIDES = [
         body: "Blood group, allergies, conditions, special needs and regular medicine. The kitchen sees allergies when it scans a meal code." },
     ] },
 
+  { id: "a-library", portal: "admin", cat: "Students", icon: "Library", route: "/library",
+    title: "Run the school library", summary: "Add books with QR stickers, lend and return by scan, and charge lost books to fees.",
+    steps: [
+      { go: "/library" },
+      { to: [{ css: ".dc-tabs" }, { css: ".dc-main" }], act: "look", title: "Catalogue first",
+        body: "In Catalogue press Add a book and give the number of copies. Each copy gets a number like LIB-00123. Print the sticker sheet and stick one inside each copy." },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", title: "Lend and return",
+        body: "Scan the sticker or the book's barcode, or type the number. Pick the student and press Lend the book. To take it back choose Return and scan again." },
+      { to: [{ css: ".dc-tabs" }, { css: ".dc-main" }], act: "look", final: true, title: "Overdue, lost and clearance",
+        body: "On loan lists overdue books first. There are no late fines. Lost or damaged: you confirm and the price goes to the student's fees. Clearance clears graduates with no books out." },
+    ] },
+
+  { id: "a-stores", portal: "admin", cat: "Attendance & boarding", icon: "Building2", route: "/stores",
+    title: "Run the stores and the asset register", summary: "Record deliveries and issues, count stock, see the meal cost per student and list school assets.",
+    steps: [
+      { go: "/stores" },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", title: "Items and deliveries",
+        body: "Add the items the store keeps with their unit. Record each delivery with the supplier, quantity and unit cost. The balance and stock value update." },
+      { to: [{ css: ".dc-tabs" }, { css: ".dc-main" }], act: "look", title: "Issues and stock counts",
+        body: "Issue food to the Kitchen or items to a department. In Stock count type what is on the shelf; the difference is saved as a correction." },
+      { to: [{ css: ".dc-tabs" }, { css: ".dc-main" }], act: "look", final: true, title: "Meal cost, students and assets",
+        body: "Meal cost divides the food issued to the Kitchen by the students served at the meal check. Items given to students are a record only. Assets lists school property." },
+    ] },
+
   { id: "t-discipline", portal: "teacher", cat: "Marks & reports", icon: "ShieldCheck", route: "/teacher/discipline",
     title: "Record a discipline case", summary: "Class teachers and invigilators record what happened; the office decides the action.",
     steps: [

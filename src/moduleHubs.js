@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserRound, MonitorCheck, FolderOpen, DoorOpen, FlaskConical,
-  CalendarCheck, Settings, Vote, Receipt, BookOpen, Globe, BarChart3, Wallet, Utensils, PenSquare, CalendarClock, LifeBuoy, NotebookPen, ShoppingBag, Radio, UsersRound, HeartPulse,
+  CalendarCheck, Settings, Vote, Receipt, BookOpen, Globe, BarChart3, Wallet, Utensils, PenSquare, CalendarClock, LifeBuoy, NotebookPen, ShoppingBag, Radio, UsersRound, HeartPulse, Library as LibraryIcon,
 } from "lucide-react";
 
 /* =========================================================================
@@ -91,6 +91,11 @@ export const ADMIN_HUBS = [
       { label: "Discipline", page: "Discipline", route: "/discipline" },
       { label: "Counselling", page: "Counselling", route: "/counselling" },
       { label: "Sick bay", page: "Sick bay", route: "/sick-bay" },
+    ] },
+    // update 93: the library (librarian) and stores & assets (storekeeper)
+    { id: "library-stores", label: "Library & stores", Icon: LibraryIcon, module: "core", tabs: [
+      { label: "Library", page: "Library", route: "/library" },
+      { label: "Stores & assets", page: "Stores", route: "/stores" },
     ] },
     { id: "staff", label: "Staff & Users", Icon: UserRound, module: "core", tabs: [
       { label: "Teachers", page: "Teachers", route: "/teachers" },

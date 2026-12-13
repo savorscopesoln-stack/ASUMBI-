@@ -90,7 +90,7 @@ export default function NavBar() {
 const st = {
   bar: {
     position: "sticky", top: "var(--guide-dock-h, 0px)", zIndex: 900, height: NAVBAR_HEIGHT, boxSizing: "border-box",
-    display: "flex", alignItems: "center", gap: 8, padding: "0 14px",
+    display: "flex", alignItems: "center", gap: 8, padding: "0 var(--dc-gutter, clamp(8px, 1.6vw, 24px))",
     overflowX: "hidden", // keeps mobile-fixes.css from wrapping the bar (it skips overflow-x elements)
     background: "var(--card, #fff)", borderBottom: "1px solid var(--border, #E2E5EA)",
   },

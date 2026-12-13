@@ -504,7 +504,7 @@ function ShareBox({ room, notify }) {
     ? `Join my live class "${room.title}" on Doravo (${room.priceText}). Enrol here: ${link}`
     : `Our live class "${room.title}" is on Doravo. Sign in and open Live Classes: ${link}`;
   return (
-    <div className="lc-list" style={{ maxWidth: 680 }}>
+    <div className="lc-list">
       <Field label={room.scope === "public" ? "Class page (anyone can enrol here)" : "Where students find it"}>
         <div className="lc-row"><input className="dc-input" readOnly value={link} style={{ flex: 1 }} onFocus={(e) => e.target.select()} /><Button Icon={Copy} onClick={() => copy(link)}>Copy</Button></div>
       </Field>

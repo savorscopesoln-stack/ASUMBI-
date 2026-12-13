@@ -18,7 +18,7 @@ export const LANDING_CSS = `
     § p{ margin:0; } § ul,§ ol,§ dl,§ dd{ margin:0; padding:0; list-style:none; }
     § a{ color:inherit; } § img{ display:block; max-width:100%; }
     § :focus-visible{ outline:3px solid var(--maroon); outline-offset:3px; }
-    § .wrap{ width:100%; max-width:1280px; margin:0 auto; padding:0 clamp(20px,4vw,64px); }
+    § .wrap{ width:100%; max-width:none; margin:0 auto; padding:0 max(8px,2.4vw); } /* update 93: >= 95% of the screen */
     § .skip{ position:absolute; left:-999px; top:8px; background:#fff; color:var(--ink); padding:10px 16px; border-radius:6px; z-index:100; }
     § .skip:focus{ left:8px; }
     § .gold{ background:linear-gradient(100deg,var(--gold-3) 0%,var(--gold) 20%,#FFF1C2 32%,var(--gold) 44%,var(--gold-3) 60%,var(--gold) 80%,#FFF1C2 92%,var(--gold-3) 100%);

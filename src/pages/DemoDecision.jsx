@@ -117,7 +117,7 @@ export default function DemoDecision() {
   if (done === "converted") {
     return (
       <Screen>
-        <div style={{ maxWidth: 640, margin: "0 auto", padding: "40px 16px" }}>
+        <div style={{ width: "100%", padding: "40px 0" }}>
           <Panel title="It is a real school now" Icon={PartyPopper}>
             <p data-testid="demo-converted">{info?.schoolName || "Your school"} is now a full Doravo school. Everything you added during the demo is kept. Thank you.</p>
             <Button variant="primary" onClick={() => navigate(readUser().setupRequired ? "/school-setup" : "/dashboard", { replace: true })}>Open my school</Button>
@@ -128,14 +128,14 @@ export default function DemoDecision() {
   }
 
   if (!info) {
-    return <Screen><div style={{ padding: 24 }}><StatusCard loading={!loadErr} error={loadErr || null} title={loadErr ? "Demo school" : undefined} message={loadErr}>
+    return <Screen><div style={{ padding: "24px 0" }}><StatusCard loading={!loadErr} error={loadErr || null} title={loadErr ? "Demo school" : undefined} message={loadErr}>
       {loadErr && <Button onClick={load}>Try again</Button>}</StatusCard></div></Screen>;
   }
 
   if (!info.demo) {
     return (
       <Screen>
-        <div style={{ maxWidth: 640, margin: "0 auto", padding: "40px 16px" }}>
+        <div style={{ width: "100%", padding: "40px 0" }}>
           <Panel title={done === "deleted" ? "Demo school deleted" : "Not a demo school"} Icon={done === "deleted" ? Trash2 : BadgeCheck}>
             {msg && <div className="dc-alert" data-tone={msg.tone} role="status" style={{ marginBottom: 12 }}><span>{msg.text}</span></div>}
             <p>{done === "deleted" ? "You will be signed out in a few seconds." : "This school is not a demo school."}</p>
@@ -150,7 +150,7 @@ export default function DemoDecision() {
   const pending = info.convert && info.convert.status === "pending" && info.convert.inProgress;
   return (
     <Screen>
-      <div style={{ maxWidth: 980, margin: "0 auto", padding: "20px 16px 48px" }}>
+      <div style={{ width: "100%", padding: "20px 0 48px" }}>
         <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ margin: 0, fontSize: 22 }}>{info.schoolName}</h1>

@@ -5,7 +5,8 @@ import { Button } from "../dashboard/DashboardKit";
 
 /* Update 91: pick a student for a care record. Uses GET /api/care/students, so a class teacher only finds
    their own class. Shows the student's allergies / conditions when the server sends them. */
-export default function CareStudentPicker({ value, onChange, label = "Student", id = "care-student" }) {
+/* update 93: `endpoint` lets the Library and Stores pages search through their own API (same rows shape). */
+export default function CareStudentPicker({ value, onChange, label = "Student", id = "care-student", endpoint = "/care/students" }) {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -16,13 +17,13 @@ export default function CareStudentPicker({ value, onChange, label = "Student", 
     let alive = true;
     const t = setTimeout(() => {
       setBusy(true);
-      API.get("/care/students", { params: { search: term }, noCache: true, background: true })
+      API.get(endpoint, { params: { search: term }, noCache: true, background: true })
         .then((r) => { if (alive) setRows(r.data?.rows || []); })
         .catch(() => { if (alive) setRows([]); })
         .finally(() => { if (alive) setBusy(false); });
     }, 250);
     return () => { alive = false; clearTimeout(t); };
-  }, [q, value]);
+  }, [q, value, endpoint]);
 
   if (value) {
     return (

@@ -49,6 +49,8 @@ export const COMPONENT_GROUPS = [
     ["teacher", "/teacher/discipline", "Teacher: Discipline (class teacher's own class)"],
     ["admin", "Counselling", "Counselling (private notes: counsellor and principal only)"],
     ["admin", "Sick bay", "Sick bay (clinic visits, health records, hospital referrals)"],
+    ["admin", "Library", "Library (catalogue, QR stickers, lend and return, lost books charged to fees, clearance)"],
+    ["admin", "Stores", "Stores & assets (deliveries, issues, stock counts, meal cost, student issues, asset register)"],
     ["admin", "School Settings", "School settings & curriculum setup"],
     ["student", "/student", "Student: Dashboard"],
     ["student", "/student/profile", "Student: Profile"],

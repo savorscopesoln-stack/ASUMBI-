@@ -49,7 +49,8 @@ await t("discipline: record, decide (office only), suspension sends home, SMS, r
   assert.ok(d.includes("Send the student home now") && d.includes("Send an SMS to the parents now") && d.includes("Refer to the counsellor"));
   assert.ok(d.includes("Suspensions and expulsions are always shared"));
   assert.ok(d.includes('API.get("/care/conduct"') && d.includes("<ExportButtons"));
-  assert.ok(read("src/components/care/CareStudentPicker.jsx").includes('API.get("/care/students"'));
+  // update 93: the endpoint became a prop (Library / Stores search their own API); care pages keep the default
+  assert.ok(read("src/components/care/CareStudentPicker.jsx").includes('endpoint = "/care/students"') && read("src/components/care/CareStudentPicker.jsx").includes("API.get(endpoint,"));
   assert.ok(read("src/pages/teacher/TeacherDiscipline.jsx").includes("<DisciplineDesk teacher"));
 });
 

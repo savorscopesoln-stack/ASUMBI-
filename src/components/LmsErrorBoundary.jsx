@@ -10,7 +10,7 @@ import React from "react";
    crashed was the one that loads the shared stylesheet. */
 
 const CSS = `
-.leb { display: flex; justify-content: center; padding: 48px 16px; }
+.leb { display: flex; justify-content: center; padding: 48px 0; }
 .leb-card { width: 100%; padding: 32px 24px; border: 1px solid var(--border, #E2E5EA); border-radius: 14px;
   background: var(--card, #fff); color: var(--text, #0B0F19); text-align: center; box-shadow: var(--shadow-sm, 0 1px 2px rgba(16,24,40,.05)); }
 .leb-icon { display: inline-grid; place-items: center; width: 44px; height: 44px; margin-bottom: 14px; border-radius: 12px;

@@ -149,7 +149,7 @@ function Account({ api, me, onSaved }) {
   const [msg, setMsg] = useState(null);
   const save = async (e) => { e.preventDefault(); try { await api.put("/live/me", f); setMsg({ tone: "ok", text: "Saved." }); onSaved(); } catch (err) { setMsg({ tone: "bad", text: errText(err) }); } };
   return (
-    <Panel title="Your account" style={{ maxWidth: 640 }}>
+    <Panel title="Your account">
       <form onSubmit={save} className="lc-form">
         <Field label="Learner's full name"><input className="dc-input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} /></Field>
         <Field label="Phone (sign-in)"><input className="dc-input" value={l.phone || ""} readOnly /></Field>
@@ -177,7 +177,7 @@ function Gate({ api, onToken }) {
     } catch (err) { setError(errText(err)); } finally { setBusy(false); }
   }
   return (
-    <div style={{ maxWidth: 620 }}>
+    <div>
       <Tabs value={mode} onChange={(m) => { setMode(m); setError(""); }} tabs={[{ key: "signup", label: "Create an account" }, { key: "login", label: "I have an account" }]} />
       {error && <div className="lc-note" data-tone="bad" style={{ marginTop: 12 }}>{error}</div>}
       <form onSubmit={submit} className="lc-form" style={{ marginTop: 14 }}>

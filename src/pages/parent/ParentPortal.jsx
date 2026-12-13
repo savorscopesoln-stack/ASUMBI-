@@ -25,7 +25,7 @@ import ParentNotices from "./ParentNotices";
 import ParentCare from "./ParentCare";
 
 const CSS = `
-.pp-wrap { max-width: 980px; margin: 0 auto; }
+.pp-wrap { width: 100%; } /* update 93: the whole screen, no narrow column */
 .pp-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .pp-school { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
 .pp-logo { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); display: grid; place-items: center; overflow: hidden; flex: none; }

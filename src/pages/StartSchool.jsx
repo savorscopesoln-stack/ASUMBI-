@@ -31,7 +31,7 @@ const fmtDate = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { weekday: "
 const dayWord = (n) => `${n} day${Number(n) === 1 ? "" : "s"}`;
 
 const CSS = `
-.doravo-landing .ss-wrap{ max-width:1080px; margin:0 auto; padding:clamp(28px,5vw,56px) clamp(16px,4vw,40px) 72px; }
+.doravo-landing .ss-wrap{ width:100%; margin:0 auto; padding:clamp(28px,5vw,56px) max(8px,2.4vw) 72px; }
 .doravo-landing .ss-grid{ display:grid; grid-template-columns:1.3fr 1fr; gap:28px; align-items:start; }
 @media (max-width:880px){ .doravo-landing .ss-grid{ grid-template-columns:1fr; } }
 .doravo-landing .ss-card{ background:#fff; border:1px solid var(--line); border-radius:20px; padding:clamp(18px,3vw,28px); box-shadow:0 18px 40px -28px rgba(22,26,38,.35); }
@@ -276,7 +276,7 @@ export function StartSchoolOrder() {
     : [["Payment requested", 0], ["Payment received", 1], ["Making your school", 2], ["Ready to sign in", 3]];
   return (
     <Shell crumb="Your school" demo={!!(o && o.demo)}>
-      <div className="ss-card" style={{ maxWidth: 640, margin: "0 auto" }} aria-live="polite">
+      <div className="ss-card" aria-live="polite">
         {!o && !err && <p className="ss-sub">Checking…</p>}
         {err && !o && <p className="ss-note warn">{err}</p>}
         {o && (

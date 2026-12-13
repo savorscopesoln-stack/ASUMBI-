@@ -255,7 +255,7 @@ function SettingsForm({ api, notify }) {
   const num = (k) => (e) => setF({ ...f, [k]: e.target.value === "" ? "" : Number(e.target.value) });
   const save = async (e) => { e.preventDefault(); try { await api.put("/live/desk/settings", f); notify("Settings saved."); setF(null); load(); } catch (err) { notify(errText(err), "error"); } };
   return (
-    <Panel title="Live Classes settings" desc="Apply to new sales. Changing the commission does not change past sales." style={{ maxWidth: 760 }}>
+    <Panel title="Live Classes settings" desc="Apply to new sales. Changing the commission does not change past sales.">
       <form onSubmit={save} className="lc-form">
         <Field label="Doravo commission (%)" hint={`Teacher gets ${100 - (Number(f.commissionPct) || 0)}%`}><input className="dc-input" type="number" min={0} max={60} value={f.commissionPct} onChange={num("commissionPct")} /></Field>
         <Field label="Refund window (days before a sale can be paid out)"><input className="dc-input" type="number" min={0} max={30} value={f.holdDays} onChange={num("holdDays")} /></Field>
