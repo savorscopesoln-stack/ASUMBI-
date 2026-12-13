@@ -15,7 +15,8 @@ import { PayAmount, WalletCard } from "../../components/wallet/WalletPay";
 import { amountOk, readAmount } from "../../utils/walletPay";
 import useDoravoWallet from "../../utils/useDoravoWallet";
 import { SchemeTable, LessonPlanForm, SloOpenerSwitch, CoursebookPicker, PROF_DOCS_CSS } from "../../components/profDocs/ProfDocsWorkspace";
-import { parseOutline, capacityNote, sloOpenerOn, sloOpenerText } from "../../components/profDocs/profDocsUtil";
+import { parseOutline, termCapacity, termTally, outlineLessons, sloOpenerOn, sloOpenerText } from "../../components/profDocs/profDocsUtil";
+import { SubStrandPicker, TermCapacity, TermTally, TallyChip, TERM_FIT_CSS } from "../../components/profDocs/TermFit";
 import { designGroups } from "../../utils/designGroups";
 import ProtectedPreview from "./ProtectedPreview";
 import { UsagePolicy, PrivacyPolicy, POLICY_CSS } from "./TeacherDocsPolicies";
@@ -340,14 +341,23 @@ function DocList({ api, meta, onOpen, onNew }) {
 /* Level + subject + class + term: shared by both generators */
 function useBasics(meta, me, onType) {
   const [type, setTypeRaw] = useState(me.schoolType || "junior");
-  const setType = (v) => { setTypeRaw(v); if (onType) onType(v); };
   const [subject, setSubject] = useState("");
   const [className, setClassName] = useState("");
   const [term, setTerm] = useState(meta.defaultTerm.term);
   const [year, setYear] = useState(meta.defaultTerm.year);
+  // update 84: each level has its own terms (a teacher training college has Term 1 to Term 9)
+  const termsOf = (x) => (x && x.terms && x.terms.length ? x.terms : meta.terms);
+  const weeksOf = (x) => (x && x.termWeeks) || meta.termWeeks;
+  const setType = (v) => {
+    setTypeRaw(v);
+    const nt = meta.types.find((x) => x.key === v);
+    const nextTerm = termsOf(nt).includes(term) ? term : termsOf(nt)[0];
+    if (nextTerm !== term) setTerm(nextTerm);
+    if (onType) onType(v, nextTerm, weeksOf(nt));
+  };
   const t = meta.types.find((x) => x.key === type) || meta.types[0];
   const fm = meta.formats[t.format];
-  return { type, setType, subject, setSubject, className, setClassName, term, setTerm, year, setYear, t, fm };
+  return { type, setType, subject, setSubject, className, setClassName, term, setTerm, year, setYear, t, fm, terms: termsOf(t), termWeeks: weeksOf(t) };
 }
 function BasicsFields({ b, meta, onTerm }) {
   const w = b.fm.format.words;
@@ -357,7 +367,7 @@ function BasicsFields({ b, meta, onTerm }) {
       <Field label="Level"><select className="dc-select" value={b.type} onChange={(e) => b.setType(e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
       <Field label={w.subject}><input className="dc-input" value={b.subject} onChange={(e) => b.setSubject(e.target.value)} maxLength={160} placeholder="e.g. Mathematics" /></Field>
       <Field label={w.className} hint="As it should appear on the document"><input className="dc-input" value={b.className} onChange={(e) => b.setClassName(e.target.value)} maxLength={120} placeholder="e.g. Grade 7 East" /></Field>
-      <Field label="Term"><select className="dc-select" value={b.term} onChange={(e) => { b.setTerm(Number(e.target.value)); if (onTerm) onTerm(Number(e.target.value)); }}>{meta.terms.map((n) => <option key={n} value={n}>Term {n}</option>)}</select></Field>
+      <Field label="Term"><select className="dc-select" value={b.term} onChange={(e) => { b.setTerm(Number(e.target.value)); if (onTerm) onTerm(Number(e.target.value)); }}>{b.terms.map((n) => <option key={n} value={n}>Term {n}</option>)}</select></Field>
       <Field label="Year"><select className="dc-select" value={b.year} onChange={(e) => b.setYear(Number(e.target.value))}>{[y0 - 1, y0, y0 + 1].map((y) => <option key={y} value={y}>{y}</option>)}</select></Field>
     </div>
   );
@@ -391,8 +401,12 @@ function NewScheme({ api, meta, me, onSaved }) {
   const [chosen, setChosen] = useState(() => new Set());
   const [override, setOverride] = useState({});
   const [outline, setOutline] = useState("");
-  const [weeks, setWeeks] = useState(meta.termWeeks[meta.defaultTerm.term] || 13);
-  const [perWeek, setPerWeek] = useState(5);
+  const [weeks, setWeeks] = useState(() => b.termWeeks[b.term] || meta.termWeeks[meta.defaultTerm.term] || 13);
+  const [perWeek, setPerWeekRaw] = useState(5);
+  const perWeekTyped = useRef(false); // update 84: the design's lessons a week are used only until the teacher types their own
+  const setPerWeek = (v) => { perWeekTyped.current = true; setPerWeekRaw(v); };
+  const [designNote, setDesignNote] = useState("");
+  const [revision, setRevision] = useState(false);
   const [startWeek, setStartWeek] = useState(1);
   const [breaks, setBreaks] = useState([]);
   const [extra, setExtra] = useState({});
@@ -402,24 +416,35 @@ function NewScheme({ api, meta, me, onSaved }) {
   const w = b.fm.format.words;
   const lessonWord = w.lesson.toLowerCase();
 
-  function resetForType(type) {
+  function resetForType(type, nextTerm, termWeeks) {
     const t = meta.types.find((x) => x.key === type);
-    setSource(t && t.library ? "library" : "own"); setDesignKey(""); setDesign(null); setPreview(null); setExtra({}); setChosen(new Set()); setOverride({});
+    setSource(t && t.library ? "library" : "own"); setDesignKey(""); setDesign(null); setPreview(null); setExtra({}); setChosen(new Set()); setOverride({}); setRevision(false);
+    if (termWeeks && termWeeks[nextTerm]) setWeeks(termWeeks[nextTerm]);
   }
   const loadDesign = (key) => {
     setDesignKey(key); setDesign(null); setPreview(null); setChosen(new Set()); setOverride({});
     if (!key) return;
+    setRevision(false);
     api.get(`/doc-shop/app/library/${encodeURIComponent(key)}`, { params: { type: b.type } }).then((r) => {
       const d = r.data.design; setDesign(d);
-      if (d.lessonsPerWeek) setPerWeek(d.lessonsPerWeek);
+      if (d.lessonsPerWeek && !perWeekTyped.current) {
+        setPerWeekRaw(d.lessonsPerWeek);
+        setDesignNote(`${d.lessonsPerWeek} ${d.system === "dte" ? "hours" : "lessons"} a week is taken from the design. Change it in step 1 if your timetable differs.`);
+      } else setDesignNote("");
       if (!b.subject) b.setSubject(d.subject);
     }).catch((e) => setError(errText(e)));
   };
   const allSubs = useMemo(() => (design ? design.strands.flatMap((s) => s.subs.map((sb) => String(sb.no))) : []), [design]);
-  const toggle = (no) => { setPreview(null); setChosen((prev) => { const n = new Set(prev); if (n.has(no)) n.delete(no); else n.add(no); return n; }); };
   const parsed = useMemo(() => (source === "own" && outline.trim() ? parseOutline(outline) : null), [source, outline]);
-  const cap = source === "library" ? capacityNote({ design, chosen, override, weeks, perWeek, breaks }) : null;
-  const ready = b.subject.trim() && b.className.trim() && (source === "blank" || (source === "library" && chosen.size > 0) || (source === "own" && parsed && !parsed.errors.length));
+  // update 84: the term's capacity is set first; the ticked (or typed) lessons must fill it exactly
+  const hours = b.fm.format.key === "dte";
+  const have = termCapacity({ weeks, perWeek, startWeek, breaks });
+  const tally = source === "library" ? termTally({ design, chosen, override, weeks, perWeek, startWeek, breaks })
+    : (() => { const need = parsed && !parsed.errors.length ? outlineLessons(parsed.strands) : 0; return { need, have, full: have > 0 && need === have, over: need > have, under: need < have }; })();
+  const fitOk = source === "blank" || tally.full || (tally.under && tally.need > 0 && revision);
+  const detailsOk = !!(b.subject.trim() && b.className.trim() && have > 0);
+  const termLabel = `Term ${b.term}`;
+  const ready = detailsOk && fitOk && (source === "blank" || (source === "library" && chosen.size > 0) || (source === "own" && parsed && !parsed.errors.length));
 
   const body = (save) => ({
     type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, breaks, header: { ...extra, sloOpener: sloOn ? "on" : "off", ...(source === "library" && coursebook ? { coursebook } : {}) }, save,
@@ -436,7 +461,7 @@ function NewScheme({ api, meta, me, onSaved }) {
     } catch (e) { setError(errText(e)); }
     setBusy(false);
   };
-  const changeTerm = (n) => { setWeeks(meta.termWeeks[n] || 13); setPreview(null); };
+  const changeTerm = (n) => { setWeeks(b.termWeeks[n] || 13); setPreview(null); };
   const [sloOn, setSloOn] = useState(true); // update 47
   const [coursebook, setCoursebook] = useState("");
   const loadBooks = useCallback((k) => api.get("/doc-shop/app/coursebooks", { params: { designKey: k } }).then((r) => r.data), [api]);
@@ -445,20 +470,33 @@ function NewScheme({ api, meta, me, onSaved }) {
     <Panel title={`New ${b.fm.kinds.scheme.toLowerCase()}`} Icon={Plus} desc={`${b.fm.format.label} · ${money(meta.prices.scheme)} to unlock after the free preview`}
       actions={<>
         {/* update 47: the next step is always in the sticky top bar */}
+        {!preview && detailsOk && ((source === "library" && design) || (source === "own" && parsed && !parsed.errors.length)) && <TallyChip need={tally.need} have={have} hours={hours} lessonWord={lessonWord} />}
         {!preview && <Button size="sm" variant="primary" Icon={ListChecks} loading={busy === "preview"} disabled={!ready || !!busy} onClick={() => run(false)}>Preview free</Button>}
         {preview && <Button size="sm" variant="primary" Icon={Save} loading={busy === "save"} disabled={!!busy} onClick={() => run(true)}>Save to my documents</Button>}
       </>}>
       {error && <Note tone="bad">{error}</Note>}
-      <h3 className="pd-strand">1. Level, {w.subject.toLowerCase()} and {w.className.toLowerCase()}</h3>
+      <style>{TERM_FIT_CSS}</style>
+      {/* update 84: the document details (term, weeks, lessons a week) come first, so the term's capacity is known */}
+      <h3 className="pd-strand">1. Document details</h3>
       <BasicsFields b={b} meta={meta} onTerm={changeTerm} />
       {(b.fm.format.scheme.header || []).length > 0 && (
         <div className="dc-form-2" style={{ marginTop: 8 }}>
           {b.fm.format.scheme.header.map((h) => <Field key={h.key} label={`${h.label} (optional)`}><input className="dc-input" value={extra[h.key] || ""} onChange={(e) => setExtra((x) => ({ ...x, [h.key]: e.target.value }))} maxLength={600} /></Field>)}
         </div>
       )}
+      <div className="dc-form-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", marginTop: 8 }}>
+        <Field label={`Weeks in term ${b.term}`}><input className="dc-input" type="number" min={1} max={20} value={weeks} onChange={(e) => { setWeeks(Math.min(20, Number(e.target.value) || 1)); setPreview(null); }} /></Field>
+        <Field label={hours ? "Hours per week" : `${w.lesson}s per week`}><input className="dc-input" type="number" min={1} max={15} value={perWeek} onChange={(e) => { setPerWeek(Math.min(15, Number(e.target.value) || 1)); setDesignNote(""); setPreview(null); }} /></Field>
+        <Field label="Start in week"><input className="dc-input" type="number" min={1} max={weeks} value={startWeek} onChange={(e) => { setStartWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
+        <Field label="No-teaching weeks (e.g. 7)"><input className="dc-input" value={breaks.map((x) => x.week).join(", ")} onChange={(e) => { setPreview(null); setBreaks(e.target.value.split(/[,\s]+/).map(Number).filter((n) => n >= 1 && n <= 20).map((n) => ({ week: n, label: "Half-term break" }))); }} /></Field>
+      </div>
+      <TermCapacity have={have} hours={hours} lessonWord={lessonWord} termLabel={termLabel} perWeek={perWeek} />
+      {designNote && <p className="td-muted td-small">{designNote}</p>}
 
       <h3 className="pd-strand">2. What to teach</h3>
-      <Tabs value={source} onChange={(s) => { setSource(s); setPreview(null); }} tabs={[
+      {!detailsOk ? <p className="td-muted">Fill in the {w.subject.toLowerCase()}, the {w.className.toLowerCase()} and the weeks in step 1 first.</p> : (
+      <>
+      <Tabs value={source} onChange={(s) => { setSource(s); setPreview(null); setRevision(false); }} tabs={[
         ...(b.t.library ? [{ key: "library", label: "KICD curriculum design" }] : []),
         { key: "own", label: "Type my topics" },
         { key: "blank", label: "Blank (I fill it)" },
@@ -477,49 +515,30 @@ function NewScheme({ api, meta, me, onSaved }) {
           {b.fm.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={designKey} value={coursebook} onChange={(v) => { setCoursebook(v); setPreview(null); }} />}
           {design && (
             <>
-              <p className="td-muted" style={{ marginTop: 8 }}>{design.edition}. Tick the {w.subStrand.toLowerCase()}s for this term in teaching order; change the number of {lessonWord}s if yours differs.</p>
-              <div className="pd-actions" style={{ margin: "6px 0" }}>
-                <Button size="sm" onClick={() => { setChosen(new Set(allSubs)); setPreview(null); }}>Tick all</Button>
-                <Button size="sm" onClick={() => { setChosen(new Set()); setPreview(null); }}>Clear</Button>
-              </div>
-              {design.strands.map((s) => (
-                <div key={s.no}>
-                  <div className="pd-strand">{s.no} {s.name}</div>
-                  <div className="pd-subs">
-                    {s.subs.map((sb) => (
-                      <div className="pd-sub" key={sb.no}>
-                        <input type="checkbox" checked={chosen.has(String(sb.no))} onChange={() => toggle(String(sb.no))} aria-label={`${sb.no} ${sb.name}`} />
-                        <span style={{ flex: 1 }}>{sb.no} {sb.name} <span className="pd-muted">· {sb.slo.length} outcomes</span></span>
-                        <input type="number" className="dc-input" min={1} max={60} value={override[sb.no] ?? sb.lessons} onChange={(e) => { setPreview(null); setOverride((o) => ({ ...o, [sb.no]: Number(e.target.value) || 1 })); }} aria-label={`Lessons for ${sb.name}`} />
-                        <span className="pd-muted">{design.system === "dte" ? "hours" : "lessons"}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
+              <p className="td-muted" style={{ marginTop: 8 }}>{design.edition}. Tick the {w.subStrand.toLowerCase()}s for {termLabel.toLowerCase()} in teaching order; change the number of {hours ? "hours" : `${lessonWord}s`} if yours differs. The total must fill the term exactly.</p>
+              <SubStrandPicker design={design} chosen={chosen} setChosen={setChosen} override={override} setOverride={setOverride} have={have}
+                hours={hours} lessonWord={lessonWord} subWord={w.subStrand} termWord="Term"
+                revision={revision} setRevision={setRevision} onChange={() => setPreview(null)} />
             </>
           )}
         </div>
       )}
       {source === "own" && (
         <div style={{ marginTop: 10 }}>
-          <Field label={`Your topics (one line each)`} full hint={`Start lines with: ## strand · - ${w.subStrand.toLowerCase()} (lessons) · * outcome · + experience · ? question`}>
+          <Field label={`Your topics (one line each)`} full hint={`Start lines with: ## strand · - ${w.subStrand.toLowerCase()} (${hours ? "hours" : "lessons"}) · * outcome · + experience · ? question`}>
             <textarea className="dc-input dc-textarea" rows={10} value={outline} onChange={(e) => { setOutline(e.target.value); setPreview(null); }} placeholder={OUTLINE_HELP} />
           </Field>
           {parsed && parsed.errors.length > 0 && <Note tone="bad">{parsed.errors.slice(0, 3).join(" ")}</Note>}
+          {parsed && !parsed.errors.length && (
+            <TermTally need={tally.need} have={have} hours={hours} lessonWord={lessonWord} termWord="Term" revision={revision} onRevision={(v) => { setRevision(v); setPreview(null); }}
+              notice={tally.over ? { text: `Your topics take ${tally.need} but the term holds ${have}. Lower the numbers in brackets or move topics to the next term.` } : null} />
+          )}
         </div>
       )}
       {source === "blank" && <p className="td-muted" style={{ marginTop: 10 }}>You get the {b.fm.format.label} table with the weeks and {lessonWord}s numbered; you type the rest after unlocking.</p>}
-
-      <h3 className="pd-strand">3. Weeks</h3>
-      <div className="dc-form-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))" }}>
-        <Field label={`Weeks in term ${b.term}`}><input className="dc-input" type="number" min={1} max={20} value={weeks} onChange={(e) => { setWeeks(Number(e.target.value) || 1); setPreview(null); }} /></Field>
-        <Field label={`${w.lesson}s per week`}><input className="dc-input" type="number" min={1} max={15} value={perWeek} onChange={(e) => { setPerWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
-        <Field label="Start in week"><input className="dc-input" type="number" min={1} max={weeks} value={startWeek} onChange={(e) => { setStartWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
-        <Field label="No-teaching weeks (e.g. 7)"><input className="dc-input" value={breaks.map((x) => x.week).join(", ")} onChange={(e) => { setPreview(null); setBreaks(e.target.value.split(/[,\s]+/).map(Number).filter((n) => n >= 1 && n <= 20).map((n) => ({ week: n, label: "Half-term break" }))); }} /></Field>
-      </div>
-      {cap && chosen.size > 0 && <p className="td-muted" style={{ color: cap.over ? "var(--warning)" : undefined }}>The ticked {w.subStrand.toLowerCase()}s need {cap.need} {lessonWord}s; this term has about {cap.have}. {cap.over ? "Those that do not fit are listed in the preview." : "Spare lessons become revision."}</p>}
-      <p className="td-muted td-small">Press <b>Preview free</b> at the top when you are ready.</p>
+      </>
+      )}
+      <p className="td-muted td-small">{ready ? <>Press <b>Preview free</b> at the top.</> : source !== "blank" && detailsOk ? <><b>Preview free</b> opens when the {hours ? "hours" : `${lessonWord}s`} fill the term exactly (or you use the rest for revision).</> : <>Press <b>Preview free</b> at the top when you are ready.</>}</p>
 
       {preview && (
         <>

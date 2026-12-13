@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   NotebookPen, AlertTriangle, Plus, FileText, Download, Send, CheckCircle2, Undo2, MessageSquare, Trash2, Save,
   BookOpen, ClipboardList, Settings, ArrowLeft, ListChecks, Library, FileSpreadsheet, FileType2,
@@ -7,8 +7,9 @@ import API from "../../api";
 import { Screen, PageHeader, Panel, EmptyState, Skeleton, Button, Badge, Tabs, MetricStrip, ConfirmProvider, useConfirm, TopActions } from "../dashboard/DashboardKit";
 import { downloadServerGet } from "../../utils/serverPdf";
 import LessonApproaches from "./LessonApproaches";
+import { SubStrandPicker, TermCapacity, TallyChip, TERM_FIT_CSS } from "./TermFit";
 import { designGroups, designGrades, designOptionLabel } from "../../utils/designGroups";
-import { plural, STATUS_TONE, STATUS_LABEL, listToText, textToList, parseOutline, toOutline, capacityNote, docTitle, fmtDate, sloOpenerOn, sloOpenerText } from "./profDocsUtil";
+import { plural, STATUS_TONE, STATUS_LABEL, listToText, textToList, parseOutline, toOutline, termCapacity, termTally, docTitle, fmtDate, sloOpenerOn, sloOpenerText } from "./profDocsUtil";
 
 /* =========================================================================
    PROFESSIONAL DOCUMENTS (update 27)  /teacher/professional-documents and /professional-documents
@@ -338,7 +339,11 @@ function NewScheme({ meta, onCreated, onCancel }) {
   const [term, setTerm] = useState(meta.defaultTerm.term);
   const [year, setYear] = useState(meta.defaultTerm.year);
   const [weeks, setWeeks] = useState(meta.termWeeks[meta.defaultTerm.term] || 13);
-  const [perWeek, setPerWeek] = useState(5);
+  const [perWeek, setPerWeekRaw] = useState(5);
+  const perWeekTyped = useRef(false); // update 84: the design's lessons a week are used only until the teacher types their own
+  const setPerWeek = (v) => { perWeekTyped.current = true; setPerWeekRaw(v); };
+  const [designNote, setDesignNote] = useState("");
+  const [revision, setRevision] = useState(false);
   const [startWeek, setStartWeek] = useState(1);
   const [breaks, setBreaks] = useState(() => (meta.breaks || []).filter((b) => b.term === meta.defaultTerm.term));
   const [extra, setExtra] = useState({});
@@ -359,7 +364,11 @@ function NewScheme({ meta, onCreated, onCancel }) {
       setDesign(d);
       setChosen(new Set());
       setOverride({});
-      if (d.lessonsPerWeek) setPerWeek(d.lessonsPerWeek);
+      setRevision(false);
+      if (d.lessonsPerWeek && !perWeekTyped.current) {
+        setPerWeekRaw(d.lessonsPerWeek);
+        setDesignNote(`${d.lessonsPerWeek} ${d.system === "dte" ? "hours" : "lessons"} a week is taken from the design. Change it in step 1 if your timetable differs.`);
+      } else setDesignNote("");
     }).catch((e) => setError(errMsg(e, "Could not load the curriculum design.")));
   }, []);
   const choose = (value) => {
@@ -370,9 +379,14 @@ function NewScheme({ meta, onCreated, onCancel }) {
     if (a.designKey) loadDesign(a.designKey);
   };
   const changeTerm = (t) => { setTerm(t); setWeeks(meta.termWeeks[t] || 13); setBreaks((meta.breaks || []).filter((b) => b.term === t)); setPreview(null); };
-  const toggle = (no) => { setPreview(null); setChosen((prev) => { const n = new Set(prev); if (n.has(no)) n.delete(no); else n.add(no); return n; }); };
   const allSubs = useMemo(() => (design ? design.strands.flatMap((s) => s.subs.map((sb) => String(sb.no))) : []), [design]);
-  const cap = capacityNote({ design, chosen, override, weeks, perWeek, breaks });
+  // update 84: the term's capacity comes first; the ticked sub strands must add up to it exactly
+  const hours = meta.format.key === "dte";
+  const have = termCapacity({ weeks, perWeek, startWeek, breaks });
+  const tally = termTally({ design, chosen, override, weeks, perWeek, startWeek, breaks });
+  const detailsOk = !!(subject.trim() && className.trim() && have > 0);
+  const fitOk = tally.full || (tally.under && tally.need > 0 && revision);
+  const termLabel = `${meta.termWord} ${term}`;
   const headerKeys = meta.format.scheme.header || [];
   const [sloOn, setSloOn] = useState(true); // update 47
   const [coursebook, setCoursebook] = useState("");
@@ -405,14 +419,17 @@ function NewScheme({ meta, onCreated, onCancel }) {
       actions={<>
         <Button size="sm" Icon={ArrowLeft} onClick={onCancel}>Back</Button>
         {/* update 47: the next step is always in the sticky top bar */}
-        {design && !preview && <Button size="sm" variant="primary" Icon={ListChecks} loading={busy && !preview} disabled={!chosen.size || !subject || !className} onClick={run}>Prepare the {meta.kinds.scheme.toLowerCase()}</Button>}
+        {design && detailsOk && !preview && <TallyChip need={tally.need} have={have} hours={hours} lessonWord={w.lesson.toLowerCase()} />}
+        {design && !preview && <Button size="sm" variant="primary" Icon={ListChecks} loading={busy && !preview} disabled={!chosen.size || !detailsOk || !fitOk} onClick={run}>Prepare the {meta.kinds.scheme.toLowerCase()}</Button>}
         {preview && <Button size="sm" variant="primary" Icon={Save} loading={busy} onClick={save}>Save as draft</Button>}
       </>}>
       {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
       {!assignments && !error && <Skeleton h={120} />}
       {assignments && (
         <>
-          <h3 className="pd-strand">1. {w.subject} and {w.className.toLowerCase()}</h3>
+          <style>{TERM_FIT_CSS}</style>
+          {/* update 84: the document details (term, weeks, lessons a week) come first, so the term's capacity is known */}
+          <h3 className="pd-strand">1. Document details</h3>
           <div className="dc-form-2">
             {assignments.length > 0 && (
               <Field label="My teaching assignments" full>
@@ -431,54 +448,38 @@ function NewScheme({ meta, onCreated, onCancel }) {
               </Field>
             ))}
           </div>
+          <div className="dc-form-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", marginTop: 8 }}>
+            <Field label={`Weeks in ${meta.termWord.toLowerCase()} ${term}`}><input className="dc-input" type="number" min={1} max={20} value={weeks} onChange={(e) => { setWeeks(Math.min(20, Number(e.target.value) || 1)); setPreview(null); }} /></Field>
+            <Field label={hours ? "Hours per week" : `${w.lesson}s per week`}><input className="dc-input" type="number" min={1} max={15} value={perWeek} onChange={(e) => { setPerWeek(Math.min(15, Number(e.target.value) || 1)); setDesignNote(""); setPreview(null); }} /></Field>
+            <Field label="Start in week"><input className="dc-input" type="number" min={1} max={weeks} value={startWeek} onChange={(e) => { setStartWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
+            <Field label="No-teaching weeks (e.g. 7 or 7, 13)">
+              <input className="dc-input" value={breaks.map((b) => b.week).join(", ")} onChange={(e) => { setPreview(null); setBreaks(e.target.value.split(/[,\s]+/).map(Number).filter((n) => n >= 1 && n <= 20).map((n) => ({ week: n, label: (breaks.find((b) => b.week === n) || {}).label || "Half-term break" }))); }} />
+            </Field>
+          </div>
+          <TermCapacity have={have} hours={hours} lessonWord={w.lesson.toLowerCase()} termLabel={termLabel} perWeek={perWeek} />
+          {designNote && <p className="pd-muted">{designNote}</p>}
 
           <h3 className="pd-strand">2. Curriculum design</h3>
-          <Field label={meta.library ? "Design (KICD library or your school's own)" : "Your school's syllabus design"}>
-            <select className="dc-select" value={designKey} onChange={(e) => loadDesign(e.target.value)}>
-              <option value="">Choose…</option>
-              {designGroups(library).map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{designOptionLabel(d)}</option>)}</optgroup>)}
-            </select>
-          </Field>
-          {meta.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={designKey} value={coursebook} onChange={(v) => { setCoursebook(v); setPreview(null); }} />}
-          {library.length === 0 && <p className="pd-muted">No designs yet. {meta.library ? "" : "International and TVET institutions add their own syllabus under Curriculum library; "}ask your head of department to add the design.</p>}
-          {design && (
+          {!detailsOk ? <p className="pd-muted">Fill in the {w.subject.toLowerCase()}, the {w.className.toLowerCase()} and the weeks in step 1 first.</p> : (
             <>
-              <p className="pd-muted" style={{ marginTop: 8 }}>{design.edition}{design.lessonsPerWeek ? ` · ${design.lessonsPerWeek} ${design.system === "dte" ? "hours" : "lessons"} a week` : ""}. Tick the {w.subStrand.toLowerCase()}s for this {meta.termWord.toLowerCase()} in teaching order; change the lessons if your plan differs.</p>
-              <div className="pd-actions" style={{ margin: "6px 0" }}>
-                <Button size="sm" onClick={() => { setChosen(new Set(allSubs)); setPreview(null); }}>Tick all</Button>
-                <Button size="sm" onClick={() => { setChosen(new Set()); setPreview(null); }}>Clear</Button>
-              </div>
-              {design.strands.map((s) => (
-                <div key={s.no}>
-                  <div className="pd-strand">{s.no} {s.name}</div>
-                  <div className="pd-subs">
-                    {s.subs.map((sb) => (
-                      <div className="pd-sub" key={sb.no}>
-                        <input type="checkbox" checked={chosen.has(String(sb.no))} onChange={() => toggle(String(sb.no))} aria-label={`${sb.no} ${sb.name}`} />
-                        <span style={{ flex: 1 }}>{sb.no} {sb.name} <span className="pd-muted">· {sb.slo.length} outcomes</span></span>
-                        <input type="number" className="dc-input" min={1} max={60} value={override[sb.no] ?? sb.lessons} onChange={(e) => { setPreview(null); setOverride((o) => ({ ...o, [sb.no]: Number(e.target.value) || 1 })); }} aria-label={`Lessons for ${sb.name}`} />
-                        <span className="pd-muted">{design.system === "dte" ? "hours" : "lessons"}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-
-              <h3 className="pd-strand">3. Weeks</h3>
-              <div className="dc-form-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))" }}>
-                <Field label={`Weeks in ${meta.termWord.toLowerCase()} ${term}`}><input className="dc-input" type="number" min={1} max={20} value={weeks} onChange={(e) => { setWeeks(Number(e.target.value) || 1); setPreview(null); }} /></Field>
-                <Field label={`${w.lesson}s per week`}><input className="dc-input" type="number" min={1} max={15} value={perWeek} onChange={(e) => { setPerWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
-                <Field label="Start in week"><input className="dc-input" type="number" min={1} max={weeks} value={startWeek} onChange={(e) => { setStartWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
-                <Field label="No-teaching weeks (e.g. 7 or 7, 13)">
-                  <input className="dc-input" value={breaks.map((b) => b.week).join(", ")} onChange={(e) => { setPreview(null); setBreaks(e.target.value.split(/[,\s]+/).map(Number).filter((n) => n >= 1 && n <= 20).map((n) => ({ week: n, label: (breaks.find((b) => b.week === n) || {}).label || "Half-term break" }))); }} />
-                </Field>
-              </div>
-              {cap && chosen.size > 0 && (
-                <p className="pd-muted" style={{ color: cap.over ? "var(--warning)" : undefined }}>
-                  The ticked {w.subStrand.toLowerCase()}s need {cap.need} {w.lesson.toLowerCase()}s; this {meta.termWord.toLowerCase()} has about {cap.have}. {cap.over ? "Those that do not fit are listed after you prepare it, for next term." : "Spare lessons become revision."}
-                </p>
-              )}
-              <p className="pd-muted">Press <b>Prepare the {meta.kinds.scheme.toLowerCase()}</b> at the top when you are ready.</p>
+              <Field label={meta.library ? "Design (KICD library or your school's own)" : "Your school's syllabus design"}>
+                <select className="dc-select" value={designKey} onChange={(e) => loadDesign(e.target.value)}>
+                  <option value="">Choose…</option>
+                  {designGroups(library).map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{designOptionLabel(d)}</option>)}</optgroup>)}
+                </select>
+              </Field>
+              {meta.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={designKey} value={coursebook} onChange={(v) => { setCoursebook(v); setPreview(null); }} />}
+              {library.length === 0 && <p className="pd-muted">No designs yet. {meta.library ? "" : "International and TVET institutions add their own syllabus under Curriculum library; "}ask your head of department to add the design.</p>}
+            </>
+          )}
+          {design && detailsOk && (
+            <>
+              <h3 className="pd-strand">3. {w.subStrand}s for {termLabel.toLowerCase()}</h3>
+              <p className="pd-muted">{design.edition}{design.lessonsPerWeek ? ` · ${design.lessonsPerWeek} ${hours ? "hours" : "lessons"} a week` : ""}. Tick the {w.subStrand.toLowerCase()}s in teaching order; change the {hours ? "hours" : "lessons"} if your plan differs. The total must fill {termLabel.toLowerCase()} exactly.</p>
+              <SubStrandPicker design={design} chosen={chosen} setChosen={setChosen} override={override} setOverride={setOverride} have={have}
+                hours={hours} lessonWord={w.lesson.toLowerCase()} subWord={w.subStrand} termWord={meta.termWord}
+                revision={revision} setRevision={setRevision} onChange={() => setPreview(null)} />
+              <p className="pd-muted">{fitOk ? <>Press <b>Prepare the {meta.kinds.scheme.toLowerCase()}</b> at the top.</> : <><b>Prepare the {meta.kinds.scheme.toLowerCase()}</b> opens when the {hours ? "hours" : "lessons"} fill {termLabel.toLowerCase()} exactly (or you use the rest for revision).</>}</p>
             </>
           )}
           {preview && (

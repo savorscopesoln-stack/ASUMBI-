@@ -63,14 +63,70 @@ export function toOutline(design) {
   return out.join("\n");
 }
 
-/* Lessons the chosen sub-strands need vs the lessons the term has. */
-export function capacityNote({ design, chosen, override, weeks, perWeek, breaks }) {
-  if (!design) return null;
-  let need = 0;
-  for (const s of design.strands || []) for (const sb of s.subs || []) if (chosen.has(String(sb.no))) need += Number(override[sb.no] ?? sb.lessons) || 0;
-  const have = Math.max(0, (Number(weeks) || 0) - (breaks || []).length) * (Number(perWeek) || 0);
-  return { need, have, over: need > have };
+/* Update 84: the term's capacity, counted exactly as the generator places lessons (backend utils/profDocsGen.js):
+   teaching weeks from the start week to the last week, less the no-teaching weeks in that range, times lessons a week. */
+const num = (v, d = 0) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? n : d; };
+export function termCapacity({ weeks, perWeek, startWeek = 1, breaks }) {
+  const W = Math.max(0, Math.min(20, num(weeks)));
+  const P = Math.max(0, Math.min(15, num(perWeek)));
+  if (!W || !P) return 0;
+  const s = Math.max(1, Math.min(W, num(startWeek, 1) || 1));
+  const off = new Set((breaks || []).map((b) => num(b && b.week)).filter((w) => w >= s && w <= W)).size;
+  return Math.max(0, W - s + 1 - off) * P;
 }
+/* Lessons (hours) one sub strand takes: the teacher's number, else the design's, else 2; 1 to 60 (same as the generator). */
+export const subLessons = (sb, override) => {
+  const o = override && override[sb.no];
+  const n = o != null && o !== "" ? num(o) : num(sb.lessons) || 2;
+  return Math.max(1, Math.min(60, n || 1));
+};
+const subsOf = (design) => ((design && design.strands) || []).flatMap((s) => s.subs || []);
+/* need = lessons the ticked sub strands take; have = what the term holds. */
+export function termTally({ design, chosen, override, weeks, perWeek, startWeek, breaks }) {
+  const have = termCapacity({ weeks, perWeek, startWeek, breaks });
+  let need = 0;
+  for (const sb of subsOf(design)) if (chosen && chosen.has(String(sb.no))) need += subLessons(sb, override);
+  return { need, have, left: have - need, full: have > 0 && need === have, over: need > have, under: need < have };
+}
+/* Lessons a whole typed outline takes (Teacher Docs "Type my topics"). */
+export const outlineLessons = (strands) => ((strands || []).flatMap((s) => s.subs || [])).reduce((t, sb) => t + subLessons(sb, null), 0);
+/* Can the sub strand be ticked without going past the term? */
+export function canTick({ design, chosen, override, no, have }) {
+  const sb = subsOf(design).find((x) => String(x.no) === String(no));
+  if (!sb) return { ok: false, lessons: 0, left: 0 };
+  const t = termTally({ design, chosen, override, weeks: 1, perWeek: 1 });
+  const left = have - t.need;
+  const lessons = subLessons(sb, override);
+  return { ok: lessons <= left, lessons, left, sub: sb };
+}
+/* "Fill the term in order": tick in teaching order until the next sub strand no longer fits.
+   Returns the new set, the lessons used and the first sub strand that did not fit (or null). */
+export function fillInOrder({ design, override, have }) {
+  const chosen = new Set();
+  let used = 0;
+  for (const sb of subsOf(design)) {
+    const n = subLessons(sb, override);
+    if (used + n > have) return { chosen, used, next: sb, nextLessons: n };
+    chosen.add(String(sb.no)); used += n;
+  }
+  return { chosen, used, next: null, nextLessons: 0 };
+}
+/* The most a ticked sub strand's lessons can be set to without passing the term. */
+export function maxForSub({ design, chosen, override, no, have }) {
+  const sb = subsOf(design).find((x) => String(x.no) === String(no));
+  if (!sb) return 60;
+  const t = termTally({ design, chosen, override, weeks: 1, perWeek: 1 });
+  const others = t.need - (chosen.has(String(no)) ? subLessons(sb, override) : 0);
+  return Math.max(1, Math.min(60, have - others));
+}
+/* Kept for older callers: lessons needed vs the term (now counted like the generator). */
+export function capacityNote({ design, chosen, override, weeks, perWeek, startWeek, breaks }) {
+  if (!design) return null;
+  const t = termTally({ design, chosen, override, weeks, perWeek, startWeek, breaks });
+  return { need: t.need, have: t.have, over: t.over };
+}
+/* "1 hour", "3 lessons" */
+export const unitText = (n, hours, lessonWord = "lesson") => `${n} ${hours ? (n === 1 ? "hour" : "hours") : n === 1 ? lessonWord : `${lessonWord}s`}`;
 
 export const docTitle = (d, kinds) => `${(kinds && kinds[d.kind]) || d.kind} · ${d.subject} · ${d.class_name}`;
 export const fmtDate = (d) => {

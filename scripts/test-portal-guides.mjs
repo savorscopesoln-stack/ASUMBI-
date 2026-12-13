@@ -27,7 +27,7 @@ const SPEC_KEYS = new Set(["guide", "tab", "button", "field", "heading", "headin
 
 const backendFormats = fs.existsSync(path.join(root, "..", "backend", "utils", "profDocFormats.js")) ? fs.readFileSync(path.join(root, "..", "backend", "utils", "profDocFormats.js"), "utf8") : "";
 const SOURCES = {
-  docs: [readAll("src/pages/teacherDocs"), read("src/components/profDocs/ProfDocsWorkspace.jsx"), backendFormats].join("\n"),
+  docs: [readAll("src/pages/teacherDocs"), read("src/components/profDocs/ProfDocsWorkspace.jsx"), read("src/components/profDocs/TermFit.jsx"), backendFormats].join("\n"),
   contribute: [read("src/pages/market/ContributorPortal.jsx"), readAll("src/components/market"), read("src/components/live/LiveManager.jsx")].join("\n"),
   learn: [read("src/pages/live/LearnPortal.jsx"), read("src/components/live/LearnParts.jsx")].join("\n"),
   finance: [readAll("src/pages/finance"), read("src/components/market/MarketDesk.jsx"), read("src/components/live/LiveDesk.jsx"), read("src/components/teacherDocs/TeacherDocsDesk.jsx"), read("src/components/festive/FestiveDesk.jsx"), read("src/components/festive/PosterStudio.jsx"), read("src/components/schools/SchoolsDesk.jsx"), read("src/components/schools/MiniSchoolsPanel.jsx"), readAll("src/components/finance")].join("\n"),
