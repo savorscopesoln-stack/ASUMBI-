@@ -8,7 +8,7 @@ import { getStoredUser } from "../permissions";
 import PickupCheck from "../components/gate/PickupCheck";
 import GateVisitors from "../components/gate/GateVisitors";
 import {
-  DoorOpen, LogIn, LogOut, CheckCircle2, XCircle, Printer, IdCard, RefreshCw, Users,
+  DoorOpen, LogIn, LogOut, CheckCircle2, XCircle, Printer, IdCard, RefreshCw, Users, AlertTriangle,
 } from "lucide-react";
 import {
   Screen, PageHeader, Panel, Button, Badge, EmptyState, Skeleton, MetricStrip,
@@ -24,6 +24,7 @@ export default function GatePage() {
 
   const [code, setCode] = useState("");
   const [verifying, setVerifying] = useState(false);
+  const [early, setEarly] = useState(null); // update 91: early return from suspension / expulsion
   const [result, setResult] = useState(null); // { ok, message }
   const [outsideKey, setOutsideKey] = useState(0); // update 89: refresh "Students outside" after each scan
   const [pickup, setPickup] = useState(null); // update 90: { gateCode, info, error } while a pick-up check is needed
@@ -57,11 +58,15 @@ export default function GatePage() {
   };
 
   // update 90: the gate verify may ask for a pick-up check (pickup_required); the check re-runs it with { pickup }.
-  const runVerify = async (gateCode, pickupBody) => {
+  // update 91: a suspended / expelled student coming back early -> EARLY_RETURN; the desk confirms (principal agreed).
+  const runVerify = async (gateCode, pickupBody, confirmEarly = false) => {
     setVerifying(true);
     setResult(null);
+    setEarly(null);
     try {
-      const res = await API.post("/gate/verify", pickupBody ? { code: gateCode, pickup: pickupBody } : { code: gateCode });
+      const body = pickupBody ? { code: gateCode, pickup: pickupBody } : { code: gateCode };
+      if (confirmEarly) body.confirm_early = true;
+      const res = await API.post("/gate/verify", body);
       setPickup(null);
       setResult({ ok: true, message: res.data.message, action: res.data.action, leave: res.data.leave || null });
       setOutsideKey((k) => k + 1);
@@ -75,7 +80,10 @@ export default function GatePage() {
       if (date === todayStr()) loadReport(date);
     } catch (err) {
       const data = err.response?.data || {};
-      if (data.pickup_required) {
+      if (data.code === "EARLY_RETURN") {
+        setPickup(null);
+        setEarly({ gateCode, message: data.message });
+      } else if (data.pickup_required) {
         // keep the student on screen until the desk has checked the collector
         setPickup({ gateCode, info: data, error: pickupBody ? data.message : "" });
       } else {
@@ -125,8 +133,8 @@ export default function GatePage() {
     const exitTime = leave.exit_time ? new Date(leave.exit_time) : null;
     const expectedReturn = leave.expected_return
       ? new Date(leave.expected_return)
-      : exitTime
-      ? new Date(exitTime.getTime() + (leave.duration || 0) * 60000)
+      : exitTime && Number(leave.duration) > 0
+      ? new Date(exitTime.getTime() + leave.duration * 60000)
       : null;
 
     const passId = `GP-${leave.id}-${(leave.gate_code || "").slice(-6)}`;
@@ -346,6 +354,15 @@ export default function GatePage() {
       </Panel>
 
       {/* update 90: safe pick-up check (school setting) before a student goes out */}
+      {early && (
+        <Panel title="Coming back early" Icon={AlertTriangle} style={{ marginBottom: 20 }}>
+          <div className="dc-inline" data-tone="danger" role="alert"><AlertTriangle size={16} /><span style={{ fontWeight: 500 }}>{early.message}</span></div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+            <Button onClick={() => { setEarly(null); inputRef.current?.focus(); }}>Do not let in</Button>
+            <Button variant="danger" onClick={() => runVerify(early.gateCode, null, true)} disabled={verifying}>Principal agreed: record re-entry</Button>
+          </div>
+        </Panel>
+      )}
       {pickup && (
         <PickupCheck
           key={pickup.gateCode}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import API from "../api";
-import { Utensils, CheckCircle2, XCircle, Clock, RefreshCw, Hourglass } from "lucide-react";
+import { Utensils, CheckCircle2, XCircle, Clock, RefreshCw, Hourglass, AlertTriangle } from "lucide-react";
 import {
   Screen, PageHeader, MetricStrip, Panel, Button, Badge, EmptyState, Skeleton,
 } from "../components/dashboard/DashboardKit";
@@ -38,7 +38,7 @@ export default function KitchenPage() {
     setResult(null);
     try {
       const res = await API.post("/kitchen/verify", { code: code.trim() });
-      setResult({ ok: true, message: res.data.message });
+      setResult({ ok: true, message: res.data.message, allergies: res.data.allergies || null }); // update 91: allergy warning
       loadLog();
     } catch (err) {
       setResult({ ok: false, message: err.response?.data?.message || "Verification failed" });
@@ -88,6 +88,12 @@ export default function KitchenPage() {
             <span style={{ fontWeight: 500 }}>{result.message}</span>
           </div>
         )}
+        {result?.allergies && (
+          <div className="dc-inline" data-tone="danger" role="alert" style={{ marginTop: 10 }}>
+            <AlertTriangle size={16} color="var(--destructive)" />
+            <span style={{ fontWeight: 600 }}>Allergy: {result.allergies}. Check the food before serving.</span>
+          </div>
+        )}
       </Panel>
 
       <MetricStrip
@@ -131,6 +137,38 @@ export default function KitchenPage() {
           </div>
         )}
       </Panel>
+      <AllergyList />
     </Screen>
+  );
+}
+
+/* update 91: every current student with allergies on their health record (Sick bay / admission form). */
+function AllergyList() {
+  const [rows, setRows] = useState(null);
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    let alive = true;
+    API.get("/kitchen/allergies", { noCache: true, background: true }).then((r) => { if (alive) setRows(r.data?.rows || []); }).catch(() => { if (alive) setRows([]); });
+    return () => { alive = false; };
+  }, []);
+  const term = q.trim().toLowerCase();
+  const shown = (rows || []).filter((r) => !term || `${r.name} ${r.admissionNo} ${r.studentClass} ${r.allergies}`.toLowerCase().includes(term));
+  return (
+    <Panel title="Allergy list" Icon={AlertTriangle} desc="Students with food or medicine allergies. The meal scan also warns you." style={{ marginTop: 20 }}>
+      {rows && rows.length > 6 && (
+        <input className="dc-input" style={{ maxWidth: 300, marginBottom: 10 }} placeholder="Search name, class or allergy" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search allergies" />
+      )}
+      {!rows ? <Skeleton h={60} />
+        : shown.length === 0 ? <EmptyState Icon={AlertTriangle} title="No allergies recorded" hint="Allergies come from the admission form and the sick bay." />
+          : (
+            <div className="dc-table-wrap"><table className="dc-table" aria-label="Students with allergies">
+              <thead><tr><th>Student</th><th>Adm. no.</th><th>Class</th><th>Allergies</th></tr></thead>
+              <tbody>{shown.map((r) => (
+                <tr key={r.id}><td style={{ fontWeight: 500 }}>{r.name}</td><td>{r.admissionNo || "—"}</td><td>{r.studentClass || "—"}</td>
+                  <td style={{ whiteSpace: "normal", maxWidth: 360, fontWeight: 600 }}>{r.allergies}</td></tr>
+              ))}</tbody>
+            </table></div>
+          )}
+    </Panel>
   );
 }

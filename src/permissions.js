@@ -38,6 +38,10 @@ export const PAGES = [
   { key: "Fees",             label: "Fees",                route: "/fees" },
   { key: "Invigilator",      label: "Invigilation",        route: "/invigilation" },
   { key: "Parents",          label: "Parents",             route: "/parents" },
+  // update 91: student care. Counselling notes are private: only the principal and accounts given this page.
+  { key: "Discipline",       label: "Discipline",          route: "/discipline" },
+  { key: "Counselling",      label: "Counselling",         route: "/counselling" },
+  { key: "Sick bay",         label: "Sick bay",            route: "/sick-bay" },
 ];
 
 export const PAGE_KEYS = PAGES.map((p) => p.key);

@@ -274,6 +274,14 @@ export default function StudentReport() {
      Loaded separately so a missing table never blocks the report card. */
   const [competencies, setCompetencies] = useState(null);
   const [cbetUnits, setCbetUnits] = useState(null);
+  // update 91: the conduct line (decided discipline cases of this term); null when the school does not use Discipline
+  const [conduct, setConduct] = useState(null);
+  useEffect(() => {
+    let off = false;
+    API.get("/care/my-conduct", { noCache: true, background: true })
+      .then((r) => { if (!off) setConduct(r.data?.text || null); }).catch(() => {});
+    return () => { off = true; };
+  }, [reloadToken]);
   useEffect(() => {
     let off = false;
     setCompetencies(null); setCbetUnits(null);
@@ -606,6 +614,7 @@ export default function StudentReport() {
     }
     if (compNotes.co_curricular) blocks.push({ heading: "Co-curricular activities", items: [[String(compNotes.co_curricular).slice(0, 160), ""]] });
     if (compNotes.pci_note) blocks.push({ heading: "Pertinent and contemporary issues", items: [[String(compNotes.pci_note).slice(0, 160), ""]] });
+    if (conduct && !reportBlank) blocks.push({ heading: "Conduct", items: [[String(conduct).slice(0, 160), ""]] });
     if (showCbet) blocks.push({ heading: "Units: theory / practical", items: cbetUnits.units.slice(0, 14).map((u) => [`${u.subjectCode ? `${u.subjectCode} ` : ""}${u.subjectName || "Unit"}`, `${u.theoryWeight > 0 ? floorMark(u.theory) : "n/a"} / ${u.theoryWeight < 100 ? floorMark(u.practical) : "n/a"}`]) });
     const teacherRemark = compNotes.teacher_remark ? [{ title: `${T.classTeacher || "Class teacher"}'s remarks`, name: "", text: compNotes.teacher_remark }] : [];
     const blank = reportBlank || hasCrnm;
