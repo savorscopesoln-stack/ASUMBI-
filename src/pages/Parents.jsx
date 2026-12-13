@@ -5,11 +5,14 @@
      Notices   post a notice to all parents or one class, optionally by SMS to parents not using the portal
      Settings  portal on/off, parent messages on/off, parents approve long-stay leave first, app first (SMS only
                to parents who have not opened the portal for 3 days) — admins only
-   Parents sign in at /parent with the phone number on the admission record (no accounts to create).
+     Parent sign-in  (update 92) look up a phone number: whose parent, still on 1234 / own password / locked;
+               reset the password to 1234 (the parent must choose a new one again)
+   Parents sign in on the normal sign-in page (or the Doravo app) with the phone number on the admission record
+   and a password: 1234 the first time, then their own (no accounts to create).
    Backend: /parent-office/* (routes/parentOffice.js).
 ========================================================================= */
 import React, { useCallback, useEffect, useState } from "react";
-import { Users, MessageSquare, Megaphone, Settings2, Smartphone, Trash2, Send, Link2, Copy, UserCheck, Inbox } from "lucide-react";
+import { Users, MessageSquare, Megaphone, Settings2, Smartphone, Trash2, Send, Link2, Copy, UserCheck, Inbox, KeyRound, Search, RotateCcw } from "lucide-react";
 import API from "../api";
 import { getStoredUser } from "../permissions";
 import {
@@ -135,6 +138,76 @@ function SettingsTab({ say, canEdit }) {
   );
 }
 
+/* update 92: Parent sign-in — look a parent up by phone number and reset their password to 1234. */
+const SIGNIN_STATE = {
+  default: ["Still on 1234", "warning", "Signs in with 1234 and must choose their own password straight away."],
+  own: ["Own password", "success", "Chose their own password."],
+  locked: ["Locked for 30 minutes", "danger", "Too many wrong passwords. Resetting to 1234 unlocks it now."],
+};
+function ParentSignIn({ say }) {
+  const confirm = useConfirm();
+  const [phone, setPhone] = useState("");
+  const [row, setRow] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const lookUp = async (e, num = phone) => {
+    if (e) e.preventDefault();
+    if (!num.trim()) return;
+    setBusy(true); setError("");
+    try {
+      const r = await API.get("/parent-office/parent-account", { params: { phone: num }, noCache: true });
+      setRow(r.data);
+    } catch (err) {
+      setRow(null);
+      setError(err?.response?.data?.message || "Could not look up the number.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const reset = async () => {
+    if (!row) return;
+    if (!(await confirm(`Reset the password of ${row.name || row.phone} to 1234? They are signed out everywhere and must choose a new password at their next sign-in.`, { confirmLabel: "Reset to 1234" }))) return;
+    setBusy(true);
+    try {
+      const r = await API.post("/parent-office/parent-account/reset", { phone: row.phone });
+      say(r.data?.message || "Password reset to 1234.");
+      await lookUp(null, row.phone);
+    } catch (err) {
+      say(err?.response?.data?.message || "Could not reset the password.", "error");
+      setBusy(false);
+    }
+  };
+  const st = row ? SIGNIN_STATE[row.state] || SIGNIN_STATE.default : null;
+  return (
+    <Panel title="Parent sign-in" Icon={KeyRound}
+      desc="Parents sign in on the normal sign-in page or the Doravo app with the phone number on the admission form. The first password is 1234 and they must choose their own straight away. Forgotten password? Reset it to 1234 here.">
+      <form onSubmit={lookUp} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+        <label className="dc-field" htmlFor="ps-phone" style={{ flex: "1 1 220px" }}>
+          <span className="dc-field-label">Parent's phone number</span>
+          <input id="ps-phone" className="dc-input" inputMode="tel" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </label>
+        <Button type="submit" Icon={Search} loading={busy && !row} disabled={busy}>Look up</Button>
+      </form>
+      {error && <div className="dc-alert" role="alert" style={{ marginTop: 12 }}><span>{error}</span></div>}
+      {row && (
+        <div style={{ marginTop: 14, display: "grid", gap: 10 }}>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ fontWeight: 700 }}>{row.name || "Parent"} · {row.phone}</div>
+            <Badge tone={st[1]}>{st[0]}</Badge>
+          </div>
+          <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+            {st[2]} {row.last_seen_at ? `Last in the portal: ${when(row.last_seen_at)}.` : "Has not opened the portal yet."}
+          </div>
+          <div style={{ fontSize: 13 }}>
+            <b>Children:</b> {row.children.map((c) => `${c.name}${c.studentClass ? ` (${c.studentClass})` : ""}${c.relation ? `, ${c.relation.toLowerCase()}` : ""}`).join("; ")}
+          </div>
+          <div><Button variant="danger" Icon={RotateCcw} onClick={reset} loading={busy} disabled={busy}>Reset password to 1234</Button></div>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 function ParentsPage() {
   const user = getStoredUser();
   const canEdit = ["admin", "module_admin"].includes(String(user?.role || "").toLowerCase());
@@ -157,18 +230,19 @@ function ParentsPage() {
         { label: "Students with a parent phone", value: `${stats?.students_with_phone ?? 0} / ${stats?.students ?? 0}`, Icon: Smartphone, foot: "From the admission records" },
         { label: "Open messages", value: String(stats?.open_threads ?? 0), Icon: Inbox, foot: `${stats?.unread_threads ?? 0} not read yet` },
       ]} />
-      <Panel title="Share the parent portal" Icon={Link2} desc="Parents open this link and sign in with the phone number on their child's admission form. There are no accounts to create.">
+      <Panel title="Share the parent portal" Icon={Link2} desc="Parents open this link, the normal sign-in page or the Doravo app, and sign in with the phone number on their child's admission form. The first password is 1234; they choose their own straight away.">
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <code style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--hover)", fontSize: 13.5 }}>{link}</code>
           <Button size="sm" Icon={Copy} onClick={copy}>Copy link</Button>
         </div>
       </Panel>
       <div style={{ margin: "16px 0" }}>
-        <Tabs tabs={[{ key: "messages", label: "Messages", Icon: MessageSquare, count: stats?.unread_threads || undefined }, { key: "notices", label: "Notices", Icon: Megaphone }, { key: "settings", label: "Settings", Icon: Settings2 }]} value={tab} onChange={setTab} />
+        <Tabs tabs={[{ key: "messages", label: "Messages", Icon: MessageSquare, count: stats?.unread_threads || undefined }, { key: "notices", label: "Notices", Icon: Megaphone }, { key: "signin", label: "Parent sign-in", Icon: KeyRound }, { key: "settings", label: "Settings", Icon: Settings2 }]} value={tab} onChange={setTab} />
       </div>
       <div style={{ display: "grid", gap: 16 }}>
         {tab === "messages" && <ParentInbox />}
         {tab === "notices" && <Notices say={say} />}
+        {tab === "signin" && <ParentSignIn say={say} />}
         {tab === "settings" && <SettingsTab say={say} canEdit={canEdit} />}
       </div>
     </Screen>

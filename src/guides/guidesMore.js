@@ -1107,7 +1107,7 @@ export const MORE_GUIDES = [
         body: "Your average in every subject, how your marks spread, and your check-in rate over the last ten weeks." },
     ] },
 
-  /* ---------------- update 90: missing details, parent portal, safe pick-up, the student's parent code ---------------- */
+  /* ---------------- update 90: missing details, parent portal, safe pick-up (update 92: the student's parent code guide removed) ---------------- */
   { id: "a-students-missing", portal: "admin", cat: "Students", icon: "ClipboardList", route: "/students",
     title: "Fill in missing student details", summary: "See which students have empty admission details and fill only the gaps.",
     steps: [
@@ -1127,7 +1127,9 @@ export const MORE_GUIDES = [
     steps: [
       { go: "/parents" },
       { to: [{ heading: "Share the parent portal" }, { css: ".dc-main .dc-panel" }], act: "look", title: "Share the link",
-        body: "Parents open this link and type the phone number on their child's admission form. The sign-in code shows in their child's Doravo app and student portal, so no SMS is paid for." },
+        body: "Parents use the normal sign-in page or the Doravo app. They type the phone number on their child's admission form, and the first password is 1234. They choose their own password straight away." },
+      { to: [{ css: ".dc-tabs" }], act: "look", title: "Parent sign-in",
+        body: "A parent forgot their password? Open Parent sign-in, type their phone number and press Reset password to 1234. They sign in with 1234 and choose a new one." },
       { to: [{ css: ".dc-tabs" }], act: "look", title: "Messages and notices",
         body: "Messages lists what parents wrote to the office or a class teacher; open one to reply. Notices posts news to all parents or one class, with SMS as an option." },
       { to: [{ css: ".dc-tabs" }, { css: ".dc-main" }], act: "look", final: true, title: "Settings",
@@ -1146,14 +1148,51 @@ export const MORE_GUIDES = [
         body: "Sign each visitor in with their name, phone, ID and who they came to see, and sign them out when they leave. The list can be downloaded as PDF or CSV." },
     ] },
 
-  { id: "s-parent-code", portal: "student", cat: "Getting started", icon: "KeyRound", route: "/student",
-    title: "Give your parent the portal code", summary: "When your parent signs in to the parent portal, their code shows at the top of your pages.",
+  // update 91: student care
+  { id: "a-discipline", portal: "admin", cat: "Students", icon: "ShieldCheck", route: "/discipline",
+    title: "Record discipline cases and decide the action", summary: "Incidents, warnings, suspensions with a gate code, parent SMS and the conduct line.",
     steps: [
-      { go: "/student" },
-      { to: [{ css: ".pcc-card" }, { css: ".dc-main" }], act: "look", title: "The code",
-        body: "When your parent or guardian types their phone number on the parent sign-in page, a 6-digit code appears here and on your phone as a notification." },
-      { to: [{ css: ".pcc-card" }, { css: ".dc-main" }], act: "look", final: true, title: "Read it only to your parent",
-        body: "Read the code to your parent. It works once for 10 minutes. Not your parent asking? Press Hide and tell the school office." },
+      { go: "/discipline" },
+      { to: [{ heading: "Discipline cases" }, { css: ".dc-main .dc-panel" }], act: "look", title: "The cases",
+        body: "Cases waiting for an action are at the top. Class teachers record cases for their own class in the teacher portal, and invigilators for any student during exams; you get a notification." },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", title: "Decide the action",
+        body: "Open a case and choose no action, warning, punishment, suspension or expulsion. A suspension can send the student home with a gate code; the gate is warned if they come back early." },
+      { to: [{ css: ".dc-tabs" }, { css: ".dc-main" }], act: "look", final: true, title: "Conduct for report cards",
+        body: "This tab gives one conduct line per student for this term. The same line prints on the student's report card." },
+    ] },
+
+  { id: "a-counselling", portal: "admin", cat: "Students", icon: "Lock", route: "/counselling",
+    title: "Keep private counselling notes", summary: "Session notes, follow-up dates and referrals. Only the counsellor and the principal see them.",
+    steps: [
+      { go: "/counselling" },
+      { to: [{ css: ".dc-main .dc-alert" }, { css: ".dc-main" }], act: "look", title: "Private",
+        body: "Only the principal and staff given the Counselling page can open these notes. Teachers and parents never see them." },
+      { to: [{ heading: "Session notes" }, { css: ".dc-main .dc-panel" }], act: "look", title: "Session notes",
+        body: "Press New note after a session: the student, the topic, your notes and a follow-up date if you need one." },
+      { to: [{ css: ".dc-tabs" }, { css: ".dc-main" }], act: "look", final: true, title: "Referrals",
+        body: "Students referred from discipline are listed under Referrals. Writing a note from there marks the referral as seen." },
+    ] },
+
+  { id: "a-sick-bay", portal: "admin", cat: "Attendance & boarding", icon: "ClipboardList", route: "/sick-bay",
+    title: "Run the sick bay", summary: "Record visits, send a student home or to hospital with a parent SMS, and keep health records.",
+    steps: [
+      { go: "/sick-bay" },
+      { to: [{ heading: "Visits" }, { css: ".dc-main .dc-panel" }], act: "look", title: "Today's visits",
+        body: "Press New visit. When you pick the student their allergies and conditions show. Students resting stay at the top until you discharge them." },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", title: "Sent home or hospital",
+        body: "Choosing Sent home or Taken to hospital makes an emergency leave-out with a gate code, tells the Leave-out office and sends the parents an SMS." },
+      { to: [{ css: ".dc-tabs" }, { css: ".dc-main" }], act: "look", final: true, title: "Health records",
+        body: "Blood group, allergies, conditions, special needs and regular medicine. The kitchen sees allergies when it scans a meal code." },
+    ] },
+
+  { id: "t-discipline", portal: "teacher", cat: "Marks & reports", icon: "ShieldCheck", route: "/teacher/discipline",
+    title: "Record a discipline case", summary: "Class teachers and invigilators record what happened; the office decides the action.",
+    steps: [
+      { go: "/teacher/discipline" },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", title: "Your class",
+        body: "Press Record incident, find the student, choose what happened and describe it. Class teachers pick from their own class. While you invigilate an exam you can pick any student." },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", final: true, title: "What the office decided",
+        body: "The office decides the action and tells the parents. The list shows the action, and the Conduct tab gives the line for your report-card remark." },
     ] },
 
   { id: "a-dashboard-insights", portal: "admin", cat: "Getting started", icon: "BarChart3", route: "/dashboard",

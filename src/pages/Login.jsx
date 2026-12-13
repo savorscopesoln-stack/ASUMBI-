@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import API, { offlineSchool } from "../api";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Fingerprint, ArrowLeft, LogIn, GraduationCap } from "lucide-react";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import { useTheme } from "../context/ThemeContext";
@@ -11,6 +11,7 @@ import { PasswordField, Button, ThemeToggle, useDashboardStyles } from "../compo
 import LoginShowcase from "../components/auth/LoginShowcase";
 import WelcomeBack from "../components/auth/WelcomeBack";
 import { inDoravoApp } from "../utils/appMode";
+import { saveParentSessions } from "../utils/parentSession";
 
 /*
   Hero photo: a PUBLIC path (not a static import) so a missing file
@@ -325,6 +326,15 @@ export default function Login() {
             return;
           }
 
+          /* update 92: a PARENT signed in with their phone number + password (backend services/parents/password.js).
+             Their sign-in is kept apart from staff / student logins (utils/parentSession.js). Still on 1234:
+             they choose their own password first (pages/parent/ParentPassword.jsx). */
+          if (res.data?.parent) {
+            saveParentSessions(res.data.sessions || []);
+            navigate(res.data.mustChangePassword ? "/parent/password?first=1" : "/parent", { replace: true });
+            return;
+          }
+
           const { token, user } = res.data;
 
           if (!token || !user) {
@@ -503,8 +513,8 @@ export default function Login() {
           {mfaStep
             ? "Enter the 6-digit code from your authenticator app."
             : phoneBio
-              ? "Use the username and password issued by your school, or your fingerprint."
-              : "Use the username and password issued by your school."}
+              ? "Use the username and password issued by your school, or your fingerprint. Parents: your phone number and password."
+              : "Use the username and password issued by your school. Parents: your phone number and password."}
         </p>
       </div>
 
@@ -518,7 +528,7 @@ export default function Login() {
       {!mfaStep ? (
         <form onSubmit={login} noValidate style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <label className="dc-field" htmlFor="username">
-            <span className="dc-field-label">Username</span>
+            <span className="dc-field-label">Username or parent's phone number</span>
             <input
               id="username"
               ref={usernameRef}
@@ -533,7 +543,7 @@ export default function Login() {
               autoFocus={!onPhone}
               required
             />
-            <span className="dc-field-hint">Capital letters matter: type it exactly as given to you.</span>
+            <span className="dc-field-hint">Capital letters matter: type it exactly as given to you. Parents: the phone number on your child's admission form; the first password is 1234.</span>
           </label>
 
           <PasswordField
@@ -602,9 +612,7 @@ export default function Login() {
         </form>
       )}
 
-      <p className="dc-auth-foot">Forgot your password? Ask your school administrator to reset it.</p>
-      {/* update 90: parents have their own sign-in (phone number + a code shown in the child's student account), no password */}
-      <p className="dc-auth-foot" style={{ marginTop: 8 }}>Parent or guardian? <Link to="/parent/login" style={{ color: "var(--accent-2)", fontWeight: 600 }}>Sign in with your phone number</Link></p>
+      <p className="dc-auth-foot">Forgot your password? Ask your school administrator to reset it. Parents: ask the school office.</p>
       {/* update 44: in the Doravo app, a teacher on their own turns it into the Teacher Docs app (schemes + marketplace) */}
       {inDoravoApp() && (
         <a className="dc-auth-foot" href="/schemes?app=schemes" style={{ display: "block", marginTop: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", textDecoration: "none", color: "var(--text)" }}>

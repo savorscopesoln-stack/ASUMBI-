@@ -1,6 +1,7 @@
 /* =========================================================================
    PARENT PORTAL SESSION (update 90)
-   A parent signs in with their phone + SMS code (pages/parent/ParentLogin.jsx). The server answers with one
+   A parent signs in on the normal sign-in page with their phone number + password (update 92, pages/Login.jsx;
+   1234 until they choose their own in pages/parent/ParentPassword.jsx). The server answers with one
    session per school that has their children; they are kept here, apart from the staff / student login:
      localStorage "parent_sessions" = { active: "<tenant>", sessions: [{ token, tenant, school, parent, children }] }
    On /parent pages api.js sends the ACTIVE session's token (and never the staff token); elsewhere it is never
@@ -26,7 +27,7 @@ const write = (v) => {
   } catch { /* storage full or blocked */ }
 };
 
-/* After a successful code: keep these schools (replacing older sign-ins to the same schools). */
+/* After a successful sign-in: keep these schools (replacing older sign-ins to the same schools). */
 export function saveParentSessions(sessions) {
   const cur = readParent();
   const fresh = (sessions || []).filter((s) => s && s.token && s.tenant);
@@ -58,3 +59,10 @@ export function signOutParent(tenant) {
 }
 
 export const signOutAllParent = () => write({ active: null, sessions: [] });
+
+/* update 92: after a password change the server signs every other device out and returns a fresh token. */
+export function updateParentToken(tenant, token) {
+  const v = readParent();
+  if (!token || !v.sessions.some((s) => s.tenant === tenant)) return;
+  write({ ...v, sessions: v.sessions.map((s) => (s.tenant === tenant ? { ...s, token, mustChangePassword: false } : s)) });
+}

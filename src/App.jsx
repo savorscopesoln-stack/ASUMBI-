@@ -208,11 +208,17 @@ const StartSchoolOrder = lazyPage(() => import("./pages/StartSchool").then((m) =
 const SchoolSetup = lazyPage(() => import("./pages/SchoolSetup"));
 const DemoDecision = lazyPage(() => import("./pages/DemoDecision")); // update 62
 const Billing = lazyPage(() => import("./pages/Billing")); // update 68: Subscription & payments
-/* update 90: the parent portal (own sign-in by phone + SMS code, outside the staff/student login) and the school's side */
-const ParentLogin = lazyPage(() => import("./pages/parent/ParentLogin"));
+/* update 90: the parent portal (kept apart from the staff/student login) and the school's side.
+   update 92: parents sign in on the normal /login page (phone number + password, 1234 the first time). */
+const ParentPassword = lazyPage(() => import("./pages/parent/ParentPassword"));
 const ParentPortal = lazyPage(() => import("./pages/parent/ParentPortal"));
 const Parents = lazyPage(() => import("./pages/Parents"));
 const TeacherParentMessages = lazyPage(() => import("./pages/teacher/TeacherParentMessages"));
+// update 91: student care
+const Discipline = lazyPage(() => import("./pages/care/Discipline"));
+const Counselling = lazyPage(() => import("./pages/care/Counselling"));
+const SickBay = lazyPage(() => import("./pages/care/SickBay"));
+const TeacherDiscipline = lazyPage(() => import("./pages/teacher/TeacherDiscipline"));
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
 const AttendanceCheckin = React.lazy(() => import("./pages/AttendanceCheckin"));
@@ -580,7 +586,8 @@ export default function App() {
       <Route path="/t/:token" element={<TranscriptLink />} />
       {/* GUARDIAN VIEW — a guardian opens the private link the school gave them (no login): progress and missed work only */}
       <Route path="/g/:school/:secret" element={<GuardianView />} />
-      <Route path="/parent/login" element={<ParentLogin />} />
+      <Route path="/parent/login" element={<Navigate to="/login" replace />} />
+      <Route path="/parent/password" element={<ParentPassword />} />
       <Route path="/parent" element={<ParentPortal />} />
       {/* RECEIPT VERIFICATION — anyone scanning the QR on a fee receipt (no login): genuine or not + minimal details */}
       <Route path="/verify/receipt/:school/:code?" element={<VerifyReceipt />} />
@@ -1253,6 +1260,42 @@ export default function App() {
       />
 
       <Route
+        path="/discipline"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Discipline"
+          >
+            <Discipline />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/counselling"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Counselling"
+          >
+            <Counselling />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/sick-bay"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Sick bay"
+          >
+            <SickBay />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/parents"
         element={
           <ProtectedRoute
@@ -1494,6 +1537,7 @@ export default function App() {
 
         {/* update 90: messages parents send to the class teacher */}
         <Route path="parent-messages" element={<TeacherParentMessages />} />
+        <Route path="discipline" element={<TeacherDiscipline />} />
 
         <Route
           path="marks"

@@ -6,6 +6,7 @@ import fs from "node:fs";
 let n = 0;
 const t = async (name, fn) => { await fn(); n += 1; console.log("  ✓", name); };
 const read = (p) => fs.readFileSync(p, "utf8");
+const exists = (p) => fs.existsSync(p);
 
 // a tiny localStorage for the session helpers
 const store = new Map();
@@ -52,9 +53,10 @@ await t("api.js: on /parent pages only the parent token is sent, and parent erro
   assert.ok(a.includes("isParentPath") && a.includes("parentToken()"));
 });
 
-await t("routes: /parent/login, /parent, /parents (page key Parents), /teacher/parent-messages", () => {
+await t("routes: /parent/login -> /login, /parent/password, /parent, /parents (page key Parents), /teacher/parent-messages", () => {
   const app = read("src/App.jsx");
-  assert.ok(app.includes('<Route path="/parent/login" element={<ParentLogin />} />'));
+  assert.ok(app.includes('<Route path="/parent/login" element={<Navigate to="/login" replace />} />'));
+  assert.ok(app.includes('<Route path="/parent/password" element={<ParentPassword />} />'));
   assert.ok(app.includes('<Route path="/parent" element={<ParentPortal />} />'));
   assert.ok(app.includes('page="Parents"') && app.includes("<Parents />"));
   assert.ok(app.includes('<Route path="parent-messages" element={<TeacherParentMessages />} />'));
@@ -73,14 +75,25 @@ await t("the parent pages skip the staff navbar, the table export buttons and th
   assert.ok(read("src/components/BiometricPrompt.jsx").includes('"/parent"'));
 });
 
-await t("sign-in: phone, then the 6-digit code; resend after 60 s; staff Login links to it", () => {
-  const l = read("src/pages/parent/ParentLogin.jsx");
-  assert.ok(l.includes('"/parent/auth/request-code"') && l.includes('"/parent/auth/verify"'));
-  assert.ok(l.includes("saveParentSessions") && l.includes('autoComplete="one-time-code"'));
-  assert.ok(/60/.test(l));
+await t("sign-in (update 92): the normal sign-in page takes a parent's phone number + password; 1234 must be changed first", () => {
   const login = read("src/pages/Login.jsx");
-  assert.ok(login.includes('<Link to="/parent/login"'));
+  assert.ok(login.includes("if (res.data?.parent) {") && login.includes("saveParentSessions(res.data.sessions || [])"));
+  assert.ok(login.includes('navigate(res.data.mustChangePassword ? "/parent/password?first=1" : "/parent", { replace: true })'));
+  assert.ok(login.includes("Username or parent's phone number") && login.includes("the first password is 1234"));
+  assert.ok(!login.includes('<Link to="/parent/login"'), "no separate parent sign-in any more");
   assert.equal((login.match(/finishSignIn\(user\)/g) || []).length, 3);
+  assert.ok(login.indexOf("res.data?.parent") < login.indexOf("offlineSchool.rememberSignIn"), "a parent is never remembered for offline staff sign-in");
+  assert.ok(!exists("src/pages/parent/ParentLogin.jsx") && !exists("src/components/parents/ParentCodeCard.jsx"));
+  const pw = read("src/pages/parent/ParentPassword.jsx");
+  assert.ok(pw.includes('API.post("/parent/auth/password", { current, password: pw }, { parentToken: s.token })'));
+  assert.ok(pw.includes("updateParentToken(s.tenant, r.data?.token)") && pw.includes('pw === "1234"'));
+  assert.ok(read("src/api.js").includes("req.parentToken || parentToken()"));
+  const portal = read("src/pages/parent/ParentPortal.jsx");
+  assert.ok(portal.includes('code === "PARENT_MUST_CHANGE"') && portal.includes('navigate("/parent/password")'));
+  assert.ok(!portal.includes("/parent/login"));
+  const office = read("src/pages/Parents.jsx");
+  assert.ok(office.includes('"/parent-office/parent-account"') && office.includes('"/parent-office/parent-account/reset"'));
+  assert.ok(office.includes('{ key: "signin", label: "Parent sign-in", Icon: KeyRound }'));
 });
 
 await t("portal: child picker, tabs follow the school's modules, 401 falls back to the next school", () => {
@@ -117,17 +130,10 @@ await t("leave: live countdown with the server clock, approve / decline (reason 
   assert.ok(!/#[0-9a-f]{6}/i.test(l) && !/#[0-9a-f]{6}/i.test(read("src/pages/parent/ParentOverview.jsx")), "no hex colours");
 });
 
-await t("sign-in code: shown in the child's student account (portal + app) on every page; the login page says so", () => {
-  const c = read("src/components/parents/ParentCodeCard.jsx");
-  assert.ok(c.includes('API.get("/parent/student-codes", { noCache: true, background: true })'));
-  assert.ok(c.includes("/parent/student-codes/${id}/hide"));
-  assert.ok(c.includes("visibilitychange") && c.includes("useNow(1000, codes.length > 0)"));
-  assert.ok(!/position:\s*fixed/.test(c), "inline, not a popup");
+await t("update 92: no parent code in the student account any more", () => {
   const lay = read("src/pages/Student/StudentLayout.jsx");
-  assert.ok(lay.includes("<ParentCodeCard />"));
-  const login = read("src/pages/parent/ParentLogin.jsx");
-  assert.ok(login.includes("Code from your child's account") && !login.includes("Code from the SMS"));
-  assert.ok(!/code is on its way by SMS/.test(login));
+  assert.ok(!lay.includes("ParentCodeCard"));
+  assert.ok(!read("src/guides/guidesMore.js").includes('id: "s-parent-code"'));
 });
 
 await t("admission form: up to 3 guardians, with ID numbers; record page shows them", () => {

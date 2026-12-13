@@ -3,7 +3,7 @@
    - Long-stay requests waiting for the parent (when the school asks parents first): Approve, or Decline with a
      reason. After approval the school decides.
    - Every request with where it is, who collected the child at the gate, and when they came back.
-   - Approve / decline needs a code sent by SMS to the parent's phone (the sign-in code is seen by the child).
+   - Approve / decline needs a code sent by SMS to the parent's phone (a child may know the parent's password).
    Backend: GET /parent/children/:sid/leave, POST /parent/children/:sid/leave/:id/code, POST …/:id/decision { decision, note, code }. */
 import React, { useCallback, useEffect, useState } from "react";
 import { DoorOpen, Check, X, Clock, AlertTriangle, RefreshCw } from "lucide-react";
@@ -26,8 +26,8 @@ const PARENT_LEAVE_STATUS = {
 };
 const TYPE = { short_stay: "Short leave", long: "Long-stay leave", emergency: "Emergency leave" };
 
-/* Approve / decline in two steps: choose, then type the code we SMS to the parent's own phone. The sign-in code
-   is shown in the child's account, so this second code makes sure it is really the parent deciding. */
+/* Approve / decline in two steps: choose, then type the code we SMS to the parent's own phone. A child may know
+   the parent's password, so this second code makes sure it is really the parent deciding. */
 function Decide({ leave, child, onDone, say }) {
   const [mode, setMode] = useState(null);
   const [note, setNote] = useState("");

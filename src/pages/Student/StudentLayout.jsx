@@ -3,7 +3,6 @@ import { useTheme } from "../../context/ThemeContext";
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import PageFallback from "../../components/PageFallback";
 import FeeLockGate from "../../components/fees/FeeLockGate";
-import ParentCodeCard from "../../components/parents/ParentCodeCard";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
 import useUnreadNotifications from "../../hooks/useUnreadNotifications";
 import {
@@ -125,8 +124,6 @@ export default function StudentLayout() {
       context={context}
       notifications={canInbox ? { count: unreadCount, onOpen: () => navigate("/student/notifications") } : undefined}
     >
-      {/* Update 90: a parent signing in to the parent portal gets their code here (no SMS), on every page. */}
-      <ParentCodeCard />
       {/* Pages the fees office paused for overdue fees show a "Pay fees" notice instead (the API enforces it too). */}
       {!pagesLoaded ? null
         : isPathNotInPlan(location.pathname) ? <NotInPlanPage portal="student" pageKey={location.pathname} />

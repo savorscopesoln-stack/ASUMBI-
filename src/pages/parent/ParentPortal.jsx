@@ -3,12 +3,13 @@
    One screen for a parent on their phone: pick a child, then Overview · Fees · Results · Attendance · Exams ·
    Leave, plus Messages and Notices for the family. Sections the school does not use are hidden.
    Address: /parent?c=<student id>&t=<tab> so a refresh or a link from an SMS keeps the place.
-   Backend: GET /parent/me (routes/parentPortal.js). Signed out / number removed -> /parent/login.
+   Backend: GET /parent/me (routes/parentPortal.js). Signed out / number removed -> /login (update 92: parents
+   sign in on the normal sign-in page). Still on the first password 1234 -> /parent/password.
 ========================================================================= */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Home, Wallet, BarChart3, CalendarCheck, CalendarClock, DoorOpen, MessageSquare, Megaphone, LogOut, School, RefreshCw,
+  Home, Wallet, BarChart3, CalendarCheck, CalendarClock, DoorOpen, MessageSquare, Megaphone, LogOut, School, RefreshCw, HeartPulse, KeyRound,
 } from "lucide-react";
 import API, { resolveFileUrl } from "../../api";
 import { Screen, Tabs, Button, Avatar, StatusCard, Skeleton, ThemeToggle } from "../../components/dashboard/DashboardKit";
@@ -21,6 +22,7 @@ import { ParentAttendance, ParentExams } from "./ParentSchoolwork";
 import ParentLeave from "./ParentLeave";
 import ParentMessages from "./ParentMessages";
 import ParentNotices from "./ParentNotices";
+import ParentCare from "./ParentCare";
 
 const CSS = `
 .pp-wrap { max-width: 980px; margin: 0 auto; }
@@ -47,6 +49,7 @@ const TAB_DEFS = [
   { key: "attendance", label: "Attendance", Icon: CalendarCheck, section: "attendance" },
   { key: "exams", label: "Exams", Icon: CalendarClock, section: "exams" },
   { key: "leave", label: "Leave", Icon: DoorOpen, section: "leave" },
+  { key: "care", label: "Conduct & health", Icon: HeartPulse, section: "care" }, // update 91
   { key: "messages", label: "Messages", Icon: MessageSquare, section: "messages" },
   { key: "notices", label: "Notices", Icon: Megaphone, section: "notices" },
 ];
@@ -65,7 +68,7 @@ export default function ParentPortal() {
   const [tick, setTick] = useState(0);
   const load = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => {
-    if (!activeParentSession()) { navigate("/parent/login", { replace: true }); return undefined; }
+    if (!activeParentSession()) { navigate("/login", { replace: true }); return undefined; }
     let alive = true;
     API.get("/parent/me", { noCache: true }).then((r) => {
       if (!alive) return;
@@ -77,9 +80,10 @@ export default function ParentPortal() {
       if (e?.response?.status === 401 || code === "PARENT_SIGNIN") {
         const left = signOutParent();
         if (left.sessions.length) { setMe(null); setState("loading"); bump((n) => n + 1); return; }
-        navigate("/parent/login", { replace: true });
+        navigate("/login", { replace: true });
         return;
       }
+      if (code === "PARENT_MUST_CHANGE") { navigate("/parent/password?first=1", { replace: true }); return; }
       if (code === "PARENT_PORTAL_OFF") { setError(e.response.data.message); setState("off"); return; }
       setError(e?.response?.data?.message || "Could not open the parent portal. Check your connection and try again.");
       setState("error");
@@ -106,7 +110,7 @@ export default function ParentPortal() {
   const signOut = () => {
     const left = signOutParent();
     if (left.sessions.length) { setMe(null); setState("loading"); setParams(new URLSearchParams(), { replace: true }); bump((n) => n + 1); }
-    else navigate("/parent/login", { replace: true });
+    else navigate("/login", { replace: true });
   };
   const refreshCounts = useCallback(() => {
     API.get("/parent/me", { noCache: true }).then((r) => setMe(r.data)).catch(() => {});
@@ -149,6 +153,7 @@ export default function ParentPortal() {
             </select>
           )}
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
+          <Button size="sm" Icon={KeyRound} onClick={() => navigate("/parent/password")}>Password</Button>
           <Button size="sm" Icon={LogOut} onClick={signOut}>Sign out</Button>
         </div>
 
@@ -172,6 +177,7 @@ export default function ParentPortal() {
           {child && tab === "attendance" && <ParentAttendance key={`a${child.id}`} {...common} />}
           {child && tab === "exams" && <ParentExams key={`e${child.id}`} {...common} />}
           {child && tab === "leave" && <ParentLeave key={`l${child.id}`} {...common} />}
+          {child && tab === "care" && <ParentCare key={`c${child.id}`} child={child} go={go} />}
           {tab === "messages" && <ParentMessages {...common} />}
           {tab === "notices" && <ParentNotices {...common} />}
         </div>

@@ -120,7 +120,8 @@ API.interceptors.request.use(
     const onReportLink = typeof window !== "undefined" && isReportLinkPath(window.location.pathname);
     // Update 90: the parent portal (/parent…) sends ONLY the parent's own sign-in (utils/parentSession.js).
     const onParent = !onReportLink && typeof window !== "undefined" && isParentPath(window.location.pathname);
-    const token = onReportLink ? sessionStorage.getItem("report_link_token") : onParent ? parentToken() : localStorage.getItem("token");
+    // update 92: { parentToken } on a request = that school's parent sign-in (changing the password in every school)
+    const token = onReportLink ? sessionStorage.getItem("report_link_token") : onParent ? (req.parentToken || parentToken()) : localStorage.getItem("token");
 
     if (token) {
       req.headers.Authorization = `Bearer ${token}`;
@@ -234,7 +235,7 @@ API.interceptors.response.use(
     if (typeof window !== "undefined" && isReportLinkPath(window.location.pathname)) {
       return Promise.reject(error);
     }
-    // Update 90: the same for the parent portal — it handles its own sign-in (PARENT_SIGNIN -> /parent/login).
+    // Update 90: the same for the parent portal — it handles its own sign-in (PARENT_SIGNIN -> /login, update 92).
     if (typeof window !== "undefined" && isParentPath(window.location.pathname)) {
       return Promise.reject(error);
     }
