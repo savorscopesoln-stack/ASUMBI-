@@ -27,7 +27,8 @@ import ParentCare from "./ParentCare";
 const CSS = `
 .pp-wrap { width: 100%; } /* update 93: the whole screen, no narrow column */
 .pp-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-.pp-school { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.pp-school { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 260px; } /* update 93: on a phone the buttons go to their own row */
+.pp-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .pp-logo { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); display: grid; place-items: center; overflow: hidden; flex: none; }
 .pp-logo img { width: 34px; height: 34px; object-fit: contain; }
 .pp-school-name { font-size: 16px; font-weight: 700; color: var(--text); line-height: 1.2; }
@@ -147,6 +148,7 @@ export default function ParentPortal() {
               <div className="pp-sub">Parent portal · {me?.parent?.name || me?.parent?.phone}</div>
             </div>
           </div>
+          <div className="pp-actions">
           {sessions.length > 1 && (
             <select className="dc-input" aria-label="Choose the school" value={session?.tenant || ""} onChange={(e) => switchSchool(e.target.value)} style={{ width: "auto", maxWidth: 220 }}>
               {sessions.map((s) => <option key={s.tenant} value={s.tenant}>{s.school?.name || s.tenant}</option>)}
@@ -155,6 +157,7 @@ export default function ParentPortal() {
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
           <Button size="sm" Icon={KeyRound} onClick={() => navigate("/parent/password")}>Password</Button>
           <Button size="sm" Icon={LogOut} onClick={signOut}>Sign out</Button>
+          </div>
         </div>
 
         {children.length > 1 && (

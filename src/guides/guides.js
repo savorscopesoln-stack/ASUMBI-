@@ -59,6 +59,21 @@ const FIRST_GUIDES = [
     title: "Find your way around", summary: "The menu, Back and Home, Guides, dark mode and your profile.",
     steps: [{ go: "/dashboard" }, ...tour("admin")] },
 
+  // update 86: hostels, rooms and beds, including Delete
+  { id: "hostels", portal: "admin", cat: "Attendance & boarding", icon: "Building2", route: "/admissions",
+    title: "Add hostels and rooms", summary: "Boarding houses, their rooms and beds, and deleting one you no longer use.",
+    steps: [
+      { go: "/admissions" },
+      { to: { tab: "Hostels" }, act: "click", safe: true, title: "Hostels", body: "Press Hostels. It shows when the Boarding module is on." },
+      { to: { button: "Add hostel" }, act: "click", safe: true, title: "Add a hostel", body: "Press Add hostel." },
+      { to: { field: "Hostel name" }, act: "type", example: "Nyayo", title: "Name", body: "Type the hostel's name, choose who it is for (boys, girls or mixed) and, if you like, the warden or patron." },
+      { to: { button: "Add hostel", last: true }, act: "click", final: true, title: "Save", body: "Press Add hostel." },
+      { to: [{ field: "Beds per room" }, { heading: "Hostels", hint: true }], act: "look", title: "Rooms and beds",
+        body: "Under the hostel, type a name such as Room, the first and last room numbers and the beds per room, then press Add rooms. The pencil on a room changes its name or beds; the bin deletes an empty room." },
+      { to: [{ button: "Delete" }, { heading: "Hostels", hint: true }], act: "look", final: true, title: "Delete a hostel",
+        body: "Delete removes the hostel with all its rooms. While students are allocated it is refused: Students shows who to move first. A hostel that had students before is closed instead, so their records stay." },
+    ] },
+
   { id: "admit-student", portal: "admin", cat: "Students", icon: "UserPlus", route: "/admissions",
     title: "Admit a new student", summary: "Fill in the admission form, choose the admission number and save.",
     steps: [
@@ -396,6 +411,22 @@ const FIRST_GUIDES = [
       { to: { button: "Send notification" }, act: "click", final: true, title: "Send", body: "Check it, then press Send notification. It is listed in History below." },
     ] },
 
+  // update 83: the e-assessment markers list (E-Assessments only; Who teaches what is separate)
+  { id: "ea-markers", portal: "admin", cat: "Exams & results", icon: "UserCheck", route: "/e-assessments",
+    title: "Choose who marks each e-assessment", summary: "The e-assessment markers list: who marks and sets each subject in each class.",
+    steps: [
+      { go: "/e-assessments" },
+      { to: { tab: "Assessments" }, act: "click", safe: true, title: "Assessments", body: "Open the Assessments tab." },
+      { to: [{ heading: "Assigned Teachers" }], act: "look", title: "E-assessment markers",
+        body: "This list is for e-assessments only: who marks each subject in each class, and what each teacher may set. It starts empty. The timetable, paper-and-pen marks and class lists use Who teaches what instead." },
+      { to: [{ button: "Copy from Who teaches what" }, { heading: "Assigned Teachers", hint: true }], act: "look", title: "Start from Who teaches what",
+        body: "Copy from Who teaches what adds every row from Who teaches what that is not on this list yet. Doravo asks first. You can change or remove the rows afterwards; Who teaches what does not change." },
+      { to: { button: "Assign teacher" }, act: "look", title: "Add a marker",
+        body: "Press Assign teacher, pick the teacher, tick the subjects and the classes, then press Assign Teacher. On a teacher's card, × next to a class takes that row away and Remove all clears the card. Undo under Recent assignments & allocations brings it back." },
+      { to: [{ heading: "Assigned Teachers", hint: true }], act: "look", title: "Who marks what",
+        body: "A teacher who sets an assessment marks it once you approve it. The other scripts go to the markers on this list." },
+    ] },
+
   { id: "election", portal: "admin", cat: "Messages", icon: "Vote", route: "/student-council",
     title: "Run a student election", summary: "Create the election, positions and voting dates.",
     steps: [
@@ -405,6 +436,9 @@ const FIRST_GUIDES = [
       { to: { field: "Description" }, act: "type", example: "Vote for your school captain and prefects.", title: "Description", body: "Optional: what students see on the elections page." },
       { to: { button: "Create election", last: true }, act: "click", final: true, title: "Create",
         body: "Press Create election. Then add positions, open applications, approve candidates and set the voting dates. Results publish to the ranks list." },
+      // update 86
+      { to: [{ button: "Delete election" }, { button: "Create election", hint: true }], act: "look", final: true, title: "Delete an election",
+        body: "Open an election and press Delete election to remove a test or duplicate election with its posts, parties, applications, candidates and votes. Doravo asks first. While voting is open it can't be deleted: close voting first." },
     ] },
 
   { id: "school-details", portal: "admin", cat: "Settings", icon: "School", route: "/school-settings",
@@ -621,6 +655,8 @@ const FIRST_GUIDES = [
       { to: { field: "Time" }, act: "type", example: "09:00", title: "Time", body: "…and the time you will leave." },
       { to: { button: "Submit request" }, act: "click", final: true, title: "Send",
         body: "Press Submit request. When it is approved you get a gate code: show it at the gate on the way out and back." },
+      { to: [{ text: "Time left on your leave" }, { heading: "Active permits", hint: true }], act: "look", title: "Your countdown",
+        body: "Once the gate records your exit, a countdown shows the time left and when to be back. It turns red if you are late: report to the gate at once." },
     ] },
 
   { id: "student-meals", portal: "student", cat: "Boarding", icon: "Utensils", route: "/student/meals",
