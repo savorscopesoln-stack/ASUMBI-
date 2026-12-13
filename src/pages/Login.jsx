@@ -533,9 +533,6 @@ export default function Login() {
           portal="school"
           nameLabel="Username or parent's phone number"
           nameHint="Type it exactly as you sign in. Parents: the phone number on your child's admission form."
-          contactLabel="Phone number or email on your account"
-          contactHint="Students: your own phone number. Teachers: your phone number or email. Office staff: your email. Parents: leave this empty."
-          contactOptionalForPhone
           initialName={username}
           onBack={(name) => { setForgot(false); setError(""); if (name) setUsername(name); setPassword(""); }}
         />

@@ -4,7 +4,8 @@ import { Button, PasswordField } from "../dashboard/DashboardKit";
 
 /* =========================================================================
    FORGOT PASSWORD (update 96) — the same three steps on every sign-in page:
-     1. the sign-in name (+ the phone number or email on the account) -> "Send code"
+     1. the sign-in name only -> "Send code". Update 97: nothing else is typed; the code goes ONLY to the phone
+        (or email) saved on the account, shown masked. A username used in several schools -> pick the school.
      2. the 6-digit code from the SMS / email + the new password       -> "Change password"
      3. done -> back to sign in
    It replaces the sign-in form in place (no pop-up). The server decides SMS or email and who pays:
@@ -12,18 +13,18 @@ import { Button, PasswordField } from "../dashboard/DashboardKit";
    API: POST /auth/forgot/request, POST /auth/forgot/complete (backend routes/passwordReset.js).
 
    props: api (axios instance whose base ends in /api), portal ("school" | "tdocs" | "market" | "live"),
-          nameLabel, nameHint, nameType, contactLabel, contactHint (omit contactLabel when the sign-in
-          name is already the phone / email), minLength, passwordHint, initialName, onBack(name)
+          nameLabel, nameHint, nameType, minLength, passwordHint, initialName, onBack(name)
 ========================================================================= */
 const errText = (e) => e?.response?.data?.message || (e?.response ? "Something went wrong. Try again." : "No connection. Check your internet and try again.");
 
 export default function ForgotPassword({
-  api, portal = "school", nameLabel = "Username", nameHint, nameType = "text", contactLabel, contactHint,
-  contactOptionalForPhone = false, minLength = 6, passwordHint, initialName = "", onBack,
+  api, portal = "school", nameLabel = "Username", nameHint, nameType = "text",
+  minLength = 6, passwordHint, initialName = "", onBack,
 }) {
   const [step, setStep] = useState("ask");
   const [name, setName] = useState(initialName);
-  const [contact, setContact] = useState("");
+  const [schools, setSchools] = useState(null); // [{ key, name }] when the username is used in more than one school
+  const [school, setSchool] = useState("");
   const [sent, setSent] = useState(null); // { requestId, sentTo, channel, minutes, message }
   const [code, setCode] = useState("");
   const [pw, setPw] = useState("");
@@ -42,16 +43,21 @@ export default function ForgotPassword({
     e?.preventDefault();
     setError("");
     if (!name.trim()) { setError(`Enter your ${nameLabel.toLowerCase()}.`); return; }
-    const phoneName = contactOptionalForPhone && /^[+\d(][\d\s\-()]*$/.test(name.trim()) && name.replace(/\D/g, "").length >= 9; // parents: the phone is the sign-in name
-    if (contactLabel && !contact.trim() && !phoneName) { setError(`Enter the ${contactLabel.toLowerCase()}.`); return; }
+    if (schools && !school) { setError("Choose your school."); return; }
     setBusy(true);
     try {
-      const r = await api.post("/auth/forgot/request", { portal, username: name.trim(), contact: contact.trim() });
+      const r = await api.post("/auth/forgot/request", { portal, username: name.trim(), ...(schools && school ? { school } : {}) });
       setSent(r.data);
       setCode("");
       setStep("code");
       setWait(60);
     } catch (err) {
+      const d = err?.response?.data;
+      if (d?.code === "CHOOSE_SCHOOL" && Array.isArray(d.schools) && d.schools.length) {
+        setSchools(d.schools); // not an error: the picker and its hint explain it
+        setSchool("");
+        return;
+      }
       setError(errText(err));
     } finally {
       setBusy(false);
@@ -97,7 +103,7 @@ export default function ForgotPassword({
     return (
       <form onSubmit={finish} noValidate className="fp-wrap" style={WRAP}>
         <div className="dc-alert" data-tone="info" role="status"><Send size={16} />
-          <span>{sent?.sentTo ? sent.message : "If the details match an account, a code has been sent."} The code works for {sent?.minutes || 10} minutes.</span>
+          <span>{sent?.message || "We sent a code to the phone number on your account."} The code works for {sent?.minutes || 10} minutes.</span>
         </div>
         {alert}
         <label className="dc-field" htmlFor="fp-code">
@@ -120,20 +126,23 @@ export default function ForgotPassword({
   return (
     <form onSubmit={ask} noValidate className="fp-wrap" style={WRAP}>
       <p className="dc-auth-desc" style={{ margin: 0 }}>
-        We send a code to the phone number on your account (or to your email when there is no phone number).
+        We send a code to the phone number saved on your account (or its email when there is no phone number). You don't type the number: the code never goes anywhere else.
       </p>
       {alert}
       <label className="dc-field" htmlFor="fp-name">
         <span className="dc-field-label">{nameLabel}</span>
-        <input id="fp-name" className="dc-input" type={nameType} value={name} onChange={(e) => setName(e.target.value)} autoCapitalize="none" autoCorrect="off"
+        <input id="fp-name" className="dc-input" type={nameType} value={name} onChange={(e) => { setName(e.target.value); setSchools(null); setSchool(""); }} autoCapitalize="none" autoCorrect="off"
           spellCheck={false} autoComplete="username" inputMode={nameType === "tel" ? "tel" : undefined} autoFocus />
         {nameHint && <span className="dc-field-hint">{nameHint}</span>}
       </label>
-      {contactLabel && (
-        <label className="dc-field" htmlFor="fp-contact">
-          <span className="dc-field-label">{contactLabel}</span>
-          <input id="fp-contact" className="dc-input" value={contact} onChange={(e) => setContact(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
-          {contactHint && <span className="dc-field-hint">{contactHint}</span>}
+      {schools && (
+        <label className="dc-field" htmlFor="fp-school">
+          <span className="dc-field-label">Your school</span>
+          <select id="fp-school" className="dc-input" value={school} onChange={(e) => { setSchool(e.target.value); setError(""); }} data-guide="forgot-school">
+            <option value="">Choose your school…</option>
+            {schools.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
+          </select>
+          <span className="dc-field-hint">This username is used in more than one school.</span>
         </label>
       )}
       <Button type="submit" variant="primary" className="dc-btn-lg" Icon={Send} loading={busy} disabled={busy}>Send code</Button>

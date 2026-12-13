@@ -343,7 +343,7 @@ function MakeTab({ summary, batch, setBatch, designId, setDesignId, assets, noti
               </div>
             </div>
           )}
-          {cur && !cur.hasPhoto && <p className="idc-note" style={{ marginTop: 10 }}>No photo on record: the card shows a silhouette. Add the photo on the student or teacher profile, or type the card in by hand with a photo.</p>}
+          {cur && !cur.hasPhoto && <p className="idc-note" style={{ marginTop: 10 }}>No photo on record: the card shows a silhouette. Add the photo on the student or teacher profile (office staff: their own My photo), or type the card in by hand with a photo.</p>}
         </Panel>
 
         <Panel title="Design and print" Icon={Printer}>

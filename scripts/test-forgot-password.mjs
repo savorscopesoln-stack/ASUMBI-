@@ -23,7 +23,7 @@ const PAGES = {
 };
 
 test("the component asks for a code, then the code and the new password, then sends the person back to sign in", () => {
-  assert.match(F, /api\.post\("\/auth\/forgot\/request", \{ portal, username: name\.trim\(\), contact: contact\.trim\(\) \}\)/);
+  assert.match(F, /api\.post\("\/auth\/forgot\/request", \{ portal, username: name\.trim\(\), \.\.\.\(schools && school \? \{ school \} : \{\}\) \}\)/);
   assert.match(F, /api\.post\("\/auth\/forgot\/complete", \{ requestId: sent\.requestId, code, password: pw \}\)/);
   assert.match(F, /autoComplete="one-time-code"/);
   assert.match(F, /Send a new code in \$\{wait\} s/);
@@ -38,10 +38,19 @@ test("every sign-in page shows the link and the component with its own portal", 
   }
 });
 
-test("school sign-in: parents may leave the contact box empty; staff and students give the phone or email on record", () => {
-  assert.match(L, /contactOptionalForPhone/);
-  assert.match(L, /Students: your own phone number/);
-  assert.match(F, /contactOptionalForPhone && \/\^\[\+\\d\(\]/);
+test("update 97: no phone / email box anywhere - the code goes only to the number on the account", () => {
+  for (const [portal, s] of Object.entries({ ...PAGES, component: F })) {
+    assert.doesNotMatch(s, /contactLabel|contactHint|contactOptionalForPhone|fp-contact/, portal);
+  }
+  assert.doesNotMatch(F, /contact:/);
+  assert.match(F, /the code never goes anywhere else/);
+  assert.doesNotMatch(F, /If the details match an account/);
+});
+
+test("update 97: a username used in several schools shows a school picker and sends the chosen school", () => {
+  assert.match(F, /d\?\.code === "CHOOSE_SCHOOL"/);
+  assert.match(F, /id="fp-school"/);
+  assert.match(F, /Choose your school/);
 });
 
 test("Login still finishes a sign-in in exactly three places, and the old 'ask the administrator' line is gone", () => {
