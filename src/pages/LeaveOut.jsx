@@ -3,6 +3,7 @@ import API from "../api";
 import { getStoredUser } from "../permissions";
 import { useTheme } from "../context/ThemeContext";
 import ExportButtons from "../components/ExportButtons";
+import StudentsOutside from "../components/leaveOut/StudentsOutside";
 import {
   DoorOpen, Zap, ShieldCheck, Search, Lock, Unlock, Check, X, RotateCcw, History, ChevronUp, ArrowLeft,
   Clock, CheckCircle2, LogOut, ListChecks, AlertTriangle, UserPlus, UserMinus, Users,
@@ -630,6 +631,9 @@ export default function LeaveOutAdmin() {
           ]}
         />
       )}
+
+      {/* update 89: live countdown of everyone outside, SMS reminders and WhatsApp chats */}
+      <StudentsOutside showCounts={!isSubAdmin2} />
 
       {/* ================= REQUESTS ================= */}
       <Panel

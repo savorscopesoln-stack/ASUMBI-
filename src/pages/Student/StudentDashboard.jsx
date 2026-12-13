@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { round2 } from "../../utils/format";
 import API from "../../api";
+import StudentLeaveTimer from "../../components/leaveOut/StudentLeaveTimer";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
 import QRCode from "../../utils/QRCode";
 import {
@@ -223,9 +224,13 @@ export default function StudentDashboard() {
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="dc-list-title">{l.reason}</div>
-                    <div className="dc-list-sub">{l._tone === "success" ? "Approved" : "Waiting for approval"}</div>
+                    <div className="dc-list-sub">
+                      {l._tone === "success" && l.exit_time && !l.reentry_time
+                        ? <StudentLeaveTimer leave={l} compact />
+                        : l._tone === "success" ? "Approved" : "Waiting for approval"}
+                    </div>
                   </div>
-                  <Badge tone={l._tone}>{l._tone === "success" ? "Approved" : "Pending"}</Badge>
+                  <Badge tone={l._tone}>{l._tone === "success" ? (l.exit_time && !l.reentry_time ? "Out" : "Approved") : "Pending"}</Badge>
                 </div>
               ))}
             </div>

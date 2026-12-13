@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import API from "../../api";
 import { downloadServerGet } from "../../utils/serverPdf";
+import StudentLeaveTimer from "../../components/leaveOut/StudentLeaveTimer";
+import { clockOffset } from "../../utils/leaveCountdown";
 import {
   DoorOpen, CheckCircle2, Clock, Archive, Printer, AlertTriangle, Inbox, FileEdit, Siren, KeyRound, Send, X,
 } from "lucide-react";
@@ -51,6 +53,7 @@ export default function StudentLeaveOut() {
 
   const [form, setForm] = useState({ reason: "", date: "", time: "", leave_type: "short_stay" });
   const [leaves, setLeaves] = useState([]);
+  const [clockOff, setClockOff] = useState(0); // update 89: server clock minus this phone's clock, for the countdown
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [reasonError, setReasonError] = useState("");
@@ -79,8 +82,10 @@ export default function StudentLeaveOut() {
   /* ================= LOAD ================= */
   const loadLeaves = async () => {
     try {
-      const res = await API.get("/leave-outs/student", { params: { studentId: user.id } });
+      // update 89: always fresh (the gate may just have recorded the exit); the Date header sets the countdown clock
+      const res = await API.get("/leave-outs/student", { params: { studentId: user.id }, noCache: true });
       setLeaves(res.data || []);
+      setClockOff(clockOffset(res.headers?.date, Date.now()));
     } catch (err) {
       console.log(err);
     } finally {
@@ -213,11 +218,8 @@ export default function StudentLeaveOut() {
                     </div>
                   )}
                   <div className="lv-row-meta">Duration: {formatDuration(l.duration)}</div>
-                  {l.exit_time && Number(l.duration) > 0 && (
-                    <div className="dc-inline" data-tone="warning" style={{ marginTop: 8, padding: "6px 10px" }}>
-                      <Clock size={13} /> Out since {new Date(l.exit_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Be back at the gate by {new Date(new Date(l.exit_time).getTime() + Number(l.duration) * 60000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}.
-                    </div>
-                  )}
+                  {/* update 89: live countdown to the return time (or when it will start) */}
+                  <StudentLeaveTimer leave={l} offset={clockOff} />
                   {l.gate_code && (
                     <div className="lv-code"><KeyRound size={12} /> Gate code <b>{l.gate_code}</b></div>
                   )}

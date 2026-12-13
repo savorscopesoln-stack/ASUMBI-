@@ -3,6 +3,8 @@ import API from "../api";
 import { downloadTablesPdf } from "../utils/pdfExport";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import { schoolInfoFromSettings } from "../utils/schoolInfo";
+import StudentsOutside from "../components/leaveOut/StudentsOutside";
+import { getStoredUser } from "../permissions";
 import {
   DoorOpen, LogIn, LogOut, CheckCircle2, XCircle, Printer, IdCard, RefreshCw, Users,
 } from "lucide-react";
@@ -21,6 +23,7 @@ export default function GatePage() {
   const [code, setCode] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [result, setResult] = useState(null); // { ok, message }
+  const [outsideKey, setOutsideKey] = useState(0); // update 89: refresh "Students outside" after each scan
 
   const [date, setDate] = useState(todayStr());
   const [rows, setRows] = useState([]);
@@ -42,7 +45,6 @@ export default function GatePage() {
   useEffect(() => {
     loadReport(date);
     inputRef.current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date]);
 
   const verify = async (e) => {
@@ -53,6 +55,7 @@ export default function GatePage() {
     try {
       const res = await API.post("/gate/verify", { code: code.trim() });
       setResult({ ok: true, message: res.data.message, action: res.data.action, leave: res.data.leave || null });
+      setOutsideKey((k) => k + 1);
       // The pass is only ever printed at EXIT, right after verification —
       // never on re-entry. Auto-fire it here for the thermal printer so
       // the gate officer doesn't need an extra click; the manual button
@@ -93,7 +96,7 @@ export default function GatePage() {
      status — in addition to the leave/gate details. (There is no "hostel"
      column anywhere in the current schema, so it can't be printed; add one
      to the Students table + the /gate SELECTs above if that's needed.) */
-  const printLeaveOutPass = (leave, action) => {
+  const printLeaveOutPass = (leave) => { // callers also pass "exit"; this pass is exit-only
     if (!leave) return;
 
     // This document only ever represents the EXIT event. If it's somehow
@@ -318,6 +321,9 @@ export default function GatePage() {
           </div>
         )}
       </Panel>
+
+      {/* update 89: everyone outside with a live countdown; hidden when Leave-outs is switched off */}
+      <StudentsOutside refreshKey={outsideKey} showCounts={String(getStoredUser()?.role || "").toLowerCase() !== "sub_admin_2"} />
 
       <MetricStrip
         delay={1}

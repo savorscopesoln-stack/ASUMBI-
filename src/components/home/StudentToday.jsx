@@ -16,6 +16,7 @@ import { Panel, Button, Skeleton, longDate } from "../dashboard/DashboardKit";
 import { ksh } from "../dashboard/dashChartUtil";
 import { Welcome, TodayCard, DayList, TaskList, StatusChip, Shortcuts } from "./HomeKit";
 import { firstName as firstOf, lessonsToday, coursesToday, dayState, startsIn, dueInfo } from "../../utils/homeToday";
+import { dueAtOf } from "../../utils/leaveCountdown";
 
 const ago = (iso) => {
   const t = Date.parse(iso);
@@ -102,7 +103,11 @@ export default function StudentToday({ user, pageOn, examDash, fees, attendance 
      (Leave-out and Meals also need the feature on for the school: featureOff from the dashboard). */
   const pendingLeave = (leaves || []).filter((l) => String(l.status || "").toLowerCase() === "pending").length;
   const approvedLeave = (leaves || []).some((l) => ["approved", "admin_granted"].includes(String(l.status || "").toLowerCase()) && !l.reentry_time);
-  const leaveHint = pendingLeave ? `${pendingLeave} waiting for approval` : approvedLeave ? "Leave-out approved" : "Ask to go out or home";
+  // update 89: while out, the tile says when to be back
+  const outLeave = (leaves || []).find((l) => l.exit_time && !l.reentry_time);
+  const outDue = outLeave ? dueAtOf(outLeave) : null;
+  const leaveHint = outDue ? `Out: back by ${new Date(outDue).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+    : pendingLeave ? `${pendingLeave} waiting for approval` : approvedLeave ? "Leave-out approved" : "Ask to go out or home";
   const attRate = attendance && Number.isFinite(Number(attendance.rate)) ? Math.round(Number(attendance.rate)) : null;
   const mealsLeft = mealCard && String(mealCard.status || "").toLowerCase() === "active" && Number.isFinite(Number(mealCard.meals_remaining)) ? Number(mealCard.meals_remaining) : null;
   const shortcuts = [
