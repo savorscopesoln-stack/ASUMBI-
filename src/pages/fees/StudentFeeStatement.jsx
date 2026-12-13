@@ -1,6 +1,7 @@
 /* One student's fee account (Fees ▸ Balances ▸ student): totals, lock override, statement,
    reversals and removing charges. Shown in place of the list; Back returns to it. */
 import React, { useCallback, useEffect, useState } from "react";
+import ContactButtons from "../../components/contacts/ContactButtons";
 import {
   ArrowLeft, Wallet, Clock, CheckCircle2, FileText, Lock, Unlock, ShieldCheck, Receipt, Download,
   Undo2, Trash2, AlertTriangle, Phone,
@@ -139,6 +140,15 @@ export default function StudentFeeStatement({ studentId, onClose, notify }) {
             {d.student.studentClass && <span>{d.student.studentClass}</span>}
             {d.student.phone && <span><Phone size={13} />{displayPhone(d.student.phone)}</span>}
           </div>
+          {/* update 90: call or WhatsApp the parent about the balance */}
+          <ContactButtons
+            studentId={studentId}
+            showStudent={false}
+            style={{ marginTop: 10 }}
+            parentMessage={t.balance > 0
+              ? `Hello, this is the school about ${d.student.name}'s fees. The balance is ${kes(t.balance)}${t.overdue > 0 ? `, of which ${kes(t.overdue)} is overdue` : ""}. Thank you.`
+              : undefined}
+          />
         </div>
         {back}
       </div>

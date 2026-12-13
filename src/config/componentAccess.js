@@ -43,6 +43,8 @@ export const COMPONENT_GROUPS = [
   { module: "core", title: "Communication & settings", items: [
     ["admin", "Dashboard", "Admin dashboard"],
     ["admin", "Notifications", "Notifications"],
+    ["admin", "Parents", "Parents (parent portal, messages from parents, notices to parents)"],
+    ["teacher", "/teacher/parent-messages", "Teacher: Messages from parents"],
     ["admin", "School Settings", "School settings & curriculum setup"],
     ["student", "/student", "Student: Dashboard"],
     ["student", "/student/profile", "Student: Profile"],

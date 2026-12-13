@@ -15,7 +15,8 @@ export const EMPTY_ADMISSION = {
   phone: "", email: "",
   guardian1_name: "", guardian1_relationship: "Mother", guardian1_phone: "", guardian1_alt_phone: "", guardian1_email: "",
   guardian1_id_no: "", guardian1_occupation: "",
-  guardian2_name: "", guardian2_relationship: "", guardian2_phone: "",
+  guardian2_name: "", guardian2_relationship: "", guardian2_phone: "", guardian2_id_no: "",
+  guardian3_name: "", guardian3_relationship: "", guardian3_phone: "", guardian3_id_no: "",
   home_address: "", county: "", sub_county: "",
   medical_conditions: "", allergies: "", special_needs: "", blood_group: "", notes: "",
 };

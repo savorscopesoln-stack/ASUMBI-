@@ -29,7 +29,7 @@ const SKIP_PREFIX = ["/features/", "/plans", "/take-assessment", "/student", "/t
 const readUser = () => { try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; } };
 const isAdminSide = (path) => {
   if (!localStorage.getItem("token")) return false;
-  if (SKIP_EXACT.has(path) || SKIP_PREFIX.some((p) => path.startsWith(p))) return false;
+  if (SKIP_EXACT.has(path) || SKIP_PREFIX.some((p) => path.startsWith(p)) || /^\/parent(\/|$)/.test(path)) return false;
   const role = String(readUser()?.role || "").toLowerCase();
   return role !== "student" && role !== "teacher" && role !== "guardian" && role !== "parent";
 };

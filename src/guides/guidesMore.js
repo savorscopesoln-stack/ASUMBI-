@@ -150,6 +150,9 @@ export const MORE_GUIDES = [
         body: "Download makes a PDF of the timetable you are viewing, or a CSV file. Under All you get every class, every teacher or every room in one PDF: a contents page, then one full page each. By day prints the master timetable with one page per day of the week (Excel: one sheet per day)." },
       { to: [{ button: "Publish" }, { heading: "Timetables", hint: true }], act: "click", final: true, title: "Publish",
         body: "Press Publish when the timetable is right. Teachers and students then see it under My timetable. Unpublish takes it back." },
+      // update 86
+      { to: [{ button: "Delete" }, { heading: "Timetables", hint: true }], act: "look", final: true, title: "Delete a version",
+        body: "Press Delete next to a version you no longer need, or Delete at the top of the open version. Doravo asks first. A published timetable can't be deleted: press Unpublish first." },
     ] },
 
   { id: "course-bulletin", portal: "admin", cat: "Timetables", icon: "Library", route: "/course-bulletin",
@@ -182,6 +185,9 @@ export const MORE_GUIDES = [
       { to: { tab: "Timetable" }, act: "click", safe: true, title: "Generate", body: "The Timetable tab places every paper so that no learner has two papers at once." },
       { to: [{ button: "Generate" }, { tab: "Timetable" }], act: "click", final: true, title: "Generate",
         body: "Press Generate. Learners then see their papers in My timetable, and invigilators see their duties." },
+      // update 86
+      { to: [{ button: "Delete" }, { tab: "Timetable" }], act: "look", final: true, title: "Delete or start again",
+        body: "Delete removes the generated exam timetable but keeps the sittings, venues and invigilators, so you can generate again. Clear setup, at the top of the other tabs, deletes the whole setup. Both ask first; unpublish a published timetable first." },
     ] },
 
   /* ================================================================ ADMIN · Teaching practice */
@@ -296,7 +302,10 @@ export const MORE_GUIDES = [
       { go: "/invigilation" },
       { to: { tab: "Setup" }, act: "click", safe: true, title: "Set up first", body: "Setup switches offline exams on and gives the invigilator app and the exam file for the student laptops." },
       { to: { button: "Download invigilator app" }, act: "look", title: "Invigilator laptop", body: "Install the invigilator app on the laptop in the exam room. It collects answers over the room Wi-Fi." },
-      { to: { tab: "Exam rooms" }, act: "click", safe: true, title: "Exam rooms", body: "Group learners into exam rooms and give each room its invigilators. Seats, blocks, supervisors and rotation are on Seats & duties." },
+      { to: { tab: "Exam rooms" }, act: "click", safe: true, title: "Exam rooms", body: "Group learners into exam rooms and give each room its invigilators. Seats, blocks, supervisors and rotation are on Seats & duties. Open a room and press Delete room to remove it; its students and invigilators are unassigned." },
+      // update 86
+      { to: { tab: "Room laptops" }, act: "click", safe: true, title: "Room laptops",
+        body: "One row per invigilator laptop, with its room key. Delete removes a laptop room you no longer use: that laptop's key stops working, and answers already uploaded are kept." },
       { to: { tab: "Papers" }, act: "click", safe: true, title: "Papers of the day", body: "Papers shows each offline paper of the day: who has it and whose answers have arrived." },
       { to: { tab: "Answers" }, act: "click", safe: true, title: "Answers", body: "Answers lists the answer files that reached the school, ready for marking." },
       { to: { tab: "Activity" }, act: "click", safe: true, title: "Warnings", body: "Activity shows warnings from the laptops, such as internet turned on or the clock changed." },
@@ -348,6 +357,9 @@ export const MORE_GUIDES = [
       { to: [{ field: "Opens at" }, { button: "Mark late check-ins" }], act: "look", title: "Times", body: "Set when the register opens and closes, and after what time a check-in counts as late." },
       { to: { button: "Open register" }, act: "click", final: true, title: "Open it",
         body: "Press Open register. Show the code on the classroom screen: learners scan it and take a face photo. The code changes every few seconds, so it can't be shared." },
+      // update 86
+      { to: [{ button: "Delete" }, { tab: "Registers" }], act: "look", final: true, title: "Delete a register",
+        body: "A register opened by mistake can be deleted: press Delete on its row, or Delete register inside it. Every check-in and photo on it is deleted too. Teachers delete the registers they opened; the admin can delete any." },
       { to: { tab: "Class report" }, act: "click", safe: true, title: "Class report", body: "Class report shows each learner's check-ins over a period." },
     ] },
 
@@ -617,6 +629,9 @@ export const MORE_GUIDES = [
       { to: [{ field: "Minutes after opening" }, { button: "Mark late check-ins" }], act: "look", title: "Late", body: "Check-ins after this time are marked late." },
       { to: { button: "Open register" }, act: "click", final: true, title: "Open it",
         body: "Press Open register and show the code on the screen. Learners scan it and take a face photo; their names appear as they check in." },
+      // update 86
+      { to: [{ button: "Delete" }, { button: "Open a register", hint: true }], act: "look", final: true, title: "Delete a register",
+        body: "Opened one by mistake? Press Delete on its row, or Delete register inside it. Every check-in and photo on it is deleted too. You can delete the registers you opened." },
       { to: { tab: "Class report" }, act: "click", safe: true, title: "Class report", body: "Class report shows each learner's check-ins over a period." },
     ] },
 
@@ -828,7 +843,7 @@ export const MORE_GUIDES = [
     title: "Prepare a scheme of work", summary: "Set the term and weeks first, then tick sub strands until the term is full; the scheme fills itself.",
     steps: [
       { go: "/teacher/professional-documents" },
-      { to: { tab: "My documents" }, act: "click", safe: true, title: "My documents", body: "Your schemes of work, lesson plans and records of work for the term you choose." },
+      { to: { tab: "My documents" }, act: "click", safe: true, title: "My documents", body: "Your schemes of work, lesson plans and records of work for the term you choose. Delete on a row removes a draft or returned document you no longer need; Doravo asks first." },
       { to: { button: ["New scheme of work", "New learning plan", "New unit plan", "New scheme"] }, act: "click", safe: true, title: "Start a scheme",
         body: "Press New scheme of work. TVET colleges see Learning plan; IB and American schools see Unit planner." },
       { to: { field: "My teaching assignments" }, act: "look", title: "Your class",
@@ -881,6 +896,8 @@ export const MORE_GUIDES = [
         body: "The KICD designs built in (Grades 1 to 12, including all 39 Senior School subjects for Grades 10, 11 and 12; the 24 DTE courses in a teacher training college). Press Add a design for a subject the library lacks, such as a Cambridge, IB or TVET unit; your copy replaces the KICD design for your teachers." },
       { to: { tab: "Submission report" }, act: "look", final: true, title: "Submission report",
         body: "Every teaching assignment for the term with its scheme, record and lesson plans. Not submitted lists the teachers to follow up; download it as PDF or Excel." },
+      // update 86
+      { to: { tab: "Review queue" }, act: "click", safe: true, title: "Remove a document", body: "Review queue lists the teachers' documents. The office can press Delete on any row, for example a duplicate scheme. Doravo asks first; it can't be undone." },
     ] },
 
   /* update 33: Doravo Contributors Marketplace */
@@ -1088,6 +1105,55 @@ export const MORE_GUIDES = [
         body: "Your average in each assessment, with the class average as a dashed line. The label shows how much you went up or down since the last one." },
       { to: { heading: ["Subject averages", "How my marks spread", "Attendance"] }, act: "look", final: true, title: "Subjects and attendance",
         body: "Your average in every subject, how your marks spread, and your check-in rate over the last ten weeks." },
+    ] },
+
+  /* ---------------- update 90: missing details, parent portal, safe pick-up, the student's parent code ---------------- */
+  { id: "a-students-missing", portal: "admin", cat: "Students", icon: "ClipboardList", route: "/students",
+    title: "Fill in missing student details", summary: "See which students have empty admission details and fill only the gaps.",
+    steps: [
+      { go: "/students" },
+      { to: [{ css: ".dc-tab:nth-child(2)" }, { css: ".dc-tabs" }], act: "click", safe: true, title: "Missing details tab",
+        body: "Press Missing details. Every field of the admission form is checked for every current student. The number on the tab is how many students have gaps." },
+      { to: [{ field: "Missing field" }, { css: ".tc-toolbar" }], act: "look", title: "Choose what to look for",
+        body: "Pick one detail, such as No guardian 1 phone, or a class, or search a name. The buttons under it are the details missing most often." },
+      { to: [{ button: "Fill in" }, { css: ".dc-main .dc-panel" }], act: "look", title: "Fill in",
+        body: "Press Fill in on a student. Only that student's empty boxes open. Type what you know and leave the rest empty." },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", final: true, title: "Save, or save and next",
+        body: "Save keeps only the boxes you filled. Save and next moves straight to the next student in the list. Photo and admission number are set on the admission record." },
+    ] },
+
+  { id: "a-parents-portal", portal: "admin", cat: "Students", icon: "Users", route: "/parents",
+    title: "Run the parent portal", summary: "Share the link, answer parents' messages, post notices and set how the portal works.",
+    steps: [
+      { go: "/parents" },
+      { to: [{ heading: "Share the parent portal" }, { css: ".dc-main .dc-panel" }], act: "look", title: "Share the link",
+        body: "Parents open this link and type the phone number on their child's admission form. The sign-in code shows in their child's Doravo app and student portal, so no SMS is paid for." },
+      { to: [{ css: ".dc-tabs" }], act: "look", title: "Messages and notices",
+        body: "Messages lists what parents wrote to the office or a class teacher; open one to reply. Notices posts news to all parents or one class, with SMS as an option." },
+      { to: [{ css: ".dc-tabs" }, { css: ".dc-main" }], act: "look", final: true, title: "Settings",
+        body: "Under Settings switch the portal and messages on or off, and choose whether parents approve long-stay leave first. Approving needs a code sent to the parent's phone by SMS." },
+    ] },
+
+  { id: "a-gate-pickup-visitors", portal: "admin", cat: "Attendance & boarding", icon: "ShieldCheck", route: "/gate",
+    title: "Check who collects a student, and log visitors", summary: "Safe pick-up with a parent code or the collector's ID, and the visitor book.",
+    steps: [
+      { go: "/gate" },
+      { to: [{ field: "Gate code" }, { css: ".dc-main .dc-panel" }], act: "look", title: "Scan the gate code",
+        body: "When the school asks for a pick-up check, the gate shows Check who is collecting before the student may leave." },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", title: "Parent code or ID",
+        body: "Send a code to the parent's phone and type the code the collector gives you, or type the collector's name and ID number. Guardians 1, 2 and 3 on the admission form are listed with their ID numbers." },
+      { to: [{ heading: "Visitors" }, { css: ".dc-main" }], act: "look", final: true, title: "Visitors",
+        body: "Sign each visitor in with their name, phone, ID and who they came to see, and sign them out when they leave. The list can be downloaded as PDF or CSV." },
+    ] },
+
+  { id: "s-parent-code", portal: "student", cat: "Getting started", icon: "KeyRound", route: "/student",
+    title: "Give your parent the portal code", summary: "When your parent signs in to the parent portal, their code shows at the top of your pages.",
+    steps: [
+      { go: "/student" },
+      { to: [{ css: ".pcc-card" }, { css: ".dc-main" }], act: "look", title: "The code",
+        body: "When your parent or guardian types their phone number on the parent sign-in page, a 6-digit code appears here and on your phone as a notification." },
+      { to: [{ css: ".pcc-card" }, { css: ".dc-main" }], act: "look", final: true, title: "Read it only to your parent",
+        body: "Read the code to your parent. It works once for 10 minutes. Not your parent asking? Press Hide and tell the school office." },
     ] },
 
   { id: "a-dashboard-insights", portal: "admin", cat: "Getting started", icon: "BarChart3", route: "/dashboard",

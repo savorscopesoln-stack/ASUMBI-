@@ -5,7 +5,7 @@ import PageFallback from "../../components/PageFallback";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
 import {
   LayoutDashboard, UserRound, Bell, BarChart3, FileText, MonitorCheck,
-  PenSquare, CalendarCheck, GraduationCap, ClipboardCheck, Wrench, Trophy, BookOpen, ScanLine, DoorOpen, NotebookPen, ShoppingBag, Radio,
+  PenSquare, CalendarCheck, GraduationCap, ClipboardCheck, Wrench, Trophy, BookOpen, ScanLine, DoorOpen, NotebookPen, ShoppingBag, Radio, MessagesSquare,
 } from "lucide-react";
 import useLmsLicence from "../../hooks/useLmsLicence";
 import NotInPlanPage from "../../components/NotInPlanPage";
@@ -52,6 +52,7 @@ export const NAV_GROUPS = [
       { name: "Attendance Report",  path: "/teacher/attendance-report", Icon: FileText },
       { name: "Check-in",           path: "/teacher/attendance-checkin", Icon: ScanLine },
       { name: "Students",           path: "/teacher/students",          Icon: GraduationCap },
+      { name: "Messages from parents", path: "/teacher/parent-messages", Icon: MessagesSquare }, // update 90
       { name: "Reports",            path: "/teacher/reports",           Icon: BarChart3 },
       { name: "Competencies & Values", path: "/teacher/competencies",    Icon: ClipboardCheck },
       { name: "CBET Mark Sheet",    path: "/teacher/cbet-marks",        Icon: PenSquare },

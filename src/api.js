@@ -1,5 +1,6 @@
 import axios from "axios";
 import { apiCache, makeKey, isNever, persistableRequest } from "./utils/apiCache";
+import { isParentPath, parentToken } from "./utils/parentSession";
 import { createOfflinePack, packable, packKey, ownerOf, OFFLINE_WAIT_MS, unreachableError, looksLikePage } from "./utils/offlinePack";
 export { unreachableError, looksLikePage };
 import { requestReauth, REAUTH_CODE } from "./utils/reauth";
@@ -117,7 +118,9 @@ API.interceptors.request.use(
     // On a student link page (/r/… report form, /t/… transcript) use ONLY that page's own report-only session, kept in
     // sessionStorage — never the normal login in localStorage (see pages/ReportLink.jsx).
     const onReportLink = typeof window !== "undefined" && isReportLinkPath(window.location.pathname);
-    const token = onReportLink ? sessionStorage.getItem("report_link_token") : localStorage.getItem("token");
+    // Update 90: the parent portal (/parent…) sends ONLY the parent's own sign-in (utils/parentSession.js).
+    const onParent = !onReportLink && typeof window !== "undefined" && isParentPath(window.location.pathname);
+    const token = onReportLink ? sessionStorage.getItem("report_link_token") : onParent ? parentToken() : localStorage.getItem("token");
 
     if (token) {
       req.headers.Authorization = `Bearer ${token}`;
@@ -136,7 +139,7 @@ API.interceptors.request.use(
 
     // Update 10, offline school: a change made on an approved computer carries an id, so if it has to wait and is
     // sent again later the server never saves it twice. With no network at all it goes straight to the outbox.
-    if (!onReportLink && isWrite(req) && !req._offlineReplay && typeof req.url === "string" && !/^https?:/i.test(req.url)) {
+    if (!onReportLink && !onParent && isWrite(req) && !req._offlineReplay && typeof req.url === "string" && !/^https?:/i.test(req.url)) {
       const who = readStoredUser();
       if (offlineSchool.activeFor(who) && !offlineOnlineOnly(req.url)) {
         req._offlineOp = true;
@@ -229,6 +232,10 @@ API.interceptors.response.use(
     // A report link has its own throw-away session: never wipe the normal login
     // (localStorage) or redirect to /login because of it — the page shows its own message.
     if (typeof window !== "undefined" && isReportLinkPath(window.location.pathname)) {
+      return Promise.reject(error);
+    }
+    // Update 90: the same for the parent portal — it handles its own sign-in (PARENT_SIGNIN -> /parent/login).
+    if (typeof window !== "undefined" && isParentPath(window.location.pathname)) {
       return Promise.reject(error);
     }
 

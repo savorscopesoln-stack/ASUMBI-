@@ -3,4 +3,5 @@
 const HIDDEN_EXACT = new Set(["/", "/login", "/contribute", "/learn", "/schemes", "/register", "/unauthorized", "/report-download", "/force-password-change", "/complete-profile"]);
 const HIDDEN_PREFIX = ["/learn/", "/schemes/", "/features/", "/plans", "/take-assessment", "/r/", "/t/", "/g/", "/verify/", "/f/"];
 
-export const isHiddenRoute = (path) => HIDDEN_EXACT.has(path) || HIDDEN_PREFIX.some((p) => path.startsWith(p));
+// update 90: the parent portal (/parent, /parent/…) has its own header; /parents is the school's own page
+export const isHiddenRoute = (path) => HIDDEN_EXACT.has(path) || HIDDEN_PREFIX.some((p) => path.startsWith(p)) || /^\/parent(\/|$)/.test(path);

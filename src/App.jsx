@@ -208,6 +208,11 @@ const StartSchoolOrder = lazyPage(() => import("./pages/StartSchool").then((m) =
 const SchoolSetup = lazyPage(() => import("./pages/SchoolSetup"));
 const DemoDecision = lazyPage(() => import("./pages/DemoDecision")); // update 62
 const Billing = lazyPage(() => import("./pages/Billing")); // update 68: Subscription & payments
+/* update 90: the parent portal (own sign-in by phone + SMS code, outside the staff/student login) and the school's side */
+const ParentLogin = lazyPage(() => import("./pages/parent/ParentLogin"));
+const ParentPortal = lazyPage(() => import("./pages/parent/ParentPortal"));
+const Parents = lazyPage(() => import("./pages/Parents"));
+const TeacherParentMessages = lazyPage(() => import("./pages/teacher/TeacherParentMessages"));
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
 const AttendanceCheckin = React.lazy(() => import("./pages/AttendanceCheckin"));
@@ -575,6 +580,8 @@ export default function App() {
       <Route path="/t/:token" element={<TranscriptLink />} />
       {/* GUARDIAN VIEW — a guardian opens the private link the school gave them (no login): progress and missed work only */}
       <Route path="/g/:school/:secret" element={<GuardianView />} />
+      <Route path="/parent/login" element={<ParentLogin />} />
+      <Route path="/parent" element={<ParentPortal />} />
       {/* RECEIPT VERIFICATION — anyone scanning the QR on a fee receipt (no login): genuine or not + minimal details */}
       <Route path="/verify/receipt/:school/:code?" element={<VerifyReceipt />} />
       <Route path="/verify/doc/:school/:code?" element={<VerifyDocument />} />
@@ -1246,6 +1253,18 @@ export default function App() {
       />
 
       <Route
+        path="/parents"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Parents"
+          >
+            <Parents />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/gate"
         element={
           <ProtectedRoute
@@ -1472,6 +1491,9 @@ export default function App() {
           path="notifications"
           element={<TeacherNotifications />}
         />
+
+        {/* update 90: messages parents send to the class teacher */}
+        <Route path="parent-messages" element={<TeacherParentMessages />} />
 
         <Route
           path="marks"

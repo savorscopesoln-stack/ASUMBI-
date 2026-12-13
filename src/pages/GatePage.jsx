@@ -5,6 +5,8 @@ import useSchoolSettings from "../hooks/useSchoolSettings";
 import { schoolInfoFromSettings } from "../utils/schoolInfo";
 import StudentsOutside from "../components/leaveOut/StudentsOutside";
 import { getStoredUser } from "../permissions";
+import PickupCheck from "../components/gate/PickupCheck";
+import GateVisitors from "../components/gate/GateVisitors";
 import {
   DoorOpen, LogIn, LogOut, CheckCircle2, XCircle, Printer, IdCard, RefreshCw, Users,
 } from "lucide-react";
@@ -24,6 +26,7 @@ export default function GatePage() {
   const [verifying, setVerifying] = useState(false);
   const [result, setResult] = useState(null); // { ok, message }
   const [outsideKey, setOutsideKey] = useState(0); // update 89: refresh "Students outside" after each scan
+  const [pickup, setPickup] = useState(null); // update 90: { gateCode, info, error } while a pick-up check is needed
 
   const [date, setDate] = useState(todayStr());
   const [rows, setRows] = useState([]);
@@ -47,13 +50,19 @@ export default function GatePage() {
     inputRef.current?.focus();
   }, [date]);
 
-  const verify = async (e) => {
+  const verify = (e) => {
     e.preventDefault();
     if (!code.trim() || verifying) return;
+    runVerify(code.trim(), null);
+  };
+
+  // update 90: the gate verify may ask for a pick-up check (pickup_required); the check re-runs it with { pickup }.
+  const runVerify = async (gateCode, pickupBody) => {
     setVerifying(true);
     setResult(null);
     try {
-      const res = await API.post("/gate/verify", { code: code.trim() });
+      const res = await API.post("/gate/verify", pickupBody ? { code: gateCode, pickup: pickupBody } : { code: gateCode });
+      setPickup(null);
       setResult({ ok: true, message: res.data.message, action: res.data.action, leave: res.data.leave || null });
       setOutsideKey((k) => k + 1);
       // The pass is only ever printed at EXIT, right after verification —
@@ -65,7 +74,14 @@ export default function GatePage() {
       }
       if (date === todayStr()) loadReport(date);
     } catch (err) {
-      setResult({ ok: false, message: err.response?.data?.message || "Verification failed" });
+      const data = err.response?.data || {};
+      if (data.pickup_required) {
+        // keep the student on screen until the desk has checked the collector
+        setPickup({ gateCode, info: data, error: pickupBody ? data.message : "" });
+      } else {
+        setPickup(null);
+        setResult({ ok: false, message: data.message || "Verification failed" });
+      }
     } finally {
       setCode("");
       setVerifying(false);
@@ -211,6 +227,13 @@ export default function GatePage() {
             ${rowsHtml}
           </div>
 
+          ${leave.pickup ? `<div class="section">
+            <div class="sectionTitle">Collected By</div>
+            <div style="font-size: 11px;">${leave.pickup.method === "code"
+              ? "Parent's SMS pick-up code checked"
+              : `${escapeHtml(leave.pickup.name || "—")} (${escapeHtml(leave.pickup.relation || "—")}), ID ${escapeHtml(leave.pickup.id_no || "—")}${leave.pickup.phone ? `, ${escapeHtml(leave.pickup.phone)}` : ""}`}</div>
+          </div>` : ""}
+
           <div class="section">
             <div class="sectionTitle">Reason</div>
             <div style="font-size: 11px;">${escapeHtml(leave.reason || "—")}</div>
@@ -322,6 +345,19 @@ export default function GatePage() {
         )}
       </Panel>
 
+      {/* update 90: safe pick-up check (school setting) before a student goes out */}
+      {pickup && (
+        <PickupCheck
+          key={pickup.gateCode}
+          gateCode={pickup.gateCode}
+          info={pickup.info}
+          error={pickup.error}
+          busy={verifying}
+          onVerify={(body) => runVerify(pickup.gateCode, body)}
+          onCancel={() => { setPickup(null); inputRef.current?.focus(); }}
+        />
+      )}
+
       {/* update 89: everyone outside with a live countdown; hidden when Leave-outs is switched off */}
       <StudentsOutside refreshKey={outsideKey} showCounts={String(getStoredUser()?.role || "").toLowerCase() !== "sub_admin_2"} />
 
@@ -401,6 +437,7 @@ export default function GatePage() {
                                 studentStatus: r.studentStatus,
                                 exit_time: r.exit_time,
                                 verified_by: r.exit_verified_by_name,
+                                pickup: r.pickup_method ? { method: r.pickup_method, name: r.collected_by_name, id_no: r.collected_by_id_no, relation: r.collected_by_relation } : null,
                               },
                               "exit"
                             )
@@ -417,6 +454,9 @@ export default function GatePage() {
           </div>
         )}
       </Panel>
+
+      {/* update 90: visitor log */}
+      <GateVisitors />
     </Screen>
   );
 }

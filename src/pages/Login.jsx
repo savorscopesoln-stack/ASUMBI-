@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import API, { offlineSchool } from "../api";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, Fingerprint, ArrowLeft, LogIn, GraduationCap } from "lucide-react";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import { useTheme } from "../context/ThemeContext";
@@ -603,6 +603,8 @@ export default function Login() {
       )}
 
       <p className="dc-auth-foot">Forgot your password? Ask your school administrator to reset it.</p>
+      {/* update 90: parents have their own sign-in (phone number + a code shown in the child's student account), no password */}
+      <p className="dc-auth-foot" style={{ marginTop: 8 }}>Parent or guardian? <Link to="/parent/login" style={{ color: "var(--accent-2)", fontWeight: 600 }}>Sign in with your phone number</Link></p>
       {/* update 44: in the Doravo app, a teacher on their own turns it into the Teacher Docs app (schemes + marketplace) */}
       {inDoravoApp() && (
         <a className="dc-auth-foot" href="/schemes?app=schemes" style={{ display: "block", marginTop: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", textDecoration: "none", color: "var(--text)" }}>

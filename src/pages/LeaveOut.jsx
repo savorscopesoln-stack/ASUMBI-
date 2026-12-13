@@ -4,8 +4,9 @@ import { getStoredUser } from "../permissions";
 import { useTheme } from "../context/ThemeContext";
 import ExportButtons from "../components/ExportButtons";
 import StudentsOutside from "../components/leaveOut/StudentsOutside";
+import WelfareSettings from "../components/leaveOut/WelfareSettings";
 import {
-  DoorOpen, Zap, ShieldCheck, Search, Lock, Unlock, Check, X, RotateCcw, History, ChevronUp, ArrowLeft,
+  DoorOpen, Zap, ShieldCheck, Search, Lock, Unlock, Check, X, RotateCcw, FastForward, History, ChevronUp, ArrowLeft,
   Clock, CheckCircle2, LogOut, ListChecks, AlertTriangle, UserPlus, UserMinus, Users,
 } from "lucide-react";
 import {
@@ -22,6 +23,8 @@ const LEAVE_TYPE_TONE = (t) => (t === "emergency" ? "danger" : t === "long" ? "i
 
 const STATUS_LABELS = {
   pending: "Pending",
+  pending_parent: "Waiting for parent", // update 90: parent approves long-stay leave first (Parents ▸ Settings)
+  parent: "Parent",
   pending_subadmin2: "Awaiting sub-admin 2",
   pending_final: "Awaiting final approval",
   pending_admin: "Awaiting admin",
@@ -42,7 +45,7 @@ const STATUS_TONE = (s) => {
   return "warning"; // any pending_* stage
 };
 
-const PENDING_STATUSES = ["pending", "pending_subadmin2", "pending_final", "pending_admin"];
+const PENDING_STATUSES = ["pending", "pending_parent", "pending_subadmin2", "pending_final", "pending_admin"];
 
 const DURATION_OPTIONS = [
   { value: 60, label: "1 hour" },
@@ -201,6 +204,9 @@ export default function LeaveOutAdmin() {
     return l.status === "pending" && ["admin", "sub_admin", "sub_admin_2", "module_admin"].includes(role);
   };
 
+  // update 90: a long-stay request waiting for the parent — the admin may reject it, or move it on without the parent.
+  const waitsForParent = (l) => l.status === "pending_parent" && (role === "admin" || role === "module_admin");
+
   const canRevoke = (l) => {
     if (["revoked", "rejected", "denied", "cancelled", "expired", "returned"].includes(l.status)) return false;
     if (l.leave_type === "long" && role !== "admin") return false;
@@ -248,6 +254,20 @@ export default function LeaveOutAdmin() {
   };
 
   const openReject = (l) => setRejectModal({ id: l.id, reason: "" });
+
+  const skipParent = async (l) => {
+    try {
+      setBusyId(l.id);
+      const r = await API.post(`/leave-outs/${l.id}/skip-parent`, {});
+      setConfirmAct(null);
+      notify(r.data?.message || "Moved on without the parent.");
+      await refresh();
+    } catch (err) {
+      notify(err?.response?.data?.message || "Could not move the request on", "error");
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const confirmReject = async () => {
     if (!rejectModal) return;
@@ -667,6 +687,7 @@ export default function LeaveOutAdmin() {
             <select className="dc-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="all">All statuses</option>
               <option value="pending">Pending (any stage)</option>
+              <option value="pending_parent">Waiting for parent</option>
               <option value="pending_subadmin2">Awaiting sub-admin 2</option>
               <option value="pending_final">Awaiting final approval</option>
               <option value="pending_admin">Awaiting admin</option>
@@ -744,12 +765,14 @@ export default function LeaveOutAdmin() {
                             <span className="dc-muted" style={{ fontSize: 12.5 }}>
                               {confirming === "approve"
                                 ? `Approve, return within ${DURATION_OPTIONS.find((o) => o.value === duration)?.label || `${duration} min`}?`
-                                : "Revoke? The student is told to report back."}
+                                : confirming === "skip"
+                                  ? "Stop waiting for the parent? The request comes to you for approval."
+                                  : "Revoke? The student is told to report back."}
                             </span>
                             <Button size="sm" disabled={busy} onClick={() => setConfirmAct(null)}>Cancel</Button>
-                            <Button size="sm" variant={confirming === "approve" ? "primary" : "danger"} loading={busy} disabled={busy}
-                              onClick={() => (confirming === "approve" ? approve(l) : revoke(l))}>
-                              {confirming === "approve" ? "Approve" : "Revoke"}
+                            <Button size="sm" variant={confirming === "revoke" ? "danger" : "primary"} loading={busy} disabled={busy}
+                              onClick={() => (confirming === "approve" ? approve(l) : confirming === "skip" ? skipParent(l) : revoke(l))}>
+                              {confirming === "approve" ? "Approve" : confirming === "skip" ? "Don't wait" : "Revoke"}
                             </Button>
                           </div>
                         ) : (
@@ -757,6 +780,13 @@ export default function LeaveOutAdmin() {
                             {canAct(l) && (
                               <>
                                 <Button size="sm" variant="primary" Icon={Check} disabled={busy} onClick={() => setConfirmAct({ id: l.id, kind: "approve" })}>Approve</Button>
+                                <Button size="sm" Icon={X} disabled={busy} onClick={() => openReject(l)}>Reject</Button>
+                              </>
+                            )}
+                            {waitsForParent(l) && (
+                              <>
+                                <Button size="sm" Icon={FastForward} disabled={busy} onClick={() => setConfirmAct({ id: l.id, kind: "skip" })}
+                                  title="The parent has not answered. Move the request on to you without them.">Don't wait for parent</Button>
                                 <Button size="sm" Icon={X} disabled={busy} onClick={() => openReject(l)}>Reject</Button>
                               </>
                             )}
@@ -881,6 +911,9 @@ export default function LeaveOutAdmin() {
           </Panel>
         )}
       </div>
+
+      {/* update 90: gate pick-up check and the principal's daily summary (administrators) */}
+      {isAdmin && <div style={{ marginTop: 20 }}><WelfareSettings /></div>}
     </Screen>
   );
 }
@@ -892,6 +925,10 @@ function ApprovalHistory({ leave: l }) {
 
   rows.push({ label: "Submitted", who: l.submitted_by_name || `Student ${l.student_id}`, when: fmt(l.createdAt) });
 
+  if (l.parent_decision) {
+    const PD = { approved: "Parent approved", declined: "Parent declined", skipped: "Went ahead without the parent" };
+    rows.push({ label: `${PD[l.parent_decision] || "Parent"}${l.parent_note ? `: "${l.parent_note}"` : ""}`, who: l.parent_decision_by || "Parent", when: fmt(l.parent_decided_at), bad: l.parent_decision === "declined" });
+  }
   if (l.subadmin2_approver_name) {
     rows.push({ label: "Approved (sub-admin 2)", who: l.subadmin2_approver_name, when: fmt(l.subadmin2_approved_at) });
   }

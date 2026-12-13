@@ -11,6 +11,7 @@ import { Screen, PageHeader, Panel, MetricStrip, Badge, Button, EmptyState, Toas
 
 const PENDING_STAGE_LABEL = {
   pending: "Pending",
+  pending_parent: "Waiting for parent", // update 90
   pending_subadmin2: "Pending sub-admin 2",
   pending_final: "Pending final approval",
   pending_admin: "Pending admin",
@@ -171,7 +172,7 @@ export default function StudentLeaveOut() {
      back in (update 88: the leave then becomes "returned" and moves to History). */
   const active = leaves.filter((l) => (l.status === "approved" || l.status === "admin_granted") && !l.reentry_time);
   const pending = leaves.filter((l) =>
-    ["pending", "pending_subadmin2", "pending_final", "pending_admin"].includes(l.status)
+    ["pending", "pending_parent", "pending_subadmin2", "pending_final", "pending_admin"].includes(l.status)
   );
   const history = leaves.filter((l) =>
     ["denied", "rejected", "expired", "revoked", "cancelled", "returned"].includes(l.status) ||
@@ -235,6 +236,8 @@ export default function StudentLeaveOut() {
                 <div style={{ minWidth: 0 }}>
                   <div className="lv-row-title">{l.reason}</div>
                   <div className="lv-row-meta">{typeLabel(l.leave_type)} · Submitted {new Date(l.request_date).toLocaleString()}</div>
+                  {l.status === "pending_parent" && <div className="lv-row-meta">Waiting for your parent or guardian to approve (they got an SMS). Then the school decides.</div>}
+                  {l.status === "pending_admin" && l.parent_decision === "approved" && <div className="lv-row-meta">Your parent approved{l.parent_note ? `: "${l.parent_note}"` : ""}</div>}
                   {l.status === "pending_subadmin2" && <div className="lv-row-meta">Waiting for sub-admin 2</div>}
                   {l.status === "pending_final" && (
                     <div className="lv-row-meta">Approved by {l.subadmin2_approver_name || "sub-admin 2"}, waiting for final approval</div>

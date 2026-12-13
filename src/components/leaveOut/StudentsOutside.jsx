@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import API from "../../api";
 import useNow from "../../hooks/useNow";
 import { countdown, usedFraction, clockOffset, waLink, fmtDue } from "../../utils/leaveCountdown";
-import { Timer, MessageSquare, MessageCircle, Phone, RefreshCw, Send, Save, X, Users } from "lucide-react";
+import { Timer, MessageSquare, MessageCircle, Phone, RefreshCw, Send, Save, X, Users, BellRing } from "lucide-react";
 import { Panel, Badge, Button, EmptyState, Skeleton, Toast } from "../dashboard/DashboardKit";
 
 /* =========================================================================
@@ -46,6 +46,8 @@ const SO_CSS = `
 .so-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .so-actions a.dc-btn { text-decoration: none; }
 .so-form { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); display: grid; gap: 10px; }
+.so-bulk { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm, 10px); background: var(--primary-tint); }
+.so-bulk-note { flex: 1; min-width: 220px; font-size: 12.5px; color: var(--text-secondary); }
 .so-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .so-seg button { font: inherit; font-size: 13px; padding: 6px 14px; border: 0; background: var(--card); color: var(--text); cursor: pointer; }
 .so-seg button + button { border-left: 1px solid var(--border); }
@@ -71,6 +73,9 @@ export default function StudentsOutside({ showCounts = true, refreshKey = 0, tit
   const [waForm, setWaForm] = useState({ student_number: "", parent_number: "", parent_label: "" });
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
+  const [bulkOpen, setBulkOpen] = useState(false); // update 90: "Remind all overdue"
+  const [bulkTo, setBulkTo] = useState("both");
+  const [bulkBusy, setBulkBusy] = useState(false);
   const say = (msg, type = "success") => setToast({ msg, type, id: Date.now() });
 
   const load = useCallback(async () => {
@@ -136,6 +141,22 @@ export default function StudentsOutside({ showCounts = true, refreshKey = 0, tit
     }
   };
 
+  // update 90: the ready-made reminder to every overdue student at once (skips anyone reminded in the last minute)
+  const remindAll = async () => {
+    if (bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      const res = await API.post("/leave-outs/outside/remind-overdue", { to: bulkTo });
+      say(res.data?.message || "Reminders sent.", res.data?.done ? "success" : "error");
+      setBulkOpen(false);
+      load();
+    } catch (e) {
+      say(e?.response?.data?.message || "The reminders could not be sent.", "error");
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   const saveWa = async (r) => {
     if (saving) return;
     setSaving(true);
@@ -175,12 +196,32 @@ export default function StudentsOutside({ showCounts = true, refreshKey = 0, tit
               <Button size="sm" variant={filter === "overdue" ? "primary" : "secondary"} onClick={() => setFilter("overdue")} aria-pressed={filter === "overdue"}>Overdue</Button>
             </div>
           )}
+          {overdueCount > 0 && (
+            <Button size="sm" Icon={bulkOpen ? X : BellRing} variant={bulkOpen ? "secondary" : "primary"} onClick={() => setBulkOpen((o) => !o)}>
+              {bulkOpen ? "Close" : showCounts ? `Remind all overdue (${overdueCount})` : "Remind all overdue"}
+            </Button>
+          )}
           <Button size="sm" Icon={RefreshCw} onClick={load} aria-label="Refresh students outside">Refresh</Button>
         </>
       }
     >
       <style>{SO_CSS}</style>
       <Toast toast={toast} />
+      {bulkOpen && overdueCount > 0 && (
+        <div className="so-bulk" role="region" aria-label="Remind all overdue">
+          <div className="so-seg" role="group" aria-label="Send the reminders to">
+            {[["student", "Students"], ["parent", "Parents"], ["both", "Both"]].map(([k, label]) => (
+              <button key={k} type="button" aria-pressed={bulkTo === k} onClick={() => setBulkTo(k)}>{label}</button>
+            ))}
+          </div>
+          <span className="so-bulk-note">
+            Each overdue student gets the ready-made reminder by SMS{bulkTo !== "parent" ? " and in the app" : ""}{bulkTo !== "student" ? "; parents get theirs by SMS" : ""}. Anyone reminded in the last minute is skipped.
+          </span>
+          <Button size="sm" variant="primary" Icon={Send} loading={bulkBusy} disabled={bulkBusy} onClick={remindAll}>
+            {showCounts ? `Send ${overdueCount} reminder${overdueCount === 1 ? "" : "s"}` : "Send the reminders"}
+          </Button>
+        </div>
+      )}
       {loading ? (
         <div style={{ display: "grid", gap: 10 }}>{[0, 1].map((i) => <Skeleton key={i} h={72} />)}</div>
       ) : state === "failed" ? (

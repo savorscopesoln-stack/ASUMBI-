@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import API from "../api";
+import MissingDetails from "../components/students/MissingDetails";
 import { downloadTablesPdf } from "../utils/pdfExport";
 const prettyHead = (h) => String(h).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
 import * as XLSX from "xlsx";
 import {
   Search, ChevronDown, Download, Printer, Pencil, Save, X,
-  ShieldCheck, ShieldOff, Inbox, GraduationCap, Columns3, Filter, UserCheck, UserX, Users,
+  ShieldCheck, ShieldOff, Inbox, GraduationCap, Columns3, Filter, UserCheck, UserX, Users, ClipboardList,
 } from "lucide-react";
 import {
-  Screen, PageHeader, Panel, Button, Badge, Skeleton, EmptyState, MetricStrip, Toast,
+  Screen, PageHeader, Panel, Button, Badge, Skeleton, EmptyState, MetricStrip, Toast, Tabs,
 } from "../components/dashboard/DashboardKit";
 
 /* Filter choices come from the rows actually loaded (no fixed Year 1–4 / A–Z lists):
@@ -51,6 +53,11 @@ function FilterMenu({ id, label, Icon = Filter, count, open, onToggle, options, 
 
 /* ================= STUDENTS PAGE ================= */
 export default function Students() {
+  /* update 90: "Student records" | "Missing details" (kept in ?tab= so Back works) */
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "missing" ? "missing" : "records";
+  const goTab = (k) => setParams(k === "missing" ? { tab: "missing" } : {});
+  const [missingCount, setMissingCount] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
   const notify = (msg, type = "success") => {
@@ -328,13 +335,20 @@ export default function Students() {
         title="Students"
         Icon={GraduationCap}
         desc="Student records, classes and account status."
-        actions={
+        actions={tab === "records" ? (
           <>
             <Button Icon={Download} onClick={handleDownloadExcel} disabled={!rows.length}>Excel</Button>
             <Button Icon={Printer} onClick={handlePrint} disabled={!rows.length}>Print</Button>
           </>
-        }
+        ) : null}
       />
+
+      <Tabs value={tab} onChange={goTab} tabs={[
+        { key: "records", label: "Student records", Icon: Users },
+        { key: "missing", label: "Missing details", Icon: ClipboardList, count: missingCount ?? undefined },
+      ]} />
+
+      {tab === "missing" ? <MissingDetails notify={notify} onCount={setMissingCount} /> : (<>
 
       <MetricStrip
         loading={loading}
@@ -494,6 +508,7 @@ export default function Students() {
           </div>
         )}
       </Panel>
+      </>)}
     </Screen>
   );
 }

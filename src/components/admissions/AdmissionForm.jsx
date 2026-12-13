@@ -216,12 +216,21 @@ export default function AdmissionForm({ meta, mode = "create", initial = null, o
           {input("guardian1_id_no", "ID no.")}
           {input("guardian1_occupation", "Occupation")}
         </div>
-        <div className="dc-field-label" style={{ margin: "16px 0 8px" }}>Second contact (optional)</div>
+        <div className="dc-field-label" style={{ margin: "16px 0 8px" }}>Guardian 2 (optional)</div>
         <div className="adm-grid">
           {input("guardian2_name", "Full name")}
           {select("guardian2_relationship", "Relationship", RELATIONSHIPS)}
           {input("guardian2_phone", "Phone", { type: "tel" })}
+          {input("guardian2_id_no", "ID no.")}
         </div>
+        <div className="dc-field-label" style={{ margin: "16px 0 8px" }}>Guardian 3 (optional)</div>
+        <div className="adm-grid">
+          {input("guardian3_name", "Full name")}
+          {select("guardian3_relationship", "Relationship", RELATIONSHIPS)}
+          {input("guardian3_phone", "Phone", { type: "tel" })}
+          {input("guardian3_id_no", "ID no.")}
+        </div>
+        <div className="adm-note" style={{ marginTop: 10 }}><Info size={14} /> Every guardian phone can sign in to the parent portal. The gate checks the ID number when a guardian collects the student.</div>
         <div className="dc-field-label" style={{ margin: "16px 0 8px" }}>Home</div>
         <div className="adm-grid">
           {select("county", "County", KENYA_COUNTIES)}

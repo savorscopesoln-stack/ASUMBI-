@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserRound, MonitorCheck, FolderOpen, DoorOpen, FlaskConical,
-  CalendarCheck, Settings, Vote, Receipt, BookOpen, Globe, BarChart3, Wallet, Utensils, PenSquare, CalendarClock, LifeBuoy, NotebookPen, ShoppingBag, Radio,
+  CalendarCheck, Settings, Vote, Receipt, BookOpen, Globe, BarChart3, Wallet, Utensils, PenSquare, CalendarClock, LifeBuoy, NotebookPen, ShoppingBag, Radio, UsersRound,
 } from "lucide-react";
 
 /* =========================================================================
@@ -81,6 +81,10 @@ export const ADMIN_HUBS = [
       { label: "Admissions", page: "Registration", route: "/admissions" },
       { label: "Profile changes", page: "Profile Change Requests", route: "/profile-change-requests" },
       { label: "Graduation", page: "Graduation", route: "/graduation" },
+    ] },
+    // update 90: the parent portal — messages from parents, notices to parents, portal settings
+    { id: "parents", label: "Parents", Icon: UsersRound, module: "core", tabs: [
+      { label: "Parents", page: "Parents", route: "/parents" },
     ] },
     { id: "staff", label: "Staff & Users", Icon: UserRound, module: "core", tabs: [
       { label: "Teachers", page: "Teachers", route: "/teachers" },
@@ -205,6 +209,8 @@ export const TEACHER_HUBS = [
       { label: "Check-in", path: "/teacher/attendance-checkin" },
     ] },
     { id: "t-students", label: "Students", Icon: Users, module: "core", tabs: [{ label: "Students", path: "/teacher/students" }] },
+    // update 90: what parents write to the class teacher from the parent portal
+    { id: "t-parents", label: "Parents", Icon: UsersRound, module: "core", tabs: [{ label: "Messages from parents", path: "/teacher/parent-messages" }] },
   ] },
   { group: "More", hubs: [
     { id: "t-market", label: "Marketplace", Icon: ShoppingBag, module: "core", tabs: [{ label: "Marketplace", path: "/teacher/marketplace" }] },

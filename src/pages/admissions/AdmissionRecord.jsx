@@ -5,6 +5,7 @@ import { ArrowLeft, PenLine, Hash, BedDouble, LogOut, IdCard, GraduationCap, Use
 import { Panel, Button, Badge, StatusCard, useConfirm } from "../../components/dashboard/DashboardKit";
 import { resolvePhotoUrl } from "../../api";
 import AdmissionForm from "../../components/admissions/AdmissionForm";
+import ContactButtons from "../../components/contacts/ContactButtons";
 import { getAdmission, assignNumber, allocate, vacate, errMsg, hostelGenderLabel, fitsGender } from "../../components/admissions/admissionsApi";
 
 const CSS = `
@@ -191,8 +192,11 @@ export default function AdmissionRecord({ id, meta, notify, go, refreshMeta }) {
         <Panel title="Parent / guardian" Icon={Users} delay={4}>
           <Dl rows={[["Name", s.guardian1_name], ["Relationship", s.guardian1_relationship], ["Phone", s.guardian1_phone], ["Alt. phone", s.guardian1_alt_phone],
             ["Email", s.guardian1_email], ["ID no.", s.guardian1_id_no], ["Occupation", s.guardian1_occupation],
-            ["Second contact", [s.guardian2_name, s.guardian2_relationship && `(${s.guardian2_relationship})`, s.guardian2_phone].filter(Boolean).join(" ")],
+            ["Guardian 2", [s.guardian2_name, s.guardian2_relationship && `(${s.guardian2_relationship})`, s.guardian2_phone, s.guardian2_id_no && `ID ${s.guardian2_id_no}`].filter(Boolean).join(" ")],
+            ["Guardian 3", [s.guardian3_name, s.guardian3_relationship && `(${s.guardian3_relationship})`, s.guardian3_phone, s.guardian3_id_no && `ID ${s.guardian3_id_no}`].filter(Boolean).join(" ")],
             ["Home", [s.home_address, s.sub_county, s.county].filter(Boolean).join(", ")]]} />
+          {/* update 90: call or WhatsApp straight from the record */}
+          <ContactButtons studentId={id} style={{ marginTop: 12 }} />
         </Panel>
         <Panel title="Health and notes" Icon={HeartPulse} delay={4}>
           <Dl rows={[["Blood group", s.blood_group], ["Medical conditions", s.medical_conditions], ["Allergies", s.allergies], ["Special needs", s.special_needs], ["Notes", s.notes]]} />

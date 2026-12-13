@@ -541,8 +541,8 @@ function Share({ s, notify, onChange, ask }) {
       await downloadCsv({
         title: `Contacts - ${s.name} ${s.academic_year}`,
         subtitle: `Fee structure link: ${s.link}`,
-        head: ["Student", "Adm. no.", "Class", "Boarding", "Parent / guardian", "Parent phone", "Parent phone 2", "Parent email", "Student phone", "Student email", "Link"],
-        body: rows.map((x) => [x.student, x.admissionNo, x.studentClass, x.residence, x.guardian, x.guardianPhone, x.guardian2Phone, x.guardianEmail, x.studentPhone, x.studentEmail, s.link]),
+        head: ["Student", "Adm. no.", "Class", "Boarding", "Parent / guardian", "Parent phone", "Parent phone 2", "Parent phone 3", "Parent email", "Student phone", "Student email", "Link"],
+        body: rows.map((x) => [x.student, x.admissionNo, x.studentClass, x.residence, x.guardian, x.guardianPhone, x.guardian2Phone, x.guardian3Phone, x.guardianEmail, x.studentPhone, x.studentEmail, s.link]),
         filename: `Contacts-${s.name}-${s.academic_year}`.replace(/[^A-Za-z0-9]+/g, "-"),
       });
     } catch (err) {

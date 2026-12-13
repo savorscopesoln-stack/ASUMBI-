@@ -37,6 +37,7 @@ export const PAGES = [
   { key: "LMS",              label: "LMS",                 route: "/lms" },
   { key: "Fees",             label: "Fees",                route: "/fees" },
   { key: "Invigilator",      label: "Invigilation",        route: "/invigilation" },
+  { key: "Parents",          label: "Parents",             route: "/parents" },
 ];
 
 export const PAGE_KEYS = PAGES.map((p) => p.key);
