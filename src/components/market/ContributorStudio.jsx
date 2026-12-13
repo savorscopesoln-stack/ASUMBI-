@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, FileText, Wallet, Bell, UserRound, Pause, Play, Trash2, PenSquare, RefreshCw, Store, CheckCircle2 } from "lucide-react";
+import { Plus, FileText, Wallet, Bell, UserRound, Pause, Play, Trash2, PenSquare, RefreshCw, Store, CheckCircle2, FileArchive } from "lucide-react";
 import { Panel, Button, Tabs, EmptyState, MetricStrip, Toast, useConfirm, StatusCard, TopActions, PasswordField } from "../dashboard/DashboardKit";
 import ItemEditor from "./ItemEditor";
 import { Field, StatusBadge, MarketStyles, Stars } from "./marketShared";
-import { errText, money, fmtDate, fmtDateTime, useMarketMeta } from "./marketUtil";
+import { errText, money, fmtDate, fmtDateTime, useMarketMeta, downloadFrom, blobError, ZIP_FORMATS } from "./marketUtil";
 
 /* =========================================================================
    Contributor studio (update 33) — sell your own exam papers, assignments and question sets.
@@ -23,6 +23,8 @@ export default function ContributorStudio({ api, kind = "teacher" }) {
   const [notices, setNotices] = useState([]);
   const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState("");
+  const [picked, setPicked] = useState([]); // update 85: items ticked for a ZIP download
+  const [fmt, setFmt] = useState("pdf");
   const notify = (msg, type = "success") => { setToast({ msg, type, id: Date.now() }); setTimeout(() => setToast(null), 4200); };
 
   const loadMe = useCallback(async () => {
@@ -54,6 +56,12 @@ export default function ContributorStudio({ api, kind = "teacher" }) {
   async function pause(it, paused) {
     try { await api.post(`/market/studio/items/${it.id}/pause`, { paused }); notify(paused ? "Paused: schools cannot buy it until you resume." : "Back on sale."); loadItems(); } catch (e) { notify(errText(e), "error"); }
   }
+  async function zipMine() {
+    setBusy("zip");
+    try { await downloadFrom(api, `/market/studio/items-zip?ids=${picked.join(",")}&format=${fmt}`, "My marketplace items.zip"); notify("Downloaded, with every marking scheme as a separate document."); }
+    catch (e) { notify(await blobError(e), "error"); } finally { setBusy(""); }
+  }
+  const togglePick = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   async function del(it) {
     if (!(await askConfirm(`Delete "${it.title}"? This cannot be undone.`, { confirmLabel: "Delete", danger: true }))) return;
     try { await api.delete(`/market/studio/items/${it.id}`); notify("Deleted."); loadItems(); } catch (e) { notify(errText(e), "error"); }
@@ -89,12 +97,22 @@ export default function ContributorStudio({ api, kind = "teacher" }) {
         <Panel title="My items" Icon={Store} style={{ marginTop: 14 }} desc="Write a paper or import it from Word, add the marking scheme, then submit it. Doravo reviews every item before schools can buy it."
           actions={<Button variant="primary" Icon={Plus} onClick={() => setEditing("new")} disabled={c.status === "suspended" || c.status === "rejected"}>New item</Button>}>
           {!items.length ? <EmptyState Icon={FileText} title="No items yet" hint="Start with an exam paper you have already set and marked — schools look for end-term exams, CATs and revision questions with marking schemes." /> : (
+            <>
+            <div className="mk-zipbar" data-guide="studio-zip">
+              <span className="mk-muted" style={{ fontSize: 13 }}>{picked.length ? `${picked.length} selected` : "Tick items to download your questions and marking schemes together."}</span>
+              <span style={{ flex: 1 }} />
+              <select className="dc-select" aria-label="File type" style={{ width: "auto" }} value={fmt} onChange={(e) => setFmt(e.target.value)}>
+                {ZIP_FORMATS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+              </select>
+              <Button size="sm" Icon={FileArchive} loading={busy === "zip"} disabled={!picked.length} onClick={zipMine}>Download as ZIP</Button>
+            </div>
             <div className="dc-table-wrap" style={{ maxHeight: "none" }}>
               <table className="dc-table" aria-label="My marketplace items">
-                <thead><tr><th>Title</th><th>Status</th><th>Price</th><th>Sales</th><th>Rating</th><th>Updated</th><th /></tr></thead>
+                <thead><tr><th style={{ width: 34 }}><input type="checkbox" aria-label="Select all" checked={items.length > 0 && picked.length === items.length} onChange={() => setPicked(picked.length === items.length ? [] : items.map((x) => x.id))} /></th><th>Title</th><th>Status</th><th>Price</th><th>Sales</th><th>Rating</th><th>Updated</th><th /></tr></thead>
                 <tbody>
                   {items.map((it) => (
                     <tr key={it.id}>
+                      <td><input type="checkbox" aria-label={`Select ${it.title}`} checked={picked.includes(it.id)} onChange={() => togglePick(it.id)} /></td>
                       <td><strong>{it.title}</strong><div className="mk-muted" style={{ fontSize: 12 }}>{[it.typeLabel, it.level, it.subject].filter(Boolean).join(" · ")}</div>
                         {it.working && it.status === "listed" && <div style={{ fontSize: 12, marginTop: 2 }}><StatusBadge status={it.working.status}>Changes: {it.working.status === "submitted" ? "waiting for review" : it.working.status === "returned" ? "returned" : "draft"}</StatusBadge></div>}
                         {it.working?.status === "returned" && it.working.notes && <div className="mk-muted" style={{ fontSize: 12 }}>Doravo: {it.working.notes}</div>}
@@ -116,6 +134,7 @@ export default function ContributorStudio({ api, kind = "teacher" }) {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </Panel>
       )}

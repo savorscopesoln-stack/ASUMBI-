@@ -134,6 +134,7 @@ import {
   ProfessionalDocuments,
   Marketplace,
   TeacherMarketplace,
+  JointExamsPage,
   ContributorPortal,
   AdminLive,
   TeacherLive,
@@ -786,6 +787,15 @@ export default function App() {
           E-Assessments → Main Examinations"), so it reuses the same
           "E-Assessments" page permission rather than introducing a new
           grantable page key, matching backend/routes/mainExams.js. */}
+      {/* update 85: joint exams — teachers set one main exam together; same "E-Assessments" page key as Main examinations. */}
+      <Route
+        path="/joint-exams"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]} page="E-Assessments">
+            <JointExamsPage />
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/main-exams"
         element={
@@ -1521,6 +1531,7 @@ export default function App() {
           element={<ExamThemeScope><TeacherMarkingLeaderboard /></ExamThemeScope>}
         />
         <Route path="exam-room" element={<ExamRoom />} />
+        <Route path="joint-exams" element={<JointExamsPage />} />
         <Route
   path="/teacher/e-assessments/:id/all-questions-marking"
   element={<ExamThemeScope><AllQuestionsMarking /></ExamThemeScope>}

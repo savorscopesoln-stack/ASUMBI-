@@ -81,11 +81,12 @@ export default function ItemEditor({ api, meta, initial, onClose, onSaved, notif
     setBusy("withdraw");
     try { const r = await api.post(`/market/studio/items/${itemId}/withdraw`); apply(r.data); notify && notify("Withdrawn from review. You can edit it again."); } catch (e) { setError(errText(e)); } finally { setBusy(""); }
   }
-  async function preview(scheme) {
+  async function preview(scheme, format = "pdf") {
     const id = locked ? itemId : await save(true);
     if (!id) return;
-    setBusy(scheme ? "scheme" : "paper");
-    try { await downloadFrom(api, `/market/studio/items/${id}/paper${scheme ? "?scheme=1" : ""}`, scheme ? "marking-scheme.pdf" : "paper.pdf"); } catch (e) { setError(await blobError(e)); } finally { setBusy(""); }
+    setBusy(`${scheme ? "scheme" : "paper"}${format === "docx" ? "docx" : ""}`);
+    const q = [scheme ? "scheme=1" : "", format === "docx" ? "format=docx" : ""].filter(Boolean).join("&");
+    try { await downloadFrom(api, `/market/studio/items/${id}/paper${q ? `?${q}` : ""}`, `${scheme ? "marking-scheme" : "paper"}.${format}`); } catch (e) { setError(await blobError(e)); } finally { setBusy(""); }
   }
   async function importDocx(file) {
     if (!file) return;
@@ -120,6 +121,8 @@ export default function ItemEditor({ api, meta, initial, onClose, onSaved, notif
         {!locked && <Button Icon={Save} loading={busy === "save"} onClick={() => save(false)}>Save draft</Button>}
         <Button Icon={FileDown} loading={busy === "paper"} onClick={() => preview(false)}>Preview paper</Button>
         <Button Icon={FileDown} loading={busy === "scheme"} onClick={() => preview(true)}>Preview scheme</Button>
+        <Button Icon={FileDown} loading={busy === "paperdocx"} onClick={() => preview(false, "docx")}>Paper (Word)</Button>
+        <Button Icon={FileDown} loading={busy === "schemedocx"} onClick={() => preview(true, "docx")}>Scheme (Word)</Button>
         {locked ? <Button Icon={Undo2} loading={busy === "withdraw"} onClick={withdraw}>Withdraw from review</Button>
           : <Button variant="primary" Icon={Send} loading={busy === "submit"} onClick={submit}>Submit for review</Button>}
       </>}>

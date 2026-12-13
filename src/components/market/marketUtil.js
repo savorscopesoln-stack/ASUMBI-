@@ -5,6 +5,8 @@ import { BASE_URL } from "../../api";
 export const money = (n) => `KSh ${Number(n || 0).toLocaleString("en-KE", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 export const fmtDate = (v) => (v ? new Date(v).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" }) : "—");
 export const fmtDateTime = (v) => (v ? new Date(v).toLocaleString("en-KE", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
+/* update 85: file types for ZIP downloads (marketplace library, contributor studio, joint exams) */
+export const ZIP_FORMATS = [{ key: "pdf", label: "PDF" }, { key: "docx", label: "Word" }, { key: "both", label: "PDF and Word" }];
 export const imgUrl = (name) => `${BASE_URL}/market/img/${encodeURIComponent(name)}`;
 export const errText = (e, fallback = "Something went wrong. Try again.") => {
   const d = e && e.response && e.response.data;

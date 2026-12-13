@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Search, ShoppingBag, Library, Receipt, Inbox, Smartphone, CheckCircle2, AlertTriangle, FileDown, MonitorCheck, Database,
-  Flag, Star, BookOpen, Send, ChevronLeft, ChevronRight, RefreshCw, Wallet,
+  Flag, Star, BookOpen, Send, ChevronLeft, ChevronRight, RefreshCw, Wallet, FileArchive, Users,
 } from "lucide-react";
 import { Panel, Button, Tabs, EmptyState, Toast, PageOverlay, Badge, StatusCard } from "../dashboard/DashboardKit";
 import { MarketStyles, Field, StatusBadge, Stars, StarPicker, Verified } from "./marketShared";
-import { money, fmtDate, fmtDateTime, errText, blobError, downloadFrom, imgUrl, durationText, useMarketMeta } from "./marketUtil";
+import { money, fmtDate, fmtDateTime, errText, blobError, downloadFrom, imgUrl, durationText, useMarketMeta, ZIP_FORMATS } from "./marketUtil";
 import { PayAmount, WalletCard } from "../wallet/WalletPay";
 import { amountOk, readAmount } from "../../utils/walletPay";
 import useDoravoWallet from "../../utils/useDoravoWallet";
@@ -42,7 +42,7 @@ export default function MarketShop({ api, canBuy, isTeacher }) {
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       <div style={{ marginTop: 14 }}>
         {tab === "browse" && <Browse api={api} meta={meta} onOpen={setDetail} />}
-        {tab === "library" && <LibraryList api={api} onOpen={setLibOpen} onBrowse={() => setTab("browse")} />}
+        {tab === "library" && <LibraryList api={api} onOpen={setLibOpen} onBrowse={() => setTab("browse")} notify={notify} />}
         {tab === "orders" && <Orders api={api} onOpen={setDetail} />}
         {tab === "requests" && <Requests api={api} onOpen={setDetail} notify={notify} />}
         {tab === "wallet" && <SchoolWallet api={api} />}
@@ -289,26 +289,93 @@ function BuyBox({ api, item, pendingOrder, mpesaReady, notify, onPaid }) {
   );
 }
 
-function LibraryList({ api, onOpen, onBrowse }) {
+/* update 85: tick several items and download them in one ZIP — each paper and its marking scheme are separate
+   documents (PDF, Word or both), with the school letterhead. One item still downloads on its own inside. */
+function LibraryList({ api, onOpen, onBrowse, notify }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
+  const [picked, setPicked] = useState([]);
+  const [fmt, setFmt] = useState("pdf");
+  const [busy, setBusy] = useState(false);
   useEffect(() => { api.get("/market/shop/library").then((r) => setRows(r.data.items)).catch((e) => setError(errText(e))); }, [api]);
   if (error) return <Panel><EmptyState Icon={AlertTriangle} title="Could not load" hint={error} /></Panel>;
   if (!rows) return <Panel><StatusCard loading message="Loading…" /></Panel>;
+  const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const all = rows.length > 0 && picked.length === rows.length;
+  async function zip() {
+    setBusy(true);
+    try { await downloadFrom(api, `/market/shop/library-zip?ids=${picked.join(",")}&format=${fmt}`, "Marketplace papers.zip"); notify && notify(`Downloaded ${picked.length} item${picked.length === 1 ? "" : "s"} with the marking schemes as separate documents.`); }
+    catch (e) { notify && notify(await blobError(e), "error"); } finally { setBusy(false); }
+  }
   return (
-    <Panel title="Our library" Icon={Library} desc="Everything your school has bought. Every teacher at the school can download it and put it into E-Assessments or the question bank.">
+    <Panel title="Our library" Icon={Library} desc="Everything your school has bought. Every teacher at the school can download it and put it into E-Assessments, the question bank or a joint exam.">
       {!rows.length ? <EmptyState Icon={Library} title="Nothing bought yet" hint="Items your school buys appear here."><Button onClick={onBrowse}>Browse the marketplace</Button></EmptyState> : (
-        <div className="mk-grid">
-          {rows.map((x) => (
-            <button type="button" className="mk-card" key={x.licenceId} onClick={() => onOpen(x.licenceId)}>
-              <span className="mk-row"><Badge tone="primary">{x.item.typeLabel}</Badge>{x.updated && <Badge tone="info">Updated version</Badge>}</span>
-              <span className="mk-card-title">{x.item.title}</span>
-              <span className="mk-card-meta"><span>{x.item.level}</span><span>{x.item.subject}</span><span>{x.item.questionCount} questions</span></span>
-              <span className="mk-card-foot"><span className="mk-muted" style={{ fontSize: 12.5 }}>Bought {fmtDate(x.boughtAt)} · used {x.deliveries}×</span><span className="mk-muted" style={{ fontSize: 12 }}>{x.code}</span></span>
-            </button>
-          ))}
-        </div>
+        <>
+          <div className="mk-zipbar" data-guide="market-zip">
+            <label className="mk-row" style={{ fontSize: 13 }}><input type="checkbox" checked={all} onChange={() => setPicked(all ? [] : rows.map((x) => x.licenceId))} /> Select all</label>
+            <span className="mk-muted" style={{ fontSize: 13 }}>{picked.length ? `${picked.length} selected` : "Tick the papers you want, then download them together."}</span>
+            <span style={{ flex: 1 }} />
+            <select className="dc-select" aria-label="File type" style={{ width: "auto" }} value={fmt} onChange={(e) => setFmt(e.target.value)}>
+              {ZIP_FORMATS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+            </select>
+            <Button size="sm" variant="primary" Icon={FileArchive} loading={busy} disabled={!picked.length} onClick={zip}>Download {picked.length > 1 ? `${picked.length} as ZIP` : "as ZIP"}</Button>
+          </div>
+          <div className="mk-grid">
+            {rows.map((x) => (
+              <div className="mk-pickable" key={x.licenceId}>
+                <button type="button" className="mk-card" onClick={() => onOpen(x.licenceId)} style={{ width: "100%", height: "100%" }}>
+                  <span className="mk-row" style={{ paddingRight: 28 }}><Badge tone="primary">{x.item.typeLabel}</Badge>{x.updated && <Badge tone="info">Updated version</Badge>}</span>
+                  <span className="mk-card-title">{x.item.title}</span>
+                  <span className="mk-card-meta"><span>{x.item.level}</span><span>{x.item.subject}</span><span>{x.item.questionCount} questions</span></span>
+                  <span className="mk-card-foot"><span className="mk-muted" style={{ fontSize: 12.5 }}>Bought {fmtDate(x.boughtAt)} · used {x.deliveries}×</span><span className="mk-muted" style={{ fontSize: 12 }}>{x.code}</span></span>
+                </button>
+                <input type="checkbox" className="mk-pick" aria-label={`Select ${x.item.title}`} checked={picked.includes(x.licenceId)} onChange={() => toggle(x.licenceId)} />
+              </div>
+            ))}
+          </div>
+        </>
       )}
+    </Panel>
+  );
+}
+
+/* update 85: put a bought item into a subject paper of a joint exam (Examinations → Joint exams). */
+function JointExamTarget({ api, licenceId, notify, onDone }) {
+  const [exams, setExams] = useState(null);
+  const [examId, setExamId] = useState("");
+  const [papers, setPapers] = useState([]);
+  const [paperId, setPaperId] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get("/joint-exams").then((r) => setExams((r.data.exams || []).filter((e) => e.status === "open"))).catch(() => setExams([])); }, [api]);
+  useEffect(() => {
+    if (!examId) return undefined;
+    let live = true;
+    api.get(`/joint-exams/${examId}`).then((r) => { if (live) setPapers(r.data.papers || []); }).catch(() => { if (live) setPapers([]); });
+    return () => { live = false; };
+  }, [api, examId]);
+  if (!exams || !exams.length) return null;
+  async function send() {
+    setBusy(true);
+    try {
+      const r = await api.post(`/market/shop/library/${licenceId}/deliver`, { target: "joint-exam", examId: Number(examId), paperId: Number(paperId) });
+      const p = papers.find((x) => String(x.id) === String(paperId));
+      notify(`${r.data.added} question(s) added to ${p ? p.subject : "the paper"}, with their marking guides.`);
+      onDone && onDone();
+    } catch (e) { notify(errText(e), "error"); } finally { setBusy(false); }
+  }
+  return (
+    <Panel title="Add to a joint exam" Icon={Users} style={{ marginTop: 14 }} desc="Put every question of this paper into a subject paper the teachers are setting together.">
+      <Field label="Joint exam">
+        <select className="dc-select" value={examId} onChange={(e) => { setExamId(e.target.value); setPaperId(""); setPapers([]); }}>
+          <option value="">Choose an exam…</option>{exams.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
+        </select>
+      </Field>
+      <Field label="Subject paper">
+        <select className="dc-select" value={paperId} disabled={!examId} onChange={(e) => setPaperId(e.target.value)}>
+          <option value="">Choose a subject…</option>{papers.map((p) => <option key={p.id} value={p.id}>{p.subject} ({p.progress.questions} questions)</option>)}
+        </select>
+      </Field>
+      <Button Icon={Users} loading={busy} disabled={!paperId} onClick={send}>Add the questions</Button>
     </Panel>
   );
 }
@@ -332,6 +399,10 @@ function LibraryItem({ api, licenceId, meta, notify, onClose }) {
   const dl = async (scheme, format) => {
     const k = `${scheme ? "s" : "p"}${format}`; setBusy(k);
     try { await downloadFrom(api, `/market/shop/library/${licenceId}/paper?format=${format}${scheme ? "&scheme=1" : ""}`, `${m.title}.${format}`); } catch (e) { notify(await blobError(e), "error"); } finally { setBusy(""); }
+  };
+  const zipBoth = async () => {
+    setBusy("zip");
+    try { await downloadFrom(api, `/market/shop/library-zip?ids=${licenceId}&format=both`, `${m.title}.zip`); } catch (e) { notify(await blobError(e), "error"); } finally { setBusy(""); }
   };
   async function send(target) {
     setBusy(target);
@@ -373,6 +444,9 @@ function LibraryItem({ api, licenceId, meta, notify, onClose }) {
               <Button size="sm" Icon={FileDown} loading={busy === "spdf"} onClick={() => dl(true, "pdf")}>Marking scheme (PDF)</Button>
               <Button size="sm" Icon={FileDown} loading={busy === "sdocx"} onClick={() => dl(true, "docx")}>Marking scheme (Word)</Button>
             </div>
+            <div className="mk-row" style={{ marginTop: 8 }}>
+              <Button size="sm" Icon={FileArchive} loading={busy === "zip"} onClick={zipBoth}>Paper and scheme, PDF and Word (ZIP)</Button>
+            </div>
           </Panel>
           <Panel title="Use it in Doravo" Icon={MonitorCheck} style={{ marginTop: 14 }}>
             <Field label="Class that sits it (E-Assessments)">
@@ -389,10 +463,11 @@ function LibraryItem({ api, licenceId, meta, notify, onClose }) {
             {!!d.deliveries?.length && (
               <div style={{ marginTop: 10 }}>
                 <strong style={{ fontSize: 13 }}>Used</strong>
-                {d.deliveries.map((x) => <div className="dc-list-row" key={x.id} style={{ fontSize: 12.5 }}><span style={{ flex: 1 }}>{x.target === "e-assessment" ? "E-Assessments" : "Question bank"}{x.by ? ` by ${x.by}` : ""}</span><span className="mk-muted">{fmtDateTime(x.at)}</span></div>)}
+                {d.deliveries.map((x) => <div className="dc-list-row" key={x.id} style={{ fontSize: 12.5 }}><span style={{ flex: 1 }}>{x.target === "e-assessment" ? "E-Assessments" : x.target === "joint-exam" ? "Joint exam" : "Question bank"}{x.by ? ` by ${x.by}` : ""}</span><span className="mk-muted">{fmtDateTime(x.at)}</span></div>)}
               </div>
             )}
           </Panel>
+          <JointExamTarget api={api} licenceId={licenceId} notify={notify} onDone={load} />
           <Panel title="Rate it" Icon={Star} style={{ marginTop: 14 }}>
             <StarPicker value={rate.stars} onChange={(stars) => setRate({ ...rate, stars })} />
             <Field label="Comment (optional)"><textarea className="dc-input dc-textarea" style={{ minHeight: 64 }} maxLength={1000} value={rate.comment} onChange={(e) => setRate({ ...rate, comment: e.target.value })} /></Field>

@@ -138,6 +138,8 @@ export const TeacherProfDocs = lazyPage(() => import("./pages/teacher/TeacherPro
 export const ProfessionalDocuments = lazyPage(() => import("./pages/profDocs/ProfessionalDocuments"));
 export const Marketplace = lazyPage(() => import("./pages/market/Marketplace"));
 export const TeacherMarketplace = lazyPage(() => import("./pages/market/TeacherMarketplace"));
+// update 85: joint exams — teachers set one main exam together (office /joint-exams, teacher /teacher/joint-exams)
+export const JointExamsPage = lazyPage(() => import("./pages/jointExams/JointExamsPage"));
 export const ContributorPortal = lazyPage(() => import("./pages/market/ContributorPortal"));
 // update 35: Live Classes
 export const AdminLive = lazyPage(() => import("./pages/live/AdminLive"));

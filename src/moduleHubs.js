@@ -46,6 +46,8 @@ export const ADMIN_HUBS = [
     { id: "exams", label: "Examinations", Icon: MonitorCheck, module: "exams", tabs: [
       { label: "E-Assessments", page: "E-Assessments", route: "/e-assessments" },
       { label: "Main examinations", page: "E-Assessments", route: "/main-exams" },
+      // update 85: teachers set one main exam together; papers and marking schemes download separately
+      { label: "Joint exams", page: "E-Assessments", route: "/joint-exams" },
       { label: "Invigilation", page: "Invigilator", route: "/invigilation" },
       // anyStaff: every staff account sees it (an invigilator need not have the Invigilation page); the API shows only their rooms.
       { label: "Exam room", page: "Invigilator", anyStaff: true, route: "/exam-room" },
@@ -185,6 +187,7 @@ export const TEACHER_HUBS = [
     { id: "t-exams", label: "Examinations", Icon: MonitorCheck, module: "exams", tabs: [
       { label: "E-Assessments", path: "/teacher/e-assessments" },
       { label: "Marking board", path: "/teacher/marking-leaderboard" },
+      { label: "Joint exams", path: "/teacher/joint-exams" },
       { label: "Exam room", path: "/teacher/exam-room" },
     ] },
     { id: "t-timetable", label: "Timetable", Icon: CalendarClock, module: "timetable", tabs: [{ label: "My timetable", path: "/teacher/timetable" }] },

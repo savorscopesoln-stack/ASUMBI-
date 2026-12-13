@@ -91,6 +91,9 @@ const CSS = `
 .mk-two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 960px) { .mk-two { grid-template-columns: minmax(0, 1fr); } }
 .mk-big { font-size: 22px; font-weight: 800; }
+.mk-zipbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--surface-2, transparent); }
+.mk-pickable { position: relative; min-width: 0; }
+.mk-pick { position: absolute; top: 14px; right: 14px; width: 18px; height: 18px; cursor: pointer; accent-color: var(--accent-2); }
 .mk-steps { margin: 0; padding-left: 18px; line-height: 1.7; font-size: 13.5px; }
 `;
 export function MarketStyles() {
