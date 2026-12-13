@@ -24,7 +24,7 @@ import { useSearchParams } from "react-router-dom";
 import {
   ShieldCheck, FileText, Wifi, Inbox, Activity, Settings2, RefreshCw, ChevronLeft, ChevronRight, Plus, X,
   Download, Copy, KeyRound, AlertTriangle, Send, Laptop, MonitorCheck, Info, CalendarDays, Power,
-  DoorOpen, UserCheck, UserPlus, Users, LayoutGrid,
+  DoorOpen, UserCheck, UserPlus, Users, LayoutGrid, Trash2,
 } from "lucide-react";
 import SeatsAndDuties from "./invigilation/SeatsAndDuties";
 import API from "../api";
@@ -483,6 +483,14 @@ function RoomsTab({ data, reload, notify }) {
     if (!(await ask(`Make a new room key for ${room.name}? The invigilator laptop using the old key stops working until the new key is entered.`, { confirmLabel: "Make new key", danger: true }))) return;
     update(room, { new_key: true });
   };
+  /* update 86: delete a room; its laptop key stops working. */
+  const removeRoom = async (room) => {
+    if (!(await ask(`Delete ${room.name}? The invigilator laptop using its key stops working. Answers already uploaded are kept.`, { confirmLabel: "Delete", danger: true }))) return;
+    setBusy(room.id);
+    try { await API.delete(`${BASE}/admin/rooms/${room.id}`); notify(`${room.name} deleted.`); await reload(); }
+    catch (e) { notify(errMsg(e, "Could not delete the room."), "error"); }
+    finally { setBusy(null); }
+  };
   const backupSeb = async (room) => {
     setBusy(`seb-${room.id}`);
     try {
@@ -543,6 +551,7 @@ function RoomsTab({ data, reload, notify }) {
                       <div className="iv-toolbar" style={{ justifyContent: "flex-end" }}>
                         <Button size="sm" Icon={Download} disabled={!r.address} loading={busy === `seb-${r.id}`} title={r.address ? "Opens this room's invigilator laptop if a student closed Safe Exam Browser while offline" : "Start the invigilator app with internet first"} onClick={() => backupSeb(r)}>Backup file</Button>
                         <Button size="sm" variant="ghost" Icon={KeyRound} disabled={busy === r.id} onClick={() => newKey(r)}>New key</Button>
+                        <Button size="sm" variant="ghost" Icon={Trash2} disabled={busy === r.id} onClick={() => removeRoom(r)}>Delete</Button>
                       </div>
                     </td>
                   </tr>

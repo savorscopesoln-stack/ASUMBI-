@@ -51,6 +51,7 @@ export const vacate = (id) => API.delete(`${ADM_BASE}/${id}/allocation`).then((r
 export const saveSettings = (body) => API.put(`${ADM_BASE}/settings`, body).then((r) => r.data);
 export const listHostels = () => API.get(`${ADM_BASE}/hostels/list`).then((r) => r.data.hostels || []);
 export const saveHostel = (id, body) => (id ? API.put(`${ADM_BASE}/hostels/${id}`, body) : API.post(`${ADM_BASE}/hostels/list`, body)).then((r) => r.data);
+export const deleteHostel = (hid) => API.delete(`${ADM_BASE}/hostels/${hid}`).then((r) => r.data);
 export const addRooms = (hid, body) => API.post(`${ADM_BASE}/hostels/${hid}/rooms`, body).then((r) => r.data);
 export const updateRoom = (rid, body) => API.put(`${ADM_BASE}/rooms/${rid}`, body).then((r) => r.data);
 export const deleteRoom = (rid) => API.delete(`${ADM_BASE}/rooms/${rid}`).then((r) => r.data);

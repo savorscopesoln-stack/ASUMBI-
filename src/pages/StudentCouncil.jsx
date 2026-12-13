@@ -109,6 +109,27 @@ function StudentCouncilInner() {
     }
   };
 
+  /* update 86: delete the selected election (not while voting is open). */
+  const deleteElection = async () => {
+    const e = detail?.election;
+    if (!e) return;
+    if (!(await askConfirm(`Delete "${e.title}"? Its posts, parties, applications, candidates, ballots and votes are deleted too.`, { confirmLabel: "Delete", danger: true }))) return;
+    setBusy(true);
+    try {
+      await API.delete(`/student-council/elections/${e.id}`);
+      showToast("Election deleted");
+      const res = await API.get("/student-council/elections");
+      const list = res.data || [];
+      setElections(list);
+      setDetail(null);
+      setSelectedId(list.length ? list[0].id : null);
+    } catch (err) {
+      showToast(errMsg(err, "Could not delete the election"), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const election = detail?.election;
   const stageIndex = election ? STAGES.indexOf(election.status) : -1;
   const ov = detail?.overview || {};
@@ -182,16 +203,29 @@ function StudentCouncilInner() {
           <Panel
             title={election.title}
             desc={election.description || `Stage ${stageIndex + 1} of ${STAGES.length}: ${STAGE_LABELS[election.status]}`}
-            actions={nextAction && (
-              <Button
-                variant={nextAction.danger ? "danger" : "primary"}
-                Icon={nextAction.Icon}
-                loading={busy}
-                disabled={busy}
-                onClick={nextAction.run}
-              >
-                {nextAction.label}
-              </Button>
+            actions={(
+              <>
+                {nextAction && (
+                  <Button
+                    variant={nextAction.danger ? "danger" : "primary"}
+                    Icon={nextAction.Icon}
+                    loading={busy}
+                    disabled={busy}
+                    onClick={nextAction.run}
+                  >
+                    {nextAction.label}
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  Icon={Trash2}
+                  disabled={busy || election.status === "VOTING_OPEN"}
+                  title={election.status === "VOTING_OPEN" ? "Close voting before deleting this election" : undefined}
+                  onClick={deleteElection}
+                >
+                  Delete election
+                </Button>
+              </>
             )}
             delay={0}
             style={{ marginBottom: 20 }}

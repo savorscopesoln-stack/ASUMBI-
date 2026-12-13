@@ -2,10 +2,10 @@
    full-screen projector view, close / reopen, and marking a student by hand (with a note). */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ArrowLeft, QrCode, Maximize2, Lock, Unlock, FileText, Search, Users, CheckCircle2, Clock, AlertTriangle, UserX, Save, MapPin, Smartphone,
+  ArrowLeft, QrCode, Maximize2, Lock, Unlock, FileText, Search, Users, CheckCircle2, Clock, AlertTriangle, UserX, Save, MapPin, Smartphone, Trash2,
 } from "lucide-react";
 import API from "../../api";
-import { Panel, Button, Badge, MetricStrip, EmptyState, Skeleton, PageOverlay } from "../../components/dashboard/DashboardKit";
+import { Panel, Button, Badge, MetricStrip, EmptyState, Skeleton, PageOverlay, useConfirm } from "../../components/dashboard/DashboardKit";
 import LiveQr from "../../components/attendance/LiveQr";
 import AttPhoto from "../../components/attendance/AttPhoto";
 import { ATT_BASE, STATUS, STATE, METHOD, errMsg, timeOf, fmtDate, classesLabel, metres, attGet } from "../../utils/attendanceCheckin";
@@ -127,6 +127,15 @@ export default function AttSessionDetail({ sessionId, notify, go }) {
       .sort((a, b) => (a.checkin ? 0 : 1) - (b.checkin ? 0 : 1) || (a.checkin && b.checkin ? Date.parse(b.checkin.checked_at) - Date.parse(a.checkin.checked_at) : a.student.name.localeCompare(b.student.name)));
   }, [d, filter, search]);
 
+  const askConfirm = useConfirm();
+  /* update 86: delete the whole register (and its check-ins). */
+  const removeRegister = async () => {
+    const reg = d && d.session;
+    if (!reg) return;
+    if (!(await askConfirm(`Delete the ${reg.period} register for ${fmtDate(reg.session_date)}? Every check-in and photo on it is deleted too.`, { confirmLabel: "Delete", danger: true }))) return;
+    try { await API.delete(`${ATT_BASE}/sessions/${reg.id}`); notify("Register deleted"); go("registers", { date: reg.session_date }); }
+    catch (e) { notify(errMsg(e, "Could not delete the register."), "error"); }
+  };
   const act = async (path, body, msg) => {
     setBusy(true);
     try {
@@ -193,6 +202,7 @@ export default function AttSessionDetail({ sessionId, notify, go }) {
         <div className="ad-actions">
           {s.canManage && s.state === "open" && <Button Icon={Maximize2} onClick={() => setFull(true)}>Project full screen</Button>}
           {s.canManage && s.state !== "closed" && <Button Icon={Lock} loading={busy} onClick={() => act("close", null, "Register closed")}>Close now</Button>}
+          {s.canManage && <Button variant="ghost" Icon={Trash2} onClick={removeRegister}>Delete register</Button>}
           {s.canManage && s.state === "closed" && (
             <>
               <select className="dc-select" style={{ width: 120 }} aria-label="Reopen for" value={reopenMin} onChange={(e) => setReopenMin(e.target.value)}>

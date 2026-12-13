@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Plus, BedDouble, PenLine, Trash2, Users, Save, X } from "lucide-react";
 import { Panel, Button, Badge, EmptyState, Skeleton, ProgressBar, useConfirm } from "../../components/dashboard/DashboardKit";
-import { listHostels, saveHostel, addRooms, updateRoom, deleteRoom, occupants, errMsg, hostelGenderLabel } from "../../components/admissions/admissionsApi";
+import { listHostels, saveHostel, deleteHostel, addRooms, updateRoom, deleteRoom, occupants, errMsg, hostelGenderLabel } from "../../components/admissions/admissionsApi";
 
 const CSS = `
 .hs-list { display: grid; gap: 16px; }
@@ -99,6 +99,12 @@ function HostelCard({ h, notify, reload, delay }) {
     try { const r = await deleteRoom(room.id); notify(r.closed ? `${room.name} closed (it has past allocations)` : `${room.name} deleted`); reload(); }
     catch (e) { notify(errMsg(e), "error"); }
   };
+  /* update 86: delete the hostel (closed instead when it has past allocations). */
+  const removeHostel = async () => {
+    if (!(await askConfirm(`Delete ${h.name} and all its rooms? If students lived here before, it is closed instead so their records stay.`, { confirmLabel: "Delete", danger: true }))) return;
+    try { const r = await deleteHostel(h.id); notify(r.closed ? `${h.name} closed (it has past allocations)` : `${h.name} deleted`); reload(); }
+    catch (e) { notify(errMsg(e), "error"); }
+  };
   const showPeople = async () => {
     if (people) { setPeople(null); return; }
     try { setPeople(await occupants(h.id)); } catch (e) { notify(errMsg(e), "error"); }
@@ -110,6 +116,7 @@ function HostelCard({ h, notify, reload, delay }) {
       actions={<>
         <Button size="sm" variant="ghost" Icon={Users} onClick={showPeople} aria-pressed={!!people}>{people ? "Hide students" : "Students"}</Button>
         <Button size="sm" Icon={PenLine} onClick={() => setEditing((x) => !x)}>{editing ? "Close" : "Edit"}</Button>
+        <Button size="sm" variant="ghost" Icon={Trash2} onClick={removeHostel}>Delete</Button>
       </>}>
       <style>{CSS}</style>
       {editing && <div style={{ marginBottom: 16 }}><HostelForm initial={h} busy={busy} onSave={save} onCancel={() => setEditing(false)} /></div>}

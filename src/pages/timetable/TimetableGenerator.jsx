@@ -4,7 +4,7 @@ import {
   Lock, Unlock, Eye, Send, Undo2, Redo2, Import, X, Info, Shuffle, Split, RotateCcw,
 } from "lucide-react";
 import API from "../../api";
-import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs, TopActions } from "../../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs, TopActions, ConfirmProvider, useConfirm } from "../../components/dashboard/DashboardKit";
 import TimetableGrid, { TT_CSS, PeriodCounts, DayMasterGrid } from "../../components/timetable/TimetableGrid";
 import { DAY_NAMES, slotMap, lessonPeriods, cardLengths, lookups, entityList, tableData, subjectLabel, classNeed, viewEntities, viewDays, dayMasterModel, dayMasterTable } from "../../utils/timetableView";
 import { downloadCsv } from "../../utils/tableExport";
@@ -171,7 +171,13 @@ function Availability({ project, value, onChange, who }) {
   );
 }
 
+/* update 86: wrapped so Delete can ask before deleting a timetable. */
 export default function TimetableGenerator() {
+  return <ConfirmProvider><TimetableGeneratorInner /></ConfirmProvider>;
+}
+
+function TimetableGeneratorInner() {
+  const askConfirm = useConfirm();
   const [project, setProject] = useState(null);
   const [savedJson, setSavedJson] = useState("");
   const [catalog, setCatalog] = useState({ classes: [], teachers: [], subjects: [] });
@@ -210,6 +216,13 @@ export default function TimetableGenerator() {
   }, []);
 
   const loadVersions = useCallback(() => API.get("/timetable/versions").then((r) => setVersions(r.data.versions || [])).catch((e) => fail(e, "Could not load the timetables.")), []);
+  /* update 86: delete a saved timetable after asking (published ones must be unpublished first). */
+  const deleteVersion = async (v, after) => {
+    if (v.published) { fail(null, "Unpublish this timetable before deleting it."); return; }
+    if (!(await askConfirm(`Delete the timetable "${v.name}"? This cannot be undone.`, { confirmLabel: "Delete", danger: true }))) return;
+    try { await API.delete(`/timetable/versions/${v.id}`); flash(`Deleted "${v.name}".`); if (after) after(); loadVersions(); }
+    catch (e) { fail(e, "Could not delete."); }
+  };
   useEffect(() => { if (tab === "generate" || tab === "timetables") loadVersions(); }, [tab, loadVersions]);
 
   /* ---- undo / redo: every change to the setup can be taken back (buttons, Ctrl+Z, Ctrl+Y) ----
@@ -915,7 +928,7 @@ export default function TimetableGenerator() {
                     <td>{v.published ? "Published" : "Draft"}</td>
                     <td><div className="tg-picks">
                       <Button size="sm" Icon={Eye} onClick={() => openVersion(v.id)}>Open</Button>
-                      <Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Delete ${v.name}`} disabled={v.published} onClick={async () => { try { await API.delete(`/timetable/versions/${v.id}`); loadVersions(); } catch (e) { fail(e, "Could not delete."); } }} />
+                      <Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Delete ${v.name}`} disabled={v.published} title={v.published ? "Unpublish it first" : undefined} onClick={() => deleteVersion(v)}>Delete</Button>
                     </div></td>
                   </tr>
                 ))}</tbody>
@@ -945,6 +958,7 @@ export default function TimetableGenerator() {
                   {res.canUndoReshuffle && <Button size="sm" variant="ghost" Icon={RotateCcw} loading={busy} onClick={() => reshuffle(true)} title="Go back to the arrangement before the last reshuffle">Undo reshuffle</Button>}
                   <Button size="sm" Icon={Shuffle} loading={busy} onClick={() => (isPub ? setConfirmShuffle(true) : reshuffle())} title="Same lessons, new periods. Locked cards stay where they are.">Reshuffle</Button>
                   <Button size="sm" variant={isPub ? "secondary" : "primary"} Icon={Send} loading={busy} onClick={async () => { const r = await act(() => API.post(`/timetable/versions/${version.id}/publish`, { published: !isPub }), isPub ? "Unpublished." : "Published. Teachers and students now see this timetable."); if (r) setVersion((v) => ({ ...v, published: !isPub })); }}>{isPub ? "Unpublish" : "Publish"}</Button>
+                  <Button size="sm" variant="ghost" Icon={Trash2} disabled={busy || isPub} title={isPub ? "Unpublish it first" : undefined} onClick={() => deleteVersion(version, () => { setVersion(null); setSelected(""); })}>Delete</Button>
                 </div>
               </div>
               {confirmShuffle && (

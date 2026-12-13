@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ClipboardList, AlertTriangle, CheckCircle2, Save, Plus, Trash2, Wand2, Send, Download, CalendarPlus } from "lucide-react";
 import API from "../../api";
-import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs, TopActions } from "../../components/dashboard/DashboardKit";
+import { Screen, PageHeader, Panel, Button, EmptyState, Skeleton, Tabs, TopActions, ConfirmProvider, useConfirm } from "../../components/dashboard/DashboardKit";
 import { downloadCsv } from "../../utils/tableExport";
 import { downloadTablesPdf } from "../../utils/pdfExport";
 
@@ -48,7 +48,13 @@ const dayName = (iso) => WEEKDAYS[(new Date(`${iso}T00:00:00`).getDay() + 6) % 7
 const sessionId = (s) => `${s.date} ${s.start}`;
 const fmtSession = (s) => `${dayName(s.date).slice(0, 3)} ${s.date} ${s.start}–${s.end}`;
 
+/* update 86: wrapped so the delete buttons can ask before deleting. */
 export default function ExamTimetable() {
+  return <ConfirmProvider><ExamTimetableInner /></ConfirmProvider>;
+}
+
+function ExamTimetableInner() {
+  const askConfirm = useConfirm();
   const [data, setData] = useState(null);
   const [project, setProject] = useState(null);
   const [savedJson, setSavedJson] = useState("");
@@ -108,6 +114,23 @@ export default function ExamTimetable() {
     } catch (e) { fail(e, "Could not generate the exam timetable."); } finally { setBusy(false); }
   };
 
+  /* update 86: delete the generated exam timetable, or clear the whole setup. */
+  const deleteResult = async () => {
+    if (!(await askConfirm("Delete this exam timetable? The sittings, venues and invigilators you set up are kept, so you can generate again.", { confirmLabel: "Delete", danger: true }))) return;
+    setBusy(true);
+    try { await API.delete("/timetable/exams/result"); setData((d) => ({ ...d, result: null })); flash("Exam timetable deleted."); }
+    catch (e) { fail(e, "Could not delete the exam timetable."); } finally { setBusy(false); }
+  };
+  const clearSetup = async () => {
+    if (!(await askConfirm("Clear the exam setup? Every sitting, venue, invigilator and paper choice is deleted.", { confirmLabel: "Delete", danger: true }))) return;
+    setBusy(true);
+    try {
+      const r = await API.delete("/timetable/exams/project");
+      const p = { sessions: [], venues: [], invigilators: [], papers: [], options: {}, ...(r.data.project || {}) };
+      setProject(p); setSavedJson(JSON.stringify(p)); flash("Exam setup cleared.");
+    } catch (e) { fail(e, "Could not clear the exam setup."); } finally { setBusy(false); }
+  };
+
   const result = data?.result;
   const rows = useMemo(() => {
     if (!result) return [];
@@ -144,7 +167,10 @@ export default function ExamTimetable() {
     <Screen>
       <style>{CSS}</style>
       <PageHeader title="Exam timetable" desc="Paper examinations scheduled from course registrations: no student has two papers at once, seats are never overbooked and every room gets invigilators." Icon={ClipboardList}
-        actions={tab !== "timetable" ? <Button variant="primary" Icon={Save} loading={busy} disabled={!dirty || busy} onClick={save}>{dirty ? "Save" : "Saved"}</Button> : null} />
+        actions={tab !== "timetable" ? <>
+          <Button variant="ghost" Icon={Trash2} disabled={busy || !!(result && result.published) || !(project.sessions.length || project.venues.length || project.invigilators.length || (project.papers || []).length)} title={result && result.published ? "Unpublish the exam timetable first" : undefined} onClick={clearSetup}>Clear setup</Button>
+          <Button variant="primary" Icon={Save} loading={busy} disabled={!dirty || busy} onClick={save}>{dirty ? "Save" : "Saved"}</Button>
+        </> : null} />
       {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
       {notice && <div className="et-ok" role="status" style={{ marginBottom: 12 }}><CheckCircle2 size={15} />{notice}</div>}
       <Tabs value={tab} onChange={setTab} tabs={[{ key: "sittings", label: `Sittings (${project.sessions.length})` }, { key: "venues", label: `Venues (${project.venues.length})` }, { key: "invigilators", label: `Invigilators (${project.invigilators.length})` }, { key: "papers", label: `Papers (${offerings.length})` }, { key: "timetable", label: "Timetable" }]} />
@@ -272,6 +298,7 @@ export default function ExamTimetable() {
               <div className="et-row">
                 {result && <><Button size="sm" Icon={Download} onClick={() => exportRows("pdf")}>PDF</Button><Button size="sm" variant="ghost" Icon={Download} onClick={() => exportRows("csv")}>CSV</Button></>}
                 {result && <Button variant="secondary" Icon={Send} loading={busy} onClick={async () => { try { const r = await API.post("/timetable/exams/publish", { published: !result.published }); setData((d) => ({ ...d, result: { ...d.result, published: r.data.published } })); flash(r.data.published ? "Published. Students see their papers and rooms; staff see their duties." : "Unpublished."); } catch (e) { fail(e, "Could not publish."); } }}>{result.published ? "Unpublish" : "Publish"}</Button>}
+                {result && <Button variant="ghost" Icon={Trash2} disabled={busy || result.published} title={result.published ? "Unpublish it first" : undefined} onClick={deleteResult}>Delete</Button>}
                 <Button variant="primary" Icon={Wand2} loading={busy} onClick={generate}>{result ? "Generate again" : "Generate"}</Button>
               </div>
             </div>

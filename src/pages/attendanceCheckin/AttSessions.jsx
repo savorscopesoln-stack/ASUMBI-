@@ -2,9 +2,9 @@
    A register is one sitting (Morning, Afternoon, a lesson…) for one or more classes, or the whole
    school. While it is open, students scan its rotating code and take a face photo. */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, CalendarCheck, RefreshCw, ChevronLeft, ChevronRight, X, AlertTriangle, KeyRound } from "lucide-react";
+import { Plus, CalendarCheck, RefreshCw, ChevronLeft, ChevronRight, X, AlertTriangle, KeyRound, Trash2 } from "lucide-react";
 import API from "../../api";
-import { Panel, Button, Badge, EmptyState, Skeleton, Switch, TopActions } from "../../components/dashboard/DashboardKit";
+import { Panel, Button, Badge, EmptyState, Skeleton, Switch, TopActions, useConfirm } from "../../components/dashboard/DashboardKit";
 import { ATT_BASE, STATE, PERIODS, errMsg, todayISO, addDaysISO, localToIso, timeOf, fmtDate, classesLabel, attGet } from "../../utils/attendanceCheckin";
 import { startPoll } from "../../utils/smartPoll";
 
@@ -159,6 +159,7 @@ export default function AttSessions({ notify, go, params, me }) {
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(params.get("new") === "1");
   const [filter, setFilter] = useState("all");
+  const askConfirm = useConfirm();
 
   const load = useCallback(async () => {
     setError("");
@@ -170,6 +171,12 @@ export default function AttSessions({ notify, go, params, me }) {
     }
   }, [date]);
   useEffect(() => { setData(null); load(); }, [load]);
+  /* update 86: delete a register straight from the list. */
+  const removeRegister = async (s) => {
+    if (!(await askConfirm(`Delete the ${s.period} register for ${fmtDate(s.session_date)}? Every check-in and photo on it is deleted too.`, { confirmLabel: "Delete", danger: true }))) return;
+    try { await API.delete(`${ATT_BASE}/sessions/${s.id}`); notify("Register deleted"); load(); }
+    catch (e) { notify(errMsg(e, "Could not delete the register."), "error"); }
+  };
   useEffect(() => {
     attGet(`${ATT_BASE}/classes`).then((r) => setClasses(r.data || [])).catch(() => {});
     attGet(`${ATT_BASE}/settings`).then((r) => setSettings(r.data)).catch(() => {});
@@ -227,7 +234,7 @@ export default function AttSessions({ notify, go, params, me }) {
           <div className="dc-table-wrap">
             <table className="dc-table" aria-label="Registers">
               <thead>
-                <tr><th>Session</th><th>Classes</th><th>Open</th><th>Status</th><th>Checked in</th><th>Opened by</th></tr>
+                <tr><th>Session</th><th>Classes</th><th>Open</th><th>Status</th><th>Checked in</th><th>Opened by</th><th aria-label="Actions" /></tr>
               </thead>
               <tbody>
                 {rows.map((s) => {
@@ -248,6 +255,9 @@ export default function AttSessions({ notify, go, params, me }) {
                         <div className="as-prog"><span style={{ width: `${pct}%` }} /></div>
                       </td>
                       <td>{s.created_by_name || "—"}</td>
+                      <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                        {s.canManage && <Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Delete the ${s.period} register`} onClick={() => removeRegister(s)}>Delete</Button>}
+                      </td>
                     </tr>
                   );
                 })}

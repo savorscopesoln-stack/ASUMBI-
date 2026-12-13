@@ -82,6 +82,8 @@ function DocList({ meta, scope, onOpen, onNew, onNewPlan }) {
   const [kind, setKind] = useState("");
   const [all, setAll] = useState(null);
   const [error, setError] = useState("");
+  const [tick, setTick] = useState(0);
+  const askConfirm = useConfirm();
   useEffect(() => {
     let live = true;
     // update 34: load every kind once and filter here, so each tab shows its count (lesson plans were easy to miss)
@@ -89,8 +91,16 @@ function DocList({ meta, scope, onOpen, onNew, onNewPlan }) {
       .then((r) => { if (live) { setAll(r.data.docs); setError(""); } })
       .catch((e) => { if (live) setError(errMsg(e, "Could not load the documents.")); });
     return () => { live = false; };
-  }, [scope, term, year]);
+  }, [scope, term, year, tick]);
   const review = scope === "review";
+  /* update 86: delete straight from the list. Teachers: their own drafts and returned documents. Admin: any document. */
+  const canDelete = (d) => (meta.isAdmin ? true : !review && meta.isTeacher && (d.status === "draft" || d.status === "returned"));
+  const removeDoc = async (d) => {
+    const what = `${meta.kinds[d.kind] || "document"}${d.subject ? ` for ${d.subject}` : ""}${d.class_name ? `, ${d.class_name}` : ""}`;
+    if (!(await askConfirm(`Delete this ${what.toLowerCase()}? This cannot be undone.`, { confirmLabel: "Delete", danger: true }))) return;
+    try { await API.delete(`/prof-docs/docs/${d.id}`); setAll((list) => (list || []).filter((x) => x.id !== d.id)); setTick((t) => t + 1); }
+    catch (e) { setError(errMsg(e, "Could not delete it.")); }
+  };
   const docs = useMemo(() => (all ? all.filter((d) => !kind || d.kind === kind) : null), [all, kind]);
   const counts = useMemo(() => {
     const c = { draft: 0, submitted: 0, returned: 0, approved: 0 };
@@ -142,7 +152,10 @@ function DocList({ meta, scope, onOpen, onNew, onNewPlan }) {
                       <td>{meta.kinds[d.kind]}{d.kind === "lesson_plan" && d.title ? <div className="pd-muted">{d.title.replace(/^[^:]*:\s*/, "")}</div> : null}</td>
                       <td>{d.subject}</td><td>{d.class_name}</td><td>{d.term}, {d.year}</td>
                       <td><StatusBadge status={d.status} /></td><td className="pd-muted">{fmtDate(d.updated_at)}</td>
-                      <td><Button size="sm" onClick={() => onOpen(d.id)}>Open</Button></td>
+                      <td><div className="pd-actions" style={{ flexWrap: "nowrap" }}>
+                        <Button size="sm" onClick={() => onOpen(d.id)}>Open</Button>
+                        {canDelete(d) && <Button size="sm" variant="ghost" Icon={Trash2} aria-label={`Delete ${meta.kinds[d.kind] || "document"} ${d.subject || ""} ${d.class_name || ""}`.trim()} onClick={() => removeDoc(d)}>Delete</Button>}
+                      </div></td>
                     </tr>
                   ))}
                 </tbody>
