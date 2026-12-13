@@ -1,6 +1,6 @@
 # Doravo Core
 
-> Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, timetables and course registration, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS) and parent and staff notifications in one branded workspace for each school or college.
+> Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, timetables and course registration, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS), a parent portal, student care, a library, stores, a visitor book, student and staff ID cards and notifications in one branded workspace for each school or college. Schools take a plan or buy any single module on its own.
 
 Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked successfully.
 
@@ -8,14 +8,14 @@ Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked
 - Product: Doravo Core, by Doravo
 - Category: School management system with online exams (e-assessments) and an LMS
 - Made in: Kenya, for schools, colleges and teacher training colleges
-- Delivery: Web application for any modern browser on a computer, tablet or phone, plus a Doravo Core app for Android phones and for Windows computers (installer or portable); on iPhone, iPad and Mac it is added to the home screen from the browser. Students and teachers keep their own records offline, and approved school-office computers keep working when the internet is down
+- Delivery: Web application for any modern browser on a computer, tablet or phone, plus the Doravo Core app for Android phones (APK) and for Windows computers (installer or portable), downloaded from doravocore.co.ke; on iPhone, iPad and Mac it opens in Safari, Chrome or Edge. Students and teachers keep their own records offline, and approved school-office computers keep working when the internet is down
 - Payments: M-Pesa (STK push and paybill), cards through Pesapal, and bank notifications
 - Portals: Administrator, teacher and student, each showing only what that role may see
-- Plans: Basic, Standard and Premium, or single modules
+- Plans: Basic, Standard and Premium, or any single module on its own (for example only ID cards or only the library)
 - Get a demo: WhatsApp +254 708 903 949 or info@doravocore.co.ke
 - Website: https://www.doravocore.co.ke/
 - Company: Doravo (https://www.doravo.co.ke)
-- Last updated: 2026-12-05
+- Last updated: 2026-12-13
 
 ## Pages
 - [Home](https://www.doravocore.co.ke/): overview, modules, security, plans and FAQ
@@ -29,6 +29,15 @@ Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked
 - [Student elections](https://www.doravocore.co.ke/features/student-elections): Online student council elections: applications, voter conditions, live turnout and results.
 - [Timetabling](https://www.doravocore.co.ke/features/timetabling): A class timetable generated without clashes, a course bulletin where students register for units, and the paper exam timetable.
 - [Practicum](https://www.doravocore.co.ke/features/practicum): Teaching practice and attachment for colleges: placements, assessments and records in one place.
+- [Live classes](https://www.doravocore.co.ke/features/live-classes): Teach live online: screen sharing, a shared whiteboard, notes shown page by page, polls and attendance. Sell your own classes to the public.
+- [Professional documents](https://www.doravocore.co.ke/features/professional-documents): Schemes of work, lesson plans and records of work in the official format, built from the KICD curriculum designs (Grades 1 to 12 and the DTE), with research-based teaching approaches and HoD approval.
+- [Marketplace](https://www.doravocore.co.ke/features/marketplace): Exam papers, assignments and question sets with marking schemes, written by verified Kenyan teachers, checked by Doravo and bought with M-Pesa.
+- [ID cards](https://www.doravocore.co.ke/features/id-cards): Student and staff ID cards in 120 designs, filled in from your records or typed in, with a QR code that proves each card is genuine. Print on a PVC card printer or on A4.
+- [Parent portal](https://www.doravocore.co.ke/features/parent-portal): Parents sign in with the phone number on the admission form to see fees, results, attendance and leave, pay by M-Pesa and message the school.
+- [Student care](https://www.doravocore.co.ke/features/student-care): Discipline cases and decisions, private counselling notes, the sick bay and health records, with parents told what the school shares.
+- [Library](https://www.doravocore.co.ke/features/library): A catalogue with a QR sticker on every copy, lending and returns by scanning the sticker or the ISBN barcode, overdue lists and library clearance.
+- [Stores & assets](https://www.doravocore.co.ke/features/stores-assets): Deliveries, issues and stock counts at average cost, the daily meal cost per student, items given to students and the asset register.
+- [Visitor book](https://www.doravocore.co.ke/features/visitor-book): Sign visitors in and out at reception or the gate, see who is on site now and download any day's list.
 - [Plans](https://www.doravocore.co.ke/plans): Basic, Standard and Premium compared module by module
 
 ## Plans
@@ -36,7 +45,7 @@ Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked
 - Standard: Adds exams, learning and campus life. 5,000 SMS a month.
 - Premium: Everything, including offline exams and AI marking. 20,000 SMS a month.
 
-## Apps (version 1.2.0; install steps: https://www.doravocore.co.ke/#download)
+## Apps (version 1.5.0; install steps: https://www.doravocore.co.ke/#download)
 - [Doravo Core for Android](https://github.com/savorscopesoln-stack/doravo-apps/releases/latest/download/Doravo-Core.apk): Android 7.0 or newer, 0.2 MB
 - [Doravo Core for Windows](https://github.com/savorscopesoln-stack/doravo-apps/releases/latest/download/Doravo-Core-Setup.exe): 64-bit Windows 10 or 11, 100 MB
 - [Doravo Core portable](https://github.com/savorscopesoln-stack/doravo-apps/releases/latest/download/Doravo-Core-Portable.exe): 64-bit Windows 10 or 11, 99 MB

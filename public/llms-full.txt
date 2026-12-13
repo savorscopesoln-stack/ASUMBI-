@@ -1,14 +1,14 @@
 # Doravo Core: full site content
-Source: https://www.doravocore.co.ke/  Last updated: 2026-12-05
+Source: https://www.doravocore.co.ke/  Last updated: 2026-12-13
 
 ## What is Doravo Core?
-Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, timetables and course registration, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS) and parent and staff notifications in one branded workspace for each school or college.
+Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, timetables and course registration, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS), a parent portal, student care, a library, stores, a visitor book, student and staff ID cards and notifications in one branded workspace for each school or college. Schools take a plan or buy any single module on its own.
 
 Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked successfully.
 
 ## Frequently asked questions
 ### What is Doravo Core?
-Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, timetables and course registration, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS) and parent and staff notifications in one branded workspace for each school or college.
+Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, timetables and course registration, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS), a parent portal, student care, a library, stores, a visitor book, student and staff ID cards and notifications in one branded workspace for each school or college. Schools take a plan or buy any single module on its own.
 
 ### What is a school management system?
 A school management system is software that keeps a school's student records, staff, timetables, attendance, exams, fees and communication in one place instead of separate spreadsheets and paper files. Doravo Core is a school management system with online exams and an LMS built in.
@@ -32,13 +32,16 @@ Yes. The progress report shows every examination a learner has done in date orde
 Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked successfully. Ask us for a conversation with them during your demo.
 
 ### Does Doravo Core work on phones?
-Yes. Doravo Core runs in any modern browser on a phone, tablet or computer, and there is a Doravo Core app for Android phones and Windows computers. Students and teachers can also add it to the home screen from the browser, where it opens like an app and works without internet.
+Yes. Doravo Core runs in any modern browser on a phone, tablet or computer, and there is a Doravo Core app for Android phones and Windows computers. On an iPhone, iPad or Mac it runs in Safari, Chrome or Edge, and the timetable, results and fee balance still open without internet.
 
 ### How do staff and students learn to use Doravo Core?
 Doravo Core shows them. Press Guides at the top of any page and pick a task, such as admitting a student, entering marks, sending an SMS to parents or asking for leave. Show me plays it on the real screens: a pointer moves to each button and field and examples are typed in. Guide me points at each step and waits while the person does it. Guides never save anything for you, and each school also gets the full printed user manual.
 
 ### Can students and teachers install Doravo Core as an app?
-Yes. Android phones and Windows computers can download the Doravo Core app from the Download the apps section of doravocore.co.ke. On any phone or computer you can also open the school's Doravo link and tap Install now on the line at the top of the page; on an iPhone or iPad Safari then asks for two taps, Share and Add to Home Screen. Both kinds of app show the same Doravo and update themselves.
+Yes. Android phones and Windows computers download the Doravo Core app from the Download the apps section of doravocore.co.ke (on an Android phone or a Windows computer, a line at the top of the page links straight to the right file). The apps show the same Doravo and update themselves. On an iPhone, iPad or Mac, open the school's Doravo link in Safari, Chrome or Edge.
+
+### Is there a Doravo Core user manual?
+Yes. The full user manual (PDF) can be downloaded from doravocore.co.ke under Download the apps. It covers every page for administrators, teachers, students and finance, and the Guides button inside Doravo shows each task on the real screens.
 
 ### How do I install the Doravo Core app on Android?
 Open doravocore.co.ke on the phone, go to Download the apps and tap Download for Android. Open Doravo-Core.apk from the notification, allow installs from this source if the phone asks, then tap Install and Open. It needs Android 7.0 or newer and is about 0.2 MB.
@@ -103,14 +106,26 @@ Yes. It handles leave-out requests and approvals, gate passes scanned out and ba
 ### Does Doravo Core have an LMS?
 Yes. The Learning module has courses, lessons, assignments, quizzes, a gradebook, a planner and announcements. Higher tiers add discussions, learning paths, competency tracking, analytics, offline use and a read-only guardian view.
 
+### Can Doravo Core print student and staff ID cards?
+Yes. The ID cards module makes student and staff cards in 120 designs from the details and photos already in Doravo, or from details typed in by hand. Each card has a QR code that shows anyone who scans it whether the card is genuine and still valid, and a lost card can be cancelled. Print a PDF for a PVC card printer (one CR80 card per page, front then back) or A4 sheets of 10 cards to cut out.
+
+### Does Doravo Core have a library system?
+Yes. Every copy gets a QR sticker, and the librarian lends and takes back books by scanning the sticker or the ISBN barcode. Loans are 14 days by default with a limit of 3 books, there are no late fines, and a lost book's price goes to the student's fees only after the librarian confirms.
+
+### Can the school record discipline and sick bay visits?
+Yes. Student care records discipline cases and the office's decisions, private counselling notes that only the counsellor and the principal can read, sick bay visits and health records. Parents see what the school chooses to share, and suspensions, expulsions and hospital visits are always shared.
+
 ### Can students vote in school elections online?
 Yes. The Voting module runs student council elections: candidate applications, voter conditions, live turnout and results.
 
 ### Can parents follow their child's progress?
-Parents can receive fee structures, results links and notices by SMS, WhatsApp or email, and with the LMS guardian view they get a private read-only link to follow a student's learning.
+Yes. In the parent portal, parents sign in with the phone number on the admission form to see each child's fee balance, results, attendance, exam timetable and leave, pay fees by M-Pesa and message the class teacher or the office. They can also receive fee structures, results links and notices by SMS, WhatsApp or email.
 
 ### How much does Doravo Core cost?
 Doravo Core comes in three plans, Basic, Standard and Premium, and modules can also be added one at a time. Prices depend on the school, so message Doravo on WhatsApp for a quote.
+
+### Can we buy just one module, such as ID cards or the library?
+Yes. Every module can be licensed on its own. The school gets the basics (students, staff, users and settings) plus the module it bought, and its menus show nothing else. More modules can be added at any time without losing data.
 
 ### How secure is Doravo Core?
 Access is role-based, passkey sign-in (fingerprint or face) is supported, office accounts sign out after 30 idle minutes, students and teachers confirm with their password, fingerprint or face before paying, voting, saving marks or downloading official reports, each school has its own workspace, and an exam token works on one device only. We do not claim certifications we have not earned; ask about hosting and data handling in your demo.
@@ -542,18 +557,360 @@ Doravo Core has been tried at Asumbi TTC, Eregi TTC and Kwale TTC, and it worked
 
 ---
 
+## Live online classes that work on Kenyan internet.
+URL: https://www.doravocore.co.ke/features/live-classes
+
+Doravo Live Classes lets a teacher open a classroom, share notes, show their screen and teach live while students watch, chat, raise hands and answer polls. Notes and the whiteboard are drawn on each student's own device instead of being sent as video, so lessons stay sharp on a weak connection and use far fewer bundles.
+
+### How do live classes work in Doravo Core?
+A teacher creates a classroom, adds notes and schedules lessons. When the lesson starts, students join from the browser or the Doravo app. The teacher's camera, voice and screen go through a fast relay to every student in real time, while notes, the whiteboard, chat and polls travel as tiny messages. Attendance is taken automatically. Schools that buy the module teach their own students free; verified teachers can also sell public classes at their own price and Doravo pays them 80% of every payment.
+
+- Module: Live Classes (sold separately)
+- For: Schools, colleges and independent teachers
+- Payments: M-Pesa, teacher keeps 80%
+- Recording: Not recorded; the recap keeps the board, chat and polls
+
+### What you get
+- Screen and camera: Share a screen, a window or a tab, with the teacher's camera in a corner.
+- Notes page by page: Present PDF or picture notes and write on them; students can download them if you allow it.
+- Shared whiteboard: Unlimited boards; invite students to draw and solve on the board.
+- Hands, polls and quizzes: Students raise hands, ask questions, react and answer polls with the right answer revealed.
+- Data saver: One tap turns off cameras for students on weak connections or small bundles.
+- Automatic attendance: Minutes present for every student, with reports for the school office.
+
+### How it works
+1. Create a classroom: Choose the classes or students who may join, or set a price for a public class.
+2. Add notes and lessons: Upload notes and schedule lessons once or every week. Students are notified.
+3. Teach live: Start the lesson, share your screen, notes or the board, and let students speak when they raise a hand.
+4. Recap and attendance: When you end the lesson, the board pages, chat and poll results are saved and attendance is ready.
+
+### Is Live Classes included in our plan?
+Live Classes is a separate module. A school that buys it lets every teacher teach their own students free of charge.
+
+### Can a teacher sell classes to the public?
+Yes. A verified Doravo teacher sets their own price (one payment, monthly or per lesson). Learners pay by M-Pesa and the teacher receives 80%, paid monthly.
+
+### Are lessons recorded?
+No. Video is sent live and never stored. Only the notes, attendance and the lesson recap (board pages, chat and poll results) are kept.
+
+### Does it work on a phone?
+Yes. Students join from a phone browser or the Doravo app. Data saver keeps the sound, notes and board smooth on a weak connection.
+
+---
+
+## Schemes, lesson plans and records of work, in the right format, in minutes.
+URL: https://www.doravocore.co.ke/features/professional-documents
+
+Teachers pick a subject and the sub strands for the term; Doravo lays out the scheme of work week by week from the KICD curriculum design, turns any lesson into a lesson plan with the outcomes, inquiry question and activities filled in, and keeps the record of work. The head of department comments, returns or approves, and every document prints with the school letterhead.
+
+### How does Doravo Core make schemes of work and lesson plans?
+Doravo Core builds them from the official curriculum designs. The KICD designs for Grades 1 to 12 (all 39 Senior School subjects in Grades 10, 11 and 12) and the 24 Diploma in Teacher Education (DTE) courses are built in, and international and TVET schools add their own syllabus once. A scheme is laid out over the term's weeks and breaks; each lesson becomes a timed lesson plan in the format of your school type, and Doravo suggests research-backed ways to teach it, such as worked examples, the 5E inquiry cycle or teaching at the right level, with a ready procedure you can use in one tap.
+
+- Included: Core, every plan
+- Formats: KICD CBE, DTE, CDACC CBET, KNEC, Cambridge, Edexcel, IB, American
+- Designs: KICD Grades 1 to 12 and the DTE, built in
+- Approval: Head of department or deputy
+
+### What you get
+- Scheme of work in minutes: Tick the sub strands; the weeks, lessons, outcomes, experiences, resources and assessment are filled in and fit the term.
+- Lesson plans from any lesson: One tap turns a scheme row into a lesson plan whose step times add up to the real lesson length.
+- Better teaching approaches: For each lesson Doravo suggests approaches backed by research, explains why they fit and gives a timed procedure, organisation, a check for understanding and differentiation.
+- Records of work: The record of work is made from the scheme, so what was taught is kept with no retyping.
+- Review and approval: The HoD or deputy comments, returns or approves; approved PDFs carry the approval stamp and a QR check.
+- PDF, Word and Excel: Every document downloads with the school letterhead in the format inspectors expect.
+
+### How it works
+1. Choose the subject: Pick the subject and class you teach; the matching curriculum design opens.
+2. Tick the sub strands: Choose what this term covers; Doravo shows if it fits the weeks you have.
+3. Plan the lessons: Make a lesson plan from any lesson and pick one of the suggested approaches if you like.
+4. Submit for approval: Your HoD comments or approves, and you download the signed-off documents.
+
+### Does it include the DTE curriculum designs?
+Yes. Teacher training colleges get all 24 KICD Diploma in Teacher Education (Pre-Primary and Primary) designs, the professional courses and the content-and-pedagogy subjects, with the time in hours.
+
+### Where do the teaching approaches come from?
+From research summaries teachers can open: the Education Endowment Foundation's Teaching and Learning Toolkit, Rosenshine's principles of instruction, a 2024 review of 61 trials of the 5E model, Teaching at the Right Level and Tusome studies in Kenya, and KICD's own guidance.
+
+### Can we use our own syllabus?
+Yes. A school or college can add its own design or copy a KICD design and edit it; its copy then replaces the KICD one for its teachers.
+
+### Who approves the documents?
+The office names the reviewers, for example the heads of department for their subjects. Teachers cannot approve their own documents.
+
+---
+
+## Exam papers and marking schemes from verified Kenyan teachers.
+URL: https://www.doravocore.co.ke/features/marketplace
+
+The Doravo Marketplace lets a school buy ready exam papers, assignments and question sets, with their marking schemes, straight into its own Doravo exams. Every item is written by a verified teacher and checked by a Doravo moderator before it is sold.
+
+### What is the Doravo Marketplace?
+The Doravo Marketplace is where schools buy exam papers, assignments and question sets with marking schemes, written by verified Kenyan teachers. The school office pays by M-Pesa and the paper lands in the school's library, ready to schedule as an e-assessment or print. Teachers sign up at doravocore.co.ke/contribute, sell their papers and receive 70% of every sale, paid monthly.
+
+- Included: Core, every plan
+- Sellers: Verified teachers (TSC number or ID)
+- Payments: M-Pesa
+- Teachers earn: 70% of each sale, paid monthly
+
+### What you get
+- Checked before sale: A Doravo moderator reviews every paper and marking scheme before it is listed.
+- Straight into your exams: A bought paper opens in the school's library, ready to schedule online or print.
+- Pay with M-Pesa: The office pays by M-Pesa STK push and gets a receipt.
+- Ratings and reports: Schools rate what they bought and can report a problem.
+- Teachers ask for papers: Teachers request a paper; the office approves and buys it.
+- Earn as a teacher: Write papers once and earn 70% of every sale, paid monthly above KSh 500.
+
+### How it works
+1. Browse: Search by subject, grade and type, and preview each item.
+2. Pay by M-Pesa: The school office pays; the item is added to the school's library.
+3. Use it: Review the questions, set a date and run it as an e-assessment, or print it.
+4. Rate it: Rate the paper to help other schools choose.
+
+### Who writes the papers?
+Practising teachers who sign up at doravocore.co.ke/contribute and are verified with their TSC number or ID.
+
+### How much do teachers earn?
+Teachers receive 70% of every sale. Earnings are paid monthly once they pass KSh 500.
+
+### Can we edit a paper we bought?
+Yes. A bought paper becomes the school's own e-assessment (or goes into the LMS question bank), so you review and change questions before setting a date.
+
+---
+
+## Student and staff ID cards, ready to print.
+URL: https://www.doravocore.co.ke/features/id-cards
+
+Doravo Core's ID cards module turns the names, numbers, classes and photos already in your records into professional cards in 120 designs, or takes details typed in by hand, and puts a QR code on every card so anyone can check that it is genuine.
+
+### How does Doravo Core make school ID cards?
+Doravo Core makes school ID cards by taking each student's or staff member's name, admission or staff number, class or role and photo from the school's records, placing them on one of 120 designs with the school logo, and adding a QR code and barcode. The office prints a PDF for a PVC card printer, one card per page, or A4 sheets of 10 cards to cut out, with the backs lined up for double-sided printing.
+
+- Module: ID cards (can be bought on its own)
+- Designs: 120: 12 layouts, landscape and portrait, in many colours and patterns
+- Printing: PVC card printer (CR80, 85.6 x 54 mm) or A4 sheets
+- Plan: Premium, or on its own
+
+### What you get
+- 120 designs: Classic bands, side bands, executive dark, heritage borders, portrait arcs and more, each in several colours and patterns.
+- From your records: Pick a whole class or search by name; photos, numbers and classes are filled in. Staff cards take the role and subject.
+- Typed in by hand: Make a card for anyone not in the system, such as a driver or a guard, with a photo taken on the spot.
+- QR check: Scanning the code opens a page that shows whether the card is genuine and still valid, without showing private numbers.
+- Lost cards: Cancel a lost card with a reason; its QR then shows it is no longer valid. A reprint keeps the same code.
+- Two ways to print: One card per page for Evolis, Zebra, Fargo or Magicard printers, or A4 sheets of 10 with cut lines.
+
+### How it works
+1. Choose who: Pick a class, search for students or staff, or type the details in.
+2. Choose a design: Browse the 120 designs with your own logo and a real photo, and set a default for students and for staff.
+3. Check the preview: See the front and back of every card and fix a name before printing.
+4. Print: Download the PDF for the card printer or A4 sheets; every card is recorded with its own code.
+
+### What goes on the front and the back?
+The front has the school logo and name, the photo, name, admission or staff number, class or role and the expiry date. The back has the QR code, the school's contacts, an 'if found, return to' line and the signature of the principal.
+
+### Which card printers work?
+Any printer that prints a PDF onto CR80 cards (85.6 x 54 mm), such as Evolis, Zebra, Fargo and Magicard. A duplex printer prints the back automatically; on a single-sided printer, print the odd pages, turn the cards and print the even pages.
+
+### What if a student has no photo?
+The card shows a neat silhouette, and the list warns which people have no photo so it can be added on their profile first. Cards typed in by hand can take a photo directly.
+
+### Can a school buy only ID cards?
+Yes. A school can license just the ID cards module and gets the students, staff and settings it needs, with nothing else in the menus.
+
+---
+
+## A parent portal that starts with the phone number you already have.
+URL: https://www.doravocore.co.ke/features/parent-portal
+
+Doravo Core's parent portal lets every guardian on the admission form sign in with their phone number, follow each of their children and pay fees, without the school creating any accounts.
+
+### How do parents use Doravo Core?
+Parents use Doravo Core by signing in on the school's normal sign-in page, or in the Doravo app, with the phone number on their child's admission form and the first password 1234, which they must change at once. They then see each child's fee balance and statement, results, attendance, exam timetable and leave, pay fees by M-Pesa, read notices and message the class teacher or the office.
+
+- Module: Parent portal (can be bought on its own)
+- Sign-in: Phone number on the admission form, password chosen at first sign-in
+- Guardians: Up to 3 per student
+- Plan: Standard and Premium, or on its own
+
+### What you get
+- No accounts to create: Every guardian phone on the admission form works, in any format, and one number sees all their children.
+- Fees and M-Pesa: Balance, charges, payments and receipts, the statement PDF and Pay with M-Pesa to the parent's phone.
+- Results and attendance: Results by exam and the report form, unless the fees office has locked them, plus attendance and the exam timetable.
+- Leave and the gate: Where each leave request is, who collected the child and when they came back, with optional parent approval first.
+- Messages and notices: Messages to the class teacher or the office, and notices to all parents or one class.
+- Care shared with parents: Discipline decisions and sick bay visits the school chooses to share, with suspensions and hospital visits always shared.
+
+### How it works
+1. Share the link: Send parents the school's sign-in link or tell them to use the Doravo app.
+2. First sign-in: The parent types their phone number and 1234, then chooses their own password.
+3. Follow each child: Fees, results, attendance, leave and notices, child by child.
+4. Reset when needed: The office puts a forgotten password back to 1234 from Parents, Parent sign-in.
+
+### Does the school pay for SMS to sign parents in?
+No. Parents sign in with their phone number and password. SMS is used only where it matters, such as the code a parent uses to approve leave.
+
+### Can parents approve leave-out requests?
+Yes, if the school switches it on. A long-stay request then waits for the parent, who confirms with a code sent by SMS to their own phone.
+
+### What if a parent's number is not found?
+The number is not on any current student's admission form. The office adds it under Students, Missing details.
+
+---
+
+## Discipline, counselling and the sick bay, in one careful place.
+URL: https://www.doravocore.co.ke/features/student-care
+
+Doravo Core's Student care module gives the discipline office, the counsellor and the school nurse their own pages, keeps each record with the people allowed to see it, and links suspensions and sick students to the gate and the parents.
+
+### How does Doravo Core handle discipline and the sick bay?
+Doravo Core handles discipline by letting office staff, class teachers for their own class and invigilators on duty record cases, while the discipline office decides the action, from a warning to suspension, and chooses what parents see. The sick bay records each visit, shows the student's allergies and conditions at once, and creates an approved leave-out with an SMS to the parents when a student is sent home or to hospital.
+
+- Module: Student care (can be bought on its own)
+- Parts: Discipline, Counselling, Sick bay, Health records
+- Privacy: Counselling notes: counsellor and principal only
+- Plan: Standard and Premium, or on its own
+
+### What you get
+- Discipline cases: 12 kinds of case, witnesses and details; the office decides no action, a warning, punishment, suspension or expulsion.
+- Suspension and the gate: Send a suspended student home with an approved gate code, and stop early returns until the principal agrees.
+- Conduct on report cards: A one-line conduct summary per student for the last 90 days, printed on the report card.
+- Private counselling: Session notes and follow-ups only the counsellor and the principal can read, never shown to parents.
+- Sick bay: Complaint, temperature, treatment and outcome, with allergies and medicine shown as soon as the student is picked.
+- Kitchen allergy warnings: The kitchen sees a red allergy warning when a meal code is checked for a student with allergies.
+
+### How it works
+1. Record: A teacher, invigilator or the office records the case or the sick bay visit.
+2. Decide: The discipline office decides the action; the nurse decides rest, class, home or hospital.
+3. Tell the parents: Share the decision in the parent portal or send an SMS to every guardian phone.
+4. Follow up: Refer to the counsellor, track the return date and print conduct on the report card.
+
+### Who can read counselling notes?
+Only the counsellor who has the Counselling page and the principal. Other office staff, teachers and parents never see them.
+
+### Do parents see every case?
+Parents see what the school chooses to share. Suspensions, expulsions and hospital visits are always shared.
+
+### Can teachers record cases?
+Class teachers record cases for their own class, and invigilators on exam duty for any student. The office decides the action.
+
+---
+
+## A school library run by scanning, not by ledger.
+URL: https://www.doravocore.co.ke/features/library
+
+Doravo Core's Library module keeps the catalogue and every copy, prints a QR sticker for each one, and lets the librarian lend and take back books by scanning, so the overdue list and graduation clearance are always right.
+
+### How does Doravo Core run a school library?
+Doravo Core runs a school library by giving every copy an accession number and a QR sticker, then letting the librarian lend or take back a book by scanning the sticker or the book's ISBN barcode with a phone or computer camera. Loans are 14 days by default with a limit of 3 books, overdue books are listed first, there are no fines, and a lost book's price goes to the student's fees only after the librarian confirms.
+
+- Module: Library (can be bought on its own)
+- Finding a book: QR sticker, ISBN barcode or typed number
+- Defaults: 14-day loans, 3 books, no fines
+- Plan: Premium, or on its own
+
+### What you get
+- Catalogue and copies: Title, author, ISBN, category, shelf and price, with an accession number like LIB-00123 for every copy.
+- QR sticker sheets: A4 sheets of 24 labels with the QR code, number, title and school name; skip labels already used.
+- Scan to lend and return: Point the camera at the sticker or the ISBN barcode; pick the student, and the due date is set.
+- Overdue first: Books on loan with the days late, and reminders, without charging fines.
+- Lost or damaged books: The librarian confirms, then the price is added to the student's fees.
+- Library clearance: Only students with no books out can be cleared, which ticks the graduation clearance list.
+
+### How it works
+1. Add the books: Add each title with its copies and print the QR stickers.
+2. Lend: Scan the copy, choose the student or staff member, and confirm the due date.
+3. Take back: Scan the copy and record its condition.
+4. Clear: Clear students with no books out before they leave.
+
+### Do we need a barcode scanner?
+No. A phone or computer camera reads the QR stickers and the ISBN barcodes, and numbers can also be typed.
+
+### Are there late fines?
+No. Late returns are shown with the days late, but nothing is charged. Only a lost or damaged book, confirmed by the librarian, goes to fees.
+
+### Who can use the library pages?
+The librarian (an account given the Library page) and the principal.
+
+---
+
+## Stores and assets, counted and costed.
+URL: https://www.doravocore.co.ke/features/stores-assets
+
+Doravo Core's Stores & assets module records what comes into the store and what goes out, keeps the value at average cost, works out what each meal costs per student, and keeps the list of everything the school owns.
+
+### How does Doravo Core manage school stores?
+Doravo Core manages school stores by recording each delivery with its supplier and price, each issue to the kitchen or a department, and stock counts with the difference explained. Every item shows its balance, average cost and value, the office is told when an item falls to its reorder level, and the daily meal cost is the food issued to the kitchen divided by the students served that day.
+
+- Module: Stores & assets (can be bought on its own)
+- Costing: Average cost
+- Meal cost: Food issued ÷ students served that day
+- Plan: Premium, or on its own
+
+### What you get
+- Items and units: Food, cleaning, stationery, uniform, books, equipment and fuel, in kg, litres, bags or debes, with a reorder level.
+- Deliveries and issues: Record deliveries with supplier and price, and issues to the kitchen or a department.
+- Stock counts: Count the shelves, and the difference is recorded with a reason.
+- Meal cost per student: Food issued to the kitchen divided by students actually served, from the kitchen meal check.
+- Items given to students: Uniform, textbooks and equipment given to students, kept as a record and never charged to fees.
+- Asset register: Item, category, location, condition, quantity, value, serial number and date bought.
+
+### How it works
+1. Set up items: Add the store items with their units and reorder levels.
+2. Record movements: Deliveries in, issues out, every day.
+3. Count: Do a stock count and explain any difference.
+4. Review: Check stock value, low items, meal cost and the asset register.
+
+### Who can use the stores pages?
+The storekeeper (an account given the Stores page) and the principal.
+
+### Are items given to students charged to fees?
+No. Uniform, textbooks and equipment given to students are recorded only, never charged.
+
+---
+
+## A visitor book that knows who is still on site.
+URL: https://www.doravocore.co.ke/features/visitor-book
+
+Doravo Core's visitor book replaces the paper register at reception and the gate: every visitor is signed in with their details and signed out when they leave, and anyone still on site is listed first.
+
+### How does Doravo Core's visitor book work?
+Doravo Core's visitor book works by signing each visitor in with their name, ID number, phone, whom they came to see, why, their vehicle, badge number and group size, then signing them out when they leave. Everyone still on site is listed at the top, and any past day can be opened and downloaded as a PDF or CSV.
+
+- Module: Visitor book (can be bought on its own)
+- Where: Reception and the gate
+- Export: PDF and CSV for any day
+- Plan: Standard and Premium, or on its own
+
+### What you get
+- Sign in: Name, ID number, phone, whom they visit, why, vehicle, badge and group size.
+- On site now: Everyone not yet signed out is listed first with the time they came in.
+- Sign out: One press records the time they left.
+- Any day: Open any past day and download it as PDF or CSV.
+
+### How it works
+1. Sign in: Reception or the gate records the visitor's details.
+2. Watch who is on site: Visitors still inside stay at the top of the list.
+3. Sign out: Record the time each visitor leaves.
+
+### Can the gate and reception both use it?
+Yes. The same visitor book opens on the Visitor book page and on the Gate page.
+
+### Can a school buy only the visitor book?
+Yes. It can be licensed on its own, without Boarding & Welfare.
+
+---
+
 ## Choose the modules your school needs.
 URL: https://www.doravocore.co.ke/plans
 
 Doravo Core comes in three plans. Start with records, attendance and fees, add exams and learning, or take everything including offline exams and AI marking.
 
 ### What plans does Doravo Core offer?
-Doravo Core offers three plans: Basic (core records and report cards, attendance and fees), Standard (adds online exams, the LMS, boarding, student elections and the website editor) and Premium (adds AI marking, secure offline exams, practicum and the full LMS). Modules can also be switched on one at a time, and single pages inside a module can be switched off. Prices depend on your school; message us for a quote.
+Doravo Core offers three plans: Basic (core records and report cards, attendance and fees), Standard (adds online exams, the LMS, boarding, student elections and the website editor) and Premium (adds AI marking, secure offline exams, practicum and the full LMS). Every module can also be bought on its own: a school that only wants ID cards, the library or fees gets the basics (students, staff, settings) plus that module, and nothing else in its menus. Single pages inside a module can be switched off too. Prices depend on your school; message us for a quote.
 
 ### Plans
 - Basic: Core: students, staff, academics and report cards, notifications, school settings; Attendance: registers, reports and QR / passcode check-in; Fees & Finance: fee structures, invoices, M-Pesa and card payments, receipts and statements. 1,000 SMS a month.
-- Standard: Everything in Basic; Examinations: e-assessments, main examinations, marking board and examination wallet; Learning (LMS): courses, assignments, quizzes and gradebook; Boarding & Welfare: leave-out, gate, meals and kitchen; Timetabling: class timetable generator, course registration and exam timetable; Student elections and the school website editor. 5,000 SMS a month.
-- Premium: Everything in Standard; AI-assisted marking; Secure offline exams and invigilation; Practicum (teaching practice and attachment); LMS standard: discussions, learning paths, competency tracking and analytics, plus offline use and the guardian view. 20,000 SMS a month.
+- Standard: Everything in Basic; Examinations: e-assessments, main examinations, marking board and examination wallet; Learning (LMS): courses, assignments, quizzes and gradebook; Boarding & Welfare: leave-out, gate, meals and kitchen; Timetabling: class timetable generator, course registration and exam timetable; Parent portal, student care (discipline, counselling, sick bay) and the visitor book; Student elections and the school website editor. 5,000 SMS a month.
+- Premium: Everything in Standard; AI-assisted marking; Secure offline exams and invigilation; ID cards in 120 designs, the library, and stores & assets; Practicum (teaching practice and attachment); LMS standard: discussions, learning paths, competency tracking and analytics, plus offline use and the guardian view. 20,000 SMS a month.
 
 ### How much does Doravo Core cost?
 Prices depend on the school and the plan or modules chosen. Message Doravo on WhatsApp for a quote.

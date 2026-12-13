@@ -13,7 +13,9 @@ import { MODULE_DEPENDENCIES } from "../../config/componentAccess";
    (backend moduleRegistry features); switching it writes those pages in tenant_page_access (the same switches
    as the Page access tab), and boarding features also block their API (middleware/featureGate.js).
    "Partly off" = some of its pages were switched off one by one in Page access.
-   Talks to /api/finance/institutions/:tenantKey/{modules,modules/:key,plan} (financeOnly).
+   Update 95 — Stand-alone: sell one module (or a few) on its own: the school gets the basics (students, staff,
+   settings) plus the chosen module(s) and nothing else shows in its menus (PUT .../standalone).
+   Talks to /api/finance/institutions/:tenantKey/{modules,modules/:key,plan,standalone} (financeOnly).
    No popups (UI rules §2): applying a plan asks for confirmation inline.
 ========================================================================= */
 
@@ -26,7 +28,7 @@ const box = { background: "var(--card)", border: "1px solid var(--border)", bord
 const field = { padding: "8px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text)", fontSize: 14 };
 const muted = { color: "var(--text-muted)", fontSize: 13 };
 const LMS_TIER_LABEL = { base: "Base: courses, assignments, quizzes, gradebook", standard: "Standard: adds discussions, learning paths, competencies, analytics" };
-const PLAN_LABEL = (p, plans) => (p === "custom" ? "Custom (adjusted after a plan)" : plans?.[p]?.label || "No plan applied");
+const PLAN_LABEL = (p, plans) => (p === "custom" ? "Custom (adjusted after a plan)" : p === "standalone" ? "Stand-alone (only the modules switched on below)" : plans?.[p]?.label || "No plan applied");
 
 function Msg({ msg }) {
   if (!msg) return null;
@@ -43,6 +45,8 @@ export default function ModulesPanel({ api, tenantKey }) {
   const [msg, setMsg] = useState(null);
   const [pendingPlan, setPendingPlan] = useState(null);
   const [quota, setQuota] = useState("");
+  const [solo, setSolo] = useState([]); // update 95: modules picked for a stand-alone licence
+  const [soloAsk, setSoloAsk] = useState(false);
 
   const absorb = (d) => {
     setData((cur) => ({ ...(cur || {}), ...d, modules: d.modules || cur?.modules, sms: d.sms || cur?.sms }));
@@ -70,6 +74,12 @@ export default function ModulesPanel({ api, tenantKey }) {
     const ok = await run(() => api.put(`/finance/institutions/${tenantKey}/plan`, { plan: planKey }),
       `${p.label} plan applied. Users see the change after their next page load. Nothing was deleted.`);
     if (ok) setPendingPlan(null);
+  };
+  const applyStandalone = async () => {
+    const names = solo.map((k) => data.registry[k]?.label || k).join(", ");
+    const ok = await run(() => api.put(`/finance/institutions/${tenantKey}/standalone`, { modules: solo }),
+      `Stand-alone licence applied: ${names} plus the basics. Every other module is off. Nothing was deleted.`);
+    if (ok) { setSoloAsk(false); }
   };
   const saveQuota = () => run(() => api.put(`/finance/institutions/${tenantKey}/modules/core`, { limits: { smsMonthlyQuota: quota.trim() === "" ? null : Number(quota) } }),
     quota.trim() === "" ? "SMS allowance removed (no limit)." : `SMS allowance set to ${quota} messages a month.`);
@@ -116,6 +126,37 @@ export default function ModulesPanel({ api, tenantKey }) {
         )}
       </section>
 
+      <section style={box} aria-labelledby="mp-solo">
+        <h3 id="mp-solo" style={{ marginTop: 0, fontSize: 14 }}>Stand-alone: sell single modules</h3>
+        <p style={{ ...muted, marginTop: 0 }}>For a school that buys only one module (for example ID cards, the Library or Fees). It gets the basics (students, staff, users, settings) plus what you tick here; nothing else shows in its menus.</p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+          {Object.entries(registry).filter(([, r]) => !r.always).map(([k, r]) => {
+            const on = solo.includes(k);
+            return (
+              <button key={k} type="button" aria-pressed={on} disabled={busy} onClick={() => setSolo((s) => (on ? s.filter((x) => x !== k) : [...s, k]))}
+                style={{ padding: "6px 12px", borderRadius: 999, fontSize: 13, cursor: "pointer", border: `1px solid ${on ? "var(--primary)" : "var(--border)"}`,
+                  background: on ? "var(--primary-tint)" : "var(--card-elevated)", color: "var(--text)", fontWeight: on ? 700 : 500 }}>
+                {on ? "✓ " : ""}{r.label}
+              </button>
+            );
+          })}
+        </div>
+        {!soloAsk ? (
+          <button type="button" style={btn()} disabled={busy || !solo.length} onClick={() => setSoloAsk(true)}>Make it stand-alone{solo.length ? ` (${solo.length})` : ""}</button>
+        ) : (
+          <div role="alert" style={{ padding: 14, borderRadius: 12, border: "1px solid var(--border)", background: "var(--warning-tint)" }}>
+            <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6, color: "var(--text)" }}>Switch on only {solo.map((k) => registry[k]?.label || k).join(", ")}?</div>
+            <div style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 10 }}>
+              Switched off: {Object.keys(registry).filter((k) => !registry[k].always && !solo.includes(k)).map((k) => registry[k].label).join(", ") || "nothing"}. Data is kept; the SMS allowance stays as it is.
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" style={btn()} disabled={busy} onClick={applyStandalone}>Apply stand-alone</button>
+              <button type="button" style={btn("ghost")} disabled={busy} onClick={() => setSoloAsk(false)}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </section>
+
       <section style={box} aria-labelledby="mp-sms">
         <h3 id="mp-sms" style={{ marginTop: 0, fontSize: 14 }}>SMS allowance</h3>
         <p style={{ ...muted, marginTop: 0 }}>
@@ -131,7 +172,7 @@ export default function ModulesPanel({ api, tenantKey }) {
 
       <section style={box} aria-labelledby="mp-mods">
         <h3 id="mp-mods" style={{ marginTop: 0, fontSize: 14 }}>Modules</h3>
-        <p style={{ ...muted, marginTop: 0 }}>Core (students, staff, academics and report cards, notifications, settings) is always included. Open <b>Features</b> on a module to switch single parts of it off while the rest keeps running.</p>
+        <p style={{ ...muted, marginTop: 0 }}>Core (students, staff, users, notifications, settings) is always included. Each module below can be licensed on its own. Open <b>Features</b> on a module to switch single parts of it off while the rest keeps running.</p>
         <div style={{ display: "grid", gap: 10 }}>
           {Object.entries(registry).filter(([, r]) => !r.always).map(([key, r]) => (
             // keyed by the saved state so the row's tier / add-on choices reset after every save

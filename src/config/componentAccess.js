@@ -25,7 +25,7 @@ export const COMPONENT_GROUPS = [
     ["admin", "Password Reset", "Password reset"],
     ["teacher", "/teacher/students", "Teacher: Students"],
   ] },
-  { module: "core", title: "Academics & reports", items: [
+  { module: "academics", title: "Academics & reports", items: [
     ["admin", "Marks", "Marks"],
     ["admin", "Reports", "Reports, report cards, competencies, CBET mark sheet"],
     ["student", "/student/marks", "Student: Marks & grades"],
@@ -43,14 +43,6 @@ export const COMPONENT_GROUPS = [
   { module: "core", title: "Communication & settings", items: [
     ["admin", "Dashboard", "Admin dashboard"],
     ["admin", "Notifications", "Notifications"],
-    ["admin", "Parents", "Parents (parent portal, messages from parents, notices to parents)"],
-    ["teacher", "/teacher/parent-messages", "Teacher: Messages from parents"],
-    ["admin", "Discipline", "Discipline (incidents, actions, suspensions, conduct for report cards)"],
-    ["teacher", "/teacher/discipline", "Teacher: Discipline (class teacher's own class)"],
-    ["admin", "Counselling", "Counselling (private notes: counsellor and principal only)"],
-    ["admin", "Sick bay", "Sick bay (clinic visits, health records, hospital referrals)"],
-    ["admin", "Library", "Library (catalogue, QR stickers, lend and return, lost books charged to fees, clearance)"],
-    ["admin", "Stores", "Stores & assets (deliveries, issues, stock counts, meal cost, student issues, asset register)"],
     ["admin", "School Settings", "School settings & curriculum setup"],
     ["student", "/student", "Student: Dashboard"],
     ["student", "/student/profile", "Student: Profile"],
@@ -58,6 +50,29 @@ export const COMPONENT_GROUPS = [
     ["teacher", "/teacher/dashboard", "Teacher: Dashboard"],
     ["teacher", "/teacher/profile", "Teacher: Profile"],
     ["teacher", "/teacher/notifications", "Teacher: Notifications"],
+  ] },
+  // update 95: each of these is its own licensed module (Finance -> Modules & plan), so a school can buy just one
+  { module: "parents", title: "Parent portal", items: [
+    ["admin", "Parents", "Parents (parent portal, messages from parents, notices to parents)"],
+    ["teacher", "/teacher/parent-messages", "Teacher: Messages from parents"],
+  ] },
+  { module: "care", title: "Student care", items: [
+    ["admin", "Discipline", "Discipline (incidents, actions, suspensions, conduct for report cards)"],
+    ["teacher", "/teacher/discipline", "Teacher: Discipline (class teacher's own class)"],
+    ["admin", "Counselling", "Counselling (private notes: counsellor and principal only)"],
+    ["admin", "Sick bay", "Sick bay (clinic visits, health records, hospital referrals)"],
+  ] },
+  { module: "library", title: "Library", items: [
+    ["admin", "Library", "Library (catalogue, QR stickers, lend and return, lost books charged to fees, clearance)"],
+  ] },
+  { module: "stores", title: "Stores & assets", items: [
+    ["admin", "Stores", "Stores & assets (deliveries, issues, stock counts, meal cost, student issues, asset register)"],
+  ] },
+  { module: "visitors", title: "Visitor book", items: [
+    ["admin", "Visitors", "Visitor book (sign visitors in and out, who is on site, the day's list)"],
+  ] },
+  { module: "idcards", title: "ID cards", items: [
+    ["admin", "ID Cards", "ID cards (student and staff cards, 100+ designs, QR verification, PVC and A4 printing)"],
   ] },
   { module: "exams", title: "Examinations", items: [
     ["admin", "E-Assessments", "E-Assessments & main examinations"],
@@ -177,6 +192,13 @@ export const MODULE_DEPENDENCIES = {
   council: "Open elections close for students.",
   practicum: "Teachers lose their practicum assessments.",
   website: "The school's public website can no longer be edited (it stays online).",
+  academics: "Teachers cannot enter marks; students lose their marks and report cards; professional documents close. Marks already entered are kept.",
+  parents: "Parents can no longer sign in to the parent portal, and long-stay leave no longer waits for a parent.",
+  care: "Discipline, counselling and the sick bay close; conduct no longer shows on report cards or in the parent portal.",
+  library: "The Library page closes. Books on loan stay recorded.",
+  stores: "The Stores page closes; the meal cost per student stops updating.",
+  visitors: "The visitor book closes on the Visitors page and in the Gate page.",
+  idcards: "No new ID cards can be printed. Cards already printed still verify by their QR code.",
   guides: "The Guides button, the Guides pages and every Show me / Guide me walk-through disappear for staff, teachers and students. The printed user manual is not affected.",
 };
 

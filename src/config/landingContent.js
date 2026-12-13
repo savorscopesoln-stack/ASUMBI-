@@ -15,8 +15,8 @@ export const SITE_URL = SITE.url.replace(/\/$/, "");
 export const LOGO = `${SITE_URL}/assets/doravo-core-lockup.png`;
 export const OG_IMAGE = `${SITE_URL}/assets/og-image.png`;
 /* Bump when the page content changes (freshness signal for search and AI engines). */
-export const LAST_UPDATED = "2026-12-05";
-export const LAST_UPDATED_LABEL = "5 December 2026";
+export const LAST_UPDATED = "2026-12-13";
+export const LAST_UPDATED_LABEL = "13 December 2026";
 export const COMPANY_SITE = "https://www.doravo.co.ke";
 
 /* ---------------- proof ---------------- */
@@ -25,7 +25,7 @@ export const PROOF_LINE = "Doravo Core has been tried at Asumbi TTC, Eregi TTC a
 
 /* ---------------- definition (the passage answer engines lift) ---------------- */
 export const DEFINITION =
-  "Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, timetables and course registration, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS) and parent and staff notifications in one branded workspace for each school or college.";
+  "Doravo Core is a cloud-based school management system with online exams built in, made by Doravo in Kenya. It keeps admissions, student and staff records, timed online and secure offline exams, report cards, timetables and course registration, attendance, school fees with M-Pesa, card and bank payments, boarding, a learning management system (LMS), a parent portal, student care, a library, stores, a visitor book, student and staff ID cards and notifications in one branded workspace for each school or college. Schools take a plan or buy any single module on its own.";
 
 export const FACTS = [
   ["Product", "Doravo Core, by Doravo"],
@@ -34,15 +34,8 @@ export const FACTS = [
   ["Delivery", "Web application for any modern browser on a computer, tablet or phone, plus the Doravo Core app for Android phones (APK) and for Windows computers (installer or portable), downloaded from doravocore.co.ke; on iPhone, iPad and Mac it opens in Safari, Chrome or Edge. Students and teachers keep their own records offline, and approved school-office computers keep working when the internet is down"],
   ["Payments", "M-Pesa (STK push and paybill), cards through Pesapal, and bank notifications"],
   ["Portals", "Administrator, teacher and student, each showing only what that role may see"],
-  ["Plans", "Basic, Standard and Premium, or single modules"],
+  ["Plans", "Basic, Standard and Premium, or any single module on its own (for example only ID cards or only the library)"],
   ["Get a demo", `WhatsApp ${SITE.whatsappDisplay} or ${SITE.email}`],
-];
-
-export const STATS = [
-  ["13", "modules", "Switch on only the ones your school needs, page by page."],
-  ["3", "portals", "Administrator, teacher and student."],
-  ["16", "exam reports", "From class rankings to grade distribution."],
-  ["3", "payment routes", "M-Pesa, card and bank, matched to each student."],
 ];
 
 /* ---------------- the installable phone app for students and teachers (update 8) ---------------- */
@@ -91,6 +84,27 @@ export const FEATURE_INDEX = [
   { slug: "professional-documents", name: "Professional documents", icon: "pen", short: "Schemes of work, lesson plans and records of work in the official format, built from the KICD curriculum designs (Grades 1 to 12 and the DTE), with research-based teaching approaches and HoD approval.", chips: ["Schemes of work", "Lesson plans", "Records of work", "Approval"] },
   { slug: "marketplace", name: "Marketplace", icon: "money", short: "Exam papers, assignments and question sets with marking schemes, written by verified Kenyan teachers, checked by Doravo and bought with M-Pesa.", chips: ["Exam papers", "Marking schemes", "M-Pesa", "Teachers earn"] },
   { slug: "timetabling", name: "Timetabling", icon: "clock", short: "A class timetable generated without clashes, a course bulletin where students register for units, and the paper exam timetable.", chips: ["Timetable generator", "Course registration", "Exam timetable"] },
+  // update 95: the newer modules
+  { slug: "id-cards", name: "ID cards", icon: "idCard", short: "Student and staff ID cards in 120 designs, filled in from your records or typed in, with a QR code that proves each card is genuine. Print on a PVC card printer or on A4.", chips: ["120 designs", "QR check", "Card printer", "A4 sheets"] },
+  { slug: "parent-portal", name: "Parent portal", icon: "family", short: "Parents sign in with the phone number on the admission form to see fees, results, attendance and leave, pay by M-Pesa and message the school.", chips: ["Phone sign-in", "Fees and results", "Messages", "Leave approval"] },
+  { slug: "student-care", name: "Student care", icon: "heartPulse", short: "Discipline cases and decisions, private counselling notes, the sick bay and health records, with parents told what the school shares.", chips: ["Discipline", "Counselling", "Sick bay", "Health records"] },
+  { slug: "library", name: "Library", icon: "library", short: "A catalogue with a QR sticker on every copy, lending and returns by scanning the sticker or the ISBN barcode, overdue lists and library clearance.", chips: ["QR stickers", "ISBN scan", "Loans", "Clearance"] },
+  { slug: "stores-assets", name: "Stores & assets", icon: "box", short: "Deliveries, issues and stock counts at average cost, the daily meal cost per student, items given to students and the asset register.", chips: ["Stock", "Meal cost", "Issues", "Asset register"] },
+  { slug: "visitor-book", name: "Visitor book", icon: "bookUser", short: "Sign visitors in and out at reception or the gate, see who is on site now and download any day's list.", chips: ["Sign in and out", "On site now", "PDF and CSV"] },
+];
+
+/* Update 95: every module can be licensed on its own (Finance -> Modules & plan -> Stand-alone). */
+export const MODULE_COUNT = FEATURE_INDEX.length;
+const NUMBER_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty", "Twenty-one", "Twenty-two"];
+export const MODULE_COUNT_WORD = NUMBER_WORDS[MODULE_COUNT] || String(MODULE_COUNT);
+/* A module name inside a sentence: "ID cards" stays "ID cards", "Learning (LMS)" becomes "learning (LMS)". */
+export const lowerName = (name) => String(name || "").split(" ").map((w) => (/[A-Z]{2,}/.test(w) ? w : w.toLowerCase())).join(" ");
+
+export const STATS = [
+  [String(MODULE_COUNT), "modules", "Take a plan, or buy just the one module your school needs."],
+  ["3", "portals", "Administrator, teacher and student."],
+  ["16", "exam reports", "From class rankings to grade distribution."],
+  ["3", "payment routes", "M-Pesa, card and bank, matched to each student."],
 ];
 
 /* Always included (Core); listed on the home page without a page of its own. */
@@ -162,16 +176,16 @@ export const PLANS = [
   },
   {
     key: "standard", name: "Standard", tagline: "Adds exams, learning and campus life.", featured: true,
-    includes: ["Everything in Basic", "Examinations: e-assessments, main examinations, marking board and examination wallet", "Learning (LMS): courses, assignments, quizzes and gradebook", "Boarding & Welfare: leave-out, gate, meals and kitchen", "Timetabling: class timetable generator, course registration and exam timetable", "Student elections and the school website editor"],
+    includes: ["Everything in Basic", "Examinations: e-assessments, main examinations, marking board and examination wallet", "Learning (LMS): courses, assignments, quizzes and gradebook", "Boarding & Welfare: leave-out, gate, meals and kitchen", "Timetabling: class timetable generator, course registration and exam timetable", "Parent portal, student care (discipline, counselling, sick bay) and the visitor book", "Student elections and the school website editor"],
     sms: "5,000 SMS a month",
   },
   {
     key: "premium", name: "Premium", tagline: "Everything, including offline exams and AI marking.",
-    includes: ["Everything in Standard", "AI-assisted marking", "Secure offline exams and invigilation", "Practicum (teaching practice and attachment)", "LMS standard: discussions, learning paths, competency tracking and analytics, plus offline use and the guardian view"],
+    includes: ["Everything in Standard", "AI-assisted marking", "Secure offline exams and invigilation", "ID cards in 120 designs, the library, and stores & assets", "Practicum (teaching practice and attachment)", "LMS standard: discussions, learning paths, competency tracking and analytics, plus offline use and the guardian view"],
     sms: "20,000 SMS a month",
   },
 ];
-export const PLAN_NOTE = "Modules can also be switched on one at a time, and single pages inside a module can be switched off. Prices depend on your school; message us for a quote.";
+export const PLAN_NOTE = "Every module can also be bought on its own: a school that only wants ID cards, the library or fees gets the basics (students, staff, settings) plus that module, and nothing else in its menus. Single pages inside a module can be switched off too. Prices depend on your school; message us for a quote.";
 export const PLAN_MATRIX = {
   caption: "Modules included in each Doravo Core plan",
   cols: ["Module", "Basic", "Standard", "Premium"],
@@ -186,11 +200,17 @@ export const PLAN_MATRIX = {
     ["Learning (LMS) base", 0, 1, 1],
     ["Boarding & Welfare", 0, 1, 1],
     ["Timetabling and course registration", 0, 1, 1],
+    ["Parent portal", 0, 1, 1],
+    ["Student care (discipline, counselling, sick bay)", 0, 1, 1],
+    ["Visitor book", 0, 1, 1],
     ["Student elections", 0, 1, 1],
     ["School website editor", 0, 1, 1],
     ["AI-assisted marking", 0, 0, 1],
     ["Secure offline exams and invigilation", 0, 0, 1],
     ["Practicum", 0, 0, 1],
+    ["ID cards (120 designs, QR check)", 0, 0, 1],
+    ["Library", 0, 0, 1],
+    ["Stores & assets", 0, 0, 1],
     ["LMS standard and add-ons", 0, 0, 1],
     ["Live classes (sold separately, any plan)", "Add-on", "Add-on", "Add-on"],
     ["SMS a month", "1,000", "5,000", "20,000"],
@@ -239,11 +259,15 @@ export const FAQ_GROUPS = [
     ["Can Doravo Core make the exam timetable?", "Yes. Doravo Core schedules the papers so that no student sits two at once, spreads each student's papers across the days, and allocates rooms and invigilators. Students see their own exam timetable."],
     ["Does Doravo Core support boarding schools?", "Yes. It handles leave-out requests and approvals, gate passes scanned out and back in, single-use meal codes and kitchen records, so movement and meals are recorded alongside academic data."],
     ["Does Doravo Core have an LMS?", "Yes. The Learning module has courses, lessons, assignments, quizzes, a gradebook, a planner and announcements. Higher tiers add discussions, learning paths, competency tracking, analytics, offline use and a read-only guardian view."],
+    ["Can Doravo Core print student and staff ID cards?", "Yes. The ID cards module makes student and staff cards in 120 designs from the details and photos already in Doravo, or from details typed in by hand. Each card has a QR code that shows anyone who scans it whether the card is genuine and still valid, and a lost card can be cancelled. Print a PDF for a PVC card printer (one CR80 card per page, front then back) or A4 sheets of 10 cards to cut out."],
+    ["Does Doravo Core have a library system?", "Yes. Every copy gets a QR sticker, and the librarian lends and takes back books by scanning the sticker or the ISBN barcode. Loans are 14 days by default with a limit of 3 books, there are no late fines, and a lost book's price goes to the student's fees only after the librarian confirms."],
+    ["Can the school record discipline and sick bay visits?", "Yes. Student care records discipline cases and the office's decisions, private counselling notes that only the counsellor and the principal can read, sick bay visits and health records. Parents see what the school chooses to share, and suspensions, expulsions and hospital visits are always shared."],
     ["Can students vote in school elections online?", "Yes. The Voting module runs student council elections: candidate applications, voter conditions, live turnout and results."],
-    ["Can parents follow their child's progress?", "Parents can receive fee structures, results links and notices by SMS, WhatsApp or email, and with the LMS guardian view they get a private read-only link to follow a student's learning."],
+    ["Can parents follow their child's progress?", "Yes. In the parent portal, parents sign in with the phone number on the admission form to see each child's fee balance, results, attendance, exam timetable and leave, pay fees by M-Pesa and message the class teacher or the office. They can also receive fee structures, results links and notices by SMS, WhatsApp or email."],
   ]],
   ["Plans, security and getting started", [
     ["How much does Doravo Core cost?", "Doravo Core comes in three plans, Basic, Standard and Premium, and modules can also be added one at a time. Prices depend on the school, so message Doravo on WhatsApp for a quote."],
+    ["Can we buy just one module, such as ID cards or the library?", "Yes. Every module can be licensed on its own. The school gets the basics (students, staff, users and settings) plus the module it bought, and its menus show nothing else. More modules can be added at any time without losing data."],
     ["How secure is Doravo Core?", "Access is role-based, passkey sign-in (fingerprint or face) is supported, office accounts sign out after 30 idle minutes, students and teachers confirm with their password, fingerprint or face before paying, voting, saving marks or downloading official reports, each school has its own workspace, and an exam token works on one device only. We do not claim certifications we have not earned; ask about hosting and data handling in your demo."],
     ["Can we switch off parts of a module we do not use?", "Yes. Besides whole modules, every page inside a module can be switched off for your school. If a page that others rely on is switched off, for example the class register that feeds attendance reports, Doravo shows which pages will stop working before the change is saved."],
     ["Can we bring our existing records?", "Yes. Student and staff records can be bulk imported from spreadsheets, so you do not retype them."],

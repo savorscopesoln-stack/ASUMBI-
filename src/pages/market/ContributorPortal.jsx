@@ -9,6 +9,7 @@ import { MarketStyles, Field } from "../../components/market/marketShared";
 import { errText } from "../../components/market/marketUtil";
 import PortalGuides from "../../guides/PortalGuides";
 import SchoolSignInLink from "../../components/SchoolSignInLink";
+import ForgotPassword, { ForgotLink } from "../../components/auth/ForgotPassword";
 import { goToSchoolSignIn } from "../../utils/appMode";
 
 /* =========================================================================
@@ -73,7 +74,8 @@ function Gate({ api, onToken }) {
       <MarketStyles />
       <div>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap", marginBottom: 6 }}><Button Icon={School} onClick={() => goToSchoolSignIn()} title="Go back and sign in to your school">School sign-in</Button><PortalGuides portal="contribute" /></div>
-        <h1 className="dc-auth-title">{mode === "signup" ? "Become a Doravo contributor" : "Contributor sign in"}</h1>
+        <h1 className="dc-auth-title">{mode === "signup" ? "Become a Doravo contributor" : mode === "forgot" ? "Reset your password" : "Contributor sign in"}</h1>
+        {mode !== "forgot" && <>
         <p className="dc-auth-desc">{mode === "signup" ? "For TSC-registered teachers. Teachers at a Doravo school can also apply from their teacher portal (Marketplace → Sell your papers)." : "Sign in with the email and password you registered with."}</p>
         {error && <div className="dc-alert" role="alert"><span>{error}</span></div>}
         <form onSubmit={submit}>
@@ -105,6 +107,14 @@ function Gate({ api, onToken }) {
             <Button variant="ghost" onClick={() => { setMode(mode === "signup" ? "login" : "signup"); setError(""); }}>{mode === "signup" ? "I already have an account" : "Create an account"}</Button>
           </div>
         </form>
+        {mode === "login" && <p className="dc-auth-desc" style={{ marginTop: 12 }}><ForgotLink data-guide="mkt-forgot" onClick={() => { setMode("forgot"); setError(""); }} /> We send a code to your M-Pesa number or email.</p>}
+        </>}
+        {/* update 96: reset with a code (to the M-Pesa number on the account, else the email); Doravo pays */}
+        {mode === "forgot" && (
+          <ForgotPassword api={api} portal="market" nameLabel="Email you sign in with" nameType="email" minLength={8}
+            passwordHint="At least 8 characters with letters and numbers." initialName={f.email}
+            onBack={(name) => { if (name) set("email", name); set("password", ""); setMode("login"); setError(""); }} />
+        )}
         {/* update 63: the way back to the school sign-in, outside any login */}
         <SchoolSignInLink what="the contributor marketplace" />
       </div>

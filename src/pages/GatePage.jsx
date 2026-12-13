@@ -7,6 +7,7 @@ import StudentsOutside from "../components/leaveOut/StudentsOutside";
 import { getStoredUser } from "../permissions";
 import PickupCheck from "../components/gate/PickupCheck";
 import GateVisitors from "../components/gate/GateVisitors";
+import useModules from "../hooks/useModules";
 import {
   DoorOpen, LogIn, LogOut, CheckCircle2, XCircle, Printer, IdCard, RefreshCw, Users, AlertTriangle,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import {
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
 export default function GatePage() {
+  const visitorsOn = useModules().has("visitors", null, true); // update 95: the Visitor book is its own module
   const { settings: schoolSettings } = useSchoolSettings();
   const schoolInfo = schoolInfoFromSettings(schoolSettings);
   const schoolTitle = (schoolInfo.name || "School").toUpperCase();
@@ -472,8 +474,8 @@ export default function GatePage() {
         )}
       </Panel>
 
-      {/* update 90: visitor log */}
-      <GateVisitors />
+      {/* update 90: visitor log. update 95: only while the Visitor book module is licensed */}
+      {visitorsOn && <GateVisitors />}
     </Screen>
   );
 }

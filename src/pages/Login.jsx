@@ -10,6 +10,7 @@ import { passkeysAvailable, signInWithPasskey, usesAppKey, appKeyReady, bioHere,
 import { PasswordField, Button, ThemeToggle, useDashboardStyles } from "../components/dashboard/DashboardKit";
 import LoginShowcase from "../components/auth/LoginShowcase";
 import WelcomeBack from "../components/auth/WelcomeBack";
+import ForgotPassword, { ForgotLink } from "../components/auth/ForgotPassword";
 import { inDoravoApp } from "../utils/appMode";
 import { saveParentSessions } from "../utils/parentSession";
 
@@ -47,7 +48,7 @@ const isRetryableLoginError = (err) => {
 };
 
 export default function Login() {
-  const { settings: schoolSettings } = useSchoolSettings();
+  useSchoolSettings(); // loads the school name / logo for the rest of the app (the value is not shown here)
   // update 79: in the app, the person who set up fingerprint sign-in on this phone finds their username filled in
   const [username, setUsername] = useState(() => (usesAppKey() && bioHere() && bioUser()?.username) || "");
   const [password, setPassword] = useState("");
@@ -61,6 +62,7 @@ export default function Login() {
      routes/auth.js). Every other role's login flow is completely
      unaffected by this state. */
   const [mfaStep, setMfaStep] = useState(false);
+  const [forgot, setForgot] = useState(false); // update 96: forgot password with a one-time code
   const [mfaToken, setMfaToken] = useState(null);
   const [mfaCode, setMfaCode] = useState("");
   const [mfaSubmitting, setMfaSubmitting] = useState(false);
@@ -508,23 +510,38 @@ export default function Login() {
         <div className="dc-auth-body">
           <div className="dc-auth-form">
       <div>
-        <h1 className="dc-auth-title">{mfaStep ? "Two-step verification" : "Sign in"}</h1>
-        <p className="dc-auth-desc">
+        <h1 className="dc-auth-title">{mfaStep ? "Two-step verification" : forgot ? "Reset your password" : "Sign in"}</h1>
+        {!forgot && <p className="dc-auth-desc">
           {mfaStep
             ? "Enter the 6-digit code from your authenticator app."
             : phoneBio
               ? "Use the username and password issued by your school, or your fingerprint. Parents: your phone number and password."
               : "Use the username and password issued by your school. Parents: your phone number and password."}
-        </p>
+        </p>}
       </div>
 
-      {error && (
+      {error && !forgot && (
         <div className="dc-alert" role="alert">
           <AlertTriangle size={16} style={{ flexShrink: 0 }} />
           <span>{error}</span>
         </div>
       )}
 
+      {forgot && !mfaStep ? (
+        <ForgotPassword
+          api={API}
+          portal="school"
+          nameLabel="Username or parent's phone number"
+          nameHint="Type it exactly as you sign in. Parents: the phone number on your child's admission form."
+          contactLabel="Phone number or email on your account"
+          contactHint="Students: your own phone number. Teachers: your phone number or email. Office staff: your email. Parents: leave this empty."
+          contactOptionalForPhone
+          initialName={username}
+          onBack={(name) => { setForgot(false); setError(""); if (name) setUsername(name); setPassword(""); }}
+        />
+      ) : null}
+
+      {!(forgot && !mfaStep) && (<>
       {!mfaStep ? (
         <form onSubmit={login} noValidate style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <label className="dc-field" htmlFor="username">
@@ -611,8 +628,14 @@ export default function Login() {
           </Button>
         </form>
       )}
+      </>)}
 
-      <p className="dc-auth-foot">Forgot your password? Ask your school administrator to reset it. Parents: ask the school office.</p>
+      {!mfaStep && !forgot && (
+        <p className="dc-auth-foot">
+          <ForgotLink data-guide="login-forgot" onClick={() => { setForgot(true); setError(""); }} />{" "}
+          We send a code to your phone. No phone on your account? Ask your school administrator to reset it.
+        </p>
+      )}
       {/* update 44: in the Doravo app, a teacher on their own turns it into the Teacher Docs app (schemes + marketplace) */}
       {inDoravoApp() && (
         <a className="dc-auth-foot" href="/schemes?app=schemes" style={{ display: "block", marginTop: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", textDecoration: "none", color: "var(--text)" }}>

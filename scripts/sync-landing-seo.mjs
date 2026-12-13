@@ -14,7 +14,6 @@
  * It finds src/**​/landingContent.js and its site.js automatically.
  */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -47,16 +46,9 @@ if (!contentPath) fail("could not find src/**/landingContent.js");
 const sitePath = path.join(path.dirname(contentPath), "site.js");
 if (!fs.existsSync(sitePath)) fail(`landingContent.js imports ./site.js but ${sitePath} is missing`);
 
-// Load the two ES modules regardless of the project's "type" setting:
-// copy them to a temp folder as .mjs and point the import at the copy.
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "landing-seo-"));
-fs.writeFileSync(path.join(tmp, "site.mjs"), fs.readFileSync(sitePath, "utf8"));
-fs.writeFileSync(
-  path.join(tmp, "landingContent.mjs"),
-  fs.readFileSync(contentPath, "utf8").replace(/from\s+["']\.\/site(\.js)?["']/, 'from "./site.mjs"')
-);
-const content = await import(pathToFileURL(path.join(tmp, "landingContent.mjs")).href);
-fs.rmSync(tmp, { recursive: true, force: true });
+// Load the content module. Update 95: landingContent.js also imports ./appReleases.js, so copying single files
+// no longer works; this project is "type": "module", so import the real file (its imports carry .js).
+const content = await import(pathToFileURL(contentPath).href);
 
 const { TITLE, DESC, buildJsonLd } = content;
 if (!TITLE || !DESC || typeof buildJsonLd !== "function") fail("landingContent.js must export TITLE, DESC and buildJsonLd()");

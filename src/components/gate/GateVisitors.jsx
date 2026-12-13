@@ -14,7 +14,8 @@ const EMPTY = { name: "", id_no: "", phone: "", visiting: "", purpose: "", vehic
 const todayStr = () => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
 const fmt = (t) => (t ? new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—");
 
-export default function GateVisitors() {
+// update 95: base = "/visitors" on the stand-alone Visitors page (the Visitor book module), "/gate/visitors" in the Gate page
+export default function GateVisitors({ base = "/gate/visitors" } = {}) {
   const [date, setDate] = useState(todayStr());
   const [data, setData] = useState({ rows: [], on_site: 0, total: 0 });
   const [loading, setLoading] = useState(true);
@@ -29,7 +30,7 @@ export default function GateVisitors() {
 
   const load = useCallback(async (d) => {
     try {
-      const r = await API.get("/gate/visitors", { params: { date: d }, noCache: true });
+      const r = await API.get(base, { params: { date: d }, noCache: true });
       setData({ rows: r.data?.rows || [], on_site: r.data?.on_site || 0, total: r.data?.total || 0 });
       setFailed(false);
     } catch {
@@ -37,7 +38,7 @@ export default function GateVisitors() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [base]);
 
   useEffect(() => { load(date); }, [date, load]);
 
@@ -46,7 +47,7 @@ export default function GateVisitors() {
     if (saving) return;
     setSaving(true);
     try {
-      const r = await API.post("/gate/visitors", { ...form, people: Number(form.people) || 1 });
+      const r = await API.post(base, { ...form, people: Number(form.people) || 1 });
       say(r.data?.message || "Visitor signed in.");
       setForm(EMPTY);
       setAdding(false);
@@ -62,7 +63,7 @@ export default function GateVisitors() {
     if (busyId) return;
     setBusyId(v.id);
     try {
-      const r = await API.put(`/gate/visitors/${v.id}/out`);
+      const r = await API.put(`${base}/${v.id}/out`);
       say(r.data?.message || "Signed out.");
       load(date);
     } catch (err) {

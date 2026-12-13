@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserRound, MonitorCheck, FolderOpen, DoorOpen, FlaskConical,
-  CalendarCheck, Settings, Vote, Receipt, BookOpen, Globe, BarChart3, Wallet, Utensils, PenSquare, CalendarClock, LifeBuoy, NotebookPen, ShoppingBag, Radio, UsersRound, HeartPulse, Library as LibraryIcon,
+  CalendarCheck, Settings, Vote, Receipt, BookOpen, Globe, BarChart3, Wallet, Utensils, PenSquare, CalendarClock, LifeBuoy, NotebookPen, ShoppingBag, Radio, UsersRound, HeartPulse, Library as LibraryIcon, IdCard, BookUser,
 } from "lucide-react";
 
 /* =========================================================================
@@ -32,7 +32,7 @@ export const ADMIN_HUBS = [
     ] },
   ] },
   { group: "Teaching & learning", hubs: [
-    { id: "academics", label: "Academics", Icon: FolderOpen, module: "core", tabs: [
+    { id: "academics", label: "Academics", Icon: FolderOpen, module: "academics", tabs: [
       { label: "Reports", page: "Reports", route: "/reports" },
       { label: "Report centre", page: "Reports", route: "/report-centre" },
       { label: "Progress reports", page: "Reports", route: "/progress-reports" },
@@ -83,19 +83,26 @@ export const ADMIN_HUBS = [
       { label: "Graduation", page: "Graduation", route: "/graduation" },
     ] },
     // update 90: the parent portal — messages from parents, notices to parents, portal settings
-    { id: "parents", label: "Parents", Icon: UsersRound, module: "core", tabs: [
+    { id: "parents", label: "Parents", Icon: UsersRound, module: "parents", tabs: [
       { label: "Parents", page: "Parents", route: "/parents" },
     ] },
     // update 91: student care — discipline cases, private counselling notes, the sick bay
-    { id: "care", label: "Student care", Icon: HeartPulse, module: "core", tabs: [
+    { id: "care", label: "Student care", Icon: HeartPulse, module: "care", tabs: [
       { label: "Discipline", page: "Discipline", route: "/discipline" },
       { label: "Counselling", page: "Counselling", route: "/counselling" },
       { label: "Sick bay", page: "Sick bay", route: "/sick-bay" },
     ] },
     // update 93: the library (librarian) and stores & assets (storekeeper)
-    { id: "library-stores", label: "Library & stores", Icon: LibraryIcon, module: "core", tabs: [
-      { label: "Library", page: "Library", route: "/library" },
-      { label: "Stores & assets", page: "Stores", route: "/stores" },
+    { id: "library-stores", label: "Library & stores", Icon: LibraryIcon, module: "library", tabs: [
+      { label: "Library", page: "Library", route: "/library", module: "library" },
+      { label: "Stores & assets", page: "Stores", route: "/stores", module: "stores" },
+    ] },
+    // update 95: ID cards (module "idcards") and the visitor book (module "visitors"), each sold on its own
+    { id: "idcards", label: "ID cards", Icon: IdCard, module: "idcards", tabs: [
+      { label: "ID cards", page: "ID Cards", route: "/id-cards", module: "idcards" },
+    ] },
+    { id: "visitors", label: "Visitor book", Icon: BookUser, module: "visitors", tabs: [
+      { label: "Visitor book", page: "Visitors", route: "/visitors", module: "visitors" },
     ] },
     { id: "staff", label: "Staff & Users", Icon: UserRound, module: "core", tabs: [
       { label: "Teachers", page: "Teachers", route: "/teachers" },
@@ -191,7 +198,7 @@ export const TEACHER_HUBS = [
     { id: "t-dashboard", label: "Dashboard", Icon: LayoutDashboard, module: "core", tabs: [{ label: "Dashboard", path: "/teacher/dashboard" }] },
   ] },
   { group: "Teaching & learning", hubs: [
-    { id: "t-marks", label: "Marks & Reports", Icon: PenSquare, module: "core", tabs: [
+    { id: "t-marks", label: "Marks & Reports", Icon: PenSquare, module: "academics", tabs: [
       { label: "Marks entry", path: "/teacher/marks" },
       { label: "Assessments", path: "/teacher/assessments" },
       { label: "Reports", path: "/teacher/reports" },
@@ -207,7 +214,7 @@ export const TEACHER_HUBS = [
     ] },
     { id: "t-timetable", label: "Timetable", Icon: CalendarClock, module: "timetable", tabs: [{ label: "My timetable", path: "/teacher/timetable" }] },
     // update 27: schemes of work, lesson plans, records of work (the HoD / Deputy review tab shows inside for reviewers)
-    { id: "t-profdocs", label: "Professional Documents", Icon: NotebookPen, module: "core", tabs: [{ label: "Professional documents", path: "/teacher/professional-documents" }] },
+    { id: "t-profdocs", label: "Professional Documents", Icon: NotebookPen, module: "academics", tabs: [{ label: "Professional documents", path: "/teacher/professional-documents" }] },
     // update 33: shop (school's bought papers, ask the office to buy) + the contributor studio (sell your own papers)
     // update 35: Live Classes — classrooms, live lessons with screen share / board / notes, attendance, selling public classes
     { id: "t-live", label: "Live Classes", Icon: Radio, module: "live", tabs: [{ label: "Live classes", path: "/teacher/live" }] },
@@ -221,9 +228,9 @@ export const TEACHER_HUBS = [
     ] },
     { id: "t-students", label: "Students", Icon: Users, module: "core", tabs: [{ label: "Students", path: "/teacher/students" }] },
     // update 90: what parents write to the class teacher from the parent portal
-    { id: "t-parents", label: "Parents", Icon: UsersRound, module: "core", tabs: [{ label: "Messages from parents", path: "/teacher/parent-messages" }] },
+    { id: "t-parents", label: "Parents", Icon: UsersRound, module: "parents", tabs: [{ label: "Messages from parents", path: "/teacher/parent-messages" }] },
     // update 91: class teachers record discipline cases for their own class (the office decides the action)
-    { id: "t-discipline", label: "Discipline", Icon: HeartPulse, module: "core", tabs: [{ label: "Discipline", path: "/teacher/discipline" }] },
+    { id: "t-discipline", label: "Discipline", Icon: HeartPulse, module: "care", tabs: [{ label: "Discipline", path: "/teacher/discipline" }] },
   ] },
   { group: "More", hubs: [
     { id: "t-market", label: "Marketplace", Icon: ShoppingBag, module: "core", tabs: [{ label: "Marketplace", path: "/teacher/marketplace" }] },

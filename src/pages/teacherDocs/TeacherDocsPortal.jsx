@@ -19,6 +19,7 @@ import { parseOutline, termCapacity, termTally, outlineLessons, sloOpenerOn, slo
 import { SubStrandPicker, TermCapacity, TermTally, TallyChip, TERM_FIT_CSS } from "../../components/profDocs/TermFit";
 import { designGroups } from "../../utils/designGroups";
 import ProtectedPreview from "./ProtectedPreview";
+import ForgotPassword, { ForgotLink } from "../../components/auth/ForgotPassword";
 import { UsagePolicy, PrivacyPolicy, POLICY_CSS } from "./TeacherDocsPolicies";
 import PortalGuides from "../../guides/PortalGuides";
 import StickyUnder from "../../components/StickyUnder";
@@ -233,6 +234,7 @@ function Gate({ api, meta, start = "login", onToken, onClose }) {
     } catch (err) { setError(errText(err)); } finally { setBusy(false); }
   }
   const signup = mode === "signup";
+  const forgot = mode === "forgot"; // update 96: reset with a code sent to the account's phone (Doravo pays)
   return (
     <div className="td-auth">
       <aside className="td-auth-side">
@@ -248,11 +250,16 @@ function Gate({ api, meta, start = "login", onToken, onClose }) {
         <div className="td-auth-top"><button type="button" className="td-auth-back" onClick={onClose}><ArrowLeft size={15} /> Back</button></div>
         <div className={`td-auth-card${signup ? " is-wide" : ""}`}>
           <div>
-            <h1 className="td-auth-title">{signup ? "Create your account" : "Log in"}</h1>
-            <p className="td-auth-desc">{signup ? "For any teacher in Kenya. It takes a minute." : "Use the phone number and password of your Teacher Docs account."}</p>
+            <h1 className="td-auth-title">{signup ? "Create your account" : forgot ? "Reset your password" : "Log in"}</h1>
+            {!forgot && <p className="td-auth-desc">{signup ? "For any teacher in Kenya. It takes a minute." : "Use the phone number and password of your Teacher Docs account."}</p>}
           </div>
-          {error && <Note tone="bad">{error}</Note>}
-          <form onSubmit={submit} className={signup ? "dc-form-2" : "td-auth-form"}>
+          {forgot && (
+            <ForgotPassword api={api} portal="tdocs" nameLabel="Phone number of your account" nameType="tel" minLength={8}
+              passwordHint="At least 8 characters with letters and numbers." initialName={f.phone}
+              onBack={(name) => { if (name) set("phone", name); set("password", ""); swap("login"); }} />
+          )}
+          {!forgot && error && <Note tone="bad">{error}</Note>}
+          {!forgot && <form onSubmit={submit} className={signup ? "dc-form-2" : "td-auth-form"}>
             {signup && <Field label="Your full name"><input className="dc-input" value={f.name} onChange={(e) => set("name", e.target.value)} maxLength={120} required autoComplete="name" /></Field>}
             <Field label="Phone number" hint={signup ? "You log in with it. M-Pesa prompts go to it." : undefined}><input className="dc-input" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0712 345 678" required autoComplete="tel" /></Field>
             <PasswordField id="td-pw" label="Password" value={f.password} onChange={(e) => set("password", e.target.value)} autoComplete={signup ? "new-password" : "current-password"} hint={signup ? "At least 8 characters with letters and numbers" : undefined} />
@@ -266,12 +273,12 @@ function Gate({ api, meta, start = "login", onToken, onClose }) {
               </>
             )}
             <div className="is-full"><Button type="submit" variant="primary" size="lg" className="td-auth-submit" loading={busy} Icon={signup ? UserRound : LogIn}>{signup ? "Create account" : "Log in"}</Button></div>
-          </form>
-          {!signup && <p className="td-muted td-small" style={{ margin: 0 }}>Forgot your password? Call Doravo{meta.supportPhone ? ` on ${meta.supportPhone}` : ""} from the phone number of your account.</p>}
-          <div className="td-auth-or"><span>{signup ? "Already have an account?" : "No account yet?"}</span></div>
-          {signup
+          </form>}
+          {!signup && !forgot && <p className="td-muted td-small" style={{ margin: 0 }}><ForgotLink data-guide="td-forgot" onClick={() => swap("forgot")} /> We send a code to your phone.{meta.supportPhone ? ` Help: ${meta.supportPhone}.` : ""}</p>}
+          {!forgot && <div className="td-auth-or"><span>{signup ? "Already have an account?" : "No account yet?"}</span></div>}
+          {!forgot && (signup
             ? <Button size="lg" className="td-auth-submit" data-guide="td-have-account" onClick={() => swap("login")}>Log in instead</Button>
-            : <Button size="lg" className="td-auth-submit" data-guide="td-new-account" onClick={() => swap("signup")}>Create an account</Button>}
+            : <Button size="lg" className="td-auth-submit" data-guide="td-new-account" onClick={() => swap("signup")}>Create an account</Button>)}
           <SchoolSignInLink />
         </div>
       </div>

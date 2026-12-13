@@ -7,7 +7,7 @@ import { Icon, HeroBackdrop, HeroVisual, Swoosh } from "../components/LandingFx"
 import { SiteHeader, SiteFooter, CtaBand, FaqList, SignIn, StatNumber } from "../components/LandingChrome";
 import { WA_URL, usePublicPage } from "../components/landingPage";
 import {
-  PROOF, PROOF_LINE, DEFINITION, FACTS, STATS, FEATURE_INDEX, CORE_ITEMS, SPOT_STEPS, KENYA, COMPARE,
+  PROOF, PROOF_LINE, DEFINITION, FACTS, STATS, FEATURE_INDEX, MODULE_COUNT_WORD, lowerName, CORE_ITEMS, SPOT_STEPS, KENYA, COMPARE,
   ROLES, TRUST, HOW, PLANS, PLAN_NOTE, FAQ_GROUPS, TITLE, DESC, buildJsonLd, PHONE_APP,
   APP_DOWNLOADS, APP_VERSION, APPS_INTRO, APPS_NOTE, USER_MANUAL,
 } from "../config/landingContent";
@@ -155,7 +155,7 @@ export default function Landing() {
             <div className="sec-head" data-reveal="">
               <p className="kicker">Features</p>
               <h2 id="mod-title">What can Doravo Core do?</h2>
-              <p>Ten modules cover the work of a school or college. Switch on the ones you need; each one has its own page with the details.</p>
+              <p>{MODULE_COUNT_WORD} modules cover the work of a school or college. Take a plan, or buy only the module you need, such as ID cards or the library; each one has its own page with the details.</p>
             </div>
             <div className="feat-grid">
               {FEATURE_INDEX.map((f, i) => (
@@ -164,7 +164,7 @@ export default function Landing() {
                   <h3>{f.name}</h3>
                   <p>{f.short}</p>
                   <ul aria-label={`${f.name} includes`}>{f.chips.map((c) => <li key={c}>{c}</li>)}</ul>
-                  <span className="more">Explore {f.name.toLowerCase()} <Icon name="arrow" size={16} stroke={2.2} /></span>
+                  <span className="more">Explore {lowerName(f.name)} <Icon name="arrow" size={16} stroke={2.2} /></span>
                 </Link>
               ))}
             </div>

@@ -395,6 +395,16 @@ export const LANDING_CSS = `
     § .feat .more svg{ transition:transform .35s var(--ease); } § .feat:hover .more svg{ transform:translateX(4px); }
     @media (max-width:980px){ § .feat-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @media (max-width:640px){ § .feat-grid{ grid-template-columns:minmax(0,1fr); } § .feat[data-wide]{ grid-column:auto; } }
+    /* update 95: many modules on a phone: compact cards (icon beside the title, no chips; the details are on each module's page) */
+    @media (max-width:640px){
+      § .feat-grid{ gap:12px; }
+      § .feat{ display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:12px; align-items:center; padding:16px 18px; border-radius:16px; }
+      § .feat .ico{ grid-row:1; margin:0; }
+      § .feat h3{ margin:0; font-size:18px; }
+      § .feat > p{ grid-column:1 / -1; font-size:14.5px; line-height:1.55; margin-top:8px; }
+      § .feat ul{ display:none; }
+      § .feat .more{ grid-column:1 / -1; padding-top:8px; font-size:14.5px; }
+    }
     § .core-strip{ margin-top:22px; padding:22px 26px; border:1px solid var(--line); border-radius:18px; background:#fff; display:flex; gap:12px 26px; align-items:center; flex-wrap:wrap; }
     § .core-strip h3{ font-size:15px; letter-spacing:.1em; text-transform:uppercase; color:var(--brass); }
     § .core-strip ul{ display:flex; flex-wrap:wrap; gap:8px 18px; }

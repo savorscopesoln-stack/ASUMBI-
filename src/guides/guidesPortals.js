@@ -42,7 +42,7 @@ export const PORTAL_GUIDES = [
       DOCS_HOME,
       { to: { guide: "td-signin" }, act: "click", safe: true, title: "Log in", body: "Press Log in at the top right. On a phone the button keeps its name too." },
       { to: { field: "Phone number" }, act: "type", example: "0712 345 678", title: "Your phone number", body: "The phone number of your Teacher Docs account." },
-      { to: { field: "Password" }, act: "look", title: "Your password", body: "A warning shows if Caps Lock is on. Forgot it? Call Doravo from the phone number of your account." },
+      { to: { field: "Password" }, act: "look", title: "Your password", body: "A warning shows if Caps Lock is on. Forgot it? Press Forgot your password? under the form: a code comes to your phone." },
       { to: { button: "Log in" }, act: "look", final: true, title: "Log in", body: "Press Log in. You go straight to My documents. No account yet? Press Create an account below." },
     ] },
 
@@ -142,6 +142,26 @@ export const PORTAL_GUIDES = [
     ] },
 
   /* ------------------------------------------------------------- contributors (/contribute) */
+  { id: "docs-forgot", portal: "docs", cat: "Your account", icon: "KeyRound",
+    title: "Forgot your Teacher Docs password", summary: "Get a code by SMS to the phone number of your account, then choose a new password.",
+    steps: [
+      DOCS_HOME,
+      { to: { guide: "td-signin" }, act: "click", safe: true, title: "Log in", body: "Press Log in at the top right." },
+      { to: { guide: "td-forgot" }, act: "click", safe: true, title: "Forgot your password?", body: "Press Forgot your password? under the log-in form." },
+      { to: { field: "Phone number of your account" }, act: "look", final: true, title: "Your phone number",
+        body: "Type the phone number you log in with and press Send code. Type the 6-digit code from the SMS and your new password (at least 8 characters with letters and numbers). The code works for 10 minutes." },
+    ] },
+
+  { id: "contrib-forgot", portal: "contribute", cat: "Getting started", icon: "KeyRound",
+    title: "Forgot your contributor password", summary: "Get a code by SMS to your M-Pesa number (or by email), then choose a new password.",
+    steps: [
+      CONTRIB,
+      { to: { button: "I already have an account" }, act: "click", safe: true, title: "Sign in", body: "Press I already have an account to open the sign-in form." },
+      { to: { guide: "mkt-forgot" }, act: "click", safe: true, title: "Forgot your password?", body: "Press Forgot your password? under the sign-in form." },
+      { to: { field: "Email you sign in with" }, act: "look", final: true, title: "Your email",
+        body: "Type the email you sign in with and press Send code. The code goes by SMS to the M-Pesa number on your account, or by email when there is no number. Then type the code and your new password." },
+    ] },
+
   { id: "contrib-join", portal: "contribute", cat: "Getting started", icon: "UserRound",
     title: "Become a Doravo contributor", summary: "Sign up with your TSC number and ID. Doravo checks them before you can sell.",
     steps: [
@@ -212,6 +232,17 @@ export const PORTAL_GUIDES = [
       { to: { field: "Learner's full name" }, act: "type", example: "Brian Ouma", title: "The learner's name", body: "The name of the learner who will attend." },
       { to: { field: "Phone number" }, act: "type", example: "0712 345 678", title: "Phone number", body: "The sign-in, and where M-Pesa prompts can go." },
       { to: { button: "Create account" }, act: "click", final: true, title: "Create the account", body: "Press Create account." },
+    ] },
+
+  { id: "learn-forgot", portal: "learn", cat: "Finding a class", icon: "KeyRound",
+    title: "Forgot your learner password", summary: "Get a code by SMS to the phone number you sign in with, then choose a new password.",
+    steps: [
+      LEARN_FIND,
+      { to: { guide: "lp-signin" }, act: "click", safe: true, title: "Sign in", body: "Press Sign in at the top right." },
+      { to: { tab: "I have an account" }, act: "click", safe: true, title: "I have an account", body: "Press I have an account." },
+      { to: { guide: "lp-forgot" }, act: "click", safe: true, title: "Forgot your password?", body: "Press Forgot your password? under the Sign in button." },
+      { to: { field: "Phone number you sign in with" }, act: "look", final: true, title: "Your phone number",
+        body: "Type the phone number you sign in with and press Send code. Type the 6-digit code from the SMS and your new password. The code works for 10 minutes." },
     ] },
 
   { id: "learn-my", portal: "learn", cat: "Your classes", icon: "BookOpen",
@@ -383,6 +414,17 @@ export const PORTAL_GUIDES = [
       { to: { text: "Mini schools" }, act: "look", final: true, title: "Sign in", body: "People sign in as username@key with the same password. Remove the mini school when the trial is over." },
     ] },
 
+  { id: "fin-notify", portal: "finance", cat: "Notifications", icon: "Send",
+    title: "SMS and email for password resets", summary: "Doravo's SMS gateway and email for forgot-password codes, a test message and the cost log.",
+    steps: [
+      FIN,
+      { to: { button: "Notification settings" }, act: "click", safe: true, title: "Notification settings", body: "Press Notification settings on the left." },
+      { to: { heading: "SMS gateway" }, act: "look", title: "SMS gateway", body: "Type your Africa's Talking (or Twilio) details and the cost of one SMS. Saved keys are never shown again: leave the box blank to keep one." },
+      { to: { heading: "Email (SMTP)" }, act: "look", title: "Email", body: "Used when an account has no phone number but has an email. Email costs nothing per message." },
+      { to: { heading: "Who may use these settings" }, act: "look", title: "Who uses them", body: "Doravo's own pages (Doravo pays) and schools without their own settings (each SMS still comes out of the school's SMS allowance)." },
+      { to: { heading: "Password-reset codes sent" }, act: "look", final: true, title: "The cost log", body: "Every code sent: the page, who paid and what it cost Doravo. Press Test SMS first to check the gateway." },
+    ] },
+
   { id: "fin-issuer", portal: "finance", cat: "Credits and billing", icon: "Settings",
     title: "Invoice and receipt details, letterhead", summary: "Logo, company, KRA PIN, payment and signature details printed on every invoice.",
     steps: [
@@ -400,7 +442,7 @@ export const PORTAL_CATEGORY_ORDER = {
   docs: ["Getting started", "Schemes of work", "Lesson plans", "Paying and downloading", "Your account"],
   contribute: ["Getting started", "Selling papers", "Live classes"],
   learn: ["Finding a class", "Your classes"],
-  finance: ["Credits and billing", "Access and licensing", "AI marking", "Teacher Docs and marketplace", "Festive themes", "Schools"],
+  finance: ["Credits and billing", "Access and licensing", "AI marking", "Teacher Docs and marketplace", "Festive themes", "Schools", "Notifications"],
 };
 
 export const portalGuideMinutes = (g) => Math.max(1, Math.round(g.steps.length * 0.3));

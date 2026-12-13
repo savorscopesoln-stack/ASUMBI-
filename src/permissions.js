@@ -45,6 +45,9 @@ export const PAGES = [
   // update 93: the librarian and the storekeeper
   { key: "Library",          label: "Library",             route: "/library" },
   { key: "Stores",           label: "Stores & assets",     route: "/stores" },
+  // update 95: the visitor book on its own page and the ID cards module
+  { key: "Visitors",         label: "Visitor book",        route: "/visitors" },
+  { key: "ID Cards",         label: "ID cards",            route: "/id-cards" },
 ];
 
 export const PAGE_KEYS = PAGES.map((p) => p.key);

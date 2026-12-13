@@ -20,9 +20,10 @@ t("gate page: a pickup_required answer opens the pick-up check, which re-sends t
 
 t("visitor log: list by day, sign in, sign out, export", () => {
   const v = read("src/components/gate/GateVisitors.jsx");
-  assert.ok(v.includes('API.get("/gate/visitors"'));
-  assert.ok(v.includes('API.post("/gate/visitors"'));
-  assert.ok(v.includes("/gate/visitors/${v.id}/out"));
+  // update 95: the endpoint is a prop (the stand-alone Visitor book page passes "/visitors"); the Gate default stays
+  assert.ok(v.includes('base = "/gate/visitors"'));
+  assert.ok(v.includes("API.get(base,") && v.includes("API.post(base,"));
+  assert.ok(v.includes("${base}/${v.id}/out"));
   assert.ok(v.includes("<ExportButtons") && v.includes("data-no-export"));
 });
 

@@ -3,7 +3,7 @@ import {
   Landmark, Building2, Search, BarChart3, Coins, Lock, ShoppingCart, Radio, CheckCircle2, AlertTriangle, RefreshCw,
   LayoutGrid, FileText, BadgeCheck, Receipt, Undo2, History, ScrollText, Hourglass, GraduationCap, KeyRound, School,
   Wallet, Send, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban, FileType2, Settings2,
-  PartyPopper, Server, Rocket,
+  PartyPopper, Server, Rocket, BellRing,
 } from "lucide-react";
 import API from "../../api";
 import AiFinanceWalletPanel from "../../components/aiMarking/AiFinanceWalletPanel";
@@ -18,6 +18,7 @@ import SendoutsDesk from "../../components/finance/SendoutsDesk";
 import FestiveDesk from "../../components/festive/FestiveDesk";
 import SchoolsDesk from "../../components/schools/SchoolsDesk";
 import SignupDesk from "../../components/signup/SignupDesk";
+import NotifyDesk from "../../components/finance/NotifyDesk";
 import PageAccessPanel from "../../components/finance/PageAccessPanel";
 import ModulesPanel from "../../components/finance/ModulesPanel";
 import InstitutionTypePanel from "../../components/finance/InstitutionTypePanel";
@@ -593,6 +594,8 @@ function FinanceDashboardPage() {
           ? "Schools: add a school's database without touching Render or restarting, suspend a school, and keep the login directory that makes sign-in fast."
           : platformView === "signups"
           ? "Online sign-up: schools opened at /start-school, demo requests to approve, ended demos to decide, refunds due, the fee per school type, the default package, host schools and feature requests."
+          : platformView === "notify"
+          ? "Notification settings: Doravo's SMS gateway and email for forgot-password codes. Doravo pays for codes on its own pages; schools pay with their SMS allowance."
           : platformView === "festive"
           ? "Festive themes: holiday greetings and decorations across the whole app, set automatically from the Kenyan calendar, and holiday posters to share."
           : platformView
@@ -737,6 +740,19 @@ function FinanceDashboardPage() {
             </span>
             {signupAlerts?.total > 0 && <span className="dc-badge" data-tone="warning" style={{ marginLeft: "auto", height: 20, fontSize: 11 }} data-testid="fin-signups-badge">{signupAlerts.total}</span>}
           </button>
+          {/* Update 96: Doravo's SMS gateway + email for forgot-password codes, and the log of every code. */}
+          <button
+            type="button"
+            className={`fin-inst${platformView === "notify" ? " is-active" : ""}`}
+            onClick={() => { setPlatformView("notify"); setMessage(null); }}
+            data-testid="fin-notify"
+          >
+            <span className="fin-inst-icon"><BellRing size={15} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span className="fin-inst-name">Notification settings</span>
+              <span className="fin-inst-sub">SMS and email for password resets</span>
+            </span>
+          </button>
           {/* Update 51: festive themes (greeting line + decorations across the app) and holiday posters. */}
           <button
             type="button"
@@ -818,6 +834,7 @@ function FinanceDashboardPage() {
           {platformView === "wallets" && <WalletsDesk api={API} />}
           {platformView === "sendouts" && <SendoutsDesk api={API} />}
           {platformView === "festive" && <FestiveDesk api={API} />}
+          {platformView === "notify" && <NotifyDesk api={API} />}
           {platformView === "schools" && <SchoolsDesk api={API} />}
           {platformView === "signups" && <SignupDesk api={API} onChanged={askSignupAlerts} />}
 

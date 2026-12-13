@@ -96,6 +96,19 @@ const injectPreviewStyles = () => {
     .doravo-landing .pv-tabs span{ padding:0 0 8px; }
     .doravo-landing .pv-tabs span.on{ color:#8B1E2D; border-bottom:2px solid #8B1E2D; margin-bottom:-1px; }
     .doravo-landing .pv-big{ width:44px; height:44px; border-radius:50%; background:#EADBDF; flex:none; }
+    .doravo-landing .pv-idc{ background:#fff; border:1px solid #E2E5EA; border-radius:10px; overflow:hidden; aspect-ratio:85.6/54; display:flex; flex-direction:column; min-width:0; }
+    .doravo-landing .pv-idc-top{ background:#1B2A6B; color:#fff; font-weight:700; font-size:10px; padding:6px 8px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .doravo-landing .pv-idc-top i{ width:14px; height:14px; border-radius:50%; background:#fff; box-shadow:inset 0 0 0 3px #8B1E2D; flex:none; }
+    .doravo-landing .pv-idc-top small{ width:100%; padding-left:20px; font-weight:400; font-style:italic; opacity:.8; font-size:8px; margin-top:-4px; }
+    .doravo-landing .pv-idc-body{ flex:1; display:flex; gap:8px; padding:6px 8px; min-height:0; }
+    .doravo-landing .pv-idc-body > div{ display:flex; flex-direction:column; gap:1px; min-width:0; font-size:8.5px; color:#384152; }
+    .doravo-landing .pv-idc-body b{ font-size:11px; color:#0B0F19; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .doravo-landing .pv-idc-body em{ font-style:normal; color:#1B2A6B; font-weight:600; font-size:9px; }
+    .doravo-landing .pv-idc-ph{ width:30%; height:100%; flex:none; border-radius:5px; border:1.5px solid #1B2A6B; display:block; }
+    .doravo-landing .pv-idc-qr{ width:30%; flex:none; aspect-ratio:1; background:repeating-conic-gradient(#0B0F19 0 25%, #fff 0 50%) 0 0/8px 8px; border:3px solid #0B0F19; border-radius:2px; }
+    .doravo-landing .pv-idc-sig{ margin-top:auto; width:60%; height:10px; border-bottom:1px solid #384152; }
+    .doravo-landing .pv-idc-foot{ background:#1B2A6B; color:#E3B341; font-size:7.5px; font-weight:700; letter-spacing:.14em; text-align:center; padding:3px 0; min-height:6px; }
+    .doravo-landing .pv-idc-foot.gold{ background:#E3B341; }
     @media (max-width:640px){
       .doravo-landing .pv-side{ display:none; }
       .doravo-landing .pv-row.c4{ grid-template-columns:repeat(2,1fr); }
@@ -127,10 +140,11 @@ export function Frame({ url, caption = "Illustrative preview · sample data", ch
   );
 }
 
+const SIDE_ITEMS = ["Dashboard", "Students", "Teachers", "Fees", "Attendance", "Users"];
 const Side = ({ active }) => (
   <aside className="pv-side">
     <div className="pv-brand"><span className="pv-mark" />Doravo Core</div>
-    {["Dashboard", "Students", "Teachers", "Fees", "Attendance", "Users"].map((n) => (
+    {(SIDE_ITEMS.includes(active) || !active ? SIDE_ITEMS : [...SIDE_ITEMS.slice(0, 5), active]).map((n) => (
       <div key={n} className={`pv-nav ${n === active ? "on" : ""}`}>{n}</div>
     ))}
   </aside>
@@ -427,7 +441,94 @@ export function TimetablePreview() {
   );
 }
 
+/* ---------- update 95: the new modules ---------- */
+/* A page with a heading, tags and a list (parents, care, library, stores, visitors). */
+function ListPreview({ nav, title, sub, tags = [], cards = [], rows = [], foot }) {
+  return (
+    <div className="pv">
+      <Side active={nav} />
+      <div className="pv-main">
+        <div className="pv-in" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ flex: 1, minWidth: 120 }}><div className="pv-h">{title}</div><div className="pv-sub">{sub}</div></div>
+          {tags.map(([t, c]) => <span key={t} className={`pv-tag ${c}`}>{t}</span>)}
+        </div>
+        {cards.length > 0 && (
+          <div className="pv-row c3">
+            {cards.map(([k, v], i) => <div key={k} className="pv-card pv-in" style={d(80 + i * 90)}><div className="pv-k">{k}</div><div className="pv-v">{v}</div></div>)}
+          </div>
+        )}
+        <div className="pv-card pv-in" style={d(260)}>
+          <div className="pv-list">
+            {rows.map(([name, info, tag, tone], i) => (
+              <div key={name} className="pv-li pv-in" style={d(380 + i * 110)}>
+                <span className="pv-av" />
+                <span className="pv-grow"><b style={{ fontWeight: 600 }}>{name}</b><br /><span className="pv-sub">{info}</span></span>
+                {tag && <span className={`pv-tag ${tone || ""}`}>{tag}</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+        {foot && <div className="pv-sub pv-in" style={d(1100)}>{foot}</div>}
+      </div>
+    </div>
+  );
+}
+const LISTS = {
+  parents: { nav: "Parents", title: "Parent portal", sub: "Sign-in with the phone number on the admission form", tags: [["Portal on", "ok"]],
+    cards: [["Parents signed in", "214"], ["Open messages", "2"], ["Leave waiting for parent", "1"]],
+    rows: [["Parent 1 · Form 2", "Fee balance, results, attendance", "Paid by M-Pesa", "ok"], ["Parent 2 · Form 4", "Message to the class teacher", "Replied", "gold"], ["Parent 3 · Form 1", "Long-stay leave request", "Waiting", "warn"]],
+    foot: "Parents see only their own children, and only what the school shares." },
+  care: { nav: "Student care", title: "Student care", sub: "Discipline · Counselling · Sick bay", tags: [["1 resting", "warn"]],
+    cards: [["Cases this term", "12"], ["Sick bay today", "3"], ["Health records", "86"]],
+    rows: [["Student 01 · Lateness", "Warning · shared with parent", "Decided", "ok"], ["Student 02 · Sick bay", "Headache · resting since 10:20", "Resting", "warn"], ["Student 03 · Sent home", "Gate code issued · parents told by SMS", "Leave-out", "red"]],
+    foot: "Counselling notes stay private to the counsellor and the principal." },
+  library: { nav: "Library", title: "Lend & return", sub: "Scan the QR sticker or the ISBN barcode", tags: [["14-day loans", "gold"], ["No fines", "ok"]],
+    cards: [["Books", "2,480"], ["On loan", "312"], ["Overdue", "9"]],
+    rows: [["LIB-00123 · Blossoms of the Savannah", "Lent to Student 04 · due in 14 days", "On loan", "gold"], ["LIB-00087 · Mathematics Form 3", "Returned in good condition", "Returned", "ok"], ["LIB-00311 · Kiswahili Fasihi", "Lost · price added to fees after confirming", "Lost", "red"]],
+    foot: "Library clearance before a student leaves shows every book still out." },
+  stores: { nav: "Stores", title: "Stores & assets", sub: "Deliveries, issues, stock counts and the asset register", tags: [["Average cost", "gold"]],
+    cards: [["Items in stock", "164"], ["Below re-order", "5"], ["Meal cost today", "KSh 48"]],
+    rows: [["Maize flour · 2 kg", "Delivery from the supplier · 120 packets", "In", "ok"], ["Cooking oil · 20 L", "Issued to the kitchen", "Out", "gold"], ["Exercise books", "Stock count · 4 missing", "Counted", "warn"]],
+    foot: "Meal cost = food issued to the kitchen ÷ students served that day." },
+  visitors: { nav: "Visitor book", title: "Visitor book", sub: "Who is on site now, signed in at reception or the gate", tags: [["2 on site", "warn"]],
+    rows: [["Visitor 1 · to see the principal", "ID and phone recorded · in 09:12", "On site", "warn"], ["Delivery · KDA 123A", "Kitchen supplies · in 10:05", "On site", "warn"], ["Visitor 2 · fee meeting", "In 08:30 · out 09:05", "Signed out", "ok"]],
+    foot: "Any day's list downloads as PDF or CSV." },
+};
+
+/* ID cards: a front and a back, drawn in CSS. */
+export function IdCardsPreview() {
+  return (
+    <div className="pv">
+      <Side active="ID cards" />
+      <div className="pv-main">
+        <div className="pv-in" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ flex: 1, minWidth: 120 }}><div className="pv-h">ID cards</div><div className="pv-sub">120 designs · card printer or A4</div></div>
+          <span className="pv-tag ok">QR check</span>
+        </div>
+        <div className="pv-row c2" style={{ gridTemplateColumns: "1fr 1fr" }}>
+          <div className="pv-idc pv-in" style={d(120)}>
+            <div className="pv-idc-top"><i />School name<small>Motto</small></div>
+            <div className="pv-idc-body"><svg className="pv-idc-ph" viewBox="0 0 30 38" preserveAspectRatio="xMidYMax slice"><rect width="30" height="38" fill="#D6E0EA" /><circle cx="15" cy="15" r="6.5" fill="#5C4033" /><ellipse cx="15" cy="38" rx="12" ry="12" fill="#5C4033" /></svg><div><b>Student 01</b><em>Grade 9 Blue</em><span>ADM NO. 0142</span><span>VALID UNTIL Dec 2027</span></div></div>
+            <div className="pv-idc-foot">STUDENT IDENTITY CARD</div>
+          </div>
+          <div className="pv-idc pv-in" style={d(260)}>
+            <div className="pv-idc-top"><i />School name</div>
+            <div className="pv-idc-body"><span className="pv-idc-qr" /><div><span>If found, return to the school office</span><span>P.O. Box · Tel</span><span className="pv-idc-sig" /></div></div>
+            <div className="pv-idc-foot gold" />
+          </div>
+        </div>
+        <div className="pv-row c3">
+          {["Classic band", "Side band", "Portrait arc"].map((n, i) => <div key={n} className="pv-card pv-in" style={d(400 + i * 100)}><div className="pv-k">Design</div><b>{n}</b></div>)}
+        </div>
+        <div className="pv-sub pv-in" style={d(900)}>Scan the QR code to see the card is genuine and still valid.</div>
+      </div>
+    </div>
+  );
+}
+
 const MAP = {
+  idcards: [IdCardsPreview, "Doravo Core · ID cards"],
+  ...Object.fromEntries(Object.entries(LISTS).map(([k, cfg]) => [k, [() => <ListPreview {...cfg} />, `Doravo Core · ${cfg.title}`]])),
   timetable: [TimetablePreview, "Doravo Core · Timetabling"],
   registration: [TimetablePreview, "Doravo Core · Course registration"],
   dashboard: [DashboardPreview, "Doravo Core · Dashboard"],

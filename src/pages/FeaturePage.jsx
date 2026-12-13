@@ -6,7 +6,7 @@ import { Icon } from "../components/LandingFx";
 import { SiteHeader, SiteFooter, CtaBand, FaqList, SignIn } from "../components/LandingChrome";
 import { WA_URL, usePublicPage } from "../components/landingPage";
 import { getFeature, FEATURE_PAGES, PLANS_PAGE, buildPageJsonLd } from "../config/featurePages";
-import { PLAN_MATRIX, PLAN_NOTE, PROOF } from "../config/landingContent";
+import { PLAN_MATRIX, PLAN_NOTE, PROOF, lowerName } from "../config/landingContent";
 
 /* =========================================================
    FEATURE PAGE (/features/<slug>) and PLANS PAGE (/plans)
@@ -76,7 +76,7 @@ function PageBody({ page }) {
           <section className="alt" id="features" aria-labelledby="feat-title">
             <div className="wrap">
               <div className="sec-head" data-reveal="">
-                <h2 id="feat-title">What you get with {page.name.toLowerCase()}</h2>
+                <h2 id="feat-title">What you get with {lowerName(page.name)}</h2>
               </div>
               <div className="cards">
                 {page.highlights.map(([t, c, icon], i) => (
@@ -165,7 +165,7 @@ function PageBody({ page }) {
         <section className="alt" id="faq" aria-labelledby="faq-title">
           <div className="wrap">
             <div className="sec-head center" data-reveal="">
-              <h2 id="faq-title">{isPlans ? "Questions about plans and pricing" : `Questions about ${page.name.toLowerCase()}`}</h2>
+              <h2 id="faq-title">{isPlans ? "Questions about plans and pricing" : `Questions about ${lowerName(page.name)}`}</h2>
             </div>
             <div data-reveal=""><FaqList items={page.faqs} /></div>
           </div>
@@ -183,7 +183,7 @@ function PageBody({ page }) {
                   <span className="ico sm" aria-hidden="true"><Icon name={f.icon} size={20} /></span>
                   <h3>{f.name}</h3>
                   <p>{f.short}</p>
-                  <span className="more">Explore {f.name.toLowerCase()} <Icon name="arrow" size={16} stroke={2.2} /></span>
+                  <span className="more">Explore {lowerName(f.name)} <Icon name="arrow" size={16} stroke={2.2} /></span>
                 </Link>
               ))}
             </div>

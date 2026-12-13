@@ -7,6 +7,7 @@ import { Catalog, ClassPage, MyClasses, MyWallet } from "../../components/live/L
 import { LiveUiStyles } from "../../components/live/LiveParts";
 import PortalGuides from "../../guides/PortalGuides";
 import StickyUnder from "../../components/StickyUnder";
+import ForgotPassword, { ForgotLink } from "../../components/auth/ForgotPassword";
 import { tokenApi, hasToken, saveToken, dropToken, LEARNER_KEY, errText, fmtDay, money } from "../../components/live/liveUtil";
 
 /* =========================================================================
@@ -178,9 +179,17 @@ function Gate({ api, onToken }) {
   }
   return (
     <div>
-      <Tabs value={mode} onChange={(m) => { setMode(m); setError(""); }} tabs={[{ key: "signup", label: "Create an account" }, { key: "login", label: "I have an account" }]} />
-      {error && <div className="lc-note" data-tone="bad" style={{ marginTop: 12 }}>{error}</div>}
-      <form onSubmit={submit} className="lc-form" style={{ marginTop: 14 }}>
+      <Tabs value={mode === "forgot" ? "login" : mode} onChange={(m) => { setMode(m); setError(""); }} tabs={[{ key: "signup", label: "Create an account" }, { key: "login", label: "I have an account" }]} />
+      {/* update 96: reset with a code sent to the learner's phone (or email when there is no phone); Doravo pays */}
+      {mode === "forgot" && (
+        <div style={{ marginTop: 14, maxWidth: 520 }}>
+          <ForgotPassword api={api} portal="live" nameLabel="Phone number you sign in with" nameType="tel" minLength={8}
+            passwordHint="At least 8 characters with letters and numbers." initialName={f.phone}
+            onBack={(name) => { if (name) set("phone", name); set("password", ""); setMode("login"); setError(""); }} />
+        </div>
+      )}
+      {mode !== "forgot" && error && <div className="lc-note" data-tone="bad" style={{ marginTop: 12 }}>{error}</div>}
+      {mode !== "forgot" && <form onSubmit={submit} className="lc-form" style={{ marginTop: 14 }}>
         {mode === "signup" && <Field label="Learner's full name"><input className="dc-input" value={f.name} onChange={(e) => set("name", e.target.value)} maxLength={120} required autoComplete="name" /></Field>}
         <Field label="Phone number" hint={mode === "signup" ? "You sign in with it. M-Pesa prompts can go to it." : undefined}><input className="dc-input" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0712 345 678" required autoComplete="tel" /></Field>
         <PasswordField id="lp-pw" label="Password" value={f.password} onChange={(e) => set("password", e.target.value)} autoComplete={mode === "signup" ? "new-password" : "current-password"} hint={mode === "signup" ? "At least 8 characters with letters and numbers" : undefined} />
@@ -193,7 +202,8 @@ function Gate({ api, onToken }) {
           </>
         )}
         <div style={{ gridColumn: "1 / -1" }}><Button type="submit" variant="primary" disabled={busy} Icon={LogIn}>{mode === "signup" ? "Create account" : "Sign in"}</Button></div>
-      </form>
+        {mode === "login" && <p className="lc-muted lc-small" style={{ gridColumn: "1 / -1", margin: 0 }}><ForgotLink data-guide="lp-forgot" onClick={() => { setMode("forgot"); setError(""); }} /> We send a code to your phone.</p>}
+      </form>}
       <p className="lc-muted lc-small">At a Doravo school? Sign in to your student portal and open <b>Live Classes</b> to find and join classes with your school login.</p>
     </div>
   );

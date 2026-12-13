@@ -221,6 +221,8 @@ const SickBay = lazyPage(() => import("./pages/care/SickBay"));
 // update 93: the library and stores & assets
 const Library = lazyPage(() => import("./pages/library/Library"));
 const Stores = lazyPage(() => import("./pages/stores/Stores"));
+const IdCards = lazyPage(() => import("./pages/idcards/IdCards")); // update 95
+const Visitors = lazyPage(() => import("./pages/visitors/Visitors")); // update 95
 const TeacherDiscipline = lazyPage(() => import("./pages/teacher/TeacherDiscipline"));
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
@@ -1318,6 +1320,31 @@ export default function App() {
             page="Stores"
           >
             <Stores />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* update 95: ID cards and the visitor book (each its own licensed module) */}
+      <Route
+        path="/id-cards"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="ID Cards"
+          >
+            <IdCards />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/visitors"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Visitors"
+          >
+            <Visitors />
           </ProtectedRoute>
         }
       />

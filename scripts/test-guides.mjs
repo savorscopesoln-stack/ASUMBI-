@@ -261,7 +261,7 @@ test("Finance switch (update 12): the guides module hides the menu entries, the 
   }
   assert.equal(tabFor("admin", "/guides").tab.module, "guides", "the admin tab has no page key, so it carries the module");
   assert.match(src("hooks/useHubAccess.js"), /tab\.module && !mods\.has\(tab\.module\)/);
-  assert.match(src("hooks/useModules.js"), /"guides"\]/, "guides is in the fail-open defaults");
+  assert.match(src("hooks/useModules.js"), /"guides"[,\]]/, "guides is in the fail-open defaults");
   assert.match(src("components/NavBar.jsx"), /useGuidesEnabled\(portal\)/);
   assert.match(src("components/GuideHost.jsx"), /if \(loaded && !on\) guideState\.stop\(\)/);
   assert.match(src("pages/Guides.jsx"), /Guides are switched off for your school/);
