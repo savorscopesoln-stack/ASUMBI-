@@ -8,7 +8,7 @@ import useUnreadNotifications from "../../hooks/useUnreadNotifications";
 import {
   LayoutDashboard, UserRound, Bell, BarChart3, FileText, MonitorCheck,
   Trophy, CalendarDays, CalendarCheck, Wallet, Utensils, DoorOpen,
-  Vote, BookOpen, Megaphone, Radio,
+  Vote, BookOpen, Megaphone, Radio, Library as LibraryIcon,
 } from "lucide-react";
 import useLmsLicence from "../../hooks/useLmsLicence";
 import NotInPlanPage from "../../components/NotInPlanPage";
@@ -41,6 +41,7 @@ export const NAV_GROUPS = [
       { name: "Report Card",      path: "/student/report",         Icon: FileText },
       { name: "E-Assessments",    path: "/student/e-assessments",  Icon: MonitorCheck },
       { name: "Live Classes",     path: "/student/live",           Icon: Radio },
+      { name: "Library",          path: "/student/library",        Icon: LibraryIcon }, // update 99: free resources
       { name: "Results Summary",  path: "/student/results",        Icon: Trophy },
       { name: "Class Timetable",  path: "/student/timetable",      Icon: CalendarDays },
       { name: "My Timetable",     path: "/student/my-timetable",   Icon: CalendarDays },

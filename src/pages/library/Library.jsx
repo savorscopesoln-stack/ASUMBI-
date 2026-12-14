@@ -7,12 +7,15 @@
      Catalogue      books and copies; add a book with N copies; print the QR sticker sheet (A4, 3 x 8).
      Clearance      graduation candidates with no books out can be cleared for the library.
      Settings       loan days and the most books a student may hold.
+     Suggested      (update 99) set books, approved course books, story / activity / reference books for the school
+                    type; tick and add them to the catalogue in one go.
+     Free resources (update 99) free online story books, activities, past papers, open textbooks (links only).
    Backend: /api/library/* (routes/library.js, services/library/*).
 ========================================================================= */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Library as LibraryIcon, ScanLine, BookOpen, BookPlus, Plus, Save, ArrowLeft, RefreshCw, Search, Printer, Camera, X,
-  Undo2, AlertTriangle, ListChecks, Settings, CheckCircle2, Pencil, BookMarked,
+  Undo2, AlertTriangle, ListChecks, Settings, CheckCircle2, Pencil, BookMarked, Globe, Lightbulb,
 } from "lucide-react";
 import API from "../../api";
 import { Screen, PageHeader, Toast, Panel, Button, Badge, Skeleton, EmptyState, MetricStrip, Tabs, ConfirmProvider, useConfirm } from "../../components/dashboard/DashboardKit";
@@ -20,11 +23,13 @@ import ExportButtons from "../../components/ExportButtons";
 import CareStudentPicker from "../../components/care/CareStudentPicker";
 import QrScanner from "../../components/attendance/QrScanner";
 import { todayKe, addDays, fmtDay, CARE_CSS } from "../../components/care/careOptions";
+import FreeShelf from "../../components/library/FreeShelf";
+import SuggestedBooks from "../../components/library/SuggestedBooks";
 
 const errText = (e, fallback) => e?.response?.data?.message || fallback;
 const kes = (n) => (n === null || n === undefined ? "—" : `KES ${Number(n).toLocaleString("en-KE", { maximumFractionDigits: 2 })}`);
 const COPY_TONE = { in: "success", out: "info", lost: "danger", damaged: "warning", withdrawn: undefined };
-const CATEGORIES = [["textbook", "Textbook"], ["reader", "Set book / reader"], ["reference", "Reference"], ["revision", "Revision book"], ["fiction", "Story book"], ["other", "Other"]];
+const CATEGORIES = [["textbook", "Textbook"], ["reader", "Set book / reader"], ["reference", "Reference"], ["revision", "Revision book"], ["fiction", "Story book"], ["activity", "Activity book"], ["other", "Other"]];
 const CONDITIONS = [["new", "New"], ["good", "Good"], ["fair", "Fair"], ["poor", "Poor"]];
 
 const LIB_CSS = `
@@ -642,6 +647,8 @@ function LibraryInner() {
           { key: "loans", label: "On loan", Icon: ListChecks, count: sum?.overdue || undefined },
           { key: "catalogue", label: "Catalogue", Icon: BookOpen },
           { key: "clearance", label: "Clearance", Icon: CheckCircle2 },
+          { key: "suggested", label: "Suggested books", Icon: Lightbulb },
+          { key: "free", label: "Free resources", Icon: Globe },
           { key: "settings", label: "Settings", Icon: Settings },
         ]} />
       </div>
@@ -650,6 +657,8 @@ function LibraryInner() {
         {tab === "loans" && <Loans notify={notify} onChanged={changed} />}
         {tab === "catalogue" && <Catalogue notify={notify} onChanged={changed} />}
         {tab === "clearance" && <Clearance notify={notify} />}
+        {tab === "suggested" && <SuggestedBooks notify={notify} onChanged={changed} />}
+        {tab === "free" && <FreeShelf audience="librarian" />}
         {tab === "settings" && <SettingsTab notify={notify} settings={sum?.settings} onSaved={changed} key={`${sum?.settings?.loan_days}-${sum?.settings?.max_books}`} />}
       </div>
     </Screen>

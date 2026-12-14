@@ -224,6 +224,7 @@ const Stores = lazyPage(() => import("./pages/stores/Stores"));
 const IdCards = lazyPage(() => import("./pages/idcards/IdCards")); // update 95
 const Visitors = lazyPage(() => import("./pages/visitors/Visitors")); // update 95
 const TeacherDiscipline = lazyPage(() => import("./pages/teacher/TeacherDiscipline"));
+const LibraryShelfPage = lazyPage(() => import("./pages/library/LibraryShelfPage")); // update 99
 
 /* Check-in attendance (QR + face, RFID cards, class report with photos) — own chunks, loaded on demand. */
 const AttendanceCheckin = React.lazy(() => import("./pages/AttendanceCheckin"));
@@ -1592,6 +1593,8 @@ export default function App() {
         {/* update 90: messages parents send to the class teacher */}
         <Route path="parent-messages" element={<TeacherParentMessages />} />
         <Route path="discipline" element={<TeacherDiscipline />} />
+        {/* update 99: the library's free digital shelf */}
+        <Route path="library" element={<LibraryShelfPage audience="teacher" />} />
 
         <Route
           path="marks"
@@ -1784,6 +1787,8 @@ export default function App() {
 
         {/* update 35: Live Classes (module "live") */}
         <Route path="live" element={<StudentLive />} />
+        {/* update 99: the library's free digital shelf */}
+        <Route path="library" element={<LibraryShelfPage audience="student" />} />
 
         <Route
           path="fees"

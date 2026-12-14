@@ -61,4 +61,37 @@ await t("the backend options the pages hard-code match the services", () => {
   for (const [k, l] of L.CONDITIONS) assert.ok(lib.includes(`["${k}", "${l}"]`), k);
 });
 
+await t("update 99: free resources for librarian, teachers and students; suggested books for the librarian", () => {
+  const lib = read("src/pages/library/Library.jsx");
+  const shelf = read("src/components/library/FreeShelf.jsx");
+  const sug = read("src/components/library/SuggestedBooks.jsx");
+  const page = read("src/pages/library/LibraryShelfPage.jsx");
+  const app = read("src/App.jsx");
+  const hubs = read("src/moduleHubs.js");
+  const access = read("src/config/componentAccess.js");
+  const guides = read("src/guides/guidesMore.js");
+  assert.ok(lib.includes('{ key: "suggested", label: "Suggested books"') && lib.includes('{ key: "free", label: "Free resources"'));
+  assert.ok(lib.includes("<SuggestedBooks notify={notify} onChanged={changed} />") && lib.includes('<FreeShelf audience="librarian" />'));
+  assert.ok(shelf.includes('API.get("/library-shelf"') && shelf.includes('target="_blank" rel="noopener noreferrer"'));
+  assert.ok(shelf.includes('audience !== "student"'), "only staff switch the school type");
+  assert.ok(sug.includes('API.get("/library/suggested"') && sug.includes('API.post("/library/suggested"') && sug.includes("<ExportButtons"));
+  assert.ok(page.includes("<FreeShelf audience={audience} />"));
+  for (const p of ["teacher", "student"]) {
+    assert.ok(app.includes(`<Route path="library" element={<LibraryShelfPage audience="${p}" />} />`), p);
+    assert.ok(hubs.includes(`module: "library", tabs: [{ label: "Free resources", path: "/${p}/library" }]`), p);
+    assert.ok(access.includes(`["${p}", "/${p}/library",`), p);
+    assert.ok(guides.includes(`portal: "${p}", cat: "Library", icon: "Library", route: "/${p}/library"`), p);
+    const layout = read(p === "teacher" ? "src/pages/teacher/TeacherLayout.jsx" : "src/pages/Student/StudentLayout.jsx");
+    assert.ok(layout.includes(`path: "/${p}/library"`), p);
+  }
+  assert.ok(guides.includes('id: "a-library-suggested"') && guides.includes('id: "a-library-free"'));
+  const R = require("../../backend/utils/moduleRegistry.js");
+  assert.deepStrictEqual(R.findFeature("library", "shelf").pages, { student: ["/student/library"], teacher: ["/teacher/library"] });
+  const SH = require("../../backend/services/library/shelf.js");
+  const cats = new Set(SH.SUGGESTED.map((b) => b.category));
+  for (const c of cats) assert.ok(sug.includes(`["${c}", `), `SuggestedBooks groups ${c}`);
+  const kinds = SH.KINDS.map(([k]) => k);
+  for (const k of kinds) assert.ok(shelf.includes(`${k}:`), `FreeShelf icon for ${k}`);
+});
+
 console.log(`\n${n} library & stores checks passed`);

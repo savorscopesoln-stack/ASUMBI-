@@ -174,6 +174,7 @@ export const STUDENT_HUBS = [
       { label: "Timetable", path: "/student/timetable" },
     ] },
     { id: "s-live", label: "Live Classes", Icon: Radio, module: "live", tabs: [{ label: "Live classes", path: "/student/live" }] }, // update 35
+    { id: "s-library", label: "Library", Icon: LibraryIcon, module: "library", tabs: [{ label: "Free resources", path: "/student/library" }] }, // update 99
   ] },
   { group: "School life", hubs: [
     { id: "s-attendance", label: "Attendance", Icon: CalendarCheck, module: "attendance", tabs: [{ label: "Attendance", path: "/student/attendance" }] },
@@ -219,6 +220,8 @@ export const TEACHER_HUBS = [
     // update 35: Live Classes — classrooms, live lessons with screen share / board / notes, attendance, selling public classes
     { id: "t-live", label: "Live Classes", Icon: Radio, module: "live", tabs: [{ label: "Live classes", path: "/teacher/live" }] },
     { id: "t-practicum", label: "Practicum", Icon: FlaskConical, module: "practicum", tabs: [{ label: "Practicum", path: "/teacher/practicum" }] },
+    // update 99: the library's free digital shelf (story books, activities, past papers, open textbooks)
+    { id: "t-library", label: "Library", Icon: LibraryIcon, module: "library", tabs: [{ label: "Free resources", path: "/teacher/library" }] },
   ] },
   { group: "My classes", hubs: [
     { id: "t-attendance", label: "Attendance", Icon: CalendarCheck, module: "attendance", tabs: [

@@ -5,7 +5,7 @@ import PageFallback from "../../components/PageFallback";
 import { usePortalPageAccess } from "../../hooks/usePortalPageAccess";
 import {
   LayoutDashboard, UserRound, Bell, BarChart3, FileText, MonitorCheck,
-  PenSquare, CalendarCheck, GraduationCap, ClipboardCheck, Wrench, Trophy, BookOpen, ScanLine, DoorOpen, NotebookPen, ShoppingBag, Radio, MessagesSquare, HeartPulse,
+  PenSquare, CalendarCheck, GraduationCap, ClipboardCheck, Wrench, Trophy, BookOpen, ScanLine, DoorOpen, NotebookPen, ShoppingBag, Radio, MessagesSquare, HeartPulse, Library as LibraryIcon,
 } from "lucide-react";
 import useLmsLicence from "../../hooks/useLmsLicence";
 import NotInPlanPage from "../../components/NotInPlanPage";
@@ -43,6 +43,7 @@ export const NAV_GROUPS = [
       { name: "Marking Board", path: "/teacher/marking-leaderboard", Icon: Trophy },
       { name: "Exam Room",     path: "/teacher/exam-room",     Icon: DoorOpen },
       { name: "Live Classes",  path: "/teacher/live",          Icon: Radio },
+      { name: "Library",       path: "/teacher/library",       Icon: LibraryIcon }, // update 99: free resources
     ],
   },
   {

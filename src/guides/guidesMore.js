@@ -972,6 +972,16 @@ export const MORE_GUIDES = [
       { to: { heading: "Your classrooms" }, act: "look", final: true, title: "Teach",
         body: "Press Teach now (or Start on a lesson). In the lesson, switch between Camera, Screen, Board and Notes; students see the notes and board drawn on their own device, so they stay sharp on a weak connection. Run polls, let a student speak when they raise a hand, and press End lesson: the board pages, chat and poll results are saved as the recap and attendance is ready." },
     ] },
+  { id: "s-library-free", portal: "student", cat: "Library", icon: "Library", route: "/student/library",
+    title: "Read free books online", summary: "Free story books, activities, practice questions and textbooks picked for your school.",
+    steps: [
+      { go: "/student/library" },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", title: "Pick a kind",
+        body: "Press a kind, for example Story books or Questions & past papers, or search for a subject or a language like Kiswahili." },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", final: true, title: "Open",
+        body: "Press Open to read on the website. Can download means you can keep it for reading without data. Ask your teacher if a site asks for a school login." },
+    ] },
+
   { id: "s-live-join", portal: "student", cat: "Live classes", icon: "Radio", route: "/student/live",
     title: "Join a live lesson", summary: "Join your teacher's live lesson, ask questions, answer polls and open the recap later.",
     steps: [
@@ -1244,6 +1254,29 @@ export const MORE_GUIDES = [
         body: "Tick the students and press Clear picked. The library tick shows on the Graduation page. Undo for picked takes it back." },
     ] },
 
+  // update 99: library resources by school type
+  { id: "a-library-suggested", portal: "admin", cat: "Students", icon: "Sparkles", route: "/library",
+    title: "Add suggested books to the library", summary: "Set books, approved course books, story, activity and reference books for your school type.",
+    steps: [
+      { go: "/library" },
+      { to: { tab: "Suggested books" }, act: "click", safe: true, title: "Suggested books",
+        body: "Press Suggested books. The list is picked for your school type: Senior School set books 2026-2030, KCSE set books, Grade 10 approved course books, readers, story, activity and reference books." },
+      { to: [{ heading: "Suggested books" }, { tab: "Suggested books", hint: true }], act: "look", title: "Tick and type the copies",
+        body: "Tick the books you have or are buying and type how many copies (0 if they have not arrived). A green tick means the book is already in the catalogue. Export gives a buying list." },
+      { to: [{ heading: "Suggested books" }, { tab: "Suggested books", hint: true }], act: "look", final: true, title: "Add to the catalogue",
+        body: "Press Add to the catalogue. Each copy gets its number, so print the stickers from the Catalogue. Open a book there to scan its ISBN when it arrives." },
+    ] },
+
+  { id: "a-library-free", portal: "admin", cat: "Students", icon: "Globe", route: "/library",
+    title: "Free online books and resources", summary: "Free story books, activities, past papers and open textbooks picked for your school type.",
+    steps: [
+      { go: "/library" },
+      { to: { tab: "Free resources" }, act: "click", safe: true, title: "Free resources",
+        body: "Press Free resources. Free, legal websites picked for your school type: story books in English, Kiswahili and local languages, activities, past papers, open textbooks and curriculum designs." },
+      { to: [{ heading: "Free resources" }, { tab: "Free resources", hint: true }], act: "look", final: true, title: "Open and share",
+        body: "Press a kind to filter, then Open. Teachers and students see the same shelf in their portals (students only the sites open to everyone). Doravo only links to the owners' sites." },
+    ] },
+
   // update 95: ID cards and the stand-alone visitor book
   { id: "a-idcards-make", portal: "admin", cat: "Students", icon: "IdCard", route: "/id-cards",
     title: "Make and print student ID cards", summary: "Pick a class, check the preview, then download a PDF for the card printer or A4 sheets.",
@@ -1437,6 +1470,16 @@ export const MORE_GUIDES = [
         body: "WhatsApp student and WhatsApp parent open a chat with the message typed. WhatsApp numbers saves other numbers; Call parent dials guardian 1." },
       { to: [{ button: "Remind all overdue" }, { heading: "Students outside", hint: true }], act: "look", final: true, title: "Remind all overdue",
         body: "Overdue shows only the late students. Remind all overdue sends one reminder to every late student, their parents or both." },
+    ] },
+
+  { id: "t-library-free", portal: "teacher", cat: "Library", icon: "Library", route: "/teacher/library",
+    title: "Find free books and past papers", summary: "Free story books, activities, past papers, open textbooks and teacher guides for your school.",
+    steps: [
+      { go: "/teacher/library" },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", title: "Pick a kind",
+        body: "Press a kind such as Questions & past papers or Curriculum & teacher guides, or search. The list is picked for your school type; the box at the top shows another type's list." },
+      { to: [{ css: ".dc-main .dc-panel" }, { css: ".dc-main" }], act: "look", final: true, title: "Open and share",
+        body: "Press Open. For teachers marks a site that needs a teacher or school login; students do not see those. Share the other links with your class." },
     ] },
 
   { id: "t-discipline", portal: "teacher", cat: "Marks & reports", icon: "ShieldCheck", route: "/teacher/discipline",

@@ -63,7 +63,9 @@ export const COMPONENT_GROUPS = [
     ["admin", "Sick bay", "Sick bay (clinic visits, health records, hospital referrals)"],
   ] },
   { module: "library", title: "Library", items: [
-    ["admin", "Library", "Library (catalogue, QR stickers, lend and return, lost books charged to fees, clearance)"],
+    ["admin", "Library", "Library (catalogue, QR stickers, lend and return, lost books charged to fees, clearance, suggested books)"],
+    ["teacher", "/teacher/library", "Teacher: Library free resources (online books, activities, past papers)"],
+    ["student", "/student/library", "Student: Library free resources (online story books, activities, practice questions)"],
   ] },
   { module: "stores", title: "Stores & assets", items: [
     ["admin", "Stores", "Stores & assets (deliveries, issues, stock counts, meal cost, student issues, asset register)"],
@@ -195,7 +197,7 @@ export const MODULE_DEPENDENCIES = {
   academics: "Teachers cannot enter marks; students lose their marks and report cards; professional documents close. Marks already entered are kept.",
   parents: "Parents can no longer sign in to the parent portal, and long-stay leave no longer waits for a parent.",
   care: "Discipline, counselling and the sick bay close; conduct no longer shows on report cards or in the parent portal.",
-  library: "The Library page closes. Books on loan stay recorded.",
+  library: "The Library page and the free resources for teachers and students close. Books on loan stay recorded.",
   stores: "The Stores page closes; the meal cost per student stops updating.",
   visitors: "The visitor book closes on the Visitors page and in the Gate page.",
   idcards: "No new ID cards can be printed. Cards already printed still verify by their QR code.",
