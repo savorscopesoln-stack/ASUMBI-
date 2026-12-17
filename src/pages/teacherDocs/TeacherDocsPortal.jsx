@@ -416,6 +416,8 @@ function NewScheme({ api, meta, me, onSaved }) {
   const [revision, setRevision] = useState(false);
   const [startWeek, setStartWeek] = useState(1);
   const [breaks, setBreaks] = useState([]);
+  const [firstLastWeekDate, setFirstLastWeekDate] = useState("");
+  const [lastLastWeekDate, setLastLastWeekDate] = useState("");
   const [extra, setExtra] = useState({});
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -449,12 +451,19 @@ function NewScheme({ api, meta, me, onSaved }) {
   const tally = source === "library" ? termTally({ design, chosen, override, weeks, perWeek, startWeek, breaks })
     : (() => { const need = parsed && !parsed.errors.length ? outlineLessons(parsed.strands) : 0; return { need, have, full: have > 0 && need === have, over: need > have, under: need < have }; })();
   const fitOk = source === "blank" || tally.full || (tally.under && tally.need > 0 && revision);
-  const detailsOk = !!(b.subject.trim() && b.className.trim() && have > 0);
+  const breakWeeks = breaks.map((x) => Number(x.week));
+  const calendarError = breaks.some((x) => !x.week || Number(x.week) < startWeek || Number(x.week) > weeks || !x.label.trim() || !x.startDate || !x.endDate || x.startDate > x.endDate)
+    ? "For each break, choose a week in the term, a label and valid start and end dates."
+    : new Set(breakWeeks).size !== breakWeeks.length ? "Each break must use a different week."
+    : firstLastWeekDate && lastLastWeekDate && firstLastWeekDate > lastLastWeekDate ? "The first lesson date must be on or before the last lesson date."
+    : (firstLastWeekDate || lastLastWeekDate) && breakWeeks.includes(Number(weeks)) ? "The final week is a break; it cannot also have lessons."
+    : "";
+  const detailsOk = !!(b.subject.trim() && b.className.trim() && have > 0 && !calendarError);
   const termLabel = `Term ${b.term}`;
   const ready = detailsOk && fitOk && (source === "blank" || (source === "library" && chosen.size > 0) || (source === "own" && parsed && !parsed.errors.length));
 
   const body = (save) => ({
-    type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, breaks, header: { ...extra, sloOpener: sloOn ? "on" : "off", ...(source === "library" && coursebook ? { coursebook } : {}) }, save,
+    type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, breaks, firstLastWeekDate, lastLastWeekDate, header: { ...extra, sloOpener: sloOn ? "on" : "off", ...(source === "library" && coursebook ? { coursebook } : {}) }, save,
     ...(source === "library" ? { designKey, subNos: allSubs.filter((n) => chosen.has(n)), lessonsOverride: override } : {}),
     ...(source === "own" && parsed ? { design: { subject: b.subject, strands: parsed.strands, lessonsPerWeek: perWeek } } : {}),
     ...(source === "blank" ? { blank: true } : {}),
@@ -495,8 +504,25 @@ function NewScheme({ api, meta, me, onSaved }) {
         <Field label={`Weeks in term ${b.term}`}><input className="dc-input" type="number" min={1} max={20} value={weeks} onChange={(e) => { setWeeks(Math.min(20, Number(e.target.value) || 1)); setPreview(null); }} /></Field>
         <Field label={hours ? "Hours per week" : `${w.lesson}s per week`}><input className="dc-input" type="number" min={1} max={15} value={perWeek} onChange={(e) => { setPerWeek(Math.min(15, Number(e.target.value) || 1)); setDesignNote(""); setPreview(null); }} /></Field>
         <Field label="Start in week"><input className="dc-input" type="number" min={1} max={weeks} value={startWeek} onChange={(e) => { setStartWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
-        <Field label="No-teaching weeks (e.g. 7)"><input className="dc-input" value={breaks.map((x) => x.week).join(", ")} onChange={(e) => { setPreview(null); setBreaks(e.target.value.split(/[,\s]+/).map(Number).filter((n) => n >= 1 && n <= 20).map((n) => ({ week: n, label: "Half-term break" }))); }} /></Field>
+
       </div>
+      <h4>Breaks</h4>
+      <p className="td-muted td-small">Add each full week without lessons, with its dates and label. Each break removes that whole week from the teaching capacity; for a multi-week break, add each week separately.</p>
+      {breaks.map((item, i) => <div key={i} className="dc-form-2" style={{ marginBottom: 12 }}>
+        <Field label={`Break ${i + 1}: week number`}><input className="dc-input" type="number" min={startWeek} max={weeks} value={item.week} onChange={(e) => { setPreview(null); setBreaks((xs) => xs.map((x, j) => j === i ? { ...x, week: e.target.value } : x)); }} /></Field>
+        <Field label="Break label"><input className="dc-input" maxLength={60} value={item.label} onChange={(e) => { setPreview(null); setBreaks((xs) => xs.map((x, j) => j === i ? { ...x, label: e.target.value } : x)); }} /></Field>
+        <Field label="Break start date"><input className="dc-input" type="date" value={item.startDate} onChange={(e) => { setPreview(null); setBreaks((xs) => xs.map((x, j) => j === i ? { ...x, startDate: e.target.value } : x)); }} /></Field>
+        <Field label="Break end date"><input className="dc-input" type="date" value={item.endDate} onChange={(e) => { setPreview(null); setBreaks((xs) => xs.map((x, j) => j === i ? { ...x, endDate: e.target.value } : x)); }} /></Field>
+        <Button size="sm" onClick={() => { setPreview(null); setBreaks((xs) => xs.filter((_, j) => j !== i)); }}>Remove break {i + 1}</Button>
+      </div>)}
+      <Button size="sm" Icon={Plus} disabled={breaks.length >= 20} onClick={() => { setPreview(null); setBreaks((xs) => [...xs, { week: "", label: "Break", startDate: "", endDate: "" }]); }}>Add break</Button>
+      <h4>Last week’s lesson dates (optional)</h4>
+      <p className="td-muted td-small">These dates label lesson 1 and lesson {perWeek} of week {weeks}; they do not change the number of lessons.</p>
+      <div className="dc-form-2">
+        <Field label="First lesson of last week"><input className="dc-input" type="date" value={firstLastWeekDate} onChange={(e) => { setFirstLastWeekDate(e.target.value); setPreview(null); }} /></Field>
+        <Field label="Last lesson of last week"><input className="dc-input" type="date" value={lastLastWeekDate} onChange={(e) => { setLastLastWeekDate(e.target.value); setPreview(null); }} /></Field>
+      </div>
+      {calendarError && <Note tone="bad">{calendarError}</Note>}
       <TermCapacity have={have} hours={hours} lessonWord={lessonWord} termLabel={termLabel} perWeek={perWeek} />
       {designNote && <p className="td-muted td-small">{designNote}</p>}
 
@@ -551,6 +577,7 @@ function NewScheme({ api, meta, me, onSaved }) {
         <>
           <h3 className="pd-strand">4. Preview</h3>
           <p className="td-muted">{preview.summary.rows} rows{preview.summary.totalLessons ? ` · ${preview.summary.placedLessons} of ${preview.summary.totalLessons} ${lessonWord}s placed` : ""}{preview.summary.unplaced.length ? ` · not placed (next term): ${preview.summary.unplaced.map((u) => u.name).join(", ")}` : ""}. The first {meta.previewRows} {lessonWord}s are shown in full; 🔒 cells open after payment.</p>
+          {(firstLastWeekDate || lastLastWeekDate) && <p className="td-muted td-small"><b>Last week:</b> {firstLastWeekDate ? `First lesson: ${firstLastWeekDate}` : ""}{firstLastWeekDate && lastLastWeekDate ? " · " : ""}{lastLastWeekDate ? `Last lesson: ${lastLastWeekDate}` : ""}</p>}
           <SloOpenerSwitch format={b.fm.format} on={sloOn} onChange={setSloOn} />
           <SchemeTable meta={b.fm} kind="scheme" rows={preview.rows.slice(0, Math.max(12, meta.previewRows + 4))} editable={false} opener={sloOn ? sloOpenerText(b.fm.format) : ""} />
           {preview.rows.length > 12 && <p className="td-muted">…and {preview.rows.length - Math.max(12, meta.previewRows + 4)} more rows.</p>}

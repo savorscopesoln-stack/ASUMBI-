@@ -555,6 +555,7 @@ function SchemeTable({ meta, kind, rows, editable, onChange, onLessonPlan, opene
     // update 47: the outcomes open with "By the end of the lesson, …" when the document's switch is on
     if (c.key === "slo" && opener && Array.isArray(v) && v.length && !editable) return <><div className="pd-opener">{opener}</div><ol type="a" style={{ margin: 0, paddingLeft: 18 }}>{v.map((x, k) => <li key={k}>{x}</li>)}</ol></>;
     if (c.key === "slo" && opener && editable) return <><div className="pd-opener">{opener}</div><textarea rows={Math.min(8, Math.max(3, Math.floor(listToText(v).length / 34) + 1))} value={listToText(v)} onChange={(e) => set(i, c.key, textToList(e.target.value))} aria-label={c.label} /></>;
+    if (c.key === "lesson" && r.lessonMarker) return <div>{editable ? <input className="pd-num" value={v ?? ""} onChange={(e) => set(i, c.key, e.target.value)} aria-label={c.label} /> : <span>{v}</span>}<div className="pd-muted" style={{ minWidth: 130, fontWeight: 600 }}>{r.lessonMarker}</div>{editable && <input value={r.lessonMarker} onChange={(e) => set(i, "lessonMarker", e.target.value)} aria-label="Lesson date label" />}</div>;
     if (!editable) return Array.isArray(v) ? <ul style={{ margin: 0, paddingLeft: 16 }}>{v.map((x, k) => <li key={k}>{x}</li>)}</ul> : <span>{c.key === "subStrand" && r.part ? `${r.subNo || ""} ${v || ""} (${r.part})` : v}</span>;
     if (c.key === "week" || c.key === "lesson") return <input className="pd-num" value={v ?? ""} onChange={(e) => set(i, c.key, e.target.value)} aria-label={c.label} />;
     if (c.key === "date") return <input type="date" value={v || ""} onChange={(e) => set(i, "date", e.target.value)} aria-label="Date" />;
@@ -567,7 +568,7 @@ function SchemeTable({ meta, kind, rows, editable, onChange, onLessonPlan, opene
         <thead><tr>{cols.map((c) => <th key={c.key} style={{ minWidth: c.key === "week" || c.key === "lesson" ? 56 : c.key === "sign" ? 60 : c.key === "date" ? 140 : editable ? Math.max(150, (c.width || 10) * 14) : Math.max(100, (c.width || 10) * 10) }}>{c.label}</th>)}{onLessonPlan && <th />}</tr></thead>
         <tbody>
           {rows.map((r, i) => (r.break ? (
-            <tr key={i} className="pd-break"><td>{r.week}</td><td colSpan={cols.length - 1 + (onLessonPlan ? 1 : 0)}>{editable ? <input value={r.break} onChange={(e) => set(i, "break", e.target.value)} aria-label="No-teaching week" /> : r.break}</td></tr>
+            <tr key={i} className="pd-break"><td>{r.week}</td><td colSpan={cols.length - 1 + (onLessonPlan ? 1 : 0)}>{editable ? <input value={r.break} onChange={(e) => set(i, "break", e.target.value)} aria-label="Break label" /> : r.break}</td></tr>
           ) : (
             <tr key={i}>
               {cols.map((c) => <td key={c.key}>{cell(r, i, c)}</td>)}
