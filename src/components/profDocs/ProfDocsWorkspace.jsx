@@ -548,7 +548,7 @@ function SloOpenerSwitch({ format, on, onChange, disabled }) {
 /* ---------------- scheme / record table ---------------- */
 function SchemeTable({ meta, kind, rows, editable, onChange, onLessonPlan, opener = "" }) {
   const cols = kind === "record" ? meta.format.record.columns : meta.format.scheme.columns;
-  const set = (i, key, value) => onChange(rows.map((r, j) => (j === i ? { ...r, [key]: value } : r)));
+  const set = (i, key, value) => onChange(rows.map((r, j) => (j === i ? { ...r, [key]: value, ...(Number(r.periods) === 2 && ["strand", "subStrand", "slo"].includes(key) ? { teachingPeriods: 2 } : {}) } : r)));
   const cell = (r, i, c) => {
     const v = r[c.key];
     if (c.key === "sign") return <input type="checkbox" checked={!!r.covered} disabled={!editable} onChange={(e) => set(i, "covered", e.target.checked)} aria-label="Covered" />;

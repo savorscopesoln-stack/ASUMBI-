@@ -15,10 +15,11 @@ import { PayAmount, WalletCard } from "../../components/wallet/WalletPay";
 import { amountOk, readAmount } from "../../utils/walletPay";
 import useDoravoWallet from "../../utils/useDoravoWallet";
 import { SchemeTable, LessonPlanForm, SloOpenerSwitch, CoursebookPicker, PROF_DOCS_CSS } from "../../components/profDocs/ProfDocsWorkspace";
-import { parseOutline, termCapacity, termTally, outlineLessons, sloOpenerOn, sloOpenerText } from "../../components/profDocs/profDocsUtil";
+import { parseOutline, termTally, outlineLessons, sloOpenerOn, sloOpenerText } from "../../components/profDocs/profDocsUtil";
 import { SubStrandPicker, TermCapacity, TermTally, TallyChip, TERM_FIT_CSS } from "../../components/profDocs/TermFit";
 import { designGroups } from "../../utils/designGroups";
 import ProtectedPreview from "./ProtectedPreview";
+import { scheduleInfo } from "./scheduleUtil";
 import ForgotPassword, { ForgotLink } from "../../components/auth/ForgotPassword";
 import { UsagePolicy, PrivacyPolicy, POLICY_CSS } from "./TeacherDocsPolicies";
 import PortalGuides from "../../guides/PortalGuides";
@@ -371,7 +372,7 @@ function BasicsFields({ b, meta, onTerm }) {
   const y0 = new Date().getFullYear();
   return (
     <div className="dc-form-2">
-      <Field label="Level"><select className="dc-select" value={b.type} onChange={(e) => b.setType(e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
+      <Field label="Curriculum / level"><select className="dc-select" value={b.type} onChange={(e) => b.setType(e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
       <Field label={w.subject}><input className="dc-input" value={b.subject} onChange={(e) => b.setSubject(e.target.value)} maxLength={160} placeholder="e.g. Mathematics" /></Field>
       <Field label={w.className} hint="As it should appear on the document"><input className="dc-input" value={b.className} onChange={(e) => b.setClassName(e.target.value)} maxLength={120} placeholder="e.g. Grade 7 East" /></Field>
       <Field label="Term"><select className="dc-select" value={b.term} onChange={(e) => { b.setTerm(Number(e.target.value)); if (onTerm) onTerm(Number(e.target.value)); }}>{b.terms.map((n) => <option key={n} value={n}>Term {n}</option>)}</select></Field>
@@ -399,6 +400,29 @@ function DesignOptions({ list }) {
 const designLabel = (d) => `${d.grade ? `Grade ${d.grade} · ` : d.category ? `${d.category} · ` : ""}${d.subject} (${d.lessons} ${d.system === "dte" ? "hours" : "lessons"})`;
 const OUTLINE_HELP = "## Strand name\n- Sub strand / topic name (4)\n* Specific learning outcome\n+ Learning experience\n? Key inquiry question";
 
+// Teacher-saved presets, scoped to the current design / typed outline, not official term allocations.
+function TopicPresets({ identity, terms, currentTerm, selected, onLoad }) {
+  const [saved, setSaved] = useState({});
+  const [message, setMessage] = useState("");
+  let hash = 2166136261;
+  for (let i = 0; i < identity.length; i++) hash = Math.imul(hash ^ identity.charCodeAt(i), 16777619);
+  const key = `doravo.docs.topicPresets.${hash >>> 0}`;
+  useEffect(() => {
+    try { const data = JSON.parse(localStorage.getItem(key) || "null"); setSaved(data?.identity === identity ? data.terms || {} : {}); }
+    catch { setSaved({}); }
+    setMessage("");
+  }, [key, identity]);
+  const save = () => {
+    const next = { ...saved, [currentTerm]: Array.from(selected) };
+    try { localStorage.setItem(key, JSON.stringify({ identity, terms: next })); setSaved(next); setMessage(`Saved for Term ${currentTerm} in this browser.`); }
+    catch { setMessage("Could not save in this browser. Check storage settings."); }
+  };
+  return <div style={{margin: "10px 0"}}><b>Quick select by term</b><p className="td-muted td-small">Save your own selections, then load them here on this device. These are not official term allocations.</p>
+    <div style={{display:"flex",flexWrap:"wrap",gap:6}}>{terms.map(t => <Button key={t} size="sm" disabled={!saved[t]} onClick={() => { onLoad(new Set(saved[t])); setMessage(`Loaded your Term ${t} selection.`); }}>Term {t}</Button>)}</div>
+    <Button size="sm" onClick={save}>Save selection for Term {currentTerm}</Button>{message && <p role="status" className="td-muted td-small">{message}</p>}
+  </div>;
+}
+
 function NewScheme({ api, meta, me, onSaved }) {
   const b = useBasics(meta, me, resetForType);
   const lib = useLibrary(api, b.type, b.t.library);
@@ -416,6 +440,11 @@ function NewScheme({ api, meta, me, onSaved }) {
   const [revision, setRevision] = useState(false);
   const [startWeek, setStartWeek] = useState(1);
   const [breaks, setBreaks] = useState([]);
+  const [startLesson, setStartLesson] = useState(1);
+  const [endWeek, setEndWeek] = useState("");
+  const [endLesson, setEndLesson] = useState("");
+  const [doubleLessons, setDoubleLessons] = useState([]);
+  const [ownChosen, setOwnChosen] = useState(null);
   const [firstLastWeekDate, setFirstLastWeekDate] = useState("");
   const [lastLastWeekDate, setLastLastWeekDate] = useState("");
   const [extra, setExtra] = useState({});
@@ -447,25 +476,23 @@ function NewScheme({ api, meta, me, onSaved }) {
   const parsed = useMemo(() => (source === "own" && outline.trim() ? parseOutline(outline) : null), [source, outline]);
   // update 84: the term's capacity is set first; the ticked (or typed) lessons must fill it exactly
   const hours = b.fm.format.key === "dte";
-  const have = termCapacity({ weeks, perWeek, startWeek, breaks });
-  const tally = source === "library" ? termTally({ design, chosen, override, weeks, perWeek, startWeek, breaks })
-    : (() => { const need = parsed && !parsed.errors.length ? outlineLessons(parsed.strands) : 0; return { need, have, full: have > 0 && need === have, over: need > have, under: need < have }; })();
+  const finalWeek = endWeek === "" ? weeks : Number(endWeek);
+  const finalLesson = endLesson === "" ? perWeek : Number(endLesson);
+  const cal = scheduleInfo({ weeks, perWeek, startWeek, startLesson, endWeek: finalWeek, endLesson: finalLesson, breaks, doubleLessons, firstLastWeekDate, lastLastWeekDate });
+  const have = cal.capacity;
+  const ownStrands = parsed ? parsed.strands.map(st => ({ ...st, subs: st.subs.filter(sb => ownChosen === null || ownChosen.has(String(sb.no))) })).filter(st => st.subs.length) : [];
+  const need = source === "library" ? termTally({ design, chosen, override, weeks: 1, perWeek: 1 }).need : parsed && !parsed.errors.length ? outlineLessons(ownStrands) : 0;
+  const tally = { need, have, full: have > 0 && need === have, over: need > have, under: need < have };
   const fitOk = source === "blank" || tally.full || (tally.under && tally.need > 0 && revision);
-  const breakWeeks = breaks.map((x) => Number(x.week));
-  const calendarError = breaks.some((x) => !x.week || Number(x.week) < startWeek || Number(x.week) > weeks || !x.label.trim() || !x.startDate || !x.endDate || x.startDate > x.endDate)
-    ? "For each break, choose a week in the term, a label and valid start and end dates."
-    : new Set(breakWeeks).size !== breakWeeks.length ? "Each break must use a different week."
-    : firstLastWeekDate && lastLastWeekDate && firstLastWeekDate > lastLastWeekDate ? "The first lesson date must be on or before the last lesson date."
-    : (firstLastWeekDate || lastLastWeekDate) && breakWeeks.includes(Number(weeks)) ? "The final week is a break; it cannot also have lessons."
-    : "";
+  const calendarError = cal.error;
   const detailsOk = !!(b.subject.trim() && b.className.trim() && have > 0 && !calendarError);
   const termLabel = `Term ${b.term}`;
   const ready = detailsOk && fitOk && (source === "blank" || (source === "library" && chosen.size > 0) || (source === "own" && parsed && !parsed.errors.length));
 
   const body = (save) => ({
-    type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, breaks, firstLastWeekDate, lastLastWeekDate, header: { ...extra, sloOpener: sloOn ? "on" : "off", ...(source === "library" && coursebook ? { coursebook } : {}) }, save,
+    type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, startLesson, endWeek: finalWeek, endLesson: finalLesson, breaks, doubleLessons, firstLastWeekDate, lastLastWeekDate, header: { ...extra, sloOpener: sloOn ? "on" : "off", ...(source === "library" && coursebook ? { coursebook } : {}) }, save,
     ...(source === "library" ? { designKey, subNos: allSubs.filter((n) => chosen.has(n)), lessonsOverride: override } : {}),
-    ...(source === "own" && parsed ? { design: { subject: b.subject, strands: parsed.strands, lessonsPerWeek: perWeek } } : {}),
+    ...(source === "own" && parsed ? { design: { subject: b.subject, strands: ownStrands, lessonsPerWeek: perWeek } } : {}),
     ...(source === "blank" ? { blank: true } : {}),
   });
   const run = async (save) => {
@@ -481,6 +508,7 @@ function NewScheme({ api, meta, me, onSaved }) {
   const [sloOn, setSloOn] = useState(true); // update 47
   const [coursebook, setCoursebook] = useState("");
   const loadBooks = useCallback((k) => api.get("/doc-shop/app/coursebooks", { params: { designKey: k } }).then((r) => r.data), [api]);
+  useEffect(() => { setPreview(null); }, [b.type, b.subject, b.className, b.term, b.year, sloOn, coursebook]);
 
   return (
     <Panel title={`New ${b.fm.kinds.scheme.toLowerCase()}`} Icon={Plus} desc={`${b.fm.format.label} · ${money(meta.prices.scheme)} to unlock after the free preview`}
@@ -503,27 +531,39 @@ function NewScheme({ api, meta, me, onSaved }) {
       <div className="dc-form-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", marginTop: 8 }}>
         <Field label={`Weeks in term ${b.term}`}><input className="dc-input" type="number" min={1} max={20} value={weeks} onChange={(e) => { setWeeks(Math.min(20, Number(e.target.value) || 1)); setPreview(null); }} /></Field>
         <Field label={hours ? "Hours per week" : `${w.lesson}s per week`}><input className="dc-input" type="number" min={1} max={15} value={perWeek} onChange={(e) => { setPerWeek(Math.min(15, Number(e.target.value) || 1)); setDesignNote(""); setPreview(null); }} /></Field>
-        <Field label="Start in week"><input className="dc-input" type="number" min={1} max={weeks} value={startWeek} onChange={(e) => { setStartWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
+        <Field label="First lesson: week"><input className="dc-input" type="number" min={1} max={weeks} value={startWeek} onChange={(e) => { setStartWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
+        <Field label="First lesson: lesson number"><input className="dc-input" type="number" min={1} max={perWeek} value={startLesson} onChange={(e) => { setStartLesson(Number(e.target.value) || 1); setPreview(null); }} /></Field>
+        <Field label="Last lesson: week"><input className="dc-input" type="number" min={1} max={weeks} value={finalWeek} onChange={(e) => { setEndWeek(e.target.value === "" ? "" : Number(e.target.value)); setPreview(null); }} /></Field>
+        <Field label="Last lesson: lesson number"><input className="dc-input" type="number" min={1} max={perWeek} value={finalLesson} onChange={(e) => { setEndLesson(e.target.value === "" ? "" : Number(e.target.value)); setPreview(null); }} /></Field>
 
       </div>
-      <h4>Breaks</h4>
-      <p className="td-muted td-small">Add each full week without lessons, with its dates and label. Each break removes that whole week from the teaching capacity; for a multi-week break, add each week separately.</p>
-      {breaks.map((item, i) => <div key={i} className="dc-form-2" style={{ marginBottom: 12 }}>
-        <Field label={`Break ${i + 1}: week number`}><input className="dc-input" type="number" min={startWeek} max={weeks} value={item.week} onChange={(e) => { setPreview(null); setBreaks((xs) => xs.map((x, j) => j === i ? { ...x, week: e.target.value } : x)); }} /></Field>
-        <Field label="Break label"><input className="dc-input" maxLength={60} value={item.label} onChange={(e) => { setPreview(null); setBreaks((xs) => xs.map((x, j) => j === i ? { ...x, label: e.target.value } : x)); }} /></Field>
-        <Field label="Break start date"><input className="dc-input" type="date" value={item.startDate} onChange={(e) => { setPreview(null); setBreaks((xs) => xs.map((x, j) => j === i ? { ...x, startDate: e.target.value } : x)); }} /></Field>
-        <Field label="Break end date"><input className="dc-input" type="date" value={item.endDate} onChange={(e) => { setPreview(null); setBreaks((xs) => xs.map((x, j) => j === i ? { ...x, endDate: e.target.value } : x)); }} /></Field>
-        <Button size="sm" onClick={() => { setPreview(null); setBreaks((xs) => xs.filter((_, j) => j !== i)); }}>Remove break {i + 1}</Button>
-      </div>)}
-      <Button size="sm" Icon={Plus} disabled={breaks.length >= 20} onClick={() => { setPreview(null); setBreaks((xs) => [...xs, { week: "", label: "Break", startDate: "", endDate: "" }]); }}>Add break</Button>
+      <h4>Double lessons (optional)</h4>
+      <p className="td-muted td-small">Choose non-overlapping consecutive pairs. Both periods count; they appear as one row wherever both periods are taught in a week.</p>
+      <div style={{display: "flex", flexWrap: "wrap", gap: 8}}>{Array.from({length: Math.max(0, perWeek - 1)}, (_,i) => i+1).map(n => <label key={n}><input type="checkbox" checked={doubleLessons.includes(n)} onChange={(e) => { setPreview(null); setDoubleLessons(xs => e.target.checked ? [...xs,n] : xs.filter(x => x !== n)); }} /> {n}–{n+1}</label>)}</div>
+      <h4>Breaks and interruptions (optional)</h4>
+      <p className="td-muted td-small">Choose a whole week or a range of lesson positions. Dates are optional labels; lesson positions determine teaching capacity.</p>
+      {breaks.map((item, i) => {
+        const change = (k,v) => { setPreview(null); setBreaks(xs => xs.map((x,j) => j === i ? {...x,[k]:v} : x)); };
+        return <div key={i} style={{border: "1px solid var(--border)", borderRadius: 12, padding: 14, marginBottom: 12}}>
+          <b>Break {i+1}</b><div className="dc-form-2">
+          <Field label="Break title"><input className="dc-input" maxLength={60} value={item.label} onChange={e=>change("label",e.target.value)} /></Field>
+          <Field label="Duration"><select className="dc-select" value={item.mode || "week"} onChange={e=>change("mode",e.target.value)}><option value="week">Exactly one week</option><option value="range">More or less than one week</option></select></Field>
+          <Field label={item.mode === "range" ? "Start week" : "Which week?"}><input className="dc-input" type="number" min={1} max={weeks} value={item.week} onChange={e=>change("week",e.target.value)} /></Field>
+          {item.mode === "range" && <><Field label="Start lesson"><input className="dc-input" type="number" min={1} max={perWeek} value={item.fromLesson || ""} onChange={e=>change("fromLesson",e.target.value)} /></Field><Field label="End week"><input className="dc-input" type="number" min={1} max={weeks} value={item.toWeek || ""} onChange={e=>change("toWeek",e.target.value)} /></Field><Field label="End lesson"><input className="dc-input" type="number" min={1} max={perWeek} value={item.toLesson || ""} onChange={e=>change("toLesson",e.target.value)} /></Field></>}
+          <Field label="Break start date (optional)"><input className="dc-input" type="date" value={item.startDate} onChange={e=>change("startDate",e.target.value)} /></Field>
+          <Field label="Break end date (optional)"><input className="dc-input" type="date" value={item.endDate} onChange={e=>change("endDate",e.target.value)} /></Field>
+          </div><Button size="sm" onClick={() => { setPreview(null); setBreaks(xs => xs.filter((_,j)=>j!==i)); }}>Remove break {i+1}</Button>
+        </div>;
+      })}
+      <Button size="sm" Icon={Plus} disabled={breaks.length >= 20} onClick={() => { setPreview(null); setBreaks(xs => [...xs, { week: "", label: "Break", mode: "week", startDate: "", endDate: "" }]); }}>Add another break</Button>
       <h4>Last week’s lesson dates (optional)</h4>
-      <p className="td-muted td-small">These dates label lesson 1 and lesson {perWeek} of week {weeks}; they do not change the number of lessons.</p>
+      <p className="td-muted td-small">These dates label the first and last teaching lessons in week {finalWeek}; they do not change the number of lessons.</p>
       <div className="dc-form-2">
         <Field label="First lesson of last week"><input className="dc-input" type="date" value={firstLastWeekDate} onChange={(e) => { setFirstLastWeekDate(e.target.value); setPreview(null); }} /></Field>
         <Field label="Last lesson of last week"><input className="dc-input" type="date" value={lastLastWeekDate} onChange={(e) => { setLastLastWeekDate(e.target.value); setPreview(null); }} /></Field>
       </div>
       {calendarError && <Note tone="bad">{calendarError}</Note>}
-      <TermCapacity have={have} hours={hours} lessonWord={lessonWord} termLabel={termLabel} perWeek={perWeek} />
+      <TermCapacity have={have} hours={hours} lessonWord={lessonWord} termLabel={termLabel} perWeek={0} />
       {designNote && <p className="td-muted td-small">{designNote}</p>}
 
       <h3 className="pd-strand">2. What to teach</h3>
@@ -549,6 +589,7 @@ function NewScheme({ api, meta, me, onSaved }) {
           {design && (
             <>
               <p className="td-muted" style={{ marginTop: 8 }}>{design.edition}. Tick the {w.subStrand.toLowerCase()}s for {termLabel.toLowerCase()} in teaching order; change the number of {hours ? "hours" : `${lessonWord}s`} if yours differs. The total must fill the term exactly.</p>
+              <TopicPresets identity={JSON.stringify([b.type, b.subject, b.className, designKey])} terms={b.terms} currentTerm={b.term} selected={chosen} onLoad={(v) => { setChosen(v); setPreview(null); }} />
               <SubStrandPicker design={design} chosen={chosen} setChosen={setChosen} override={override} setOverride={setOverride} have={have}
                 hours={hours} lessonWord={lessonWord} subWord={w.subStrand} termWord="Term"
                 revision={revision} setRevision={setRevision} onChange={() => setPreview(null)} />
@@ -558,10 +599,13 @@ function NewScheme({ api, meta, me, onSaved }) {
       )}
       {source === "own" && (
         <div style={{ marginTop: 10 }}>
+          {b.type === "eight44" && <p className="td-muted td-small">8-4-4 topics are entered by the teacher; no verified subject syllabus is bundled. <a href="https://kicd.ac.ke/wp-content/uploads/2025/07/Orange-book-secondary-2017.pdf" target="_blank" rel="noreferrer">Official secondary book list</a> (not a subject syllabus).</p>}
           <Field label={`Your topics (one line each)`} full hint={`Start lines with: ## strand · - ${w.subStrand.toLowerCase()} (${hours ? "hours" : "lessons"}) · * outcome · + experience · ? question`}>
-            <textarea className="dc-input dc-textarea" rows={10} value={outline} onChange={(e) => { setOutline(e.target.value); setPreview(null); }} placeholder={OUTLINE_HELP} />
+            <textarea className="dc-input dc-textarea" rows={10} value={outline} onChange={(e) => { setOutline(e.target.value); setOwnChosen(null); setPreview(null); }} placeholder={OUTLINE_HELP} />
           </Field>
           {parsed && parsed.errors.length > 0 && <Note tone="bad">{parsed.errors.slice(0, 3).join(" ")}</Note>}
+          {parsed && !parsed.errors.length && <TopicPresets identity={JSON.stringify([b.type, b.subject, b.className, outline])} terms={b.terms} currentTerm={b.term} selected={ownChosen === null ? new Set(parsed.strands.flatMap(st => st.subs.map(sb => String(sb.no)))) : ownChosen} onLoad={(v) => { setOwnChosen(v); setPreview(null); }} />}
+          {parsed && !parsed.errors.length && <div style={{marginTop: 12}}><b>Select topics for this term</b><div><Button size="sm" onClick={() => { setOwnChosen(null); setPreview(null); }}>Select all</Button> <Button size="sm" onClick={() => { setOwnChosen(new Set()); setPreview(null); }}>Clear</Button></div>{parsed.strands.map(st => <div key={st.no}><b>{st.name}</b>{st.subs.map(sb => <label key={sb.no} style={{display:"block"}}><input type="checkbox" checked={ownChosen === null || ownChosen.has(String(sb.no))} onChange={e => { const all = parsed.strands.flatMap(x => x.subs.map(y => String(y.no))); const next = new Set(ownChosen === null ? all : ownChosen); if(e.target.checked) next.add(String(sb.no)); else next.delete(String(sb.no)); setOwnChosen(next); setPreview(null); }} /> {sb.name} ({sb.lessons} {lessonWord}s)</label>)}</div>)}</div>}
           {parsed && !parsed.errors.length && (
             <TermTally need={tally.need} have={have} hours={hours} lessonWord={lessonWord} termWord="Term" revision={revision} onRevision={(v) => { setRevision(v); setPreview(null); }}
               notice={tally.over ? { text: `Your topics take ${tally.need} but the term holds ${have}. Lower the numbers in brackets or move topics to the next term.` } : null} />
