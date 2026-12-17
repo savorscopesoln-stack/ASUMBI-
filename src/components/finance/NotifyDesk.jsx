@@ -45,7 +45,7 @@ export default function NotifyDesk({ api }) {
     api.get("/finance/notify-settings").then((r) => {
       setData(r.data);
       const f = {};
-      for (const k of [...TEXT_FIELDS, "atSandbox", "emailSecure", "platformOn", "schoolFallback"]) f[k] = r.data.settings[k];
+      for (const k of [...TEXT_FIELDS, "atSandbox", "emailSecure", "platformOn", "schoolFallback", "smsCredentialSource", "demoSmsOn", "billingSmsOn"]) f[k] = r.data.settings[k];
       setForm(f);
       setSecrets(BLANK_SECRETS);
       setError("");
@@ -109,6 +109,7 @@ export default function NotifyDesk({ api }) {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Badge tone={s.smsReady ? "success" : "warning"}>SMS {s.smsReady ? "ready" : "not set up"}</Badge>
           <Badge tone={s.emailReady ? "success" : "warning"}>Email {s.emailReady ? "ready" : "not set up"}</Badge>
+          <Badge tone="info">SMS source: {s.smsSource === "server" ? "server environment" : s.smsSource === "finance" ? "Finance" : "not configured"}{s.smsProviderEffective === "africastalking" ? (s.smsSandboxEffective ? " · sandbox" : " · live") : ""}</Badge>
           {data.updatedAt && <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Last saved {when(data.updatedAt)}{data.updatedBy ? ` by ${data.updatedBy}` : ""}</span>}
         </div>
       </Panel>
@@ -119,18 +120,26 @@ export default function NotifyDesk({ api }) {
       <form onSubmit={save}>
         <Panel title="SMS gateway" Icon={MessageSquare} style={{ marginTop: 14 }} desc="Africa's Talking or Twilio. The code goes by SMS whenever the account has a phone number.">
           <div className="dc-form-2">
+            <Box label="Where SMS credentials come from" hint="Server means DORAVO_SMS_USERNAME and DORAVO_SMS_API_KEY on the backend. A missing server key will not fall back to an old Finance key.">
+              <select className="dc-input" value={form.smsCredentialSource || "auto"} onChange={(e) => set("smsCredentialSource", e.target.value)}>
+                <option value="auto">Automatic (existing behaviour)</option><option value="server">Africa's Talking in server environment</option><option value="finance">Saved in Finance</option>
+              </select>
+            </Box>
+            {(!form.smsCredentialSource || form.smsCredentialSource === "auto") && <p className="dc-field-hint">Automatic preserves existing behaviour: password resets prefer Finance credentials, while demo and billing SMS use the server account. Select a specific source to use it consistently.</p>}
+            {form.smsCredentialSource === "server" && <p className="dc-field-hint">Server username and key: {s.serverAtReady ? "present" : "not both set"}. Select the matching sandbox/live environment on the server. Values are never displayed. Restart the backend after changing environment values.</p>}
             <Box label="Provider">
-              <select className="dc-input" value={form.smsProvider || ""} onChange={(e) => set("smsProvider", e.target.value)}>
+              <select className="dc-input" disabled={form.smsCredentialSource === "server"} value={form.smsCredentialSource === "server" ? "africastalking" : (form.smsProvider || "")} onChange={(e) => set("smsProvider", e.target.value)}>
                 <option value="">Whichever is filled in</option><option value="africastalking">Africa's Talking</option><option value="twilio">Twilio</option>
               </select>
             </Box>
             <Box label="Name at the start of each message" hint={`e.g. "${form.brand || "Doravo"}: your password reset code is …" (Doravo's pages only; school codes start with the school's name)`}>
               <input className="dc-input" value={form.brand || ""} maxLength={30} onChange={(e) => set("brand", e.target.value)} />
             </Box>
-            <Box label="Africa's Talking username"><input className="dc-input" value={form.atUsername || ""} onChange={(e) => set("atUsername", e.target.value)} autoComplete="off" /></Box>
+            {form.smsCredentialSource !== "server" && <><Box label="Africa's Talking username"><input className="dc-input" value={form.atUsername || ""} onChange={(e) => set("atUsername", e.target.value)} autoComplete="off" /></Box>
             {secretBox("atApiKey", "Africa's Talking API key")}
             <Box label="Sender ID (optional)" hint="Approved by Africa's Talking, e.g. DORAVO"><input className="dc-input" value={form.atSenderId || ""} maxLength={20} onChange={(e) => set("atSenderId", e.target.value)} /></Box>
             <Box label="Africa's Talking sandbox"><Switch checked={!!form.atSandbox} onChange={(v) => set("atSandbox", v)} label="Use the sandbox (tests only)" /></Box>
+            </>}
             <Box label="Twilio account SID"><input className="dc-input" value={form.twilioAccountSid || ""} onChange={(e) => set("twilioAccountSid", e.target.value)} autoComplete="off" /></Box>
             {secretBox("twilioAuthToken", "Twilio auth token")}
             <Box label="Twilio SMS number"><input className="dc-input" value={form.twilioSmsFrom || ""} onChange={(e) => set("twilioSmsFrom", e.target.value)} placeholder="+1…" /></Box>
@@ -161,6 +170,10 @@ export default function NotifyDesk({ api }) {
               <Switch checked={form.schoolFallback !== false} onChange={(v) => set("schoolFallback", v)} label="Use for schools without their own settings" />
               <span><b>Use for schools without their own settings</b><span style={{ display: "block", fontSize: 12.5, color: "var(--text-muted)" }}>Students, teachers, office staff and parents. Each SMS still uses one SMS from the school's allowance; when it runs out, the person is told to ask the school admin.</span></span>
             </label>
+          </div>
+          <div style={{display:"grid",gap:12,marginTop:12}}>
+            <label style={{display:"flex",gap:10,alignItems:"center"}}><Switch checked={form.demoSmsOn !== false} onChange={v=>set("demoSmsOn",v)} label="Demo and signup SMS" /><span><b>Demo and signup SMS</b><span style={{display:"block",fontSize:12.5,color:"var(--text-muted)"}}>Messages about demo requests and school signup.</span></span></label>
+            <label style={{display:"flex",gap:10,alignItems:"center"}}><Switch checked={form.billingSmsOn !== false} onChange={v=>set("billingSmsOn",v)} label="Subscription billing SMS" /><span><b>Subscription billing SMS</b><span style={{display:"block",fontSize:12.5,color:"var(--text-muted)"}}>Billing notices and payment confirmations.</span></span></label>
           </div>
           <div style={{ marginTop: 14 }}><Button type="submit" variant="primary" Icon={Save} loading={busy === "save"} data-guide="notify-save">Save notification settings</Button></div>
         </Panel>

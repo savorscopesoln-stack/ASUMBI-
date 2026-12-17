@@ -444,6 +444,8 @@ function NewScheme({ api, meta, me, onSaved }) {
   const [endWeek, setEndWeek] = useState("");
   const [endLesson, setEndLesson] = useState("");
   const [doubleLessons, setDoubleLessons] = useState([]);
+  const [weekOneMonday, setWeekOneMonday] = useState("");
+  const [lessonDays, setLessonDays] = useState([]);
   const [ownChosen, setOwnChosen] = useState(null);
   const [firstLastWeekDate, setFirstLastWeekDate] = useState("");
   const [lastLastWeekDate, setLastLastWeekDate] = useState("");
@@ -478,7 +480,7 @@ function NewScheme({ api, meta, me, onSaved }) {
   const hours = b.fm.format.key === "dte";
   const finalWeek = endWeek === "" ? weeks : Number(endWeek);
   const finalLesson = endLesson === "" ? perWeek : Number(endLesson);
-  const cal = scheduleInfo({ weeks, perWeek, startWeek, startLesson, endWeek: finalWeek, endLesson: finalLesson, breaks, doubleLessons, firstLastWeekDate, lastLastWeekDate });
+  const cal = scheduleInfo({ weeks, perWeek, startWeek, startLesson, endWeek: finalWeek, endLesson: finalLesson, breaks, doubleLessons, weekOneMonday, lessonDays: Array.from({length: perWeek}, (_, i) => lessonDays[i] ?? ""), firstLastWeekDate, lastLastWeekDate });
   const have = cal.capacity;
   const ownStrands = parsed ? parsed.strands.map(st => ({ ...st, subs: st.subs.filter(sb => ownChosen === null || ownChosen.has(String(sb.no))) })).filter(st => st.subs.length) : [];
   const need = source === "library" ? termTally({ design, chosen, override, weeks: 1, perWeek: 1 }).need : parsed && !parsed.errors.length ? outlineLessons(ownStrands) : 0;
@@ -490,7 +492,7 @@ function NewScheme({ api, meta, me, onSaved }) {
   const ready = detailsOk && fitOk && (source === "blank" || (source === "library" && chosen.size > 0) || (source === "own" && parsed && !parsed.errors.length));
 
   const body = (save) => ({
-    type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, startLesson, endWeek: finalWeek, endLesson: finalLesson, breaks, doubleLessons, firstLastWeekDate, lastLastWeekDate, header: { ...extra, sloOpener: sloOn ? "on" : "off", ...(source === "library" && coursebook ? { coursebook } : {}) }, save,
+    type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, startLesson, endWeek: finalWeek, endLesson: finalLesson, breaks, doubleLessons, weekOneMonday, lessonDays: Array.from({length: perWeek}, (_, i) => lessonDays[i] ?? ""), firstLastWeekDate, lastLastWeekDate, header: { ...extra, sloOpener: sloOn ? "on" : "off", ...(source === "library" && coursebook ? { coursebook } : {}) }, save,
     ...(source === "library" ? { designKey, subNos: allSubs.filter((n) => chosen.has(n)), lessonsOverride: override } : {}),
     ...(source === "own" && parsed ? { design: { subject: b.subject, strands: ownStrands, lessonsPerWeek: perWeek } } : {}),
     ...(source === "blank" ? { blank: true } : {}),
@@ -541,21 +543,26 @@ function NewScheme({ api, meta, me, onSaved }) {
       <p className="td-muted td-small">Choose non-overlapping consecutive pairs. Both periods count; they appear as one row wherever both periods are taught in a week.</p>
       <div style={{display: "flex", flexWrap: "wrap", gap: 8}}>{Array.from({length: Math.max(0, perWeek - 1)}, (_,i) => i+1).map(n => <label key={n}><input type="checkbox" checked={doubleLessons.includes(n)} onChange={(e) => { setPreview(null); setDoubleLessons(xs => e.target.checked ? [...xs,n] : xs.filter(x => x !== n)); }} /> {n}–{n+1}</label>)}</div>
       <h4>Breaks and interruptions (optional)</h4>
-      <p className="td-muted td-small">Choose a whole week or a range of lesson positions. Dates are optional labels; lesson positions determine teaching capacity.</p>
+      <p className="td-muted td-small">Mark a break using dates, lesson numbers, or both. For dates, set the weekly timetable so Doravo can find the affected lessons.</p>
+      {breaks.some(x => x.basis === "date" || x.basis === "both") && <div style={{border: "1px solid var(--border)", borderRadius: 12, padding: 14, marginBottom: 12}}>
+        <b>Weekly lesson timetable</b><p className="td-muted td-small">Choose the Monday of week 1, then the weekday of each lesson in chronological order. Multiple lessons can be on the same day.</p>
+        <Field label="Monday of week 1"><input className="dc-input" type="date" value={weekOneMonday} onChange={e => { setWeekOneMonday(e.target.value); setPreview(null); }} /></Field>
+        <div className="dc-form-2">{Array.from({length: perWeek}, (_,i) => <Field key={i} label={`Lesson ${i+1} weekday`}><select className="dc-select" value={lessonDays[i] ?? ""} onChange={e => { const v=e.target.value; setLessonDays(xs => { const n=[...xs]; n[i]=v; return n; }); setPreview(null); }}><option value="">Choose…</option>{["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map((d,j)=><option key={d} value={j}>{d}</option>)}</select></Field>)}</div>
+      </div>}
       {breaks.map((item, i) => {
         const change = (k,v) => { setPreview(null); setBreaks(xs => xs.map((x,j) => j === i ? {...x,[k]:v} : x)); };
+        const byLessons = item.basis !== "date";
+        const byDates = item.basis === "date" || item.basis === "both";
         return <div key={i} style={{border: "1px solid var(--border)", borderRadius: 12, padding: 14, marginBottom: 12}}>
           <b>Break {i+1}</b><div className="dc-form-2">
           <Field label="Break title"><input className="dc-input" maxLength={60} value={item.label} onChange={e=>change("label",e.target.value)} /></Field>
-          <Field label="Duration"><select className="dc-select" value={item.mode || "week"} onChange={e=>change("mode",e.target.value)}><option value="week">Exactly one week</option><option value="range">More or less than one week</option></select></Field>
-          <Field label={item.mode === "range" ? "Start week" : "Which week?"}><input className="dc-input" type="number" min={1} max={weeks} value={item.week} onChange={e=>change("week",e.target.value)} /></Field>
-          {item.mode === "range" && <><Field label="Start lesson"><input className="dc-input" type="number" min={1} max={perWeek} value={item.fromLesson || ""} onChange={e=>change("fromLesson",e.target.value)} /></Field><Field label="End week"><input className="dc-input" type="number" min={1} max={weeks} value={item.toWeek || ""} onChange={e=>change("toWeek",e.target.value)} /></Field><Field label="End lesson"><input className="dc-input" type="number" min={1} max={perWeek} value={item.toLesson || ""} onChange={e=>change("toLesson",e.target.value)} /></Field></>}
-          <Field label="Break start date (optional)"><input className="dc-input" type="date" value={item.startDate} onChange={e=>change("startDate",e.target.value)} /></Field>
-          <Field label="Break end date (optional)"><input className="dc-input" type="date" value={item.endDate} onChange={e=>change("endDate",e.target.value)} /></Field>
-          </div><Button size="sm" onClick={() => { setPreview(null); setBreaks(xs => xs.filter((_,j)=>j!==i)); }}>Remove break {i+1}</Button>
+          <Field label="Mark this break using"><select className="dc-select" value={item.basis || "lesson"} onChange={e=>change("basis",e.target.value)}><option value="lesson">Lesson numbers</option><option value="date">Dates</option><option value="both">Dates and lesson numbers</option></select></Field>
+          {byLessons && <><Field label="First interrupted lesson: week"><input className="dc-input" type="number" min={1} max={weeks} value={item.week} onChange={e=>change("week",e.target.value)} /></Field><Field label="First interrupted lesson: number"><input className="dc-input" type="number" min={1} max={perWeek} value={item.fromLesson || ""} onChange={e=>change("fromLesson",e.target.value)} /></Field><Field label="Last interrupted lesson: week"><input className="dc-input" type="number" min={1} max={weeks} value={item.toWeek || ""} onChange={e=>change("toWeek",e.target.value)} /></Field><Field label="Last interrupted lesson: number"><input className="dc-input" type="number" min={1} max={perWeek} value={item.toLesson || ""} onChange={e=>change("toLesson",e.target.value)} /></Field></>}
+          {byDates && <><Field label="Break start date"><input className="dc-input" type="date" value={item.startDate} onChange={e=>change("startDate",e.target.value)} /></Field><Field label="Break end date"><input className="dc-input" type="date" value={item.endDate} onChange={e=>change("endDate",e.target.value)} /></Field></>}
+          </div>{item.basis === "both" && <p className="td-muted td-small">The dates and lesson numbers must identify the same interrupted lessons.</p>}<Button size="sm" onClick={() => { setPreview(null); setBreaks(xs => xs.filter((_,j)=>j!==i)); }}>Remove break {i+1}</Button>
         </div>;
       })}
-      <Button size="sm" Icon={Plus} disabled={breaks.length >= 20} onClick={() => { setPreview(null); setBreaks(xs => [...xs, { week: "", label: "Break", mode: "week", startDate: "", endDate: "" }]); }}>Add another break</Button>
+      <Button size="sm" Icon={Plus} disabled={breaks.length >= 20} onClick={() => { setPreview(null); setBreaks(xs => [...xs, { week: "", fromLesson: "", toWeek: "", toLesson: "", label: "Break", basis: "lesson", startDate: "", endDate: "" }]); }}>Add another break</Button>
       <h4>Last week’s lesson dates (optional)</h4>
       <p className="td-muted td-small">These dates label the first and last teaching lessons in week {finalWeek}; they do not change the number of lessons.</p>
       <div className="dc-form-2">
