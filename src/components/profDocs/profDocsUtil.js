@@ -15,6 +15,8 @@ export const textToList = (s) => String(s || "").split(/\n+/).map((x) => x.trim(
        * specific learning outcome
        + learning experience
        ? key inquiry question
+       @ teaching resources (optional, one line)
+       % assessment (optional, one line)
    Returns { strands, errors }. */
 export function parseOutline(text) {
   const strands = [];
@@ -26,24 +28,38 @@ export function parseOutline(text) {
     if (!line) return;
     if (line.startsWith("##")) {
       strand = { no: `${strands.length + 1}.0`, name: line.replace(/^#+\s*/, ""), subs: [] };
+      if (!strand.name || strand.name.length > 200) errors.push(`Line ${i + 1}: strand name must be 1–200 characters.`);
+      if (strands.length >= 60) errors.push(`Line ${i + 1}: no more than 60 strands are supported.`);
       strands.push(strand);
       sub = null;
       return;
     }
     if (line.startsWith("- ")) {
       if (!strand) { strand = { no: "1.0", name: "Strand 1", subs: [] }; strands.push(strand); }
-      const m = line.slice(2).match(/^(.*?)\s*\((\d{1,2})\)\s*$/);
+      const m = line.slice(2).match(/^(.*?)\s*\((\d+)\)\s*$/);
+      if (m && (Number(m[2]) < 1 || Number(m[2]) > 60)) errors.push(`Line ${i + 1}: lessons must be between 1 and 60.`);
       sub = { no: `${strands.length}.${strand.subs.length + 1}`, name: (m ? m[1] : line.slice(2)).trim(), lessons: m ? Number(m[2]) : 2, slo: [], exp: [], kiq: [] };
+      if (!sub.name || sub.name.length > 200) errors.push(`Line ${i + 1}: topic name must be 1–200 characters.`);
+      if (strand.subs.length >= 80) errors.push(`Line ${i + 1}: no more than 80 topics per strand are supported.`);
       strand.subs.push(sub);
+      return;
+    }
+    if (line[0] === "@" || line[0] === "%") {
+      if (!sub) { errors.push(`Line ${i + 1}: put resources and assessment under a topic.`); return; }
+      const key = line[0] === "@" ? "resources" : "assessment";
+      sub[key] = [sub[key], line.slice(1).trim()].filter(Boolean).join("; ");
+      if (sub[key].length > (key === "resources" ? 600 : 300)) errors.push(`Line ${i + 1}: ${key} is too long (maximum ${key === "resources" ? 600 : 300} characters per topic).`);
       return;
     }
     const key = { "*": "slo", "+": "exp", "?": "kiq" }[line[0]];
     if (key) {
       if (!sub) { errors.push(`Line ${i + 1}: put outcomes, experiences and questions under a sub strand (a line starting with "- ").`); return; }
-      sub[key].push(line.slice(1).trim());
+      const item = line.slice(1).trim();
+      if (item.length > 600 || sub[key].length >= (key === "kiq" ? 6 : 20)) errors.push(`Line ${i + 1}: too many or too-long entries for this topic.`);
+      sub[key].push(item);
       return;
     }
-    errors.push(`Line ${i + 1}: start the line with ##, -, *, + or ?`);
+    errors.push(`Line ${i + 1}: start the line with ##, -, *, +, ?, @ or %`);
   });
   if (!strands.some((s) => s.subs.length)) errors.push("Add at least one sub strand (a line starting with \"- \").");
   return { strands, errors };
@@ -58,6 +74,8 @@ export function toOutline(design) {
       for (const x of sb.slo || []) out.push(`  * ${x}`);
       for (const x of sb.exp || []) out.push(`  + ${x}`);
       for (const x of sb.kiq || []) out.push(`  ? ${x}`);
+      if (sb.resources) out.push(`  @ ${String(sb.resources).replace(/\r?\n/g, "; ")}`);
+      if (sb.assessment) out.push(`  % ${String(sb.assessment).replace(/\r?\n/g, "; ")}`);
     }
   }
   return out.join("\n");

@@ -20,6 +20,8 @@ import { SubStrandPicker, TermCapacity, TermTally, TallyChip, TERM_FIT_CSS } fro
 import { designGroups } from "../../utils/designGroups";
 import ProtectedPreview from "./ProtectedPreview";
 import { scheduleInfo } from "./scheduleUtil";
+import { KEC_FORM4, form4KecUrl, form4KecOutline } from "./form4Kec";
+import { REFERENCE_RESOURCES, searchResources, schemePreflight, previewMatches } from "./curriculumTools";
 import ForgotPassword, { ForgotLink } from "../../components/auth/ForgotPassword";
 import { UsagePolicy, PrivacyPolicy, POLICY_CSS } from "./TeacherDocsPolicies";
 import PortalGuides from "../../guides/PortalGuides";
@@ -290,11 +292,13 @@ function Gate({ api, meta, start = "login", onToken, onClose }) {
 /* ---------------- signed in ---------------- */
 function Mine({ api, meta, me, reloadMe, onOpen }) {
   const [tab, setTab] = useState("docs");
+  const [schemeDirty, setSchemeDirty] = useState(false);
+  const switchTab = (next) => { if (tab === "scheme" && next !== tab && schemeDirty && !window.confirm("Your scheme inputs have not been saved. Leave this screen? Copy your outline first if you need a backup.")) return; setTab(next); };
   return (
     <>
       <h1 className="td-h1">Hello{me?.name ? `, ${me.name.split(" ")[0]}` : ""} 👋</h1>
       <div style={{ marginBottom: 14 }}>
-        <Tabs value={tab} onChange={setTab} tabs={[
+        <Tabs value={tab} onChange={switchTab} tabs={[
           { key: "docs", label: "My documents", Icon: FileText },
           { key: "scheme", label: "New scheme of work", Icon: Plus },
           { key: "plan", label: "New lesson plan", Icon: NotebookPen },
@@ -303,7 +307,7 @@ function Mine({ api, meta, me, reloadMe, onOpen }) {
         ]} />
       </div>
       {tab === "docs" && <DocList api={api} meta={meta} onOpen={onOpen} onNew={() => setTab("scheme")} />}
-      {tab === "scheme" && me && <NewScheme api={api} meta={meta} me={me} onSaved={onOpen} />}
+      {tab === "scheme" && me && <NewScheme api={api} meta={meta} me={me} onSaved={onOpen} onDirty={setSchemeDirty} />}
       {tab === "plan" && me && <NewPlan api={api} meta={meta} me={me} onSaved={onOpen} />}
       {(tab === "scheme" || tab === "plan") && !me && <Skeleton h={160} />}
       {tab === "orders" && <><MyWallet api={api} me={me} /><Orders api={api} /></>}
@@ -367,12 +371,12 @@ function useBasics(meta, me, onType) {
   const fm = meta.formats[t.format];
   return { type, setType, subject, setSubject, className, setClassName, term, setTerm, year, setYear, t, fm, terms: termsOf(t), termWeeks: weeksOf(t) };
 }
-function BasicsFields({ b, meta, onTerm }) {
+function BasicsFields({ b, meta, onTerm, confirmTypeChange }) {
   const w = b.fm.format.words;
   const y0 = new Date().getFullYear();
   return (
     <div className="dc-form-2">
-      <Field label="Curriculum / level"><select className="dc-select" value={b.type} onChange={(e) => b.setType(e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
+      <Field label="Curriculum / level"><select className="dc-select" value={b.type} onChange={(e) => { if (!confirmTypeChange || confirmTypeChange()) b.setType(e.target.value); }}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
       <Field label={w.subject}><input className="dc-input" value={b.subject} onChange={(e) => b.setSubject(e.target.value)} maxLength={160} placeholder="e.g. Mathematics" /></Field>
       <Field label={w.className} hint="As it should appear on the document"><input className="dc-input" value={b.className} onChange={(e) => b.setClassName(e.target.value)} maxLength={120} placeholder="e.g. Grade 7 East" /></Field>
       <Field label="Term"><select className="dc-select" value={b.term} onChange={(e) => { b.setTerm(Number(e.target.value)); if (onTerm) onTerm(Number(e.target.value)); }}>{b.terms.map((n) => <option key={n} value={n}>Term {n}</option>)}</select></Field>
@@ -398,7 +402,7 @@ function DesignOptions({ list }) {
   return groups.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{d.subject} ({d.lessons} {d.system === "dte" ? "hours" : "lessons"})</option>)}</optgroup>);
 }
 const designLabel = (d) => `${d.grade ? `Grade ${d.grade} · ` : d.category ? `${d.category} · ` : ""}${d.subject} (${d.lessons} ${d.system === "dte" ? "hours" : "lessons"})`;
-const OUTLINE_HELP = "## Strand name\n- Sub strand / topic name (4)\n* Specific learning outcome\n+ Learning experience\n? Key inquiry question";
+const OUTLINE_HELP = "## Strand name\n- Sub strand / topic name (4)\n* Specific learning outcome\n+ Learning experience\n? Key inquiry question\n@ Teaching resources\n% Assessment";
 
 // Teacher-saved presets, scoped to the current design / typed outline, not official term allocations.
 function TopicPresets({ identity, terms, currentTerm, selected, onLoad }) {
@@ -423,7 +427,7 @@ function TopicPresets({ identity, terms, currentTerm, selected, onLoad }) {
   </div>;
 }
 
-function NewScheme({ api, meta, me, onSaved }) {
+function NewScheme({ api, meta, me, onSaved, onDirty }) {
   const b = useBasics(meta, me, resetForType);
   const lib = useLibrary(api, b.type, b.t.library);
   const [source, setSource] = useState(b.t.library ? "library" : "own");
@@ -432,6 +436,11 @@ function NewScheme({ api, meta, me, onSaved }) {
   const [chosen, setChosen] = useState(() => new Set());
   const [override, setOverride] = useState({});
   const [outline, setOutline] = useState("");
+  const [kecSubject, setKecSubject] = useState("");
+  const [starterSubject, setStarterSubject] = useState("");
+  const [resourceQuery, setResourceQuery] = useState("");
+  const [previewKey, setPreviewKey] = useState("");
+  const requestId = useRef(0);
   const [weeks, setWeeks] = useState(() => b.termWeeks[b.term] || meta.termWeeks[meta.defaultTerm.term] || 13);
   const [perWeek, setPerWeekRaw] = useState(5);
   const perWeekTyped = useRef(false); // update 84: the design's lessons a week are used only until the teacher types their own
@@ -458,21 +467,24 @@ function NewScheme({ api, meta, me, onSaved }) {
 
   function resetForType(type, nextTerm, termWeeks) {
     const t = meta.types.find((x) => x.key === type);
+    requestId.current++;
     setSource(t && t.library ? "library" : "own"); setDesignKey(""); setDesign(null); setPreview(null); setExtra({}); setChosen(new Set()); setOverride({}); setRevision(false);
     if (termWeeks && termWeeks[nextTerm]) setWeeks(termWeeks[nextTerm]);
   }
   const loadDesign = (key) => {
+    const request = ++requestId.current;
     setDesignKey(key); setDesign(null); setPreview(null); setChosen(new Set()); setOverride({});
     if (!key) return;
     setRevision(false);
     api.get(`/doc-shop/app/library/${encodeURIComponent(key)}`, { params: { type: b.type } }).then((r) => {
+      if (request !== requestId.current) return;
       const d = r.data.design; setDesign(d);
       if (d.lessonsPerWeek && !perWeekTyped.current) {
         setPerWeekRaw(d.lessonsPerWeek);
         setDesignNote(`${d.lessonsPerWeek} ${d.system === "dte" ? "hours" : "lessons"} a week is taken from the design. Change it in step 1 if your timetable differs.`);
       } else setDesignNote("");
       if (!b.subject) b.setSubject(d.subject);
-    }).catch((e) => setError(errText(e)));
+    }).catch((e) => { if (request === requestId.current) setError(errText(e)); });
   };
   const allSubs = useMemo(() => (design ? design.strands.flatMap((s) => s.subs.map((sb) => String(sb.no))) : []), [design]);
   const parsed = useMemo(() => (source === "own" && outline.trim() ? parseOutline(outline) : null), [source, outline]);
@@ -491,24 +503,35 @@ function NewScheme({ api, meta, me, onSaved }) {
   const termLabel = `Term ${b.term}`;
   const ready = detailsOk && fitOk && (source === "blank" || (source === "library" && chosen.size > 0) || (source === "own" && parsed && !parsed.errors.length));
 
+  const [sloOn, setSloOn] = useState(true);
+  const [coursebook, setCoursebook] = useState("");
   const body = (save) => ({
     type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, startLesson, endWeek: finalWeek, endLesson: finalLesson, breaks, doubleLessons, weekOneMonday, lessonDays: Array.from({length: perWeek}, (_, i) => lessonDays[i] ?? ""), firstLastWeekDate, lastLastWeekDate, header: { ...extra, sloOpener: sloOn ? "on" : "off", ...(source === "library" && coursebook ? { coursebook } : {}) }, save,
     ...(source === "library" ? { designKey, subNos: allSubs.filter((n) => chosen.has(n)), lessonsOverride: override } : {}),
     ...(source === "own" && parsed ? { design: { subject: b.subject, strands: ownStrands, lessonsPerWeek: perWeek } } : {}),
     ...(source === "blank" ? { blank: true } : {}),
   });
+  const currentKey = JSON.stringify(body(false));
+  const currentPreview = previewMatches(preview, previewKey, currentKey) ? preview : null;
+  const dirtyScheme = !!(outline.trim() || designKey || b.subject.trim() || b.className.trim() || breaks.length || doubleLessons.length || weekOneMonday || firstLastWeekDate || lastLastWeekDate || startWeek !== 1 || startLesson !== 1 || endWeek !== "" || endLesson !== "" || perWeekTyped.current || Object.values(extra).some(Boolean));
+  useEffect(() => { onDirty(dirtyScheme); }, [dirtyScheme, onDirty]);
+  useEffect(() => { if (!dirtyScheme) return undefined; const warn = e => { e.preventDefault(); e.returnValue = ""; }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirtyScheme]);
+  const selectedStrands = source === "own" ? ownStrands : source === "library" && design ? design.strands.map(st => ({ ...st, subs: st.subs.filter(sb => chosen.has(String(sb.no))) })) : [];
+  const check = schemePreflight({ source, strands:selectedStrands, need, have, revision, calendarError, subject:b.subject, className:b.className, design:source === "library" ? design : null, starterSubject:source === "own" ? starterSubject : "" });
+  const placeholders = source === "own" && starterSubject && outline.includes("teacher review required") ? ownStrands.flatMap(st => st.subs).filter(sb => sb.lessons === 1).length : 0;
+  const resources = searchResources([...(lib || []).map(d => ({subject:d.subject, level:d.grade ? `Grade ${d.grade}` : d.level || d.category || d.system, source:`Doravo built-in; recorded source: ${d.source || "not specified"}`, status:`Not independently verified complete or current${d.edition ? `; recorded edition: ${d.edition}` : ""}`, key:d.key})), ...REFERENCE_RESOURCES], resourceQuery);
   const run = async (save) => {
+    if (save && (!currentPreview || !ready)) { setError("Inputs changed since preview. Preview again before saving."); return; }
+    const requestBody = body(false); const key = JSON.stringify(requestBody);
     setBusy(save ? "save" : "preview"); setError("");
     try {
-      const r = await api.post("/doc-shop/app/generate/scheme", body(save));
+      const r = await api.post("/doc-shop/app/generate/scheme", { ...requestBody, save });
       if (save) { onSaved(r.data.id); return; }
-      setPreview(r.data);
+      setPreviewKey(key); setPreview(r.data);
     } catch (e) { setError(errText(e)); }
     setBusy(false);
   };
   const changeTerm = (n) => { setWeeks(b.termWeeks[n] || 13); setPreview(null); };
-  const [sloOn, setSloOn] = useState(true); // update 47
-  const [coursebook, setCoursebook] = useState("");
   const loadBooks = useCallback((k) => api.get("/doc-shop/app/coursebooks", { params: { designKey: k } }).then((r) => r.data), [api]);
   useEffect(() => { setPreview(null); }, [b.type, b.subject, b.className, b.term, b.year, sloOn, coursebook]);
 
@@ -516,15 +539,16 @@ function NewScheme({ api, meta, me, onSaved }) {
     <Panel title={`New ${b.fm.kinds.scheme.toLowerCase()}`} Icon={Plus} desc={`${b.fm.format.label} · ${money(meta.prices.scheme)} to unlock after the free preview`}
       actions={<>
         {/* update 47: the next step is always in the sticky top bar */}
-        {!preview && detailsOk && ((source === "library" && design) || (source === "own" && parsed && !parsed.errors.length)) && <TallyChip need={tally.need} have={have} hours={hours} lessonWord={lessonWord} />}
-        {!preview && <Button size="sm" variant="primary" Icon={ListChecks} loading={busy === "preview"} disabled={!ready || !!busy} onClick={() => run(false)}>Preview free</Button>}
-        {preview && <Button size="sm" variant="primary" Icon={Save} loading={busy === "save"} disabled={!!busy} onClick={() => run(true)}>Save to my documents</Button>}
+        {!currentPreview && detailsOk && ((source === "library" && design) || (source === "own" && parsed && !parsed.errors.length)) && <TallyChip need={tally.need} have={have} hours={hours} lessonWord={lessonWord} />}
+        {!currentPreview && <Button size="sm" variant="primary" Icon={ListChecks} loading={busy === "preview"} disabled={!ready || !!busy} onClick={() => run(false)}>Preview free</Button>}
+        {currentPreview && <Button size="sm" variant="primary" Icon={Save} loading={busy === "save"} disabled={!!busy} onClick={() => run(true)}>Save to my documents</Button>}
       </>}>
       {error && <Note tone="bad">{error}</Note>}
       <style>{TERM_FIT_CSS}</style>
       {/* update 84: the document details (term, weeks, lessons a week) come first, so the term's capacity is known */}
       <h3 className="pd-strand">1. Document details</h3>
-      <BasicsFields b={b} meta={meta} onTerm={changeTerm} />
+      <fieldset disabled={!!busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
+      <BasicsFields b={b} meta={meta} onTerm={changeTerm} confirmTypeChange={() => !designKey || window.confirm("Changing level clears the selected built-in design and topic selection. Continue?")} />
       {(b.fm.format.scheme.header || []).length > 0 && (
         <div className="dc-form-2" style={{ marginTop: 8 }}>
           {b.fm.format.scheme.header.map((h) => <Field key={h.key} label={`${h.label} (optional)`}><input className="dc-input" value={extra[h.key] || ""} onChange={(e) => setExtra((x) => ({ ...x, [h.key]: e.target.value }))} maxLength={600} /></Field>)}
@@ -573,7 +597,13 @@ function NewScheme({ api, meta, me, onSaved }) {
       <TermCapacity have={have} hours={hours} lessonWord={lessonWord} termLabel={termLabel} perWeek={0} />
       {designNote && <p className="td-muted td-small">{designNote}</p>}
 
-      <h3 className="pd-strand">2. What to teach</h3>
+      <h3 className="pd-strand">2. Curriculum resources</h3>
+      <p className="td-muted td-small">Search this level’s built-in designs and reference links. Built-in content is not independently verified complete or current; check source and edition. References are links, not imported syllabus text.</p>
+      <Field label="Search subject, level, source or status"><input className="dc-input" value={resourceQuery} onChange={e=>setResourceQuery(e.target.value)} placeholder="e.g. Geography Form 4" /></Field>
+      <details><summary>Browse {resources.length} matching resources {lib === null ? "(built-in list loading…)" : ""}</summary>
+        <div style={{maxHeight:300,overflowY:"auto"}}>{resources.length ? resources.map((x,i)=><div key={`${x.key || x.url}-${i}`} style={{padding:"8px 0",borderBottom:"1px solid var(--border)"}}><b>{x.subject}</b> · {x.level}<br/><span className="td-muted td-small">{x.source} · {x.status}</span><br/>{x.url ? <a href={x.url} target="_blank" rel="noopener noreferrer">Open reference</a> : <Button size="sm" onClick={()=>{setSource("library"); loadDesign(x.key);}}>Choose built-in design</Button>}</div>) : <p>No matching resources. Try a broader search.</p>}</div>
+      </details>
+      <h3 className="pd-strand">3. What to teach</h3>
       {!detailsOk ? <p className="td-muted">Fill in the {w.subject.toLowerCase()}, the {w.className.toLowerCase()} and the weeks in step 1 first.</p> : (
       <>
       <Tabs value={source} onChange={(s) => { setSource(s); setPreview(null); setRevision(false); }} tabs={[
@@ -584,13 +614,13 @@ function NewScheme({ api, meta, me, onSaved }) {
       {source === "library" && (
         <div style={{ marginTop: 10 }}>
           {lib === null ? <Skeleton h={40} /> : (
-            <Field label="Curriculum design">
+            <><p className="td-muted td-small">Built-in designs may be incomplete or outdated; compare with the authoritative edition. The app does not certify syllabus coverage.</p><Field label="Curriculum design">
               <select className="dc-select" value={designKey} onChange={(e) => loadDesign(e.target.value)}>
                 <option value="">Choose…</option>
                 <DesignOptions list={lib.filter((d) => d.recommended)} />
                 {lib.some((d) => !d.recommended) && <optgroup label="Other grades">{lib.filter((d) => !d.recommended).map((d) => <option key={d.key} value={d.key}>{designLabel(d)}</option>)}</optgroup>}
               </select>
-            </Field>
+            </Field></>
           )}
           {b.fm.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={designKey} value={coursebook} onChange={(v) => { setCoursebook(v); setPreview(null); }} />}
           {design && (
@@ -606,10 +636,17 @@ function NewScheme({ api, meta, me, onSaved }) {
       )}
       {source === "own" && (
         <div style={{ marginTop: 10 }}>
-          {b.type === "eight44" && <p className="td-muted td-small">8-4-4 topics are entered by the teacher; no verified subject syllabus is bundled. <a href="https://kicd.ac.ke/wp-content/uploads/2025/07/Orange-book-secondary-2017.pdf" target="_blank" rel="noreferrer">Official secondary book list</a> (not a subject syllabus).</p>}
-          <Field label={`Your topics (one line each)`} full hint={`Start lines with: ## strand · - ${w.subStrand.toLowerCase()} (${hours ? "hours" : "lessons"}) · * outcome · + experience · ? question`}>
+          {b.type === "eight44" && <div style={{border:"1px solid var(--border)",borderRadius:12,padding:12,marginBottom:12}}>
+            <b>Form 4: KICD Kenya Education Cloud starting points</b>
+            <p className="td-muted td-small">These are partial, teacher-editable topic prompts based on selected KICD online lessons—not a complete syllabus or an official term plan. Check and add missing topics. Each (1) is a placeholder, not an official lesson allocation. Use only for Form 4.</p>
+            <Field label="Subject for a partial starting point"><select className="dc-select" value={kecSubject} onChange={e=>setKecSubject(e.target.value)}><option value="">Choose a Form 4 subject…</option>{KEC_FORM4.map(x=><option key={x.subject} value={x.subject}>{x.subject}</option>)}</select></Field>
+            {kecSubject && <><p className="td-muted td-small"><a href={form4KecUrl(KEC_FORM4.find(x=>x.subject===kecSubject).category)} target="_blank" rel="noreferrer">Open this subject’s KICD lesson index</a> · <a href="https://lms.kec.ac.ke/course/index.php?categoryid=144" target="_blank" rel="noreferrer">More KICD Form 4 resources</a></p><Button size="sm" onClick={() => { if(outline.trim() && !window.confirm("Replace the topics you have typed with this partial starting point?")) return; const item=KEC_FORM4.find(x=>x.subject===kecSubject); if(b.subject.trim().toLowerCase() !== item.subject.toLowerCase() && !window.confirm(`Your document subject is ${b.subject}. The starting point is for ${item.subject}. Continue and review the subject?`)) return; setOutline(form4KecOutline(item)); setStarterSubject(item.subject); setOwnChosen(null); setPreview(null); }}>Use partial starting point</Button></>}
+            <p className="td-muted td-small">Subjects without an available starting point: enter topics yourself or consult <a href="https://lms.kec.ac.ke/course/index.php?categoryid=144" target="_blank" rel="noreferrer">KICD Form 4 resources</a>. Verify the syllabus and its edition before use.</p>
+          </div>}
+          <Field label={`Your topics (one line each)`} full hint={`Start lines with: ## strand · - ${w.subStrand.toLowerCase()} (${hours ? "hours" : "lessons"}) · * outcome · + experience · ? question · @ resources · % assessment`}>
             <textarea className="dc-input dc-textarea" rows={10} value={outline} onChange={(e) => { setOutline(e.target.value); setOwnChosen(null); setPreview(null); }} placeholder={OUTLINE_HELP} />
           </Field>
+          <p className="td-muted td-small">Edit topics and add lines for outcomes, activities, resources and assessment before preview. Copy the text above as a backup; this wizard does not autosave. After saving, row editing requires the document to be unlocked.</p>
           {parsed && parsed.errors.length > 0 && <Note tone="bad">{parsed.errors.slice(0, 3).join(" ")}</Note>}
           {parsed && !parsed.errors.length && <TopicPresets identity={JSON.stringify([b.type, b.subject, b.className, outline])} terms={b.terms} currentTerm={b.term} selected={ownChosen === null ? new Set(parsed.strands.flatMap(st => st.subs.map(sb => String(sb.no)))) : ownChosen} onLoad={(v) => { setOwnChosen(v); setPreview(null); }} />}
           {parsed && !parsed.errors.length && <div style={{marginTop: 12}}><b>Select topics for this term</b><div><Button size="sm" onClick={() => { setOwnChosen(null); setPreview(null); }}>Select all</Button> <Button size="sm" onClick={() => { setOwnChosen(new Set()); setPreview(null); }}>Clear</Button></div>{parsed.strands.map(st => <div key={st.no}><b>{st.name}</b>{st.subs.map(sb => <label key={sb.no} style={{display:"block"}}><input type="checkbox" checked={ownChosen === null || ownChosen.has(String(sb.no))} onChange={e => { const all = parsed.strands.flatMap(x => x.subs.map(y => String(y.no))); const next = new Set(ownChosen === null ? all : ownChosen); if(e.target.checked) next.add(String(sb.no)); else next.delete(String(sb.no)); setOwnChosen(next); setPreview(null); }} /> {sb.name} ({sb.lessons} {lessonWord}s)</label>)}</div>)}</div>}
@@ -622,19 +659,27 @@ function NewScheme({ api, meta, me, onSaved }) {
       {source === "blank" && <p className="td-muted" style={{ marginTop: 10 }}>You get the {b.fm.format.label} table with the weeks and {lessonWord}s numbered; you type the rest after unlocking.</p>}
       </>
       )}
+      <h3 className="pd-strand">4. Preflight checks</h3>
+      <div role="status" className="td-muted td-small">
+        <p>Capacity: {have} periods · selected: {need} · {check.over ? `${check.over} periods will not fit` : check.remaining ? `${check.remaining} periods ${revision ? "for revision / catch-up" : "unallocated"}` : "no unused periods"}. {check.calendarError && `Schedule: ${check.calendarError}`}</p>
+        {source !== "blank" && <p>Selected topics: {check.topics} · missing outcomes: {check.missingOutcomes} · missing activities: {check.missingActivities} · without topic-specific resources: {check.missingResources} · without topic-specific assessment: {check.missingAssessment} · explicit placeholder topics: {check.placeholderNames}{placeholders ? ` · ${placeholders} one-period starter allocations may still be placeholders` : ""}. Generated defaults may appear where resources or assessments are absent; review them.</p>}
+        {(check.mismatchSubject || check.mismatchStarter || check.mismatchClass) && <p><b>Check fit:</b> {check.mismatchSubject && "The selected design subject differs from the document subject. "}{check.mismatchStarter && "The starter subject differs from the document subject. "}{check.mismatchClass && "The design or Form 4 starter level differs from the class label. "}</p>}
+        <p>These checks do not establish syllabus coverage, accuracy, edition or teaching quality. Check against the authoritative syllabus.</p>
+      </div>
       <p className="td-muted td-small">{ready ? <>Press <b>Preview free</b> at the top.</> : source !== "blank" && detailsOk ? <><b>Preview free</b> opens when the {hours ? "hours" : `${lessonWord}s`} fill the term exactly (or you use the rest for revision).</> : <>Press <b>Preview free</b> at the top when you are ready.</>}</p>
 
-      {preview && (
+      {currentPreview && (
         <>
-          <h3 className="pd-strand">4. Preview</h3>
-          <p className="td-muted">{preview.summary.rows} rows{preview.summary.totalLessons ? ` · ${preview.summary.placedLessons} of ${preview.summary.totalLessons} ${lessonWord}s placed` : ""}{preview.summary.unplaced.length ? ` · not placed (next term): ${preview.summary.unplaced.map((u) => u.name).join(", ")}` : ""}. The first {meta.previewRows} {lessonWord}s are shown in full; 🔒 cells open after payment.</p>
+          <h3 className="pd-strand">5. Preview</h3>
+          <p className="td-muted">{currentPreview.summary.rows} rows{currentPreview.summary.totalLessons ? ` · ${currentPreview.summary.placedLessons} of ${currentPreview.summary.totalLessons} ${lessonWord}s placed` : ""}{currentPreview.summary.unplaced.length ? ` · not placed (next term): ${currentPreview.summary.unplaced.map((u) => u.name).join(", ")}` : ""}. The first {meta.previewRows} {lessonWord}s are shown in full; 🔒 cells open after payment.</p>
           {(firstLastWeekDate || lastLastWeekDate) && <p className="td-muted td-small"><b>Last week:</b> {firstLastWeekDate ? `First lesson: ${firstLastWeekDate}` : ""}{firstLastWeekDate && lastLastWeekDate ? " · " : ""}{lastLastWeekDate ? `Last lesson: ${lastLastWeekDate}` : ""}</p>}
           <SloOpenerSwitch format={b.fm.format} on={sloOn} onChange={setSloOn} />
-          <SchemeTable meta={b.fm} kind="scheme" rows={preview.rows.slice(0, Math.max(12, meta.previewRows + 4))} editable={false} opener={sloOn ? sloOpenerText(b.fm.format) : ""} />
-          {preview.rows.length > 12 && <p className="td-muted">…and {preview.rows.length - Math.max(12, meta.previewRows + 4)} more rows.</p>}
-          <p className="td-muted td-small">Press <b>Save to my documents</b> at the top. Saving is free. Unlock it for {money(preview.price)} when you are ready.</p>
+          <SchemeTable meta={b.fm} kind="scheme" rows={currentPreview.rows.slice(0, Math.max(12, meta.previewRows + 4))} editable={false} opener={sloOn ? sloOpenerText(b.fm.format) : ""} />
+          {currentPreview.rows.length > 12 && <p className="td-muted">…and {currentPreview.rows.length - Math.max(12, meta.previewRows + 4)} more rows.</p>}
+          <p className="td-muted td-small">Press <b>Save to my documents</b> at the top. Saving is free. Unlock it for {money(currentPreview.price)} when you are ready.</p>
         </>
       )}
+      </fieldset>
     </Panel>
   );
 }
@@ -713,6 +758,7 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
     setData(r.data); setBody(r.data.doc.rows); setHeader(r.data.doc.header || {}); setTitle(r.data.doc.title); setDirty(false);
   }).catch((e) => setError(errText(e))), [api, id]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (!dirty) return undefined; const warn = e => { e.preventDefault(); e.returnValue = ""; }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirty]);
   if (error && !data) return <StatusCard error title="Could not open the document" message={error}><Button Icon={ArrowLeft} onClick={onBack}>My documents</Button></StatusCard>;
   if (!data) return <Skeleton h={260} />;
   const d = data.doc;
