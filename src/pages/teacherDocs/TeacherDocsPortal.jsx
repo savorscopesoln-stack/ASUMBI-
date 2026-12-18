@@ -17,7 +17,7 @@ import useDoravoWallet from "../../utils/useDoravoWallet";
 import { SchemeTable, LessonPlanForm, SloOpenerSwitch, CoursebookPicker, PROF_DOCS_CSS } from "../../components/profDocs/ProfDocsWorkspace";
 import { parseOutline, toOutline, termTally, outlineLessons, sloOpenerOn, sloOpenerText } from "../../components/profDocs/profDocsUtil";
 import { SubStrandPicker, TermCapacity, TermTally, TallyChip, TERM_FIT_CSS } from "../../components/profDocs/TermFit";
-import { designGroups } from "../../utils/designGroups";
+import { designGroups, curriculumGradeLabel } from "../../utils/designGroups";
 import ProtectedPreview from "./ProtectedPreview";
 import { scheduleInfo } from "./scheduleUtil";
 import { KEC_FORM4, form4KecUrl, form4KecOutline } from "./form4Kec";
@@ -403,7 +403,7 @@ function DesignOptions({ list }) {
   if (groups.length < 2) return list.map((d) => <option key={d.key} value={d.key}>{designLabel(d)}</option>);
   return groups.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{d.subject} ({d.lessons} {d.system === "dte" ? "hours" : "lessons"})</option>)}</optgroup>);
 }
-const designLabel = (d) => `${d.grade ? `Grade ${d.grade} · ` : d.category ? `${d.category} · ` : ""}${d.subject} (${d.lessons} ${d.system === "dte" ? "hours" : "lessons"})`;
+const designLabel = (d) => `${d.grade != null ? `${curriculumGradeLabel(d.grade)} · ` : d.category ? `${d.category} · ` : ""}${d.subject} (${d.lessons} ${d.system === "dte" ? "hours" : "lessons"})`;
 const OUTLINE_HELP = "## Strand name\n- Sub strand / topic name (4)\n* Specific learning outcome\n+ Learning experience\n? Key inquiry question\n@ Teaching resources\n% Assessment";
 
 // Teacher-saved presets, scoped to the current design / typed outline, not official term allocations.
@@ -525,7 +525,7 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
   const selectedStrands = source === "own" ? ownStrands : source === "library" && design ? design.strands.map(st => ({ ...st, subs: st.subs.filter(sb => chosen.has(String(sb.no))) })) : [];
   const check = schemePreflight({ source, strands:selectedStrands, need, have, revision, calendarError, subject:b.subject, className:b.className, design:source === "library" ? design : null, starterSubject:source === "own" ? starterSubject : "" });
   const placeholders = source === "own" && starterSubject && outline.includes("teacher review required") ? ownStrands.flatMap(st => st.subs).filter(sb => sb.lessons === 1).length : 0;
-  const resources = searchResources([...(lib || []).map(d => ({subject:d.subject, level:d.grade ? `Grade ${d.grade}` : d.level || d.category || d.system, source:`Doravo built-in; recorded source: ${d.source || "not specified"}`, status:`Not independently verified complete or current${d.edition ? `; recorded edition: ${d.edition}` : ""}`, key:d.key})), ...REFERENCE_RESOURCES], resourceQuery);
+  const resources = searchResources([...(lib || []).map(d => ({subject:d.subject, level:d.grade != null ? curriculumGradeLabel(d.grade) : d.level || d.category || d.system, source:`Doravo built-in; recorded source: ${d.source || "not specified"}`, status:`Not independently verified complete or current${d.edition ? `; recorded edition: ${d.edition}` : ""}`, key:d.key})), ...REFERENCE_RESOURCES], resourceQuery);
   const run = async (save) => {
     if (save && (!currentPreview || !ready)) { setError("Inputs changed since preview. Preview again before saving."); return; }
     const requestBody = body(false); const key = JSON.stringify(requestBody);

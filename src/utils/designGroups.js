@@ -3,11 +3,18 @@
    other grades group by grade, DTE by category, school designs last. Order inside a group is kept. */
 const PATHWAY_ORDER = ["Core", "STEM", "Social Sciences", "Arts & Sports Science", "All learners"];
 
+// Internal IDs -1 and 0 stand for the two pre-primary levels, never Grade -1/0.
+export function curriculumGradeLabel(g) {
+  if (g == null || g === "") return "";
+  if (Number(g) === -1) return "PP1";
+  if (Number(g) === 0) return "PP2";
+  return `Grade ${g}`;
+}
 export function designGroupLabel(d) {
   if (!d) return "";
   if (d.grade != null && d.grade !== "") {
     const senior = Number(d.grade) >= 10 && d.category;
-    return `Grade ${d.grade}${senior ? ` · ${d.category}` : ""}`;
+    return `${curriculumGradeLabel(d.grade)}${senior ? ` · ${d.category}` : ""}`;
   }
   if (d.system === "dte") return `DTE · ${d.category || "Courses"}`;
   return d.level || (d.origin === "school" ? "School designs" : "Other");

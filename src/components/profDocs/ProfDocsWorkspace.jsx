@@ -8,7 +8,7 @@ import { Screen, PageHeader, Panel, EmptyState, Skeleton, Button, Badge, Tabs, M
 import { downloadServerGet } from "../../utils/serverPdf";
 import LessonApproaches from "./LessonApproaches";
 import { SubStrandPicker, TermCapacity, TallyChip, TERM_FIT_CSS } from "./TermFit";
-import { designGroups, designGrades, designOptionLabel } from "../../utils/designGroups";
+import { designGroups, designGrades, designOptionLabel, curriculumGradeLabel } from "../../utils/designGroups";
 import { plural, STATUS_TONE, STATUS_LABEL, listToText, textToList, parseOutline, toOutline, termCapacity, termTally, docTitle, fmtDate, sloOpenerOn, sloOpenerText } from "./profDocsUtil";
 
 /* =========================================================================
@@ -805,7 +805,7 @@ function DesignEditor({ meta, initial, onDone, onCancel }) {
       {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
       <div className="dc-form-2">
         <Field label={meta.format.words.subject}><input className="dc-input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={160} /></Field>
-        <Field label="Grade (number, if any)"><input className="dc-input" type="number" min={1} max={13} value={grade} onChange={(e) => setGrade(e.target.value)} /></Field>
+        <Field label="Grade or pre-primary level (if any)"><select className="dc-select" value={grade} onChange={(e) => setGrade(e.target.value)}><option value="">Not specified</option><option value="-1">PP1</option><option value="0">PP2</option>{Array.from({length:13}, (_, i) => i + 1).map(g => <option key={g} value={g}>Grade {g}</option>)}</select></Field>
         <Field label="Level / year / qualification"><input className="dc-input" value={level} onChange={(e) => setLevel(e.target.value)} maxLength={80} placeholder="e.g. Level 5, Year 9, IGCSE, MYP 3" /></Field>
         <Field label={`${meta.format.words.lesson}s per week`}><input className="dc-input" type="number" min={1} max={15} value={lpw} onChange={(e) => setLpw(Number(e.target.value) || 1)} /></Field>
         <Field label="Source / edition" full><input className="dc-input" value={edition} onChange={(e) => setEdition(e.target.value)} maxLength={160} placeholder="e.g. CDACC occupational standard 2023, Cambridge syllabus 0580 (2025-2027)" /></Field>
@@ -837,7 +837,7 @@ function LibraryView({ meta }) {
   if (edit) return <DesignEditor meta={meta} initial={edit} onCancel={() => setEdit(null)} onDone={() => { setEdit(null); setOpen(null); setTick((t) => t + 1); }} />;
   if (open) {
     return (
-      <Panel title={`${open.grade ? `Grade ${open.grade} · ` : ""}${open.subject}`} Icon={BookOpen} desc={open.edition}
+      <Panel title={`${open.grade != null ? `${curriculumGradeLabel(open.grade)} · ` : ""}${open.subject}`} Icon={BookOpen} desc={open.edition}
         actions={<div className="pd-actions">
           {canEdit && open.origin === "kicd" && <Button size="sm" onClick={() => setEdit({ ...open, baseKey: open.key, edition: `${open.edition} (school copy)` })}>Copy and edit</Button>}
           {canEdit && open.origin === "school" && <Button size="sm" onClick={() => setEdit(open)}>Edit</Button>}
@@ -861,7 +861,7 @@ function LibraryView({ meta }) {
     );
   }
   const grades = designGrades(list);
-  const shown = (list || []).filter((d) => (!gradeF || String(d.grade) === gradeF) && (!q || `${d.subject} ${d.grade || ""} ${d.level || ""} ${d.category || ""}`.toLowerCase().includes(q.toLowerCase())));
+  const shown = (list || []).filter((d) => (!gradeF || String(d.grade) === gradeF) && (!q || `${d.subject} ${curriculumGradeLabel(d.grade)} ${d.level || ""} ${d.category || ""}`.toLowerCase().includes(q.toLowerCase())));
   return (
     <Panel title="Curriculum library" Icon={Library}
       desc={meta.library && meta.formatKey === "dte" ? "KICD Diploma in Teacher Education (Pre-Primary and Primary) curriculum designs: professional courses and content-and-pedagogy subjects, Years 1 to 3, time in hours (one lesson is one hour). Your college's own designs sit alongside; a college copy replaces the KICD design for your tutors." : meta.library ? "KICD curriculum designs: rationalised 2024 for Grades 1 to 9, and Senior School Grades 10, 11 and 12 (all 39 subjects in every pathway: Core, STEM, Social Sciences, Arts & Sports Science), plus your school's own designs. A school copy replaces the KICD design for your teachers." : "Your school's syllabus designs. Add each subject's units and topics once; teachers then build schemes from them."}
@@ -872,7 +872,7 @@ function LibraryView({ meta }) {
         {grades && (
           <select className="dc-select" value={gradeF} onChange={(e) => setGradeF(e.target.value)} aria-label="Grade" style={{ flex: "0 0 auto", width: "auto" }}>
             <option value="">All grades</option>
-            {grades.map((g) => <option key={g} value={String(g)}>Grade {g}{g >= 10 ? " (Senior)" : g >= 7 ? " (Junior)" : ""}</option>)}
+            {grades.map((g) => <option key={g} value={String(g)}>{curriculumGradeLabel(g)}{g >= 10 ? " (Senior)" : g >= 7 ? " (Junior)" : ""}</option>)}
           </select>
         )}
       </div>
@@ -884,7 +884,7 @@ function LibraryView({ meta }) {
       <div className="pd-grid">
         {g.items.map((d) => (
           <button key={d.key} type="button" className="pd-comment" style={{ textAlign: "left", cursor: "pointer", background: "var(--card)", color: "var(--text)" }} onClick={() => view(d.key)}>
-            <div className="pd-muted">{d.grade ? `Grade ${d.grade}` : d.system === "dte" ? `DTE · ${d.category || "Course"}` : d.level || "School"} · {d.origin === "school" ? "School design" : "KICD"}</div>
+            <div className="pd-muted">{d.grade != null ? curriculumGradeLabel(d.grade) : d.system === "dte" ? `DTE · ${d.category || "Course"}` : d.level || "School"} · {d.origin === "school" ? "School design" : "KICD"}</div>
             <b>{d.subject}</b>
             <div className="pd-muted">{d.strands} strands · {d.subStrands} sub strands · {d.system === "dte" ? `${d.programmeHours || d.lessons} hours` : `${d.lessons} lessons`}</div>
           </button>

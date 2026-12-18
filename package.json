@@ -44,7 +44,8 @@
     "test:student-care": "node scripts/test-student-care.mjs",
     "test:library-stores": "node scripts/test-library-stores.mjs",
     "test:id-cards": "node scripts/test-id-cards.mjs",
-    "test:forgot-password": "node scripts/test-forgot-password.mjs"
+    "test:forgot-password": "node scripts/test-forgot-password.mjs",
+    "test:preprimary-levels": "node scripts/test-preprimary-levels.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",
