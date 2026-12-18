@@ -15,12 +15,14 @@ import { PayAmount, WalletCard } from "../../components/wallet/WalletPay";
 import { amountOk, readAmount } from "../../utils/walletPay";
 import useDoravoWallet from "../../utils/useDoravoWallet";
 import { SchemeTable, LessonPlanForm, SloOpenerSwitch, CoursebookPicker, PROF_DOCS_CSS } from "../../components/profDocs/ProfDocsWorkspace";
-import { parseOutline, termTally, outlineLessons, sloOpenerOn, sloOpenerText } from "../../components/profDocs/profDocsUtil";
+import { parseOutline, toOutline, termTally, outlineLessons, sloOpenerOn, sloOpenerText } from "../../components/profDocs/profDocsUtil";
 import { SubStrandPicker, TermCapacity, TermTally, TallyChip, TERM_FIT_CSS } from "../../components/profDocs/TermFit";
 import { designGroups } from "../../utils/designGroups";
 import ProtectedPreview from "./ProtectedPreview";
 import { scheduleInfo } from "./scheduleUtil";
 import { KEC_FORM4, form4KecUrl, form4KecOutline } from "./form4Kec";
+import StructuredTopicEditor from "./StructuredTopicEditor";
+import { outlineToTopicDraft, draftToOutline, removeTopicSelection, removeStrandSelection, hasInvalidLessonInput } from "./topicEditorUtil";
 import { REFERENCE_RESOURCES, searchResources, schemePreflight, previewMatches } from "./curriculumTools";
 import ForgotPassword, { ForgotLink } from "../../components/auth/ForgotPassword";
 import { UsagePolicy, PrivacyPolicy, POLICY_CSS } from "./TeacherDocsPolicies";
@@ -436,6 +438,10 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
   const [chosen, setChosen] = useState(() => new Set());
   const [override, setOverride] = useState({});
   const [outline, setOutline] = useState("");
+  const [editorMode, setEditorMode] = useState("structured");
+  const [topicDraft, setTopicDraft] = useState([]);
+  const [textBackup, setTextBackup] = useState(null);
+  const [editorError, setEditorError] = useState("");
   const [kecSubject, setKecSubject] = useState("");
   const [starterSubject, setStarterSubject] = useState("");
   const [resourceQuery, setResourceQuery] = useState("");
@@ -630,6 +636,15 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
               <SubStrandPicker design={design} chosen={chosen} setChosen={setChosen} override={override} setOverride={setOverride} have={have}
                 hours={hours} lessonWord={lessonWord} subWord={w.subStrand} termWord="Term"
                 revision={revision} setRevision={setRevision} onChange={() => setPreview(null)} />
+              <p className="td-muted td-small">To edit the selected topics themselves, copy them into your own structured editor. The copy is independent: design provenance, competencies, values and other curriculum metadata are not carried over.</p>
+              <Button size="sm" disabled={!chosen.size} onClick={() => {
+                const message = `Copy the selected topics into the structured editor? This creates an independent copy with topic names, allocations, outcomes, activities, questions and any topic resources or assessments only. Other curriculum metadata is not copied.${outline.trim() ? " It will replace your current typed outline; a restore option will be offered." : ""}`;
+                if (!window.confirm(message)) return;
+                const strands = design.strands.map(st => ({ ...st, subs:st.subs.filter(sb => chosen.has(String(sb.no))).map(sb => ({...sb, lessons:override[sb.no] ?? sb.lessons})) })).filter(st => st.subs.length);
+                const nextOutline = toOutline({strands}); const p = parseOutline(nextOutline);
+                if (p.errors.length) { setError(`Cannot copy this design without exceeding outline limits: ${p.errors.slice(0,2).join(" ")}`); return; }
+                setTextBackup(outline.trim() ? outline : null); setOutline(nextOutline); setTopicDraft(outlineToTopicDraft(p.strands)); setOwnChosen(null); setEditorMode("structured"); setEditorError(""); setStarterSubject(""); setSource("own"); setRevision(false); setPreview(null); setError("");
+              }}>Copy selected topics to structured editor</Button>
             </>
           )}
         </div>
@@ -640,13 +655,36 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
             <b>Form 4: KICD Kenya Education Cloud starting points</b>
             <p className="td-muted td-small">These are partial, teacher-editable topic prompts based on selected KICD online lessons—not a complete syllabus or an official term plan. Check and add missing topics. Each (1) is a placeholder, not an official lesson allocation. Use only for Form 4.</p>
             <Field label="Subject for a partial starting point"><select className="dc-select" value={kecSubject} onChange={e=>setKecSubject(e.target.value)}><option value="">Choose a Form 4 subject…</option>{KEC_FORM4.map(x=><option key={x.subject} value={x.subject}>{x.subject}</option>)}</select></Field>
-            {kecSubject && <><p className="td-muted td-small"><a href={form4KecUrl(KEC_FORM4.find(x=>x.subject===kecSubject).category)} target="_blank" rel="noreferrer">Open this subject’s KICD lesson index</a> · <a href="https://lms.kec.ac.ke/course/index.php?categoryid=144" target="_blank" rel="noreferrer">More KICD Form 4 resources</a></p><Button size="sm" onClick={() => { if(outline.trim() && !window.confirm("Replace the topics you have typed with this partial starting point?")) return; const item=KEC_FORM4.find(x=>x.subject===kecSubject); if(b.subject.trim().toLowerCase() !== item.subject.toLowerCase() && !window.confirm(`Your document subject is ${b.subject}. The starting point is for ${item.subject}. Continue and review the subject?`)) return; setOutline(form4KecOutline(item)); setStarterSubject(item.subject); setOwnChosen(null); setPreview(null); }}>Use partial starting point</Button></>}
+            {kecSubject && <><p className="td-muted td-small"><a href={form4KecUrl(KEC_FORM4.find(x=>x.subject===kecSubject).category)} target="_blank" rel="noreferrer">Open this subject’s KICD lesson index</a> · <a href="https://lms.kec.ac.ke/course/index.php?categoryid=144" target="_blank" rel="noreferrer">More KICD Form 4 resources</a></p><Button size="sm" onClick={() => { if(outline.trim() && !window.confirm("Replace the topics you have typed with this partial starting point?")) return; const item=KEC_FORM4.find(x=>x.subject===kecSubject); if(b.subject.trim().toLowerCase() !== item.subject.toLowerCase() && !window.confirm(`Your document subject is ${b.subject}. The starting point is for ${item.subject}. Continue and review the subject?`)) return; const nextOutline=form4KecOutline(item); setOutline(nextOutline); setTopicDraft(outlineToTopicDraft(parseOutline(nextOutline).strands)); setTextBackup(null); setEditorError(""); setStarterSubject(item.subject); setOwnChosen(null); setPreview(null); }}>Use partial starting point</Button></>}
             <p className="td-muted td-small">Subjects without an available starting point: enter topics yourself or consult <a href="https://lms.kec.ac.ke/course/index.php?categoryid=144" target="_blank" rel="noreferrer">KICD Form 4 resources</a>. Verify the syllabus and its edition before use.</p>
           </div>}
-          <Field label={`Your topics (one line each)`} full hint={`Start lines with: ## strand · - ${w.subStrand.toLowerCase()} (${hours ? "hours" : "lessons"}) · * outcome · + experience · ? question · @ resources · % assessment`}>
-            <textarea className="dc-input dc-textarea" rows={10} value={outline} onChange={(e) => { setOutline(e.target.value); setOwnChosen(null); setPreview(null); }} placeholder={OUTLINE_HELP} />
-          </Field>
-          <p className="td-muted td-small">Edit topics and add lines for outcomes, activities, resources and assessment before preview. Copy the text above as a backup; this wizard does not autosave. After saving, row editing requires the document to be unlocked.</p>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}}>
+            <Button size="sm" variant={editorMode === "structured" ? "primary" : undefined} onClick={() => {
+              if (editorMode === "structured") return;
+              if (!outline.trim()) { setTopicDraft([]); setTextBackup(null); setEditorError(""); setEditorMode("structured"); return; }
+              const p = parseOutline(outline);
+              if (p.errors.length) { setEditorError("Fix the text-outline errors below before opening the structured editor. Your text has not changed."); return; }
+              setTextBackup(outline); setTopicDraft(outlineToTopicDraft(p.strands)); setEditorError(""); setEditorMode("structured");
+            }}>Structured editor</Button>
+            <Button size="sm" variant={editorMode === "text" ? "primary" : undefined} onClick={() => {
+              if (editorMode === "text") return;
+              if (hasInvalidLessonInput(topicDraft)) { setEditorError("Enter a whole number of lessons or hours before switching to text, so that value is not lost."); return; }
+              setEditorError(""); setEditorMode("text");
+            }}>Text outline</Button>
+          </div>
+          {editorError && <Note tone="bad">{editorError}</Note>}
+          {editorMode === "structured" ? <>
+            <StructuredTopicEditor draft={topicDraft} lessonWord={lessonWord} hours={hours} onChange={(next, change = {}) => {
+              if (change.removeStrand !== undefined) setOwnChosen(old => removeStrandSelection(old, change.removeStrand));
+              if (change.removeTopic) setOwnChosen(old => removeTopicSelection(old, ...change.removeTopic));
+              setTopicDraft(next); setOutline(draftToOutline(next)); setPreview(null); setEditorError("");
+            }} />
+            <p className="td-muted td-small">Structured edits keep the same topics as the text outline, but normalise its formatting. New topics are included automatically when “Select all” is active; otherwise select them below.</p>
+            {textBackup !== null && <Button size="sm" onClick={() => { if (!window.confirm("Restore the text from before you opened the structured editor? This will replace subsequent edits.")) return; setOutline(textBackup); setTopicDraft(outlineToTopicDraft(parseOutline(textBackup).strands)); setOwnChosen(null); setPreview(null); setEditorMode("text"); setTextBackup(null); }}>Restore text from before structured editing</Button>}
+          </> : <Field label="Your topics (one line each)" full hint={`Start lines with: ## strand · - ${w.subStrand.toLowerCase()} (${hours ? "hours" : "lessons"}) · * outcome · + experience · ? question · @ resources · % assessment`}>
+            <textarea className="dc-input dc-textarea" rows={10} value={outline} onChange={(e) => { setOutline(e.target.value); setOwnChosen(null); setPreview(null); setEditorError(""); }} placeholder={OUTLINE_HELP} />
+          </Field>}
+          <p className="td-muted td-small">This wizard does not autosave. To make a backup, switch to Text outline and copy it. Preview and saving are free; after saving, individual row editing requires the document to be unlocked.</p>
           {parsed && parsed.errors.length > 0 && <Note tone="bad">{parsed.errors.slice(0, 3).join(" ")}</Note>}
           {parsed && !parsed.errors.length && <TopicPresets identity={JSON.stringify([b.type, b.subject, b.className, outline])} terms={b.terms} currentTerm={b.term} selected={ownChosen === null ? new Set(parsed.strands.flatMap(st => st.subs.map(sb => String(sb.no)))) : ownChosen} onLoad={(v) => { setOwnChosen(v); setPreview(null); }} />}
           {parsed && !parsed.errors.length && <div style={{marginTop: 12}}><b>Select topics for this term</b><div><Button size="sm" onClick={() => { setOwnChosen(null); setPreview(null); }}>Select all</Button> <Button size="sm" onClick={() => { setOwnChosen(new Set()); setPreview(null); }}>Clear</Button></div>{parsed.strands.map(st => <div key={st.no}><b>{st.name}</b>{st.subs.map(sb => <label key={sb.no} style={{display:"block"}}><input type="checkbox" checked={ownChosen === null || ownChosen.has(String(sb.no))} onChange={e => { const all = parsed.strands.flatMap(x => x.subs.map(y => String(y.no))); const next = new Set(ownChosen === null ? all : ownChosen); if(e.target.checked) next.add(String(sb.no)); else next.delete(String(sb.no)); setOwnChosen(next); setPreview(null); }} /> {sb.name} ({sb.lessons} {lessonWord}s)</label>)}</div>)}</div>}
