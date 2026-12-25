@@ -29,7 +29,7 @@ const DROP_WITH_CONTENT = new Set([
 ]);
 
 const ALLOWED_CLASSES = new Set(["hl-mark", "hl-status", "hl-blank-x"]);
-const ALLOWED_DATA = new Set(["data-hid", "data-mark", "data-fullmark", "data-status", "data-music-sheet", "data-tpl"]);
+const ALLOWED_DATA = new Set(["data-hid", "data-mark", "data-fullmark", "data-status", "data-auto", "data-music-sheet", "data-tpl"]);
 
 // A music-paper drawing sheet: PNG data URL only, capped so one answer can't be abused.
 const MUSIC_SRC_RE = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;

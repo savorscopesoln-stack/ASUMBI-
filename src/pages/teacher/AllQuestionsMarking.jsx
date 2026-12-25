@@ -137,7 +137,7 @@ function interleave(groups) {
 function toDisplayHTML(raw) {
   if (!raw) return "";
   const looksLikeHTML = /<\/?[a-z][\s\S]*>/i.test(raw);
-  if (looksLikeHTML) return raw;
+  if (looksLikeHTML) return sanitizeHtml(raw);
   const div = document.createElement("div");
   div.textContent = raw;
   return div.innerHTML.replace(/\n/g, "<br/>");
@@ -859,7 +859,7 @@ export default function AllQuestionsMarking() {
             }
 
             initialHTML[item.id] = savedHls && item.highlighted_html
-              ? item.highlighted_html
+              ? sanitizeHtml(item.highlighted_html)
               : toDisplayHTML(item.essay_answer);
             initialHighlights[item.id] = savedHls || [
               { id: `prior_${item.id}`, text: "Previously marked", mark: item.marks_awarded, confirmed: true, prior: true },
@@ -930,7 +930,9 @@ export default function AllQuestionsMarking() {
         if (winningSnap && isMounted) {
           Object.assign(initialScores, pickOwnIds(winningSnap.scores));
           Object.assign(initialHighlights, pickOwnIds(winningSnap.highlights));
-          Object.assign(initialHTML, pickOwnIds(winningSnap.essayHTML));
+          for (const [id, html] of Object.entries(pickOwnIds(winningSnap.essayHTML))) {
+            if (typeof html === "string") initialHTML[id] = sanitizeHtml(html);
+          }
           Object.assign(restoredRemarks, pickOwnIds(winningSnap.remarks));
           restoredFlags = pickOwnIds(winningSnap.flags);
           if (winningSnap.currentAnswerId != null && idSet.has(winningSnap.currentAnswerId)

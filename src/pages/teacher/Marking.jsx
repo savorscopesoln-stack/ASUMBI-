@@ -131,7 +131,7 @@ function interleave(groups) {
 function toDisplayHTML(raw) {
   if (!raw) return "";
   const looksLikeHTML = /<\/?[a-z][\s\S]*>/i.test(raw);
-  if (looksLikeHTML) return raw;
+  if (looksLikeHTML) return sanitizeHtml(raw);
   const div = document.createElement("div");
   div.textContent = raw;
   return div.innerHTML.replace(/\n/g, "<br/>");
@@ -797,7 +797,7 @@ export default function Marking() {
             }
 
             initialHTML[item.id] = savedHls && item.highlighted_html
-              ? item.highlighted_html
+              ? sanitizeHtml(item.highlighted_html)
               : toDisplayHTML(item.essay_answer);
             initialHighlights[item.id] = savedHls || [
               { id: `prior_${item.id}`, text: "Previously marked", mark: item.marks_awarded, confirmed: true, prior: true },

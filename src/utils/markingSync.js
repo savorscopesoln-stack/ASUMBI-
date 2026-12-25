@@ -49,7 +49,9 @@ function readAllPending(assessmentId) {
 export function readPending(assessmentId) {
   const me = ownerKey();
   const out = {};
-  for (const [id, p] of Object.entries(readAllPending(assessmentId))) if (isMine(p, me)) out[id] = p;
+  for (const [id, p] of Object.entries(readAllPending(assessmentId))) if (isMine(p, me)) {
+    out[id] = typeof p.essayHTML === "string" ? { ...p, essayHTML: sanitizeHtml(p.essayHTML) } : p;
+  }
   return out;
 }
 
@@ -64,7 +66,8 @@ function writePending(assessmentId, obj) {
 
 export function queuePending(assessmentId, answerId, payload) {
   const all = readAllPending(assessmentId);
-  all[answerId] = { ...payload, by: ownerKey(), queuedAt: Date.now() };
+  const safePayload = typeof payload?.essayHTML === "string" ? { ...payload, essayHTML: sanitizeHtml(payload.essayHTML) } : payload;
+  all[answerId] = { ...safePayload, by: ownerKey(), queuedAt: Date.now() };
   writePending(assessmentId, all);
 }
 
@@ -88,7 +91,7 @@ function toBody(entries) {
     body.scores[id] = Number(p.score) || 0;
     body.remarks[id] = p.remark || "";
     body.highlights[id] = p.highlights || [];
-    body.essayHTML[id] = p.essayHTML || "";
+    body.essayHTML[id] = typeof p.essayHTML === "string" ? sanitizeHtml(p.essayHTML) : "";
     // music paper: red-pen overlays travel with the mark (only for answers that have a drawing)
     if (Array.isArray(p.musicAnn)) (body.musicAnnotations ||= {})[id] = p.musicAnn;
   }
@@ -154,7 +157,7 @@ export function applyPendingToRow(item, pending) {
     // "" is a remark the teacher cleared (and what the save sends) — not "keep the old one"
     remarks: typeof p.remark === "string" ? p.remark : item.remarks,
     highlights: p.highlights && p.highlights.length ? JSON.stringify(p.highlights) : null,
-    highlighted_html: p.highlights && p.highlights.length ? p.essayHTML : null,
+    highlighted_html: p.highlights && p.highlights.length ? (typeof p.essayHTML === "string" ? sanitizeHtml(p.essayHTML) : null) : null,
     ...(Array.isArray(p.musicAnn) ? { music_annotations: p.musicAnn } : {}),
   };
 }
@@ -246,9 +249,10 @@ export function stripBigXHtml(html, answerId) {
 /* Removes the whole-answer ✗ again (used when a teacher reopens an answer
    to mark it properly), leaving the student's text untouched. */
 export function stripAutoWrongHtml(html, onlyWholeAnswerId) {
-  if (typeof document === "undefined" || !html) return html;
+  const safe = sanitizeHtml(html || "");
+  if (typeof document === "undefined" || !safe) return safe;
   const tmp = document.createElement("div");
-  tmp.innerHTML = html;
+  tmp.innerHTML = safe;
   // a point the teacher flipped to ✓ is theirs now — only strip the ones still wrong.
   // With `onlyWholeAnswerId`, just the whole-answer ✗ wrapper is lifted (the one that
   // blocks highlighting); the per-point red underlines are kept so a reopened
@@ -257,7 +261,7 @@ export function stripAutoWrongHtml(html, onlyWholeAnswerId) {
     ? `[data-hid="${AUTO_WRONG_PREFIX}${onlyWholeAnswerId}"]:not([data-status="correct"]), [data-hid^="${bigXPrefix(onlyWholeAnswerId)}"]:not([data-status="correct"])`
     : `[data-hid^="${AUTO_WRONG_PREFIX}"]:not([data-status="correct"])`;
   const els = tmp.querySelectorAll(sel);
-  if (!els.length) return html;
+  if (!els.length) return safe;
   els.forEach((el) => {
     if (el.classList.contains("hl-blank-x")) { el.remove(); return; }
     const badge = el.querySelector(":scope > .hl-status");
@@ -430,22 +434,24 @@ function markPoints(root, answerId, budget, { prefix, minChars, auto, reason }) 
    highlighted is marked wrong (red underline + ✗) — no cap. `missing` only
    decides whether the rule applies (> 0). */
 export function addShortfallWrongs(answerId, html, missing) {
-  if (typeof document === "undefined" || !html || !(Number(missing) > 0)) return { html, added: [] };
+  const safe = sanitizeHtml(html || "");
+  if (typeof document === "undefined" || !safe || !(Number(missing) > 0)) return { html: safe, added: [] };
   const tmp = document.createElement("div");
-  tmp.innerHTML = html;
+  tmp.innerHTML = safe;
   const added = markPoints(tmp, answerId, Infinity, {
     prefix: `${AUTO_WRONG_PREFIX}${answerId}_`, minChars: SHORTFALL_MIN_CHARS, auto: "shortfall",
     reason: "Written, but not one of the marking points — no credit.",
   });
-  return { html: added.length ? tmp.innerHTML : html, added };
+  return { html: added.length ? tmp.innerHTML : safe, added };
 }
 
 /* Clears every mark (the teacher's highlights too) and puts the big X on the
    whole answer. Used by the ✗ quick-mark button. */
 export function stripAllMarksHtml(html) {
-  if (typeof document === "undefined" || !html) return html || "";
+  const safe = sanitizeHtml(html || "");
+  if (typeof document === "undefined" || !safe) return safe;
   const tmp = document.createElement("div");
-  tmp.innerHTML = html;
+  tmp.innerHTML = safe;
   tmp.querySelectorAll(".hl-blank-x").forEach((el) => el.remove());
   tmp.querySelectorAll(".hl-mark").forEach((el) => {
     el.querySelectorAll(":scope > .hl-status").forEach((b) => b.remove());
