@@ -54,6 +54,19 @@ function StatusBadge({ status }) {
 function Field({ label, children, full }) {
   return <label className={`dc-field${full ? " is-full" : ""}`}><span className="dc-field-label">{label}</span>{children}</label>;
 }
+export function CambridgeSource({ source = {}, kind }) {
+  const s = source || {};
+  if (!s.sourceNote && !s.sourceUrl && !s.mirrorUrl && !s.driveUrl && kind !== "record") return null;
+  return <div className="pd-muted" style={{ margin: "8px 0 12px" }}>
+    {s.sourceNote && <p style={{ margin: "0 0 4px" }}>{s.sourceNote}</p>}
+    {(s.driveUrl || s.sourceUrl || s.mirrorUrl) && <p style={{ margin: 0 }}>
+      {s.driveUrl && <a href={s.driveUrl} target="_blank" rel="noopener noreferrer">Open archived syllabus (Drive)</a>}
+      {s.sourceUrl && <>{s.driveUrl ? " · " : ""}<a href={s.sourceUrl} target="_blank" rel="noopener noreferrer">Original syllabus link</a></>}
+      {s.mirrorUrl && <>{s.driveUrl || s.sourceUrl ? " · " : ""}<a href={s.mirrorUrl} target="_blank" rel="noopener noreferrer">Same-edition mirror</a></>}
+    </p>}
+    {kind === "record" && <p style={{ margin: "6px 0 0" }}><b>Record of work:</b> planned objectives are reference prompts, not evidence of teaching. Enter the actual work, dates and notes; tick <b>Covered</b> only after teaching.</p>}
+  </div>;
+}
 function TermPicker({ meta, term, year, onTerm, onYear }) {
   const y0 = new Date().getFullYear();
   return (
@@ -137,6 +150,10 @@ function DocList({ meta, scope, onOpen, onNew, onNewPlan }) {
             kind === "lesson_plan" && !review ? (
               <EmptyState Icon={NotebookPen} title={`No ${plural(planWord)} yet`} hint={`Start a ${planWord} on its own (pick a topic from the curriculum design, or start blank), or open a ${meta.kinds.scheme.toLowerCase()} and press Plan on any ${meta.format.words.lesson.toLowerCase()}.`}>
                 <Button variant="primary" Icon={NotebookPen} onClick={onNewPlan}>New {planWord}</Button>
+              </EmptyState>
+            ) : kind === "record" && !review ? (
+              <EmptyState Icon={ClipboardList} title={`No ${plural(meta.kinds.record.toLowerCase())} yet`} hint={`Open a saved ${meta.kinds.scheme.toLowerCase()} and press ${meta.kinds.record}. It copies the lessons, then you enter dates, actual work and notes.`}>
+                <Button variant="primary" Icon={FileText} onClick={() => setKind("scheme")}>Show my schemes of work</Button>
               </EmptyState>
             ) : (
               <EmptyState Icon={NotebookPen} title={review ? "Nothing to review" : "No documents yet"} hint={review ? "Submitted documents for your subjects appear here." : `Start with a ${meta.kinds.scheme.toLowerCase()}: pick your subject and class, choose the sub strands and the weeks fill themselves. ${meta.kinds.lesson_plan}s can be started from a scheme or on their own.`} />
@@ -288,7 +305,7 @@ function NewLessonPlan({ meta, onCreated, onCancel }) {
                 <Field label="Curriculum design">
                   <select className="dc-select" value={designKey} onChange={(e) => loadDesign(e.target.value)}>
                     <option value="">Choose a design…</option>
-                    {designGroups(library).map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{d.subject}{d.origin === "school" ? " (school)" : ""}</option>)}</optgroup>)}
+                    {designGroups(library).map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{d.system === "cambridge" ? designOptionLabel(d) : `${d.subject}${d.origin === "school" ? " (school)" : ""}`}</option>)}</optgroup>)}
                   </select>
                 </Field>
                 <Field label={`Topic (${w.subStrand ? w.subStrand.toLowerCase() : "sub strand"})`}>
@@ -302,6 +319,7 @@ function NewLessonPlan({ meta, onCreated, onCancel }) {
                   </select>
                 </Field>
                 {meta.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={designKey} value={coursebook} onChange={setCoursebook} />}
+                {design?.system === "cambridge" && <CambridgeSource source={design} />}
                 {!library.length && <p className="pd-muted" style={{ gridColumn: "1 / -1" }}>No curriculum designs yet for this school. Use “Blank”, or ask the office / head of department to add a design in Curriculum library.</p>}
               </div>
             )}
@@ -371,10 +389,12 @@ function NewScheme({ meta, onCreated, onCancel }) {
   }, []);
   const loadDesign = useCallback((key) => {
     setDesignKey(key); setDesign(null); setPreview(null);
+    if (meta.format.key === "cambridge") setExtra((x) => ({ ...x, syllabusCode: "" }));
     if (!key) return;
     API.get(`/prof-docs/library/${encodeURIComponent(key)}`).then((r) => {
       const d = r.data.design;
       setDesign(d);
+      if (d.system === "cambridge" && d.syllabusCode) setExtra((x) => ({ ...x, syllabusCode: d.syllabusCode }));
       setChosen(new Set());
       setOverride({});
       setRevision(false);
@@ -475,7 +495,7 @@ function NewScheme({ meta, onCreated, onCancel }) {
           <h3 className="pd-strand">2. Curriculum design</h3>
           {!detailsOk ? <p className="pd-muted">Fill in the {w.subject.toLowerCase()}, the {w.className.toLowerCase()} and the weeks in step 1 first.</p> : (
             <>
-              <Field label={meta.library ? "Design (KICD library or your school's own)" : "Your school's syllabus design"}>
+              <Field label={meta.format.key === "cambridge" ? "Design (Cambridge library or your school's own)" : meta.library ? "Design (KICD library or your school's own)" : "Your school's syllabus design"}>
                 <select className="dc-select" value={designKey} onChange={(e) => loadDesign(e.target.value)}>
                   <option value="">Choose…</option>
                   {designGroups(library).map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{designOptionLabel(d)}</option>)}</optgroup>)}
@@ -489,6 +509,7 @@ function NewScheme({ meta, onCreated, onCancel }) {
             <>
               <h3 className="pd-strand">3. {w.subStrand}s for {termLabel.toLowerCase()}</h3>
               <p className="pd-muted">{design.edition}{design.lessonsPerWeek ? ` · ${design.lessonsPerWeek} ${hours ? "hours" : "lessons"} a week` : ""}. Tick the {w.subStrand.toLowerCase()}s in teaching order; change the {hours ? "hours" : "lessons"} if your plan differs. The total must fill {termLabel.toLowerCase()} exactly.</p>
+              {design.system === "cambridge" && <CambridgeSource source={design} />}
               <SubStrandPicker design={design} chosen={chosen} setChosen={setChosen} override={override} setOverride={setOverride} have={have}
                 hours={hours} lessonWord={w.lesson.toLowerCase()} subWord={w.subStrand} termWord={meta.termWord}
                 revision={revision} setRevision={setRevision} onChange={() => setPreview(null)} />
@@ -552,6 +573,8 @@ function SchemeTable({ meta, kind, rows, editable, onChange, onLessonPlan, opene
   const cell = (r, i, c) => {
     const v = r[c.key];
     if (c.key === "sign") return <input type="checkbox" checked={!!r.covered} disabled={!editable} onChange={(e) => set(i, "covered", e.target.checked)} aria-label="Covered" />;
+    if (c.key === "subNo" && meta.format.key === "cambridge") return <span>{r.sourceRef || (r.subNo ? `Topic ID: ${r.subNo}` : "")}</span>;
+    if (c.key === "slo" && kind === "record" && meta.format.key === "cambridge") return Array.isArray(v) && v.length ? <ul style={{ margin: 0, paddingLeft: 16 }}>{v.map((x, k) => <li key={k}>{x}</li>)}</ul> : <span />;
     // update 47: the outcomes open with "By the end of the lesson, …" when the document's switch is on
     if (c.key === "slo" && opener && Array.isArray(v) && v.length && !editable) return <><div className="pd-opener">{opener}</div><ol type="a" style={{ margin: 0, paddingLeft: 18 }}>{v.map((x, k) => <li key={k}>{x}</li>)}</ol></>;
     if (c.key === "slo" && opener && editable) return <><div className="pd-opener">{opener}</div><textarea rows={Math.min(8, Math.max(3, Math.floor(listToText(v).length / 34) + 1))} value={listToText(v)} onChange={(e) => set(i, c.key, textToList(e.target.value))} aria-label={c.label} /></>;
@@ -667,7 +690,7 @@ function DocEditor({ meta, id, onClose, onOpen }) {
     if (!(await askConfirm("Delete this document?", { confirmLabel: "Delete", danger: true }))) return;
     try { await API.delete(`/prof-docs/docs/${id}`); onClose(); } catch (e) { setError(errMsg(e, "Could not delete it.")); }
   };
-  const makeRecord = () => act("record", async () => { const r = await API.post(`/prof-docs/docs/${id}/record`); onOpen(r.data.id); });
+  const makeRecord = () => act("record", async () => { if (dirty) await API.put(`/prof-docs/docs/${id}`, { rows: body }); const r = await API.post(`/prof-docs/docs/${id}/record`); onOpen(r.data.id); });
   const makePlan = (rowIndex) => act("plan", async () => { if (dirty) await API.put(`/prof-docs/docs/${id}`, { rows: body }); const r = await API.post(`/prof-docs/docs/${id}/lesson-plan`, { rowIndex }); onOpen(r.data.id); });
   const review = (what) => act(what, () => API.post(`/prof-docs/docs/${id}/${what}`, { comment }).then(() => setComment("")), what === "approve" ? "Approved. The PDF now carries the approval stamp." : "Returned to the teacher with your comment.");
   const addComment = () => act("comment", () => API.post(`/prof-docs/docs/${id}/comment`, { text: comment }).then(() => setComment("")));
@@ -695,6 +718,7 @@ function DocEditor({ meta, id, onClose, onOpen }) {
         {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
         {note && <div className="dc-alert" data-tone="success" role="status"><CheckCircle2 size={16} /><span>{note}</span></div>}
         {!canEdit && doc.status !== "draft" && meta.isTeacher && !canReview && <p className="pd-muted">{doc.status === "approved" ? "Approved documents are locked. Ask the reviewer to return it if it needs changes." : "With the reviewer. You can edit it again if it is returned."}</p>}
+        {meta.format.key === "cambridge" && <CambridgeSource source={doc.header} kind={doc.kind} />}
         {doc.kind === "scheme" && meta.isTeacher && !canReview && <div className="dc-inline" data-tone="info" style={{ marginBottom: 10 }}><NotebookPen size={15} /><span className="dc-inline-text">Press <b>Plan</b> on any {meta.format.words.lesson.toLowerCase()} to prepare its {meta.kinds.lesson_plan.toLowerCase()} — the outcomes, inquiry question and activities are filled in from this row.</span></div>}
         {doc.kind === "lesson_plan"
           ? <>
@@ -801,7 +825,7 @@ function DesignEditor({ meta, initial, onDone, onCancel }) {
     } catch (e) { setError(errMsg(e, "Could not save the design.")); setBusy(false); }
   };
   return (
-    <Panel title={initial.id ? "Edit school design" : initial.baseKey ? "Copy and edit a KICD design" : "Add a school design"} Icon={Library} actions={<Button size="sm" Icon={ArrowLeft} onClick={onCancel}>Back</Button>}>
+    <Panel title={initial.id ? "Edit school design" : initial.baseKey ? (initial.system === "cambridge" ? "Copy and edit a Cambridge design" : "Copy and edit a KICD design") : "Add a school design"} Icon={Library} actions={<Button size="sm" Icon={ArrowLeft} onClick={onCancel}>Back</Button>}>
       {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
       <div className="dc-form-2">
         <Field label={meta.format.words.subject}><input className="dc-input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={160} /></Field>
@@ -839,18 +863,21 @@ function LibraryView({ meta }) {
     return (
       <Panel title={`${open.grade != null ? `${curriculumGradeLabel(open.grade)} · ` : ""}${open.subject}`} Icon={BookOpen} desc={open.edition}
         actions={<div className="pd-actions">
-          {canEdit && open.origin === "kicd" && <Button size="sm" onClick={() => setEdit({ ...open, baseKey: open.key, edition: `${open.edition} (school copy)` })}>Copy and edit</Button>}
+          {canEdit && (open.origin === "kicd" || open.origin === "cambridge") && <Button size="sm" onClick={() => setEdit({ ...open, baseKey: open.key, edition: `${open.edition} (school copy)` })}>Copy and edit</Button>}
           {canEdit && open.origin === "school" && <Button size="sm" onClick={() => setEdit(open)}>Edit</Button>}
           {canEdit && open.origin === "school" && <Button size="sm" variant="ghost" Icon={Trash2} onClick={async () => { if (await askConfirm("Delete this school design? Saved documents keep their content.", { confirmLabel: "Delete", danger: true })) { await API.delete(`/prof-docs/library/school/${open.id}`); setOpen(null); setTick((t) => t + 1); } }}>Delete</Button>}
           <Button size="sm" Icon={ArrowLeft} onClick={() => setOpen(null)}>Back</Button>
         </div>}>
+        {open.system === "cambridge" && <CambridgeSource source={open} />}
         {open.strands.map((s) => (
           <div key={s.no}>
             <div className="pd-strand">{s.no} {s.name}</div>
             {s.subs.map((sb) => (
               <details key={sb.no} className="pd-comment">
                 <summary><b>{sb.no} {sb.name}</b> <span className="pd-muted">· {sb.lessons} {open.system === "dte" ? "hours" : "lessons"}</span></summary>
-                {sb.slo?.length > 0 && <><div className="pd-muted" style={{ marginTop: 6 }}>Specific learning outcomes</div><ul>{sb.slo.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+                {open.system === "cambridge" && sb.source?.pages?.length > 0 && <div className="pd-muted" style={{ marginTop: 6 }}>Syllabus PDF page {sb.source.pages.join(", ")} (cover = page 1){sb.syllabusReference ? ` · syllabus reference ${sb.syllabusReference}` : " · library label"}</div>}
+                {sb.syllabusFocus?.length > 0 && <><div className="pd-muted">Syllabus focus (short extract/summary)</div><ul>{sb.syllabusFocus.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+                {sb.slo?.length > 0 && <><div className="pd-muted" style={{ marginTop: 6 }}>{open.system === "cambridge" ? "Suggested learning outcomes (teacher prompts)" : "Specific learning outcomes"}</div><ul>{sb.slo.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
                 {sb.exp?.length > 0 && <><div className="pd-muted">Learning experiences</div><ul>{sb.exp.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
                 {sb.kiq?.length > 0 && <><div className="pd-muted">Key inquiry questions</div><ul>{sb.kiq.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
               </details>
@@ -864,7 +891,7 @@ function LibraryView({ meta }) {
   const shown = (list || []).filter((d) => (!gradeF || String(d.grade) === gradeF) && (!q || `${d.subject} ${curriculumGradeLabel(d.grade)} ${d.level || ""} ${d.category || ""}`.toLowerCase().includes(q.toLowerCase())));
   return (
     <Panel title="Curriculum library" Icon={Library}
-      desc={meta.library && meta.formatKey === "dte" ? "KICD Diploma in Teacher Education (Pre-Primary and Primary) curriculum designs: professional courses and content-and-pedagogy subjects, Years 1 to 3, time in hours (one lesson is one hour). Your college's own designs sit alongside; a college copy replaces the KICD design for your tutors." : meta.library ? "KICD curriculum designs: rationalised 2024 for Grades 1 to 9, and Senior School Grades 10, 11 and 12 (all 39 subjects in every pathway: Core, STEM, Social Sciences, Arts & Sports Science), plus your school's own designs. A school copy replaces the KICD design for your teachers." : "Your school's syllabus designs. Add each subject's units and topics once; teachers then build schemes from them."}
+      desc={meta.formatKey === "cambridge" ? "Archived Cambridge IGCSE and AS/A Level syllabus topic maps and teacher planning prompts. Historical editions are not certified current; verify exam requirements. School copies may be edited separately." : meta.library && meta.formatKey === "dte" ? "KICD Diploma in Teacher Education (Pre-Primary and Primary) curriculum designs: professional courses and content-and-pedagogy subjects, Years 1 to 3, time in hours (one lesson is one hour). Your college's own designs sit alongside; a college copy replaces the KICD design for your tutors." : meta.library ? "KICD curriculum designs: rationalised 2024 for Grades 1 to 9, and Senior School Grades 10, 11 and 12 (all 39 subjects in every pathway: Core, STEM, Social Sciences, Arts & Sports Science), plus your school's own designs. A school copy replaces the KICD design for your teachers." : "Your school's syllabus designs. Add each subject's units and topics once; teachers then build schemes from them."}
       actions={canEdit ? <Button size="sm" variant="primary" Icon={Plus} onClick={() => setEdit({})}>Add a design</Button> : null}>
       {error && <div className="dc-alert" role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
       <div className="pd-actions" style={{ marginBottom: 12, flexWrap: "wrap" }}>
@@ -884,7 +911,7 @@ function LibraryView({ meta }) {
       <div className="pd-grid">
         {g.items.map((d) => (
           <button key={d.key} type="button" className="pd-comment" style={{ textAlign: "left", cursor: "pointer", background: "var(--card)", color: "var(--text)" }} onClick={() => view(d.key)}>
-            <div className="pd-muted">{d.grade != null ? curriculumGradeLabel(d.grade) : d.system === "dte" ? `DTE · ${d.category || "Course"}` : d.level || "School"} · {d.origin === "school" ? "School design" : "KICD"}</div>
+            <div className="pd-muted">{d.grade != null ? curriculumGradeLabel(d.grade) : d.system === "dte" ? `DTE · ${d.category || "Course"}` : d.level || "School"} · {d.origin === "school" ? "School design" : d.system === "cambridge" ? "Cambridge archive" : "KICD"}</div>
             <b>{d.subject}</b>
             <div className="pd-muted">{d.strands} strands · {d.subStrands} sub strands · {d.system === "dte" ? `${d.programmeHours || d.lessons} hours` : `${d.lessons} lessons`}</div>
           </button>

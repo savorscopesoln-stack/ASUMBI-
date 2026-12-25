@@ -17,6 +17,7 @@ export function designGroupLabel(d) {
     return `${curriculumGradeLabel(d.grade)}${senior ? ` · ${d.category}` : ""}`;
   }
   if (d.system === "dte") return `DTE · ${d.category || "Courses"}`;
+  if (d.system === "cambridge") return `Cambridge · ${d.level || d.category || "Syllabus"}`;
   return d.level || (d.origin === "school" ? "School designs" : "Other");
 }
 
@@ -47,5 +48,10 @@ export function designGrades(list) {
 
 /** A shorter option label inside a group (the group already says the grade and pathway). */
 export function designOptionLabel(d, unit = "lessons") {
-  return `${d.subject} (${d.origin === "school" ? "school" : "KICD"}, ${d.lessons} ${d.system === "dte" ? "hours" : unit})`;
+  const origin = d.origin === "school" ? "school" : d.system === "cambridge" ? "Cambridge" : "KICD";
+  if (d.system === "cambridge") {
+    const years = String(d.edition || "").match(/\d{4}(?:[–-]\d{4})?/);
+    return `${d.subject} (${[d.syllabusCode || origin, years ? years[0] : "", d.status === "historical" ? "historical" : ""].filter(Boolean).join(" · ")})`;
+  }
+  return `${d.subject} (${origin}, ${d.lessons} ${d.system === "dte" ? "hours" : unit})`;
 }

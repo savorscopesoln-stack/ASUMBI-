@@ -162,7 +162,7 @@ export function SubStrandPicker({ design, chosen, setChosen, override, setOverri
                 <React.Fragment key={sb.no}>
                 <div className={`pd-sub${fits ? "" : " is-off"}`}>
                   <input type="checkbox" checked={on} onChange={() => toggle(sb)} aria-label={`${sb.no} ${sb.name}`} />
-                  <span style={{ flex: 1 }}>{sb.no} {sb.name} <span className="pd-muted">· {(sb.slo || []).length} outcomes{fits ? "" : " · does not fit"}</span></span>
+                  <span style={{ flex: 1 }}>{sb.no} {sb.name} <span className="pd-muted">· {(sb.slo || []).length} outcomes{design.system === "cambridge" && sb.syllabusReference ? ` · syllabus ref. ${sb.syllabusReference}` : ""}{design.system === "cambridge" && sb.source?.pages?.length ? ` · PDF p. ${sb.source.pages.join(", ")}` : ""}{fits ? "" : " · does not fit"}</span></span>
                   <input type="number" className="dc-input" min={1} max={60} value={override[sb.no] ?? sb.lessons ?? 2} onChange={(e) => setLessons(sb, e.target.value)} aria-label={`${hours ? "Hours" : "Lessons"} for ${sb.name}`} />
                   <span className="pd-muted">{hours ? "hours" : `${lessonWord}s`}</span>
                 </div>

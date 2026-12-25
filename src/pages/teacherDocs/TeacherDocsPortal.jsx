@@ -14,10 +14,10 @@ import { saveBlob } from "../../utils/serverPdf";
 import { PayAmount, WalletCard } from "../../components/wallet/WalletPay";
 import { amountOk, readAmount } from "../../utils/walletPay";
 import useDoravoWallet from "../../utils/useDoravoWallet";
-import { SchemeTable, LessonPlanForm, SloOpenerSwitch, CoursebookPicker, PROF_DOCS_CSS } from "../../components/profDocs/ProfDocsWorkspace";
+import { SchemeTable, LessonPlanForm, SloOpenerSwitch, CoursebookPicker, CambridgeSource, PROF_DOCS_CSS } from "../../components/profDocs/ProfDocsWorkspace";
 import { parseOutline, toOutline, termTally, outlineLessons, sloOpenerOn, sloOpenerText } from "../../components/profDocs/profDocsUtil";
 import { SubStrandPicker, TermCapacity, TermTally, TallyChip, TERM_FIT_CSS } from "../../components/profDocs/TermFit";
-import { designGroups, curriculumGradeLabel } from "../../utils/designGroups";
+import { designGroups, designOptionLabel, curriculumGradeLabel } from "../../utils/designGroups";
 import ProtectedPreview from "./ProtectedPreview";
 import { scheduleInfo } from "./scheduleUtil";
 import { KEC_FORM4, form4KecUrl, form4KecOutline } from "./form4Kec";
@@ -129,7 +129,7 @@ const planPriceText = (meta, credits) => (credits > 0 ? `${credits} prepaid left
 /* ---------------- landing ---------------- */
 /* update 44: what every generated document carries (the selling points), shown on the landing page */
 const QUALITY = [
-  [Target, "Straight from the KICD design", "Strands, sub strands, specific learning outcomes and key inquiry questions as the current KICD curriculum designs give them (CBE Grades 1–12 and DTE), checked and cleaned."],
+  [Target, "Curriculum-based starting points", "KICD designs for CBE Grades 1–12 and DTE; historical Cambridge IGCSE and AS/A Level syllabus topic maps and clearly marked teacher planning prompts for International: Cambridge."],
   [Layers, "Rich learning experiences", "At least four activities in every lesson: understanding, practice and values, in that order, written the KICD way and fitted to your learning area."],
   [Repeat2, "No copy-paste lessons", "A library of activities for every learning area means no two lessons in a scheme read the same, even in long sub strands."],
   [BookOpen, "Resources and assessment per lesson", "Learning resources chosen for the learning area and assessment that moves from oral questions to observation, practical tasks and written work."],
@@ -178,9 +178,9 @@ function Home({ meta, signedIn, onStart }) {
     <>
       <section className="td-hero">
         <h1>Schemes of work, records of work and lesson plans in minutes.</h1>
-        <p>Pick your learning area and class. Doravo fills the scheme from the KICD curriculum design: strands, sub strands, outcomes, inquiry questions, varied learning experiences, resources and assessment, week by week. Preview it free, pay with M-Pesa only when you download, then edit and print.</p>
+        <p>Pick your learning area and class. Doravo fills the scheme from the selected curriculum design: units or strands, topics, outcomes, inquiry questions, varied learning experiences, resources and assessment, week by week. Preview it free, pay with M-Pesa only when you download, then edit and print.</p>
         <div className="td-points">
-          <span><GraduationCap size={15} /> CBE Grades 1–12 and DTE from the KICD designs</span>
+          <span><GraduationCap size={15} /> CBE and DTE (KICD); Cambridge IGCSE and AS/A (historical archive)</span>
           <span><FileType2 size={15} /> PDF, Word and Excel</span>
           <span><Wallet size={15} /> Pay per document with M-Pesa</span>
         </div>
@@ -210,7 +210,7 @@ function Home({ meta, signedIn, onStart }) {
       <GetTheApp />
       <Panel title="Levels and formats" Icon={GraduationCap} style={{ marginTop: 14 }}>
         <div className="td-levels">
-          {meta.types.map((t) => <div key={t.key}><b>{t.label}</b><span className="td-muted td-small">{t.formatLabel} · {t.library ? "filled from the KICD design" : "from your own topics, or blank"}</span></div>)}
+          {meta.types.map((t) => <div key={t.key}><b>{t.label}</b><span className="td-muted td-small">{t.formatLabel} · {t.library ? t.system === "cambridge" ? "archived Cambridge syllabus library (historical editions)" : "filled from the KICD design" : "from your own topics, or blank"}</span></div>)}
         </div>
       </Panel>
       <Panel title="Sell your own papers" Icon={Store} style={{ marginTop: 14 }} desc="Write exams, assignments and question sets with marking schemes, or run live classes, and earn from schools across Kenya.">
@@ -244,7 +244,7 @@ function Gate({ api, meta, start = "login", onToken, onClose }) {
     <div className="td-auth">
       <aside className="td-auth-side">
         <div className="td-auth-brand"><span className="td-logo"><FileText size={18} /></span><span><b>Doravo</b> Teacher Docs</span></div>
-        <p className="td-auth-quote">Schemes of work, records of work and lesson plans from the KICD designs, ready in minutes.</p>
+        <p className="td-auth-quote">Schemes of work, records of work and lesson plans from curriculum-based starting points, ready in minutes.</p>
         <ul className="td-auth-points">
           <li><Check size={15} /> Preview free, pay by M-Pesa only when you download</li>
           <li><Check size={15} /> Your school name printed on every document</li>
@@ -274,7 +274,7 @@ function Gate({ api, meta, start = "login", onToken, onClose }) {
                 <Field label="I teach in"><select className="dc-select" value={f.schoolType} onChange={(e) => set("schoolType", e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
                 <Field label="Email (optional)"><input className="dc-input" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></Field>
                 <Field label="TSC number (optional)"><input className="dc-input" value={f.tscNo} onChange={(e) => set("tscNo", e.target.value)} maxLength={20} /></Field>
-                <label className="td-check is-full"><input type="checkbox" checked={f.terms} onChange={(e) => set("terms", e.target.checked)} /> <span>I accept the <a href="/schemes/terms" target="_blank" rel="noopener noreferrer">Usage Policy</a> and the <a href="/schemes/privacy" target="_blank" rel="noopener noreferrer">Data Collection and Protection Policy</a>. Documents are generated from the KICD curriculum designs and I check them before use; I pay Doravo by M-Pesa only when I download.</span></label>
+                <label className="td-check is-full"><input type="checkbox" checked={f.terms} onChange={(e) => set("terms", e.target.checked)} /> <span>I accept the <a href="/schemes/terms" target="_blank" rel="noopener noreferrer">Usage Policy</a> and the <a href="/schemes/privacy" target="_blank" rel="noopener noreferrer">Data Collection and Protection Policy</a>. I check documents and their curriculum sources before use; I pay Doravo by M-Pesa only when I download.</span></label>
               </>
             )}
             <div className="is-full"><Button type="submit" variant="primary" size="lg" className="td-auth-submit" loading={busy} Icon={signup ? UserRound : LogIn}>{signup ? "Create account" : "Log in"}</Button></div>
@@ -304,14 +304,16 @@ function Mine({ api, meta, me, reloadMe, onOpen }) {
           { key: "docs", label: "My documents", Icon: FileText },
           { key: "scheme", label: "New scheme of work", Icon: Plus },
           { key: "plan", label: "New lesson plan", Icon: NotebookPen },
+          { key: "record", label: "Record of work covered", Icon: BookOpen },
           { key: "orders", label: "Payments & wallet", Icon: Receipt },
           { key: "account", label: "Account", Icon: UserRound },
         ]} />
       </div>
       {tab === "docs" && <DocList api={api} meta={meta} onOpen={onOpen} onNew={() => setTab("scheme")} />}
       {tab === "scheme" && me && <NewScheme api={api} meta={meta} me={me} onSaved={onOpen} onDirty={setSchemeDirty} />}
-      {tab === "plan" && me && <NewPlan api={api} meta={meta} me={me} onSaved={onOpen} />}
-      {(tab === "scheme" || tab === "plan") && !me && <Skeleton h={160} />}
+       {tab === "plan" && me && <NewPlan api={api} meta={meta} me={me} onSaved={onOpen} />}
+       {tab === "record" && <NewRecord api={api} meta={meta} onOpen={onOpen} onNew={() => setTab("scheme")} />}
+       {(tab === "scheme" || tab === "plan") && !me && <Skeleton h={160} />}
       {tab === "orders" && <><MyWallet api={api} me={me} /><Orders api={api} /></>}
       {tab === "account" && me && <Account key={JSON.stringify(me)} api={api} meta={meta} me={me} onSaved={reloadMe} />}
     </>
@@ -401,9 +403,9 @@ function useLibrary(api, type, enabled) {
 function DesignOptions({ list }) {
   const groups = designGroups(list);
   if (groups.length < 2) return list.map((d) => <option key={d.key} value={d.key}>{designLabel(d)}</option>);
-  return groups.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{d.subject} ({d.lessons} {d.system === "dte" ? "hours" : "lessons"})</option>)}</optgroup>);
+  return groups.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((d) => <option key={d.key} value={d.key}>{designLabel(d)}</option>)}</optgroup>);
 }
-const designLabel = (d) => `${d.grade != null ? `${curriculumGradeLabel(d.grade)} · ` : d.category ? `${d.category} · ` : ""}${d.subject} (${d.lessons} ${d.system === "dte" ? "hours" : "lessons"})`;
+const designLabel = (d) => d.system === "cambridge" ? designOptionLabel(d) : `${d.grade != null ? `${curriculumGradeLabel(d.grade)} · ` : d.category ? `${d.category} · ` : ""}${d.subject} (${d.lessons} ${d.system === "dte" ? "hours" : "lessons"})`;
 const OUTLINE_HELP = "## Strand name\n- Sub strand / topic name (4)\n* Specific learning outcome\n+ Learning experience\n? Key inquiry question\n@ Teaching resources\n% Assessment";
 
 // Teacher-saved presets, scoped to the current design / typed outline, not official term allocations.
@@ -480,11 +482,13 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
   const loadDesign = (key) => {
     const request = ++requestId.current;
     setDesignKey(key); setDesign(null); setPreview(null); setChosen(new Set()); setOverride({});
+    if (b.type === "cambridge") setExtra((x) => ({ ...x, syllabusCode: "" }));
     if (!key) return;
     setRevision(false);
     api.get(`/doc-shop/app/library/${encodeURIComponent(key)}`, { params: { type: b.type } }).then((r) => {
       if (request !== requestId.current) return;
       const d = r.data.design; setDesign(d);
+      if (d.system === "cambridge" && d.syllabusCode) setExtra((x) => ({ ...x, syllabusCode: d.syllabusCode }));
       if (d.lessonsPerWeek && !perWeekTyped.current) {
         setPerWeekRaw(d.lessonsPerWeek);
         setDesignNote(`${d.lessonsPerWeek} ${d.system === "dte" ? "hours" : "lessons"} a week is taken from the design. Change it in step 1 if your timetable differs.`);
@@ -525,7 +529,7 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
   const selectedStrands = source === "own" ? ownStrands : source === "library" && design ? design.strands.map(st => ({ ...st, subs: st.subs.filter(sb => chosen.has(String(sb.no))) })) : [];
   const check = schemePreflight({ source, strands:selectedStrands, need, have, revision, calendarError, subject:b.subject, className:b.className, design:source === "library" ? design : null, starterSubject:source === "own" ? starterSubject : "" });
   const placeholders = source === "own" && starterSubject && outline.includes("teacher review required") ? ownStrands.flatMap(st => st.subs).filter(sb => sb.lessons === 1).length : 0;
-  const resources = searchResources([...(lib || []).map(d => ({subject:d.subject, level:d.grade != null ? curriculumGradeLabel(d.grade) : d.level || d.category || d.system, source:`Doravo built-in; recorded source: ${d.source || "not specified"}`, status:`Not independently verified complete or current${d.edition ? `; recorded edition: ${d.edition}` : ""}`, key:d.key})), ...REFERENCE_RESOURCES], resourceQuery);
+  const resources = searchResources([...(lib || []).map(d => ({subject:d.subject, level:d.grade != null ? curriculumGradeLabel(d.grade) : d.level || d.category || d.system, source:`Doravo built-in; recorded source: ${d.source || "not specified"}`, status:d.system === "cambridge" ? `Historical archive; not certified current${d.edition ? `; ${d.edition}` : ""}` : `Not independently verified complete or current${d.edition ? `; recorded edition: ${d.edition}` : ""}`, key:d.key})), ...REFERENCE_RESOURCES], resourceQuery);
   const run = async (save) => {
     if (save && (!currentPreview || !ready)) { setError("Inputs changed since preview. Preview again before saving."); return; }
     const requestBody = body(false); const key = JSON.stringify(requestBody);
@@ -613,7 +617,7 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
       {!detailsOk ? <p className="td-muted">Fill in the {w.subject.toLowerCase()}, the {w.className.toLowerCase()} and the weeks in step 1 first.</p> : (
       <>
       <Tabs value={source} onChange={(s) => { setSource(s); setPreview(null); setRevision(false); }} tabs={[
-        ...(b.t.library ? [{ key: "library", label: "KICD curriculum design" }] : []),
+        ...(b.t.library ? [{ key: "library", label: b.t.system === "cambridge" ? "Cambridge curriculum library" : "KICD curriculum design" }] : []),
         { key: "own", label: "Type my topics" },
         { key: "blank", label: "Blank (I fill it)" },
       ]} />
@@ -632,6 +636,7 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
           {design && (
             <>
               <p className="td-muted" style={{ marginTop: 8 }}>{design.edition}. Tick the {w.subStrand.toLowerCase()}s for {termLabel.toLowerCase()} in teaching order; change the number of {hours ? "hours" : `${lessonWord}s`} if yours differs. The total must fill the term exactly.</p>
+              {design.system === "cambridge" && <CambridgeSource source={design} />}
               <TopicPresets identity={JSON.stringify([b.type, b.subject, b.className, designKey])} terms={b.terms} currentTerm={b.term} selected={chosen} onLoad={(v) => { setChosen(v); setPreview(null); }} />
               <SubStrandPicker design={design} chosen={chosen} setChosen={setChosen} override={override} setOverride={setOverride} have={have}
                 hours={hours} lessonWord={lessonWord} subWord={w.subStrand} termWord="Term"
@@ -774,9 +779,40 @@ function NewPlan({ api, meta, me, onSaved }) {
         )}
         {b.fm.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={design ? designKey : ""} value={coursebook} onChange={setCoursebook} />}
       </div>
+      {design?.system === "cambridge" && <CambridgeSource source={design} />}
       <p className="td-muted td-small" style={{ marginTop: 10 }}>Press <b>Generate the lesson plan</b> at the top.</p>
     </Panel>
   );
+}
+
+function NewRecord({ api, meta, onOpen, onNew }) {
+  const [list, setList] = useState(null);
+  const [selected, setSelected] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { let live = true; api.get("/doc-shop/app/docs").then((r) => { if (live) setList(r.data.docs || []); }).catch((e) => { if (live) setError(errText(e)); }); return () => { live = false; }; }, [api]);
+  const schemes = (list || []).filter((d) => d.kind === "scheme").sort((a, b) => Number(b.format === "cambridge") - Number(a.format === "cambridge"));
+  const scheme = schemes.find((d) => String(d.id) === selected);
+  const existing = scheme && (list || []).find((d) => d.kind === "record" && d.sourceId === scheme.id);
+  const blocked = !!(scheme && !existing && meta.rules?.recordNeedsPaidScheme && !scheme.paid);
+  const make = async () => {
+    if (!scheme) return;
+    if (existing) { onOpen(existing.id); return; }
+    setBusy(true); setError("");
+    try { const r = await api.post(`/doc-shop/app/docs/${scheme.id}/record`); onOpen(r.data.id); } catch (e) { setError(errText(e)); setBusy(false); }
+  };
+  return <Panel title="Record of work covered" Icon={BookOpen} desc="Make it from a saved scheme; it copies the lesson rows and keeps a separate place for actual work, dates and notes."
+    actions={scheme && <Button size="sm" variant="primary" Icon={BookOpen} loading={busy} disabled={blocked} onClick={make}>{existing ? "Open existing record" : "Make the record"}</Button>}>
+    {error && <Note tone="bad">{error}</Note>}
+    {!list && !error && <Skeleton h={80} />}
+    {list && !schemes.length && <EmptyState Icon={ClipboardList} title="Start with a scheme of work" hint="Save a scheme first. Then come back here to make its record of work covered."><Button variant="primary" Icon={Plus} onClick={onNew}>New scheme of work</Button></EmptyState>}
+    {!!schemes.length && <>
+      <Field label="Choose a saved scheme"><select className="dc-select" value={selected} onChange={(e) => setSelected(e.target.value)}><option value="">Choose…</option>{schemes.map((d) => <option key={d.id} value={d.id}>{d.subject} · {d.className} · Term {d.term}, {d.year} · {meta.formats?.[d.format]?.format?.label || d.format}{d.paid ? " · unlocked" : ""}</option>)}</select></Field>
+      {scheme && <p className="td-muted td-small">{existing ? "A record already exists for this scheme; opening it will not create a duplicate." : "The record starts with the planned objectives for reference; enter what was actually taught and mark covered only after teaching."}</p>}
+      {blocked && <Note>Unlock this scheme first: a record can only be made from a scheme you have paid for.</Note>}
+      {meta.rules?.recordMinLessons > 0 && <p className="td-muted td-small">A record needs at least {meta.rules.recordMinLessons} lessons; breaks and revision / catch-up rows do not count.</p>}
+    </>}
+  </Panel>;
 }
 
 /* ---------------- one document ---------------- */
@@ -811,9 +847,9 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
     setBusy("");
   };
   const make = async (path, payload, label) => {
-    if (dirty && !(await ask("You have unsaved changes. Leave without saving?", { confirmLabel: "Leave" }))) return;
+    if (dirty && !(await ask("Save your changes before continuing?", { confirmLabel: "Save and continue" }))) return;
     setBusy(label); setError("");
-    try { const r = await api.post(`/doc-shop/app/docs/${d.id}/${path}`, payload); onOpen(r.data.id); } catch (e) { setError(errText(e)); setBusy(""); }
+    try { if (dirty) { await api.put(`/doc-shop/app/docs/${d.id}`, { title, header, ...(paid ? { rows: body } : {}) }); setDirty(false); } const r = await api.post(`/doc-shop/app/docs/${d.id}/${path}`, payload); onOpen(r.data.id); } catch (e) { setError(errText(e)); setBusy(""); }
   };
   const download = async (fmt) => {
     setBusy(fmt); setError("");
@@ -829,10 +865,17 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
   };
   const lessonWord = fm.format.words.lesson.toLowerCase();
   // update 43: payment starts only when the teacher asks to download a locked document
-  const wantDownload = (fmt) => { setError(""); setMsg(""); if (paid) download(fmt); else setPayFor(fmt); };
+  const unlockFree = async (fmt) => {
+    setBusy(fmt || "unlock"); setError(""); setMsg("");
+    try { const r = await api.post(`/doc-shop/app/docs/${d.id}/pay`, {}); if (r.data.status === "paid") { if (fmt) await afterPay(r.data, fmt); else { await load(); setMsg("Unlocked. This document is free."); } } }
+    catch (e) { setError(errText(e)); }
+    setBusy("");
+  };
+  const free = (data.bundle ? data.bundle.amount : d.price) === 0;
+  const wantDownload = (fmt) => { setError(""); setMsg(""); if (paid) download(fmt); else if (free) unlockFree(fmt); else setPayFor(fmt); };
   const afterPay = async (o, fmt) => {
     setPayFor(null);
-    setMsg(o?.prepaid ? "Unlocked with a lesson plan you already paid for. Your download is starting." : data.bundle ? `Payment received. ${data.bundle.docs.length} lesson plan${data.bundle.docs.length === 1 ? " is" : "s are"} unlocked${data.bundle.credits ? ` and the next ${data.bundle.credits} you make unlock by themselves` : ""}. Your download is starting.` : "Payment received. Your document is unlocked and the download is starting. You can download it again at any time.");
+    setMsg(o?.prepaid ? "Unlocked with a lesson plan you already paid for. Your download is starting." : o?.amount === 0 ? "Unlocked for free. Your download is starting." : data.bundle ? `Payment received. ${data.bundle.docs.length} lesson plan${data.bundle.docs.length === 1 ? " is" : "s are"} unlocked${data.bundle.credits ? ` and the next ${data.bundle.credits} you make unlock by themselves` : ""}. Your download is starting.` : "Payment received. Your document is unlocked and the download is starting. You can download it again at any time.");
     await load();
     download(fmt);
   };
@@ -855,7 +898,7 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
       {!paid && !data.blocked && (
         <div className="td-preview-bar">
           <Lock size={16} />
-          <span><b>Free preview.</b> Pay {money(data.bundle ? data.bundle.amount : d.price)} only when you download{data.bundle ? ` (a set of ${data.bundle.size})` : ""}: press <b>PDF</b>, <b>Word</b> or <b>Excel</b>. The preview cannot be printed, copied or screenshotted.</span>
+          <span><b>Free preview.</b> {free ? <>This document is free: press <b>Unlock free to edit</b> or download it as <b>PDF</b>, <b>Word</b> or <b>Excel</b>.</> : <>Pay {money(data.bundle ? data.bundle.amount : d.price)} only when you download{data.bundle ? ` (a set of ${data.bundle.size})` : ""}: press <b>PDF</b>, <b>Word</b> or <b>Excel</b>. The preview cannot be printed, copied or screenshotted.</>}</span>
           {claim === null
             ? <button type="button" className="td-link" onClick={() => setClaim("")}>I paid, it is still locked</button>
             : (
@@ -877,6 +920,7 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
           <div className="pd-actions">
             {/* update 47: Save sits with the downloads in the sticky top bar */}
             <Button variant="primary" size="sm" Icon={Save} loading={busy === "save"} disabled={!dirty} onClick={save}>Save</Button>
+            {!paid && free && <Button size="sm" Icon={Unlock} loading={busy === "unlock"} disabled={!!data.blocked} onClick={() => unlockFree()}>Unlock free to edit</Button>}
             {!paid && <span className="td-muted td-small" style={{ alignSelf: "center" }}>Download ({money(data.bundle ? data.bundle.amount : d.price)}):</span>}
             <Button size="sm" Icon={paid ? Download : Lock} loading={busy === "pdf"} disabled={!paid && !!data.blocked} onClick={() => wantDownload("pdf")}>PDF</Button>
             <Button size="sm" Icon={paid ? FileType2 : Lock} loading={busy === "docx"} disabled={!paid && !!data.blocked} onClick={() => wantDownload("docx")}>Word</Button>
@@ -888,6 +932,7 @@ function DocView({ api, meta, me, id, onBack, onOpen }) {
           <Field label="School name on the document"><input className="dc-input" value={header.school || ""} onChange={(e) => { setHeader((h) => ({ ...h, school: e.target.value })); setDirty(true); }} maxLength={160} /></Field>
           <Field label={fm.format.words.teacher}><input className="dc-input" value={header.teacher || ""} onChange={(e) => { setHeader((h) => ({ ...h, teacher: e.target.value })); setDirty(true); }} maxLength={120} /></Field>
         </div>
+        {fm.format.key === "cambridge" && <CambridgeSource source={header} kind={d.kind} />}
         {d.kind === "scheme" && (
           <div className="pd-actions" style={{ marginBottom: 10 }}>
             <Button size="sm" Icon={BookOpen} loading={busy === "record"} disabled={!!(meta.rules?.recordNeedsPaidScheme && !paid)} onClick={() => make("record", {}, "record")}>Make the {fm.kinds.record.toLowerCase()} ({money(meta.prices.record)})</Button>
