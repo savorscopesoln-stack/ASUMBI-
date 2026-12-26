@@ -81,6 +81,13 @@
       ]
     },
     {
+      "source": "/downloads/Doravo-School-Server-template-v1\\.exe",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" },
+        { "key": "Content-Type", "value": "application/octet-stream" }
+      ]
+    },
+    {
       "source": "/fonts/(.*)",
       "headers": [
         {
@@ -115,7 +122,7 @@
       "permanent": false
     },
     {
-      "source": "/downloads/:file(Doravo-Core\\.apk|Doravo-Core-Setup\\.exe|Doravo-Core-Portable\\.exe)",
+      "source": "/downloads/:file(Doravo-Core\\.apk|Doravo-Core-Setup\\.exe|Doravo-Core-Portable\\.exe|Doravo-Exam-Kiosk\\.exe)",
       "destination": "https://github.com/savorscopesoln-stack/doravo-apps/releases/latest/download/:file",
       "permanent": false
     }
