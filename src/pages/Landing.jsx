@@ -333,7 +333,7 @@ export default function Landing() {
                     <div><p className="dl-plat">{d.platform}</p><h3 id={`dl-${d.id}`}>{d.title}</h3></div>
                   </div>
                   <p className="dl-meta" title={release ? "The newest version on GitHub" : undefined}>
-                    Version {(release && release.apps[d.id] && release.apps[d.id].version) || APP_VERSION} · {(release && release.apps[d.id] && release.apps[d.id].size) || d.size} · <span>{d.needs}</span>
+                    Version {(release && release.apps[d.id] && release.apps[d.id].version) || (d.id === "kiosk" ? "1.0.0" : APP_VERSION)} · {(release && release.apps[d.id] && release.apps[d.id].size) || d.size} · <span>{d.needs}</span>
                   </p>
                   <a className="btn btn-maroon" href={d.href} {...(d.href.startsWith("/") ? { download: d.file } : { rel: "noopener" })}>
                     <Icon name="download" size={19} /> {d.button}

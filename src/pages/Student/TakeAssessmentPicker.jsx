@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import API, { resolveFileUrl } from "../../api";
-import { startOfflinePaper, offlineSebFileUrl, IN_SEB } from "../../utils/offlineLaunch";
+import { startOfflinePaper, offlineSebFileUrl, IN_LOCKED_BROWSER } from "../../utils/offlineLaunch";
 import {
   MonitorCheck, Clock, Inbox, AlertTriangle, FileText, PlayCircle, Timer, BookOpen, Eye,
   RefreshCw, CalendarDays, ListChecks, User, Building2, LogOut, ArrowRight, GraduationCap, WifiOff, Download,
@@ -334,7 +334,7 @@ export default function TakeAssessmentPicker() {
                           {assessment.offline && offlineRun[assessment.id]?.err && (
                             <div className="tp-id-error" role="alert">{offlineRun[assessment.id].err}</div>
                           )}
-                          {assessment.offline && offlineRun[assessment.id]?.code && !IN_SEB && (
+                          {assessment.offline && offlineRun[assessment.id]?.code && !IN_LOCKED_BROWSER && (
                             <div className="dc-inline" data-tone="info" role="status" style={{ marginTop: 0 }}>
                               <span className="dc-inline-text">Starting Safe Exam Browser. If your browser asks, choose <b>Open Safe Exam Browser</b>. Nothing opened? <a href={offlineSebFileUrl(assessment.id, offlineRun[assessment.id].code)}>Download the offline exams file</a> and double-click it.</span>
                             </div>

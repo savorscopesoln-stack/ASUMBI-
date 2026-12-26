@@ -37,6 +37,12 @@ export const APP_DOWNLOADS = [
     ],
   },
   {
+    id: "kiosk", icon: "monitor", platform: "Windows", title: "Doravo Exam Kiosk",
+    needs: "64-bit Windows 10 or 11", size: "150 MB", file: "Doravo-Exam-Kiosk.exe",
+    href: `${APP_RELEASES}/Doravo-Exam-Kiosk.exe`, button: "Download Doravo Exam Kiosk",
+    steps: ["Download and open Doravo-Exam-Kiosk.exe. No installation or administrator password is needed.", "Enter your school website and optional LAN address. Schools can import or export a JSON configuration.", "Start the kiosk and sign in to the exam. Ask your invigilator for the quit password if one is set."],
+  },
+  {
     id: "portable", icon: "save", platform: "Windows, no installing", title: "Doravo Core portable",
     needs: "64-bit Windows 10 or 11", size: "99 MB", file: "Doravo-Core-Portable.exe",
     href: `${APP_RELEASES}/Doravo-Core-Portable.exe`,

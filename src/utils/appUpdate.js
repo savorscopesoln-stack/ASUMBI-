@@ -41,8 +41,9 @@ const ASSET_RES = {
   android: new RegExp(`^Doravo-Core-${VERSION_RE}\\.apk$`),
   windows: new RegExp(`^Doravo-Core-Setup-${VERSION_RE}\\.exe$`),
   portable: new RegExp(`^Doravo-Core-${VERSION_RE}-portable\\.exe$`),
+  kiosk: new RegExp(`^Doravo-Exam-Kiosk-${VERSION_RE}\\.exe$`),
 };
-const PLAIN_ASSET = { android: "Doravo-Core.apk", windows: "Doravo-Core-Setup.exe", portable: "Doravo-Core-Portable.exe" };
+const PLAIN_ASSET = { android: "Doravo-Core.apk", windows: "Doravo-Core-Setup.exe", portable: "Doravo-Core-Portable.exe", kiosk: "Doravo-Exam-Kiosk.exe" };
 
 /** "12.3 MB" / "0.2 MB" from bytes. */
 export function formatSize(bytes) {
@@ -63,6 +64,7 @@ export function appsFromRelease(rel) {
   const fromNotes = {
     android: (/App versions:[^\n]*Android\s+v?(\d+\.\d+\.\d+)/i.exec(body) || [])[1],
     windows: (/App versions:[^\n]*Windows\s+v?(\d+\.\d+\.\d+)/i.exec(body) || [])[1],
+    kiosk: (/App versions:[^\n]*Kiosk\s+v?(\d+\.\d+\.\d+)/i.exec(body) || [])[1],
   };
   fromNotes.portable = fromNotes.windows;
   const apps = {};
@@ -73,7 +75,7 @@ export function appsFromRelease(rel) {
       if (m) { version = m[1]; size = a.size; }
       if (a && a.name === PLAIN_ASSET[id] && !size) size = a.size;
     }
-    version = version || fromNotes[id] || (tag && tag[1]) || null;
+    version = version || fromNotes[id] || (id !== "kiosk" && tag && tag[1]) || null;
     if (version) apps[id] = { version, size: formatSize(size) };
   }
   if (!Object.keys(apps).length) return null;

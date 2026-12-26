@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import { handleBeforeInput, handleAfterInput, handleEnterKey, fixWordBeforeCaret, setParagraphSeparator } from "../../utils/ruledTyping";
 import { useParams, useNavigate } from "react-router-dom";
 import API, { resolveFileUrl, BASE_URL, clearApiCache } from "../../api";
-import { startOfflinePaper, offlineSebFileUrl } from "../../utils/offlineLaunch";
+import { startOfflinePaper, offlineSebFileUrl, IN_LOCKED_BROWSER, IN_KIOSK } from "../../utils/offlineLaunch";
 import { useTheme } from "../../context/ThemeContext";
 import {
   examCacheKey, loadExamCache, saveExamCache, clearExamCache,
@@ -1190,13 +1190,15 @@ export default function TakeEAssessment() {
       try {
         const r = await API.get(`/e-assessments/public/${id}/seb-info`);
         if (cancelled) return;
+        if (IN_KIOSK && window.DoravoKiosk?.enroll) {
+          try { await window.DoravoKiosk.enroll(Number(id), new URL(BASE_URL, window.location.origin).href); }
+          catch { if (r.data?.require_seb && !r.data?.offline) { setSebGate("kiosk-error"); return; } }
+        }
         if (r.data?.offline) {
-          // Offline paper: never sat online. "Go to offline exams" on the card
-          // below starts SEB and the download by itself.
           setSebGate("offline");
           return;
         }
-        if (IN_SEB) { setSebGate("ok"); return; }
+        if (IN_LOCKED_BROWSER) { setSebGate("ok"); return; }
         if (r.data?.require_seb) {
           // "Continue in this browser" was pressed on this device for this exam:
           // go to the sign-in form. The server still decides (an admin must have
@@ -1208,7 +1210,7 @@ export default function TakeEAssessment() {
           if (r.data?.custom_config) {
             // Admin uploaded their own .seb: student downloads that file and opens it.
             setSebCustom(true);
-          } else if (!sebLaunchedRef.current) {
+          } else if (!sebLaunchedRef.current && !/Windows NT/i.test(navigator.userAgent || "") && !IN_KIOSK) {
             // Default (unchanged): launch the installed SEB automatically via sebs:// link.
             sebLaunchedRef.current = true;
             window.location.href = sebLaunchUrl(id);
@@ -1520,7 +1522,7 @@ export default function TakeEAssessment() {
         // Safe Exam Browser deliberately blocks screen sharing (getDisplayMedia),
         // and SEB already locks the whole computer, so requiring a screen share
         // there only leaves the Start Exam button disabled forever.
-        if (IN_SEB) next.require_screen_share = false;
+        if (IN_LOCKED_BROWSER) next.require_screen_share = false;
         securityRef.current = next;
         setSecurity(next);
       }
@@ -3002,7 +3004,7 @@ export default function TakeEAssessment() {
   // on a "logged out" screen with nowhere to go but the button above.
   // Inside SEB the page must stay put so SEB can close itself instead (next effect).
   useEffect(() => {
-    if (!loggedOut || IN_SEB) return;
+    if (!loggedOut || IN_LOCKED_BROWSER) return;
     const t = setTimeout(() => navigate("/login"), 3000);
     return () => clearTimeout(t);
   }, [loggedOut, navigate]);
@@ -3064,7 +3066,7 @@ export default function TakeEAssessment() {
           tone="info"
           chip="Offline paper"
           title="This paper is sat offline"
-          desc={<>Press <b>Go to offline exams</b>. Safe Exam Browser opens and downloads your paper by itself. Turn off the internet, then enter the exam password your invigilator gives you.</>}
+          desc={<>Press <b>Go to offline exams</b>. {IN_KIOSK ? "Doravo Exam Kiosk opens the offline page and downloads your paper." : "Safe Exam Browser opens and downloads your paper by itself."} Turn off the internet unless the exam browser is blocking it, then enter the exam password your invigilator gives you.</>}
         >
           <div style={{ display: "grid", gap: 14 }}>
             {examIdentity ? (
@@ -3088,7 +3090,7 @@ export default function TakeEAssessment() {
                 {offlineBusy ? "Checking…" : offlineCode ? "Go to offline exams again" : "Go to offline exams"}
               </Button>
             </div>
-            {offlineCode && !IN_SEB && (
+            {offlineCode && !IN_LOCKED_BROWSER && (
               <div className="dc-inline" data-tone="info" role="status" style={{ marginTop: 0 }}>
                 <span className="dc-inline-text">Starting Safe Exam Browser. If your browser asks, choose <b>Open Safe Exam Browser</b>. Nothing opened? <a href={offlineSebFileUrl(id, offlineCode)}>Download the offline exams file</a> and double-click it. The link works for 15 minutes.</span>
               </div>
@@ -3100,6 +3102,9 @@ export default function TakeEAssessment() {
       </ExamStage>
     );
   }
+  if (sebGate === "kiosk-error") {
+    return <ExamStage><ExamCard Icon={ShieldAlert} title="Doravo Exam Kiosk could not enroll" desc="Check the school website and API address, then reopen this exam. Ask your invigilator if it still fails." ><div className="te-actions"><Button onClick={() => window.location.reload()}>Try again</Button></div></ExamCard></ExamStage>;
+  }
   if (sebGate === "needed") {
     return (
       <ExamStage>
@@ -3107,12 +3112,14 @@ export default function TakeEAssessment() {
           wide
           Icon={ShieldAlert}
           tone="info"
-          title="This exam opens in Safe Exam Browser"
+          title="This exam opens in a locked exam browser"
           desc={sebCustom
             ? "Download the exam file, then open it. Safe Exam Browser starts and loads this exam. Sign in and take the exam inside it."
             : <>We are starting Safe Exam Browser on this computer. If your browser asks, choose <b>Open Safe Exam Browser</b>. Sign in and take the exam inside it.</>}
         >
           <div className="te-actions">
+            <a className="dc-btn dc-btn-primary" href="/downloads/Doravo-Exam-Kiosk.exe"><Download size={15} aria-hidden="true" />Download Doravo Exam Kiosk for Windows</a>
+            <p className="te-note">Doravo Exam Kiosk is configurable and supports this exam. Open it, enter your school website, then sign in. The original Safe Exam Browser option remains available below.</p>
             {sebCustom ? (
               <>
                 <Button variant="primary" Icon={Download} onClick={saveSebFile} loading={sebFileState.status === "saving"} disabled={sebFileState.status === "saving"}>
@@ -3296,6 +3303,8 @@ export default function TakeEAssessment() {
           {errorMsg ? <p className="te-note" style={{ marginBottom: 12 }}>{errorMsg}</p> : null}
           {loggedOut && sebQuitIn !== null ? (
             <p className="te-note">Safe Exam Browser will close in {Math.max(sebQuitIn, 0)} second{sebQuitIn === 1 ? "" : "s"}.</p>
+          ) : loggedOut && IN_KIOSK ? (
+            <p className="te-note">You have been signed out for security. Tell your invigilator you are finished; they can quit Doravo Exam Kiosk using the toolbar.</p>
           ) : loggedOut ? (
             <>
               <p className="te-note">You have been signed out for security. Taking you to the sign-in page…</p>
