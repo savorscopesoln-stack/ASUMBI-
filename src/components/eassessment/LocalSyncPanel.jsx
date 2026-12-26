@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import API from "../../api"; // adjust relative path to wherever api.js lives from this file's location
 import {
   Server, PlusCircle, ShieldOff, RotateCw, CheckCircle2, AlertTriangle,
-  XCircle, Loader2, ArrowDownCircle, ArrowUpCircle, Clock, Copy, ClipboardCheck, Trash2, X,
+  XCircle, Loader2, ArrowDownCircle, ArrowUpCircle, Clock, Copy, ClipboardCheck, Trash2, X, Download,
 } from "lucide-react";
 
 /* ─── shared design-token stylesheet — identical id/tokens to the rest
@@ -115,6 +115,10 @@ export default function LocalSyncPanel({ assessments = [] }) {
   const [selectedAssessmentIds, setSelectedAssessmentIds] = useState([]);
   const [justCreatedToken, setJustCreatedToken] = useState(null); // shown once only
   const [busyDeviceId, setBusyDeviceId] = useState(null);
+  const [downloadBusy, setDownloadBusy] = useState(null);
+  const [downloadError, setDownloadError] = useState("");
+  const [downloadInfo, setDownloadInfo] = useState(null);
+  const [canDownload] = useState(() => { try { const u = JSON.parse(localStorage.getItem("user") || "null"); return ["admin", "module_admin"].includes(String(u?.role || "").toLowerCase()); } catch { return false; } });
 
   const loadAll = async () => {
     setLoading(true);
@@ -135,6 +139,27 @@ export default function LocalSyncPanel({ assessments = [] }) {
   };
 
   useEffect(() => { loadAll(); }, []);
+
+  const downloadExe = async (device = null) => {
+    if (device && !window.confirm(`Download a replacement for "${device.device_name}"? The previous executable will stop syncing; local exam data is kept.`)) return;
+    setDownloadBusy(device?.id || "new"); setDownloadError("");
+    try {
+      const res = await API.post("/local-sync/school-server/download", device ? { device_id: device.id } : {}, { responseType: "blob", timeout: 240000, longRunning: true });
+      const header = (name) => res.headers?.get?.(name) || res.headers?.[name] || res.headers?.[name.toLowerCase()] || "";
+      const blob = res.data instanceof Blob ? res.data : new Blob([res.data], { type: "application/octet-stream" });
+      if (blob.size < 1024) throw new Error("The Windows server download was empty. Try again.");
+      const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+      if (head[0] !== 0x4d || head[1] !== 0x5a) throw new Error("Doravo did not return a Windows executable. Try again.");
+      const name = /filename="?([^";]+)"?/i.exec(header("content-disposition"))?.[1] || `Doravo-School-Server-${header("x-doravo-school-key") || "school"}.exe`;
+      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setDownloadInfo({ password: header("x-doravo-operator-password"), school: header("x-doravo-school-key"), device: header("x-doravo-device-id"), name });
+      loadAll();
+    } catch (err) {
+      let message = err?.response?.data?.message || err?.message || "Could not download the Windows school server.";
+      if (err?.response?.data instanceof Blob) { try { const j = JSON.parse(await err.response.data.text()); message = j.message || message; } catch {} }
+      setDownloadError(message);
+    } finally { setDownloadBusy(null); }
+  };
 
   const toggleAssessment = (id) => {
     setSelectedAssessmentIds((prev) =>
@@ -227,10 +252,10 @@ export default function LocalSyncPanel({ assessments = [] }) {
           <h3 style={S.pageTitle}>Local Sync — Offline Exam Servers</h3>
         </div>
         <p style={S.pageSub}>
-          Register a local exam server to get it a scoped access token. It uses that token to{" "}
-          <strong>pull</strong> a question package while it still has internet, then — once students
-          finish offline — <strong>push</strong> the collected answers back here. Nothing else on your
-          account is reachable with that token.
+          Download a Windows server already configured for this school. Legacy manual scoped devices remain available below for existing integrations; schools do not need them for the EXE. It uses a school-only sync token to{" "}
+          <strong>pull</strong> question packages while connected, then — once students finish offline — <strong>push</strong> the collected answers back here. The token cannot access another school or the rest of your account.
+          The central school-server kit runs on one computer at <code>https://&lt;school-server-ip&gt;:8443</code>;
+          students open that address, and the invigilator uses <code>/operator</code> to pull papers and push results.
         </p>
       </div>
 
@@ -242,11 +267,28 @@ export default function LocalSyncPanel({ assessments = [] }) {
         </div>
       )}
 
+      {canDownload && (
+        <section style={{ ...S.panel, borderColor: "var(--primary)" }}>
+          <div style={S.panelHeader}><Download size={18} color="var(--primary)" /><h3 style={S.panelTitle}>Download your configured Windows school server</h3></div>
+          <p style={{ ...S.pageSub, marginBottom: 12 }}>One EXE for this school only. It includes Node.js and is already connected to your Doravo account and all your assessments, including future papers. No separate kit, token entry or Node installation is needed.</p>
+          <p style={{ fontSize: 12.5, color: "var(--text-secondary)", margin: "0 0 12px" }}>Windows 10/11, 64-bit. Keep the file private: it contains this school’s sync credential. Run it on the computer that will host exams; use the invigilator console to pull papers before disconnecting.</p>
+          <button onClick={() => downloadExe()} disabled={downloadBusy !== null} className="profile-btn" style={{ ...S.button, opacity: downloadBusy ? 0.65 : 1 }}>
+            {downloadBusy === "new" ? <Loader2 size={15} className="dash-spin" /> : <Download size={15} />}
+            {downloadBusy === "new" ? "Preparing your school EXE…" : "Download configured Windows EXE"}
+          </button>
+          {downloadError && <p role="alert" style={{ color: "var(--destructive)", fontSize: 13, marginBottom: 0 }}>{downloadError}</p>}
+          {downloadInfo && <div style={{ marginTop: 14 }}>
+            <p style={{ color: "var(--success)", fontWeight: 700, fontSize: 13, margin: "0 0 6px" }}>Downloaded {downloadInfo.name} for school {downloadInfo.school}.</p>
+            {downloadInfo.password ? <><CopyField label="Initial operator password — save it now; it is shown once" value={downloadInfo.password} /><p style={{ fontSize: 12.5, color: "var(--text-secondary)", marginBottom: 0 }}>Use it at <code>/operator</code>. If this computer already has a school server, its existing operator password is kept unless you explicitly reset it.</p></> : <p style={{ color: "var(--warning)", fontSize: 12.5 }}>The password header was not available. Run the EXE once to see the initial operator password in its console.</p>}
+          </div>}
+        </section>
+      )}
+
       {/* ---- Register a new device ---- */}
       <section style={S.panel}>
         <div style={S.panelHeader}>
           <PlusCircle size={16} color="var(--text-secondary)" />
-          <h3 style={S.panelTitle}>Register a new local server</h3>
+          <h3 style={S.panelTitle}>Legacy/manual scoped device (optional)</h3>
         </div>
 
         <div style={S.formGroup}>
@@ -333,7 +375,7 @@ export default function LocalSyncPanel({ assessments = [] }) {
                 {devices.map((d) => (
                   <tr key={d.id} style={S.tr}>
                     <td style={S.td}>{d.device_name}</td>
-                    <td style={S.td}>{(d.assessments || []).map((a) => a.title).join(", ") || "—"}</td>
+                    <td style={S.td}>{d.school_server ? "All school assessments (including future papers)" : (d.assessments || []).map((a) => a.title).join(", ") || "—"}</td>
                     <td style={{ ...S.td, color: "var(--text-muted)" }}>{d.last_pull_at ? new Date(d.last_pull_at).toLocaleString() : "never"}</td>
                     <td style={{ ...S.td, color: "var(--text-muted)" }}>{d.last_push_at ? new Date(d.last_push_at).toLocaleString() : "never"}</td>
                     <td style={S.td}>
@@ -347,10 +389,12 @@ export default function LocalSyncPanel({ assessments = [] }) {
                           <ShieldOff size={12} /> Revoke
                         </button>
                       )}
-                      <button onClick={() => handleReissue(d)} disabled={busyDeviceId === d.id} className="profile-btn" style={S.smallBtnGhost}>
+                      {d.school_server && canDownload ? <button onClick={() => downloadExe(d)} disabled={downloadBusy !== null} className="profile-btn" style={S.smallBtnGhost}>
+                        {downloadBusy === d.id ? <Loader2 size={12} className="dash-spin" /> : <Download size={12} />} Download replacement EXE
+                      </button> : <button onClick={() => handleReissue(d)} disabled={busyDeviceId === d.id} className="profile-btn" style={S.smallBtnGhost}>
                         {busyDeviceId === d.id ? <Loader2 size={12} className="dash-spin" /> : <RotateCw size={12} />}
                         {d.is_active ? "Rotate token" : "Reissue & resync"}
-                      </button>
+                      </button>}
                     </td>
                   </tr>
                 ))}
