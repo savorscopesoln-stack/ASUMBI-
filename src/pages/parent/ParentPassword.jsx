@@ -35,14 +35,14 @@ export default function ParentPassword() {
       <Screen>
         <div style={{ width: "100%" }}>
           <StatusCard Icon={KeyRound} title="Please sign in" message="Sign in with your phone number and password first.">
-            <Button variant="primary" onClick={() => navigate("/login", { replace: true })}>Go to sign in</Button>
+            <Button variant="primary" onClick={() => navigate("/login?account=parent", { replace: true })}>Go to sign in</Button>
           </StatusCard>
         </div>
       </Screen>
     );
   }
 
-  const signOut = () => { signOutAllParent(); navigate("/login", { replace: true }); };
+  const signOut = () => { signOutAllParent(); navigate("/login?account=parent", { replace: true }); };
 
   const submit = async (e) => {
     e.preventDefault();

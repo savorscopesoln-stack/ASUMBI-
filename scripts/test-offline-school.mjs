@@ -1,5 +1,6 @@
 /* Run: node scripts/test-offline-school.mjs   (update 10: offline school computer copy + outbox + sync, exam mode on the device) */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { createOfflineSchool, onlineOnly, copyable, serverDown, ownerOfStaff, COMPUTER_KEY } from "../src/utils/offlineSchool.js";
 import { memoryBackend } from "../src/utils/lmsOfflinePacks.js";
 import { examModeActive, examModeRedirect, saveExamMode, readExamMode, lockedUser, serverNow, allowExamStaffSignIn, isLegacyExamPath, EXAM_MODE_KEY } from "../src/utils/examMode.js";
@@ -258,6 +259,8 @@ await test("staff sign-in stays available on a shared exam device with a regular
   assert.equal(allowExamStaffSignIn({ saved: active, user: ADMIN }), false);
   assert.equal(allowExamStaffSignIn({ saved: saved(), user: STUDENT, now: T0 }), false, "outside exam mode the existing login redirect stays");
   assert.equal(allowExamStaffSignIn({ saved: active, user: STUDENT, path: "/student" }), false);
+  const gate = fs.readFileSync(new URL("../src/components/ExamModeGate.jsx", import.meta.url), "utf8");
+  assert.ok(gate.includes('to="/login?staff=1"'), "staff link opens the staff account directly");
 });
 
 await test("old exam links pass through exam mode without losing the assessment ID", () => {

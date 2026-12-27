@@ -60,7 +60,7 @@ def staff(browser):
     page.goto(BASE + '/take-assessment', wait_until='domcontentloaded')
     page.get_by_role('link', name='Staff sign-in').click(timeout=30000)
     try:
-        page.get_by_role('heading', name='Sign in', exact=True).wait_for(timeout=7000)
+        page.get_by_role('heading', name='School staff sign-in', exact=True).wait_for(timeout=7000)
         assert urlparse(page.url).path == '/login', page.url
         assert page.evaluate("localStorage.getItem('token')") == 'exam-test-student'
         page.locator('#username').fill('staff-test')

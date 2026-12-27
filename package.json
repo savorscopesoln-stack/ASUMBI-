@@ -46,6 +46,7 @@
     "test:library-stores": "node scripts/test-library-stores.mjs",
     "test:id-cards": "node scripts/test-id-cards.mjs",
     "test:forgot-password": "node scripts/test-forgot-password.mjs",
+    "test:resit-accounts": "node scripts/test-resit-accounts.mjs",
     "test:preprimary-levels": "node scripts/test-preprimary-levels.mjs"
   },
   "dependencies": {

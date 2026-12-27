@@ -81,7 +81,7 @@ export default function ExamModeGate({ children }) {
           <style>{CSS}</style>
           <Lock size={15} aria-hidden="true" />
           <span><strong>Exam mode is on.</strong> This device opens only the exam page{until ? ` until ${fmt(until)}` : ""}.</span>
-          <Link to="/login">Staff sign-in</Link>
+          <Link to="/login?staff=1">Staff sign-in</Link>
         </div>
         {children}
       </>

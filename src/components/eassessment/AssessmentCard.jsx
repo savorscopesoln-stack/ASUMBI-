@@ -8,7 +8,7 @@
    The server allows the teacher only on their own assessments (backend utils/eaTeacherOwner.js).
 ========================================================================= */
 import React, { useMemo, useState } from "react";
-import { Check, X, BarChart3, Download, HelpCircle, Pencil, Trash2, Users } from "lucide-react";
+import { Check, X, BarChart3, Download, HelpCircle, Pencil, Trash2, Users, RotateCcw } from "lucide-react";
 import { fmtDateTime } from "../mainExams/shared";
 import { TeacherApproval, CountsToExamRow } from "./CountsToExam";
 
@@ -87,7 +87,7 @@ function ModalInput({ value, onChange, placeholder, type = "text" }) {
   );
 }
 
-export default function AssessmentCard({ a, selected, onSelect, teacherMode = false, children, extraActions, onStart, onStop, onAccess, onToggleDesktop, onToggleMusic, onToggleArt, onToggleWritingAid, onToggleSecurity, onSaveSeb, onUploadSebConfig, onRemoveSebConfig, onStats, onAttendance, attendanceBusy, onEdit, onDelete, onAddQuestions, onOpenExam, onCounts, onReviewed, showToast }) {
+export default function AssessmentCard({ a, selected, onSelect, teacherMode = false, children, extraActions, onStart, onStop, onAccess, onResit, onToggleDesktop, onToggleMusic, onToggleArt, onToggleWritingAid, onToggleSecurity, onSaveSeb, onUploadSebConfig, onRemoveSebConfig, onStats, onAttendance, attendanceBusy, onEdit, onDelete, onAddQuestions, onOpenExam, onCounts, onReviewed, showToast }) {
   const [sebKeysDraft, setSebKeysDraft] = useState(a.seb_keys || "");
   const [sebSaving, setSebSaving] = useState(false);
   const sebKeysDirty = (sebKeysDraft || "").trim() !== (a.seb_keys || "").trim();
@@ -415,6 +415,7 @@ export default function AssessmentCard({ a, selected, onSelect, teacherMode = fa
         <MiniBtn tone="danger"  grow icon={<IconX size={12} />}     onClick={onStop}  disabled={!isActive} title={!isActive ? "Already stopped" : "Close this assessment to students"}>Stop</MiniBtn>
         <MiniBtn grow icon={<IconBarChart size={12} />} onClick={onStats}>Stats</MiniBtn>
         <MiniBtn icon={<Download size={12} />} onClick={onAttendance} disabled={attendanceBusy} title="Download a PDF (with the school logo) listing the students who did this exam and those who did not">{attendanceBusy ? "Preparing…" : "Attendance PDF"}</MiniBtn>
+        {onResit && <MiniBtn icon={<RotateCcw size={12} />} onClick={onResit} title="Grant a scheduled resit to selected students, a class or the school">Grant resit</MiniBtn>}
         <MiniBtn icon={<IconQuestions size={12} />} onClick={onAddQuestions} title="Add / manage questions on this assessment" />
         <MiniBtn icon={<IconEdit size={12} />} onClick={onEdit} title="Edit" />
         <MiniBtn tone="danger" icon={<IconTrash size={12} />} onClick={onDelete} title="Delete" />

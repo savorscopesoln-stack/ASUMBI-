@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import API, { offlineSchool } from "../api";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { AlertTriangle, Fingerprint, ArrowLeft, LogIn, GraduationCap } from "lucide-react";
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import { useTheme } from "../context/ThemeContext";
@@ -9,11 +9,13 @@ import { prefetchAfterLogin } from "../utils/routePrefetch";
 import { passkeysAvailable, signInWithPasskey, usesAppKey, appKeyReady, bioHere, bioName, forgetBioHere, passkeyAutofillAvailable, signInWithPasskeyAutofill, cancelPasskeyAutofill, registerThisDevice, rememberBioUser, bioUser } from "../utils/passkey";
 import { PasswordField, Button, ThemeToggle, useDashboardStyles } from "../components/dashboard/DashboardKit";
 import LoginShowcase from "../components/auth/LoginShowcase";
+import AccountPicker from "../components/auth/AccountPicker";
+import { accountFromSearch, accountLabel, accountMatches, accountForRole, destinationForAccount, rememberedUsername } from "../utils/loginAccounts";
 import WelcomeBack from "../components/auth/WelcomeBack";
 import ForgotPassword, { ForgotLink } from "../components/auth/ForgotPassword";
 import { inDoravoApp } from "../utils/appMode";
 import { saveParentSessions } from "../utils/parentSession";
-import { allowExamStaffSignIn, readExamMode } from "../utils/examMode";
+import { allowExamStaffSignIn, examModeActive, readExamMode } from "../utils/examMode";
 
 /*
   Hero photo: a PUBLIC path (not a static import) so a missing file
@@ -50,8 +52,22 @@ const isRetryableLoginError = (err) => {
 
 export default function Login() {
   useSchoolSettings(); // loads the school name / logo for the rest of the app (the value is not shown here)
+  const location = useLocation();
+  const [account, setAccount] = useState(() => accountFromSearch(window.location.search) || (examModeActive(readExamMode()) ? "staff" : null));
+  const parentAccount = account === "parent";
+  const previousSearch = useRef(location.search);
+  useEffect(() => {
+    const chosen = accountFromSearch(location.search);
+    const previous = accountFromSearch(previousSearch.current);
+    if (location.search === previousSearch.current) return;
+    previousSearch.current = location.search;
+    if (chosen === previous) return;
+    setAccount(chosen); setPassword(""); setError(""); setForgot(false); setMfaStep(false); setMfaToken(null); setMfaCode("");
+    const remembered = usesAppKey() && bioHere() ? bioUser() : null;
+    setUsername(rememberedUsername(chosen, remembered));
+  }, [location.search]);
   // update 79: in the app, the person who set up fingerprint sign-in on this phone finds their username filled in
-  const [username, setUsername] = useState(() => (usesAppKey() && bioHere() && bioUser()?.username) || "");
+  const [username, setUsername] = useState(() => rememberedUsername(account, usesAppKey() && bioHere() ? bioUser() : null));
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -76,7 +92,7 @@ export default function Login() {
      below sends it to whichever page was granted at setup. */
   const routes = {
     student: "/student",
-    teacher: "/teacher-dashboard",
+    teacher: "/teacher",
     admin: "/dashboard",
     finance: "/finance",
   };
@@ -104,7 +120,7 @@ export default function Login() {
 
     // Exam-only sessions and regular students on a shared exam-mode device may open
     // staff sign-in. Opening the form itself must not clear the existing session.
-    if (token && user?.role && !user.examOnly && !allowExamStaffSignIn({ saved: readExamMode(), user })) {
+    if (token && user?.role && !user.examOnly && accountFromSearch(location.search) !== "parent" && !allowExamStaffSignIn({ saved: readExamMode(), user })) {
       if (user.mustChangePassword) {
         navigate("/force-password-change", { replace: true });
         return;
@@ -134,11 +150,24 @@ export default function Login() {
      then the dashboard. Not used for the first-sign-in password change, an already signed-in visit
      (auto redirect) or the offline computer sign-in, which go straight on as before. */
   const [welcome, setWelcome] = useState(null);
+  const rejectMismatch = (user) => {
+    if (accountMatches(account, user?.role)) {
+      const role = String(user?.role || "").toLowerCase();
+      if (account === "professional" && ["module_admin", "sub_admin", "sub_admin_2"].includes(role) && !(user?.permissions || []).includes("Professional Documents")) {
+        setError("Professional Documents is not enabled for this account. Choose Administrator to use your other school pages, or ask your administrator for access.");
+        return true;
+      }
+      return false;
+    }
+    setError(`This is a ${accountLabel(accountForRole(user?.role))} account. Choose that account type to continue.`);
+    return true;
+  };
   const finishSignIn = (user) => {
-    const role = (user.role || "").toLowerCase();
-    const to = routes[role] || getDefaultRoute(user);
+    if (rejectMismatch(user)) return false;
+    const to = destinationForAccount(user, account, getDefaultRoute(user));
     const ready = prefetchAfterLogin(); // start the home screen's code + data now; the welcome screen waits for it
     setWelcome({ user, ready, to });
+    return true;
   };
 
   /* ================= FINGERPRINT / FACE (passkey) SIGN-IN ================= */
@@ -156,7 +185,7 @@ export default function Login() {
   const [scanning, setScanning] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
   const [bioSetHere, setBioSetHere] = useState(() => bioHere());
-  const phoneBio = onPhone && passkeyOk;
+  const phoneBio = !parentAccount && onPhone && passkeyOk;
   const enrolRef = useRef(false); // the password sign-in was started by the fingerprint button: set it up afterwards
   const usernameRef = useRef(null);
   /* update 77: in the Android app the button shows only when this phone has a Doravo sign-in key (turned on after a
@@ -171,9 +200,10 @@ export default function Login() {
       // up yet, pressing it with the username and password typed signs in and sets it up
       passkeysAvailable().then((ok) => setPasskeyOk(!!ok || ready));
       let manual = false;
-      try { manual = sessionStorage.getItem("dv:signed-out") === "1"; sessionStorage.removeItem("dv:signed-out"); } catch { /* ignore */ }
+      try { manual = sessionStorage.getItem("dv:signed-out") === "1"; if (account) sessionStorage.removeItem("dv:signed-out"); } catch { /* ignore */ }
       const signedIn = (() => { try { return !!localStorage.getItem("token"); } catch { return false; } })();
-      if (ready && !manual && !signedIn && !autoBio.current) {
+      const remembered = bioUser();
+      if (account && account !== "parent" && ready && !manual && !signedIn && !autoBio.current && (!remembered?.role || accountMatches(account, remembered.role))) {
         autoBio.current = true;
         const t = setTimeout(() => { loginWithPasskeyRef.current?.(); }, 350);
         return () => clearTimeout(t);
@@ -182,7 +212,7 @@ export default function Login() {
     }
     passkeysAvailable().then(setPasskeyOk);
     return undefined;
-  }, []);
+  }, [account]);
 
   const loginWithPasskey = async () => {
     setLoading(true);
@@ -241,6 +271,7 @@ export default function Login() {
   /* fingerprint / face / passkey sign-in done (the button, or a passkey picked in the Username box). This device
      already uses fingerprint/face: never offer the setup prompt here. */
   function bioFinish(token, user) {
+    if (rejectMismatch(user)) return;
     try { localStorage.setItem(`doravo_bio_done_${String(user?.role || "").toLowerCase()}_${user?.id}`, "1"); } catch { /* ignore */ }
     if (onPhone && !bioUser()) rememberBioUser(user, user?.username);
     localStorage.setItem("token", token);
@@ -255,7 +286,7 @@ export default function Login() {
 
   /* update 78: the browser lists this site's saved passkeys under the Username box (no button needed); picking one
      signs in after the fingerprint / face / Windows Hello check. Waits quietly; cancelled when the page closes. */
-  const formShown = !mfaStep;
+  const formShown = !!account && account !== "parent" && !mfaStep && !forgot;
   useEffect(() => {
     if (!formShown || usesAppKey()) return undefined;
     let live = true;
@@ -279,13 +310,13 @@ export default function Login() {
     let hit = null;
     try { hit = await offlineSchool.checkSignIn(username, password); } catch { hit = null; }
     if (!hit) return false;
+    if (rejectMismatch(hit.user)) return true; // don't replace the existing session with the wrong account type
     localStorage.setItem("token", hit.token);
     localStorage.setItem("user", JSON.stringify({ ...hit.user, signedInOffline: true }));
     const now = String(Date.now());
     localStorage.setItem("loginAt", now);
     localStorage.setItem("lastActivityAt", now);
-    const role = (hit.user.role || "").toLowerCase();
-    navigate(routes[role] || getDefaultRoute(hit.user), { replace: true });
+    navigate(destinationForAccount(hit.user, account, getDefaultRoute(hit.user)), { replace: true });
     return true;
   };
 
@@ -323,6 +354,7 @@ export default function Login() {
              the retry loop cleanly (this is a definitive response, not
              a transient failure) and switch the form to the MFA step. */
           if (res.data?.mfaRequired) {
+            if (rejectMismatch({ role: "finance" })) return;
             setMfaToken(res.data.mfaToken);
             setMfaStep(true);
             return;
@@ -332,6 +364,7 @@ export default function Login() {
              Their sign-in is kept apart from staff / student logins (utils/parentSession.js). Still on 1234:
              they choose their own password first (pages/parent/ParentPassword.jsx). */
           if (res.data?.parent) {
+            if (rejectMismatch({ role: "parent" })) return;
             saveParentSessions(res.data.sessions || []);
             navigate(res.data.mustChangePassword ? "/parent/password?first=1" : "/parent", { replace: true });
             return;
@@ -343,6 +376,7 @@ export default function Login() {
             setError("Invalid server response.");
             return;
           }
+          if (rejectMismatch(user)) return;
 
           localStorage.setItem("token", token);
           localStorage.setItem("user", JSON.stringify(user));
@@ -447,6 +481,7 @@ export default function Login() {
         setError("Invalid server response.");
         return;
       }
+      if (rejectMismatch(user)) return;
       localStorage.setItem("token", token);
       localStorage.setItem("user", JSON.stringify(user));
       const now = String(Date.now());
@@ -471,6 +506,21 @@ export default function Login() {
     setMfaCode("");
     setError("");
   };
+
+  const chooseAccount = (id) => {
+    if (id === "docs") { navigate(inDoravoApp() ? "/schemes?app=schemes" : "/schemes"); return; }
+    const remembered = usesAppKey() && bioHere() ? bioUser() : null;
+    setAccount(id); setError(""); setForgot(false); setPassword(""); setMfaStep(false); setMfaToken(null); setMfaCode("");
+    setUsername(rememberedUsername(id, remembered));
+    navigate(`/login?account=${encodeURIComponent(id)}`);
+  };
+  const changeAccount = () => {
+    setAccount(null); setError(""); setForgot(false); setPassword(""); setUsername(""); cancelMfaStep();
+    if (location.search) navigate("/login", { replace: true });
+  };
+  const accountTitle = mfaStep ? "Two-step verification" : forgot ? "Reset your password"
+    : parentAccount ? "Parent / guardian sign-in" : account === "professional" ? "Professional documents"
+    : account === "staff" ? "School staff sign-in" : `${accountLabel(account)} sign-in`;
 
   const { theme, toggleTheme } = useTheme();
   useDashboardStyles();
@@ -508,15 +558,17 @@ export default function Login() {
       <main className="dc-auth-main">
         <div className="dc-auth-top"><ThemeToggle theme={theme} onToggle={toggleTheme} /></div>
         <div className="dc-auth-body">
-          <div className="dc-auth-form">
+          <div className={`dc-auth-form${!account ? " is-wide" : ""}`}>
+      {!account ? <><AccountPicker onSelect={chooseAccount} onExam={() => navigate("/take-assessment")} />{error && <div className="dc-alert" role="alert"><AlertTriangle size={16} style={{ flexShrink: 0 }} /><span>{error}</span></div>}</> : <>
       <div>
-        <h1 className="dc-auth-title">{mfaStep ? "Two-step verification" : forgot ? "Reset your password" : "Sign in"}</h1>
+        {!mfaStep && !forgot && <Button type="button" variant="ghost" Icon={ArrowLeft} onClick={changeAccount} style={{ alignSelf: "flex-start", marginBottom: 8 }}>Change account</Button>}
+        <h1 className="dc-auth-title">{accountTitle}</h1>
         {!forgot && <p className="dc-auth-desc">
-          {mfaStep
-            ? "Enter the 6-digit code from your authenticator app."
-            : phoneBio
-              ? "Use the username and password issued by your school, or your fingerprint. Parents: your phone number and password."
-              : "Use the username and password issued by your school. Parents: your phone number and password."}
+          {mfaStep ? "Enter the 6-digit code from your authenticator app."
+            : parentAccount ? "Use the phone number on your child's admission form. First-time password: 1234."
+            : account === "professional" ? "Use your school username and password to open Professional Documents."
+            : phoneBio ? "Use your school username and password, or your fingerprint."
+            : "Use the username and password issued by your school."}
         </p>}
       </div>
 
@@ -531,8 +583,9 @@ export default function Login() {
         <ForgotPassword
           api={API}
           portal="school"
-          nameLabel="Username or parent's phone number"
-          nameHint="Type it exactly as you sign in. Parents: the phone number on your child's admission form."
+          nameLabel={parentAccount ? "Phone number" : "Username"}
+          nameHint={parentAccount ? "Use the phone number on your child's admission form." : "Type it exactly as you sign in."}
+          nameType={parentAccount ? "tel" : "text"}
           initialName={username}
           onBack={(name) => { setForgot(false); setError(""); if (name) setUsername(name); setPassword(""); }}
         />
@@ -542,22 +595,23 @@ export default function Login() {
       {!mfaStep ? (
         <form onSubmit={login} noValidate style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <label className="dc-field" htmlFor="username">
-            <span className="dc-field-label">Username or parent's phone number</span>
+            <span className="dc-field-label">{parentAccount ? "Phone number" : "Username"}</span>
             <input
               id="username"
               ref={usernameRef}
-              type="text"
+              type={parentAccount ? "tel" : "text"}
               className="dc-input"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              autoComplete={usesAppKey() ? "username" : "username webauthn"}
+              autoComplete={parentAccount ? "tel" : usesAppKey() ? "username" : "username webauthn"}
+              inputMode={parentAccount ? "tel" : undefined}
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
               autoFocus={!onPhone}
               required
             />
-            <span className="dc-field-hint">Capital letters matter: type it exactly as given to you. Parents: the phone number on your child's admission form; the first password is 1234.</span>
+            {!parentAccount && <span className="dc-field-hint">Capital letters matter: type it exactly as given to you.</span>}
           </label>
 
           <PasswordField
@@ -591,7 +645,7 @@ export default function Login() {
               </p>
             </div>
           )}
-          {passkeyOk && !onPhone && bioSetHere && (
+          {!parentAccount && passkeyOk && !onPhone && bioSetHere && (
             <Button type="button" variant="secondary" className="dc-btn-lg" Icon={Fingerprint} onClick={loginWithPasskey} disabled={loading}>
               {`Sign in with ${bioName()}`}
             </Button>
@@ -629,16 +683,10 @@ export default function Login() {
 
       {!mfaStep && !forgot && (
         <p className="dc-auth-foot">
-          <ForgotLink data-guide="login-forgot" onClick={() => { setForgot(true); setError(""); }} />{" "}
-          We send a code to your phone. No phone on your account? Ask your school administrator to reset it.
+          <ForgotLink data-guide="login-forgot" onClick={() => { setForgot(true); setError(""); }} />
         </p>
       )}
-      {/* update 44: in the Doravo app, a teacher on their own turns it into the Teacher Docs app (schemes + marketplace) */}
-      {inDoravoApp() && (
-        <a className="dc-auth-foot" href="/schemes?app=schemes" style={{ display: "block", marginTop: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", textDecoration: "none", color: "var(--text)" }}>
-          <b style={{ color: "#1f6f43" }}>Not at a Doravo school?</b> Use this app for Teacher Docs: schemes of work, records, lesson plans and the marketplace →
-        </a>
-      )}
+      </>}
           </div>
         </div>
       </main>

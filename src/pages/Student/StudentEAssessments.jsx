@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import API, { resolveFileUrl } from "../../api";
 import { MonitorCheck, Clock, UserRound, Inbox, FileText, ClipboardCheck, RotateCcw, Play, Eye } from "lucide-react";
 import { Screen, PageHeader, Panel, Badge, Button, EmptyState } from "../../components/dashboard/DashboardKit";
+import { formatResitTime, resitWindowState } from "../../utils/resitSchedule";
 
 // available_from / available_until are East Africa Time wall-clock digits
 // labelled as UTC (same convention as the main-exam timetable), so format with
@@ -53,9 +54,12 @@ export default function StudentEAssessments() {
   const [assessments, setAssessments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
     fetchAssessments();
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, []);
 
   const fetchAssessments = async () => {
@@ -69,8 +73,8 @@ export default function StudentEAssessments() {
       const data = res.data?.assessments || res.data?.data || res.data || [];
       // The server already decides what this student may see (class/year, access
       // list, Start/Stop switch and schedule; see getEAssessments in
-      // eAssessment.controller.js). Show exactly what it returned, minus closed
-      // papers that are not a granted resit.
+      // eAssessment.controller.js). Keep granted resits and the student's own
+      // submissions/marks even when the paper itself is closed.
       setAssessments(data.filter(isListed));
     } catch (err) {
       console.log(err);
@@ -80,14 +84,21 @@ export default function StudentEAssessments() {
     }
   };
 
-  const open = (a) => navigate(`/take-assessment/${a.id}`);
+  const open = (a) => { if (!a.my_resit_allowed || resitWindowState(a, now) === "open") navigate(`/take-assessment/${a.id}`); };
 
   const renderAction = (a) => {
     if (a.my_resit_allowed) {
+      const state = resitWindowState(a, now);
+      const start = a.my_resit_starts_at || a.resit_starts_at;
+      const expires = a.my_resit_expires_at || a.resit_expires_at;
       return (
         <>
           <div className="sea-note"><RotateCcw size={14} /> Resit granted by your administrator{a.my_attempt_no > 1 ? ` (attempt ${a.my_attempt_no})` : ""}</div>
-          <Button variant="primary" Icon={Play} onClick={() => open(a)}>Start resit</Button>
+          {state === "scheduled" && <div className="sea-note"><Clock size={14} /> Opens {formatResitTime(start)}</div>}
+          {state === "open" && expires && <div className="sea-note"><Clock size={14} /> Closes {formatResitTime(expires)}</div>}
+          {state === "expired" && <div className="sea-note"><Clock size={14} /> Resit expired {formatResitTime(expires)}. {a.my_submission_id ? "Your previous marks are unchanged." : "No resit was submitted. Contact the school if you need another opportunity."}</div>}
+          {state === "expired" && a.my_submission_status === "released" && <div className="sea-score"><div><div className="sea-score-label">Your previous score</div><div className="sea-score-value">{a.my_score ?? 0} / {a.total_marks ?? "—"}</div></div></div>}
+          {state === "expired" && a.my_submission_status === "released" ? <Button Icon={Eye} onClick={() => navigate(`/student/e-assessments/${a.id}/result`)}>View marked paper</Button> : <Button variant={state === "open" ? "primary" : "secondary"} Icon={Play} disabled={state !== "open"} onClick={() => open(a)}>{state === "scheduled" ? "Scheduled" : state === "expired" ? "Resit expired" : "Start resit"}</Button>}
         </>
       );
     }
@@ -120,9 +131,12 @@ export default function StudentEAssessments() {
   };
 
   const statusBadge = (a) => {
+    if (a.my_resit_allowed) {
+      const state = resitWindowState(a, now);
+      return <Badge tone={state === "open" ? "success" : state === "expired" ? "danger" : "warning"}>{state === "open" ? "Resit open" : state === "expired" ? "Resit expired" : "Resit scheduled"}</Badge>;
+    }
     if (a.my_submission_status === "released") return <Badge tone="success">Marked</Badge>;
-    if (a.my_submission_id && !a.my_resit_allowed) return <Badge tone="info">Submitted</Badge>;
-    if (a.my_resit_allowed) return <Badge tone="warning">Resit</Badge>;
+    if (a.my_submission_id) return <Badge tone="info">Submitted</Badge>;
     return stateOf(a) === "upcoming" ? <Badge>Upcoming</Badge> : <Badge tone="success">Open</Badge>;
   };
 
@@ -156,7 +170,7 @@ export default function StudentEAssessments() {
                 {statusBadge(a)}
               </div>
 
-              {a.cover_page_url && !a.my_submission_id && (
+              {a.cover_page_url && !a.my_submission_id && (!a.my_resit_allowed || resitWindowState(a, now) === "open") && (
                 <div
                   className="sea-cover"
                   onClick={() => open(a)}

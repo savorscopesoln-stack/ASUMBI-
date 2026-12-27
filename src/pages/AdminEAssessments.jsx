@@ -17,6 +17,9 @@ import MarksTableView from "../components/eassessment/MarksTableView";
 import PastExamsPanel from "../components/eassessment/PastExamsPanel";
 import SebSettingsPanel from "../components/eassessment/SebSettingsPanel";
 import ExamModePanel from "../components/eassessment/ExamModePanel";
+import ResitScheduleFields from "../components/eassessment/ResitScheduleFields";
+import ResitScopeModal from "../components/eassessment/ResitScopeModal";
+import { blankResitSchedule, resitSchedulePayload, formatResitTime } from "../utils/resitSchedule";
 import SuggestedRemarksPanel from "../components/eassessment/SuggestedRemarksPanel";
 import MarkingDeadlinePanel from "../components/eassessment/MarkingDeadlinePanel";
 import { LmsShareCreateFields, LmsSharePanel } from "../components/eassessment/LmsShare";
@@ -252,6 +255,8 @@ function AdminEAssessmentsPage() {
   const [unsubmitted,    setUnsubmitted]    = useState([]);   // sat the exam, nothing submitted
   const [resitModal,     setResitModal]     = useState(null); // { student_id, e_assessment_id, student_name, assessment_title, hasPrevious }
   const [resitPolicy,    setResitPolicy]    = useState("replace");
+  const [resitSchedule,  setResitSchedule]  = useState(blankResitSchedule);
+  const [resitScopeOpen, setResitScopeOpen] = useState(null); // { assessmentId } or null
   // Bulk "Allow resit": ticked students across the submissions list and "Did Not Submit"
   // (key "assessmentId:studentId" -> row), plus the confirm dialog.
   const [resitSel,        setResitSel]       = useState(() => new Map());
@@ -1137,6 +1142,7 @@ function AdminEAssessmentsPage() {
   // submitted anything simply gets a first real attempt.
   const grantResit = (row, hasPrevious = true) => {
     setResitPolicy("replace");
+    setResitSchedule(blankResitSchedule());
     setResitModal({
       student_id: row.student_id,
       e_assessment_id: row.e_assessment_id,
@@ -1148,14 +1154,17 @@ function AdminEAssessmentsPage() {
 
   const confirmResit = async () => {
     if (!resitModal) return;
+    const window = resitSchedulePayload(resitSchedule);
+    if (window.error) { showToast(window.error, "error"); return; }
     try {
       setSaving(true);
       await API.post("/e-assessments/admin/resit", {
         assessment_id: resitModal.e_assessment_id,
         student_id: resitModal.student_id,
         score_policy: resitModal.hasPrevious ? resitPolicy : "replace",
+        ...window,
       });
-      showToast(`Resit granted — ${resitModal.student_name} can now sign in and retake it`);
+      showToast(`Resit granted — ${resitModal.student_name} can sign in ${window.starts_at ? `from ${formatResitTime(window.starts_at)}` : "now"}`);
       setResitModal(null);
       loadAll();
     } catch (err) {
@@ -1180,16 +1189,19 @@ function AdminEAssessmentsPage() {
     rows.forEach((r) => { on ? n.set(resitKey(r), resitEntry(r, hasPrevious)) : n.delete(resitKey(r)); });
     return n;
   });
-  const openBulkResit = () => { setResitPolicy("replace"); setBulkResitOpen(true); };
+  const openBulkResit = () => { setResitPolicy("replace"); setResitSchedule(blankResitSchedule()); setBulkResitOpen(true); };
   const confirmBulkResit = async () => {
     const items = [...resitSel.values()];
     if (!items.length) return;
+    const window = resitSchedulePayload(resitSchedule);
+    if (window.error) { showToast(window.error, "error"); return; }
     try {
       setSaving(true);
       const anyPrev = items.some((i) => i.hasPrevious);
       const { data } = await API.post("/e-assessments/admin/resit/bulk", {
         items: items.map((i) => ({ assessment_id: i.e_assessment_id, student_id: i.student_id })),
         score_policy: anyPrev ? resitPolicy : "replace",
+        ...window,
       });
       const failed = data?.failed || [];
       showToast(data?.message || "Resits granted", failed.length && !data?.granted ? "error" : undefined);
@@ -1208,6 +1220,13 @@ function AdminEAssessmentsPage() {
     } catch (err) {
       showToast(err?.response?.data?.message || "Could not grant the resits", "error");
     } finally { setSaving(false); }
+  };
+
+  const scopeResitGranted = (data) => {
+    setResitScopeOpen(null);
+    showToast(data?.message || "Resits granted");
+    if (data?.failed?.length) setNotice(`${data.failed.length} could not be given a resit:\n\n` + data.failed.slice(0, 8).map((f) => `• ${f.student_name || `Student #${f.student_id}`}: ${f.message}`).join("\n") + (data.failed.length > 8 ? `\n…and ${data.failed.length - 8} more` : ""));
+    loadAll();
   };
 
   const cancelResit = async (sess) => {
@@ -1506,6 +1525,7 @@ function AdminEAssessmentsPage() {
             <Button Icon={IconAward} onClick={() => setReportCardOpen(true)}>Report card marks</Button>
             <Button Icon={IconClipboardList} onClick={() => setReportFormOpen(true)}>Report form subjects</Button>
             <Button Icon={IconUserPlus} onClick={() => setAssignOpen(true)}>Assign teacher</Button>
+            <Button Icon={IconZap} onClick={() => setResitScopeOpen({ assessmentId: "" })}>Grant resit</Button>
             <Button Icon={IconDownload} onClick={() => exportCSV(list, "assessments.csv")}>Export</Button>
             <Button Icon={IconRefresh} onClick={loadAll} aria-label="Refresh data" title="Refresh data" />
             <Button variant="primary" Icon={IconPlus} onClick={() => setFormOpen(true)}>New assessment</Button>
@@ -1726,6 +1746,7 @@ function AdminEAssessmentsPage() {
                   onStart={() => startAssessment(a)}
                   onStop={() => stopAssessment(a)}
                   onAccess={() => openAccess(a)}
+                  onResit={() => setResitScopeOpen({ assessmentId: a.id })}
                   onToggleDesktop={() => toggleDesktopOnly(a)}
                   onToggleMusic={() => toggleMusicPaper(a)}
                   onToggleArt={() => toggleArtPaper(a)}
@@ -2730,6 +2751,8 @@ function AdminEAssessmentsPage() {
         </Modal>
       )}
 
+      {resitScopeOpen && <ResitScopeModal assessments={list} classes={classes} initialAssessmentId={resitScopeOpen.assessmentId} onClose={() => setResitScopeOpen(null)} onGranted={scopeResitGranted} />}
+
       {bulkResitOpen && (() => {
         const items = [...resitSel.values()];
         const anyPrev = items.some((i) => i.hasPrevious);
@@ -2765,9 +2788,10 @@ function AdminEAssessmentsPage() {
             ) : (
               <div style={sx.warningBox}>
                 <IconAlert size={15} style={{ color: C.warning, flexShrink: 0 }} />
-                None of these students has a submission for their assessment. Each gets a fresh token and can sit it now.
+                None of these students has a submission for their assessment. Each gets a fresh token when the resit starts.
               </div>
             )}
+            <ResitScheduleFields value={resitSchedule} onChange={setResitSchedule} prefix="bulk-resit" />
             <SaveButton onClick={confirmBulkResit} loading={saving} label={`Grant resit to ${items.length}`} icon={<IconZap size={15} />} />
           </Modal>
         );
@@ -2811,10 +2835,11 @@ function AdminEAssessmentsPage() {
           ) : (
             <div style={sx.warningBox}>
               <IconAlert size={15} style={{ color: C.warning, flexShrink: 0 }} />
-              This student has no submission for this assessment. They will get a fresh token and can sit it now.
+              This student has no submission for this assessment. They will get a fresh token when the resit starts.
             </div>
           )}
 
+          <ResitScheduleFields value={resitSchedule} onChange={setResitSchedule} prefix="single-resit" />
           <SaveButton
             onClick={confirmResit}
             loading={saving}

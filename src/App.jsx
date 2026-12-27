@@ -180,6 +180,7 @@ import ReauthPanel from "./components/ReauthPanel";
 import OfflineStatus from "./components/OfflineStatus";
 import ExamModeGate from "./components/ExamModeGate";
 import { allowExamStaffSignIn, readExamMode } from "./utils/examMode";
+import { accountFromSearch } from "./utils/loginAccounts";
 import SchemesModeGate from "./components/SchemesModeGate";
 import OfflineSchoolBar from "./components/OfflineSchoolBar";
 import InstallBanner from "./components/InstallBanner";
@@ -410,7 +411,7 @@ const PublicRoute = ({
   const user = getUser();
   // Exam-only sessions don't count as "logged in" here. A regular student can also open
   // staff sign-in on a shared exam device without destroying their own session first.
-  if (isLoggedIn() && !user?.examOnly && !allowExamStaffSignIn({ saved: readExamMode(), user })) {
+  if (isLoggedIn() && !user?.examOnly && accountFromSearch(window.location.search) !== "parent" && !allowExamStaffSignIn({ saved: readExamMode(), user })) {
     if (user?.mustChangePassword) {
       return (
         <Navigate
@@ -595,7 +596,7 @@ export default function App() {
       <Route path="/t/:token" element={<TranscriptLink />} />
       {/* GUARDIAN VIEW — a guardian opens the private link the school gave them (no login): progress and missed work only */}
       <Route path="/g/:school/:secret" element={<GuardianView />} />
-      <Route path="/parent/login" element={<Navigate to="/login" replace />} />
+      <Route path="/parent/login" element={<Navigate to="/login?account=parent" replace />} />
       <Route path="/parent/password" element={<ParentPassword />} />
       <Route path="/parent" element={<ParentPortal />} />
       {/* RECEIPT VERIFICATION — anyone scanning the QR on a fee receipt (no login): genuine or not + minimal details */}

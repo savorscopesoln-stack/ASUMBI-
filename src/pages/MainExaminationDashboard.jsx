@@ -25,6 +25,8 @@ import {
 import useSchoolSettings from "../hooks/useSchoolSettings";
 import ExamInsights from "../components/mainExams/ExamInsights";
 import PaperMarkersTab from "../components/mainExams/PaperMarkersTab";
+import ResitScheduleFields from "../components/eassessment/ResitScheduleFields";
+import { blankResitSchedule, resitInstant, resitSchedulePayload } from "../utils/resitSchedule";
 import {
   Screen, PageHeader, Tabs, MetricStrip, Panel, Button, Badge, Skeleton, Toast,
   ThemeToggle as KitThemeToggle, PageOverlay, ConfirmProvider, useConfirm,
@@ -784,6 +786,7 @@ function ReplayPaperModal({ mainExamId, s, onClose, showToast }) {
   const [loading, setLoading] = useState(false);
   const [picked, setPicked] = useState({}); // student_id -> { name, absent }
   const [policy, setPolicy] = useState("replace");
+  const [schedule, setSchedule] = useState(blankResitSchedule);
   const [saving, setSaving] = useState(false);
   const [allMode, setAllMode] = useState(false);     // everyone who sat the paper (resolved on the server)
   const [allAbsent, setAllAbsent] = useState(false); // everyone who didn't sit it (resolved on the server)
@@ -810,7 +813,8 @@ function ReplayPaperModal({ mainExamId, s, onClose, showToast }) {
   const allCount = sm0 ? Math.max(0, (sm0.sat || 0) - (sm0.pending || 0)) : 0;
   const absentCount = sm0?.absent || 0;
   const selectedCount = (allMode ? allCount : 0) + (allAbsent ? absentCount : 0) + pickedIds.length;
-  const visible = data.students.filter((st) => !(Number(st.resit_allowed) === 1 && st.session_status === "issued"));
+  const pendingFor = (st) => Number(st.resit_allowed) === 1 && st.session_status === "issued" && (!st.resit_expires_at || (resitInstant(st.resit_expires_at) ?? 0) > Date.now());
+  const visible = data.students.filter((st) => !pendingFor(st));
   const allOnForScope = isAbsent ? allAbsent : allMode;
   const allVisiblePicked = visible.length > 0 && visible.every((st) => picked[st.student_id]);
   const nameOf = (st) => st.name || `#${st.student_id}`;
@@ -827,11 +831,13 @@ function ReplayPaperModal({ mainExamId, s, onClose, showToast }) {
 
   const grant = async () => {
     if (!selectedCount) return;
+    const window = resitSchedulePayload(schedule);
+    if (window.error) { showToast(window.error, "error"); return; }
     const absentNote = (allAbsent || Object.values(picked).some((v) => v.absent)) ? "\n\nThose who never sat it get their first sitting." : "";
     if (!(await askConfirm(`Let ${selectedCount} selected student${selectedCount === 1 ? "" : "s"} sit "${s.subject}"?${absentNote}\n\nOnly they can enter; the paper stays closed to everyone else.`))) return;
     setSaving(true);
     try {
-      const body = { score_policy: policy, student_ids: pickedIds.map(Number) };
+      const body = { score_policy: policy, student_ids: pickedIds.map(Number), ...window };
       if (allMode) body.all = true;
       if (allAbsent) body.all_absent = true;
       const r = await API.post(base, body);
@@ -908,7 +914,7 @@ function ReplayPaperModal({ mainExamId, s, onClose, showToast }) {
           <div style={{ fontSize: 12.5, color: C.textMuted }}>{isAbsent ? "No student who didn't sit this paper matches that search." : "No student who sat this paper matches that search."}</div>
         )}
         {data.students.map((st) => {
-          const pending = Number(st.resit_allowed) === 1 && st.session_status === "issued";
+          const pending = pendingFor(st);
           return (
             <div key={st.student_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderBottom: `1px solid ${C.border}` }}>
               <input type="checkbox" disabled={pending || allOnForScope} checked={allOnForScope ? !pending : !!picked[st.student_id]} onChange={() => toggle(st)} aria-label={`Select ${st.name}`} />
@@ -938,6 +944,7 @@ function ReplayPaperModal({ mainExamId, s, onClose, showToast }) {
         </div>
       )}
 
+      <ResitScheduleFields value={schedule} onChange={setSchedule} prefix="replay-resit" />
       <FieldLabel>Which mark counts (for students who are retaking)</FieldLabel>
       <ModalSelect value={policy} onChange={setPolicy}
         options={[{ value: "replace", label: "The replay mark replaces the old one" }, { value: "keep_best", label: "Keep whichever mark is higher" }]} />

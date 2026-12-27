@@ -3,7 +3,7 @@
    One screen for a parent on their phone: pick a child, then Overview · Fees · Results · Attendance · Exams ·
    Leave, plus Messages and Notices for the family. Sections the school does not use are hidden.
    Address: /parent?c=<student id>&t=<tab> so a refresh or a link from an SMS keeps the place.
-   Backend: GET /parent/me (routes/parentPortal.js). Signed out / number removed -> /login (update 92: parents
+   Backend: GET /parent/me (routes/parentPortal.js). Signed out / number removed -> /login?account=parent (update 92: parents
    sign in on the normal sign-in page). Still on the first password 1234 -> /parent/password.
 ========================================================================= */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -69,7 +69,7 @@ export default function ParentPortal() {
   const [tick, setTick] = useState(0);
   const load = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => {
-    if (!activeParentSession()) { navigate("/login", { replace: true }); return undefined; }
+    if (!activeParentSession()) { navigate("/login?account=parent", { replace: true }); return undefined; }
     let alive = true;
     API.get("/parent/me", { noCache: true }).then((r) => {
       if (!alive) return;
@@ -81,7 +81,7 @@ export default function ParentPortal() {
       if (e?.response?.status === 401 || code === "PARENT_SIGNIN") {
         const left = signOutParent();
         if (left.sessions.length) { setMe(null); setState("loading"); bump((n) => n + 1); return; }
-        navigate("/login", { replace: true });
+        navigate("/login?account=parent", { replace: true });
         return;
       }
       if (code === "PARENT_MUST_CHANGE") { navigate("/parent/password?first=1", { replace: true }); return; }
@@ -111,7 +111,7 @@ export default function ParentPortal() {
   const signOut = () => {
     const left = signOutParent();
     if (left.sessions.length) { setMe(null); setState("loading"); setParams(new URLSearchParams(), { replace: true }); bump((n) => n + 1); }
-    else navigate("/login", { replace: true });
+    else navigate("/login?account=parent", { replace: true });
   };
   const refreshCounts = useCallback(() => {
     API.get("/parent/me", { noCache: true }).then((r) => setMe(r.data)).catch(() => {});

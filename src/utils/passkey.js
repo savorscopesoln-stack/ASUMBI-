@@ -32,7 +32,7 @@ export const forgetBioHere = () => { try { localStorage.removeItem(HERE); localS
 export function rememberBioUser(user, username) {
   try {
     const first = String(user?.name || user?.fullName || "").trim().split(/\s+/)[0] || "";
-    localStorage.setItem(WHO, JSON.stringify({ username: String(username || user?.username || ""), first }));
+    localStorage.setItem(WHO, JSON.stringify({ username: String(username || user?.username || ""), first, role: String(user?.role || "").toLowerCase() }));
   } catch { /* ignore */ }
 }
 export function bioUser() {

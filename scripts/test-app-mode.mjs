@@ -56,7 +56,7 @@ test("wiring: the gate wraps the routes; Teacher Docs offers the app and the swi
   const portal = fs.readFileSync(new URL("../src/pages/teacherDocs/TeacherDocsPortal.jsx", import.meta.url), "utf8");
   assert.ok(portal.includes("/schemes?app=schemes") && portal.includes("goToSchoolSignIn()") && portal.includes("APP_DOWNLOADS") && portal.includes("/contribute"));
   const login = fs.readFileSync(new URL("../src/pages/Login.jsx", import.meta.url), "utf8");
-  assert.ok(/inDoravoApp\(\)\s*&&/.test(login) && login.includes("/schemes?app=schemes"));
+  assert.ok(/inDoravoApp\(\)\s*(?:&&|\?)/.test(login) && login.includes("/schemes?app=schemes"));
   const nav = fs.readFileSync(new URL("../src/components/NavBar.jsx", import.meta.url), "utf8");
   assert.ok(nav.includes("!schemesMode()"));
 });

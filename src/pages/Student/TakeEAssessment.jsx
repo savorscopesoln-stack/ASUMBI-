@@ -24,6 +24,7 @@ import { CapsLockNote } from "../../components/CapsLock";
 // body carries this code (see backend/utils/deviceRestriction.js).
 const isDeviceBlocked = (err) =>
   err?.response?.status === 403 && err?.response?.data?.code === "DEVICE_NOT_ALLOWED";
+const resitErrorCode = (err) => ["RESIT_NOT_STARTED", "RESIT_EXPIRED"].includes(err?.response?.data?.code) ? err.response.data.code : null;
 
 /* ═══════════════════════════════════════════════════════════
    IMPORTANT — HONEST SCOPE NOTE
@@ -1261,6 +1262,7 @@ export default function TakeEAssessment() {
     }
   };
   const [errorMsg, setErrorMsg] = useState("");
+  const [resitExpired, setResitExpired] = useState(false);
   const [token, setToken] = useState("");
 
   const [assessment, setAssessment] = useState(null);
@@ -1588,6 +1590,10 @@ export default function TakeEAssessment() {
         localStorage.setItem(lockKey(id), reason);
         setLockReason(reason);
         setPhase("locked");
+      } else if (resitErrorCode(err)) {
+        setErrorMsg(err.response.data.message);
+        setResitExpired(resitErrorCode(err) === "RESIT_EXPIRED");
+        setPhase(resitErrorCode(err) === "RESIT_EXPIRED" ? "ended" : "error");
       } else if (err?.response?.status === 409) {
         setErrorMsg(err.response.data.message || "You have already completed this assessment.");
         setPhase("ended");
@@ -1726,14 +1732,14 @@ export default function TakeEAssessment() {
     let paper = null;
     try {
       const detail = await API.get(`/e-assessments/${id}`);
-      paper = { assessment: detail.data.assessment, questions: detail.data.questions || [] };
+      paper = { assessment: detail.data.assessment, questions: detail.data.questions || [], remaining_seconds: detail.data.remaining_seconds };
     } catch (err) {
       if (!err?.response && cached?.paper?.assessment) paper = cached.paper;
       else { claim.release(); tabClaimRef.current = null; throw err; }
     }
     setAssessment(paper.assessment);
     setQuestions(paper.questions);
-    let remaining = (paper.assessment.duration_minutes || 30) * 60;
+    let remaining = typeof paper.remaining_seconds === "number" ? paper.remaining_seconds : (paper.assessment.duration_minutes || 30) * 60;
 
     // Restore answers from (a) the server's autosave, (b) this browser's
     // local copy and (c) the device cache. The device copies are newer
@@ -1749,7 +1755,10 @@ export default function TakeEAssessment() {
       // Remaining time per the server clock (see getExamDraft). Null when
       // the server couldn't work it out — keep the full-duration fallback.
       if (typeof d.data?.seconds_left === "number") remaining = d.data.seconds_left;
-    } catch { /* offline / no draft — fall back to the local copy */ }
+    } catch (err) {
+      if (resitErrorCode(err)) { claim.release(); tabClaimRef.current = null; throw err; }
+      /* offline / no draft — fall back to the local copy */
+    }
     // Offline resume: the countdown continues from the cached absolute end time.
     if (!serverReached && cached?.endsAt) {
       remaining = Math.max(0, Math.round((cached.endsAt - Date.now()) / 1000));
@@ -1879,6 +1888,10 @@ export default function TakeEAssessment() {
         localStorage.setItem(lockKey(id), reason);
         setLockReason(reason);
         setPhase("locked");
+      } else if (resitErrorCode(err)) {
+        setErrorMsg(err.response.data.message);
+        setResitExpired(resitErrorCode(err) === "RESIT_EXPIRED");
+        setPhase(resitErrorCode(err) === "RESIT_EXPIRED" ? "ended" : "error");
       } else if (err?.response?.status === 409) {
         setErrorMsg(err.response.data.message || "You have already completed this assessment.");
         setPhase("ended");
@@ -1917,6 +1930,14 @@ export default function TakeEAssessment() {
           setPhase("ended");
         }
       } catch (err) {
+        if (resitErrorCode(err) === "RESIT_EXPIRED") {
+          endsAtRef.current = Date.now();
+          setSecondsLeft(0);
+          timeUpRef.current = true;
+          setResitExpired(true);
+          scheduleAutoSubmit();
+          return;
+        }
         // The server answers a locked session with HTTP 423, which axios throws —
         // so the `res.data.locked` branch above never ran and a server-side lock
         // (admin lock, token used on a second device) never reached the screen.
@@ -1938,7 +1959,7 @@ export default function TakeEAssessment() {
       }
     }, HEARTBEAT_MS);
     return () => clearInterval(heartbeatRef.current);
-  }, [phase, token, deviceId]);
+  }, [phase, token, deviceId, scheduleAutoSubmit]);
 
   /* ── device sync: the exam lives in this device's cache; every 30s (and the
        moment the network comes back, and when the tab is hidden/closed) the
@@ -1948,7 +1969,7 @@ export default function TakeEAssessment() {
   const autosaveNow = useCallback(async () => {
     const current = answersRef.current || {};
     const hasAny = Object.values(current).some((v) => (typeof v === "string" ? v.trim() !== "" : !!v));
-    if (!hasAny) return;
+    if (!hasAny && !lastSavedRef.current && !Object.keys(current).length) return;
     const snapshot = JSON.stringify(current);
     if (snapshot === lastSavedRef.current) return; // nothing new since the last sync
     if (syncingRef.current) return;                // one sync in flight at a time
@@ -1976,6 +1997,10 @@ export default function TakeEAssessment() {
       setAutosaveFailed(false);
     } catch (err) {
       const status = err?.response?.status;
+      if (resitErrorCode(err) === "RESIT_EXPIRED") {
+        endsAtRef.current = Date.now(); setSecondsLeft(0); timeUpRef.current = true; setResitExpired(true); scheduleAutoSubmit(); return;
+      }
+      if (resitErrorCode(err) === "RESIT_NOT_STARTED") { setErrorMsg(err.response.data.message); setPhase("error"); return; }
       if (status === 409) { setErrorMsg(err.response?.data?.message || "This assessment has already been completed."); setPhase("ended"); return; }
       if (status === 423) return; // locked — the heartbeat shows the lock screen
       if (isDeviceBlocked(err)) return; // desktop-only switch — the heartbeat shows the screen
@@ -1983,7 +2008,7 @@ export default function TakeEAssessment() {
     } finally {
       syncingRef.current = false;
     }
-  }, [id, deviceId]);
+  }, [id, deviceId, scheduleAutoSubmit]);
 
   useEffect(() => {
     if (phase !== "active") return;
@@ -2654,6 +2679,10 @@ export default function TakeEAssessment() {
       // Used to be swallowed silently, which left the screen "locked" forever
       // even after an admin unlocked it. Now the student is told what to do.
       const code = err?.response?.status;
+      if (resitErrorCode(err) === "RESIT_EXPIRED") {
+        setErrorMsg(err.response.data.message); setResitExpired(true); localStorage.removeItem(lockKey(id)); setPhase("ended"); return false;
+      }
+      if (resitErrorCode(err) === "RESIT_NOT_STARTED") { setPollNotice(err.response.data.message); return false; }
       if (code === 401) {
         setNeedsRelogin(true);
         setPollNotice("Your exam sign-in expired while this screen was locked, so it can't see the unlock. Sign in again to continue — your answers are saved.");
@@ -2711,6 +2740,7 @@ export default function TakeEAssessment() {
           localStorage.setItem(tokenKey(id), r.data.token);
           setToken(r.data.token);
         } catch (err) {
+          if (resitErrorCode(err)) { setErrorMsg(err.response.data.message); setResitExpired(resitErrorCode(err) === "RESIT_EXPIRED"); setPhase(resitErrorCode(err) === "RESIT_EXPIRED" ? "ended" : "error"); return; }
           if (err?.response?.status === 409) {
             setErrorMsg(err.response.data.message || "You have already completed this assessment.");
             setPhase("ended");
@@ -2762,7 +2792,7 @@ export default function TakeEAssessment() {
         try {
           await enterActive();
         } catch (loadErr) {
-          if (loadErr?.message === "EXAM_TAB_IN_USE") throw loadErr;
+          if (loadErr?.message === "EXAM_TAB_IN_USE" || resitErrorCode(loadErr)) throw loadErr;
           // Unlocked on the server, but the paper didn't load. Keep Resume
           // available (activation is safe to repeat on the same device) rather
           // than stranding the student on a screen that still says "locked".
@@ -2776,7 +2806,9 @@ export default function TakeEAssessment() {
       }
     } catch (err) {
       const status = err?.response?.status;
-      if (status === 423) {
+      if (resitErrorCode(err)) {
+        localStorage.removeItem(lockKey(id)); setErrorMsg(err.response.data.message); setResitExpired(resitErrorCode(err) === "RESIT_EXPIRED"); setPhase(resitErrorCode(err) === "RESIT_EXPIRED" ? "ended" : "error");
+      } else if (status === 423) {
         resumeAttemptedRef.current = false;
         setCanResume(false);
         setResumeMsg(err?.response?.data?.message || "This session is still locked. Please wait for the administrator.");
@@ -2909,7 +2941,7 @@ export default function TakeEAssessment() {
   }, []);
 
   // Everything that happens once the server has the submission.
-  const finishAfterSubmit = (auto) => {
+  const finishAfterSubmit = (auto, expiredEmpty = false) => {
     stopScreenShare();
     localStorage.removeItem(lockKey(id));
     localStorage.removeItem(tokenKey(id));
@@ -2933,7 +2965,8 @@ export default function TakeEAssessment() {
     if (IN_SEB) setSebQuitIn(10);
 
     setPhase("ended");
-    setErrorMsg(auto ? "Time's up — your assessment was submitted automatically." : "Assessment submitted successfully.");
+    if (expiredEmpty) setResitExpired(true);
+    setErrorMsg(expiredEmpty ? "The resit expired without any saved answers. Your previous marks, if any, are unchanged." : auto ? "Time's up — your assessment was submitted automatically." : "Assessment submitted successfully.");
   };
 
   const handleSubmit = async (auto = false) => {
@@ -2946,6 +2979,7 @@ export default function TakeEAssessment() {
         assessment_id: Number(id),
         token,
         device_id: deviceId,
+        auto: auto === true,
         answers: questions.map((q) => {
           const val = answers[q.id];
           return q.question_type === "essay"
@@ -2953,8 +2987,8 @@ export default function TakeEAssessment() {
             : { question_id: q.id, selected_option: val || null };
         }),
       };
-      await API.post("/e-assessments/submit", payload);
-      finishAfterSubmit(auto);
+      const result = await API.post("/e-assessments/submit", payload);
+      finishAfterSubmit(auto, result.data?.expired === true && !result.data?.submission_id);
     } catch (err) {
       const status = err?.response?.status;
       if (isDeviceBlocked(err)) {
@@ -2964,6 +2998,19 @@ export default function TakeEAssessment() {
         setPhase("devicedenied");
         return;
       }
+      if (resitErrorCode(err) === "RESIT_EXPIRED") {
+        if (!auto) {
+          try {
+            const result = await API.post("/e-assessments/submit", { assessment_id: Number(id), token, device_id: deviceId, answers: [], auto: true });
+            finishAfterSubmit(true, result.data?.expired === true && !result.data?.submission_id);
+            return;
+          } catch (expiryErr) {
+            if (expiryErr?.response?.status === 409 && !resitErrorCode(expiryErr)) { finishAfterSubmit(true); return; }
+          }
+        }
+        setResitExpired(true); setErrorMsg(err.response.data.message); setPhase("ended"); return;
+      }
+      if (resitErrorCode(err) === "RESIT_NOT_STARTED") { setErrorMsg(err.response.data.message); setPhase("error"); return; }
       if (status === 409) {
         // Already submitted — e.g. the server auto-submitted from the last
         // autosave while this screen was offline. Nothing is lost; finish up.
@@ -3299,7 +3346,7 @@ export default function TakeEAssessment() {
 
     return (
       <ExamStage corner={themeToggle}>
-        <ExamCard Icon={CheckCircle2} tone="success" title="The exam has ended" titleRole="alert" desc="Your responses have been saved.">
+        <ExamCard Icon={resitExpired ? Timer : CheckCircle2} tone={resitExpired ? "info" : "success"} title={resitExpired ? "The resit has expired" : "The exam has ended"} titleRole="alert" desc={resitExpired ? "The access window has closed. Any previous marks are unchanged if no resit was submitted." : "Your responses have been saved."}>
           {errorMsg ? <p className="te-note" style={{ marginBottom: 12 }}>{errorMsg}</p> : null}
           {loggedOut && sebQuitIn !== null ? (
             <p className="te-note">Safe Exam Browser will close in {Math.max(sebQuitIn, 0)} second{sebQuitIn === 1 ? "" : "s"}.</p>
@@ -3312,6 +3359,8 @@ export default function TakeEAssessment() {
                 <Button variant="primary" onClick={() => navigate("/login")}>Go to sign in</Button>
               </div>
             </>
+          ) : resitExpired ? (
+            <div className="te-actions"><Button variant="primary" Icon={ArrowLeft} onClick={() => navigate(wasExamOnly || !currentUser.role ? "/take-assessment" : "/student/e-assessments")}>Back to assessments</Button></div>
           ) : wasExamOnly ? (
             <p className="te-note">You can close this tab now.</p>
           ) : (

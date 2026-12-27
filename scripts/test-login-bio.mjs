@@ -27,7 +27,7 @@ test("the button is named after the computer's own check", () => {
 });
 
 test("computer: no fingerprint button unless the computer can do it AND it was turned on here", () => {
-  assert.match(L, /\{passkeyOk && !onPhone && bioSetHere && \(/);
+  assert.match(L, /\{!parentAccount && passkeyOk && !onPhone && bioSetHere && \(/);
   assert.match(L, /`Sign in with \$\{bioName\(\)\}`/);
   assert.doesNotMatch(L, /\{passkeyOk && \(\s*<Button/);
   assert.doesNotMatch(L, />\s*Sign in with fingerprint or face\s*</);
@@ -38,7 +38,7 @@ test("computer: no fingerprint button unless the computer can do it AND it was t
 });
 
 test("computer: passkeys the browser already holds are offered in the Username box (no button)", () => {
-  assert.match(L, /autoComplete=\{usesAppKey\(\) \? "username" : "username webauthn"\}/);
+  assert.match(L, /autoComplete=\{parentAccount \? "tel" : usesAppKey\(\) \? "username" : "username webauthn"\}/);
   assert.match(P, /useBrowserAutofill: true/);
   assert.match(P, /browserSupportsWebAuthnAutofill\(\)/);
   assert.match(L, /return \(\) => \{ live = false; cancelPasskeyAutofill\(\); \}/);
@@ -48,7 +48,7 @@ test("computer: passkeys the browser already holds are offered in the Username b
 });
 
 test("phone (update 79): the boxes always show, with the big round fingerprint button below them", () => {
-  assert.match(L, /const phoneBio = onPhone && passkeyOk;/);
+  assert.match(L, /const phoneBio = !parentAccount && onPhone && passkeyOk;/);
   assert.doesNotMatch(L, /usePassword/);
   assert.match(L, /\{!mfaStep \? \(\s*<form onSubmit=\{login\}/);
   const form = L.slice(L.indexOf("<form onSubmit={login}"), L.indexOf("</form>", L.indexOf("<form onSubmit={login}")));
@@ -86,8 +86,8 @@ test("phone: set up here = fingerprint sign-in; not set up = sign in with the ty
 test("app: remembers the person who uses fingerprint; each time the app opens one scan signs in", () => {
   assert.match(P, /export function rememberBioUser\(user, username\)/);
   assert.match(P, /localStorage\.removeItem\(HERE\); localStorage\.removeItem\(WHO\);/);
-  assert.match(L, /useState\(\(\) => \(usesAppKey\(\) && bioHere\(\) && bioUser\(\)\?\.username\) \|\| ""\)/);
-  assert.match(L, /if \(ready && !manual && !signedIn && !autoBio\.current\)/);
+  assert.match(L, /rememberedUsername\(account, usesAppKey\(\) && bioHere\(\) \? bioUser\(\) : null\)/);
+  assert.match(L, /if \(account && account !== "parent" && ready && !manual && !signedIn && !autoBio\.current && \(!remembered\?\.role \|\| accountMatches\(account, remembered\.role\)\)\)/);
   assert.match(L, /loginWithPasskeyRef\.current\?\.\(\);/);
   assert.match(L, /sign in as \$\{bioUser\(\)\.first\}/);
 });

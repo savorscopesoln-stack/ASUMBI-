@@ -53,9 +53,9 @@ await t("api.js: on /parent pages only the parent token is sent, and parent erro
   assert.ok(a.includes("isParentPath") && a.includes("parentToken()"));
 });
 
-await t("routes: /parent/login -> /login, /parent/password, /parent, /parents (page key Parents), /teacher/parent-messages", () => {
+await t("routes: /parent/login -> the parent account on /login, /parent/password, /parent, /parents (page key Parents), /teacher/parent-messages", () => {
   const app = read("src/App.jsx");
-  assert.ok(app.includes('<Route path="/parent/login" element={<Navigate to="/login" replace />} />'));
+  assert.ok(app.includes('<Route path="/parent/login" element={<Navigate to="/login?account=parent" replace />} />'));
   assert.ok(app.includes('<Route path="/parent/password" element={<ParentPassword />} />'));
   assert.ok(app.includes('<Route path="/parent" element={<ParentPortal />} />'));
   assert.ok(app.includes('page="Parents"') && app.includes("<Parents />"));
@@ -79,7 +79,7 @@ await t("sign-in (update 92): the normal sign-in page takes a parent's phone num
   const login = read("src/pages/Login.jsx");
   assert.ok(login.includes("if (res.data?.parent) {") && login.includes("saveParentSessions(res.data.sessions || [])"));
   assert.ok(login.includes('navigate(res.data.mustChangePassword ? "/parent/password?first=1" : "/parent", { replace: true })'));
-  assert.ok(login.includes("Username or parent's phone number") && login.includes("the first password is 1234"));
+  assert.ok(login.includes('parentAccount ? "Phone number" : "Username"') && login.includes("First-time password: 1234"));
   assert.ok(!login.includes('<Link to="/parent/login"'), "no separate parent sign-in any more");
   assert.equal((login.match(/finishSignIn\(user\)/g) || []).length, 3);
   assert.ok(login.indexOf("res.data?.parent") < login.indexOf("offlineSchool.rememberSignIn"), "a parent is never remembered for offline staff sign-in");

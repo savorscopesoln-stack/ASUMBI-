@@ -7,6 +7,7 @@ import {
   RefreshCw, CalendarDays, ListChecks, User, Building2, LogOut, ArrowRight, GraduationCap, WifiOff, Download,
 } from "lucide-react";
 import { Screen, PageHeader, Panel, Badge, Button, EmptyState } from "../../components/dashboard/DashboardKit";
+import { formatResitTime, resitInstant, resitWindowState } from "../../utils/resitSchedule";
 
 const LOGO_URL = import.meta.env.VITE_DORAVO_LOGO_URL || "/doravo-core-logo.png";
 
@@ -58,12 +59,14 @@ const saveIdentity = (v) => { try { sessionStorage.setItem(IDENTITY_KEY, JSON.st
 const clearIdentity = () => { try { sessionStorage.removeItem(IDENTITY_KEY); } catch { /* ignore */ } };
 
 const END_KEYS = ["end_time", "ends_at", "scheduled_end", "end_at", "available_until", "closes_at"];
+const resitOf = (row) => !!(row?.is_resit || row?.resit_allowed || row?.my_resit_allowed || row?.explicit_resit || row?.resit_state);
+const resitEnd = (row) => row?.resit_expires_at || row?.my_resit_expires_at || null;
 
 const pickTime = (row, keys) => {
   for (const key of keys) {
     if (row?.[key]) {
-      const timestamp = new Date(row[key]).getTime();
-      if (!Number.isNaN(timestamp)) return timestamp;
+      const timestamp = resitInstant(row[key]);
+      if (timestamp != null) return timestamp;
     }
   }
   return null;
@@ -191,9 +194,10 @@ export default function TakeAssessmentPicker() {
     const relativeEnd = (seconds) =>
       seconds === null || seconds === undefined ? null : data.fetchedAt + Number(seconds) * 1000;
     return data.active
-      .map((row) => ({ ...row, _end: relativeEnd(row.seconds_until_end) ?? pickTime(row, END_KEYS) }))
-      .filter((row) => row._end === null || row._end > now);
+      .map((row) => ({ ...row, _end: resitOf(row) && resitEnd(row) ? resitInstant(resitEnd(row)) : relativeEnd(row.seconds_until_end) ?? pickTime(row, END_KEYS) }))
+      .filter((row) => (resitOf(row) && (row.resit_state === "expired" || resitWindowState(row, now) === "expired")) || resitOf(row) || row._end === null || row._end > now);
   }, [data, now]);
+  const openCount = active.filter((row) => !resitOf(row) || resitWindowState(row, now) === "open").length;
 
   const selected =
     active.find((a) => String(a.id) === String(selectedId)) ||
@@ -272,13 +276,13 @@ export default function TakeAssessmentPicker() {
           {!accountActive ? null : (
             <div style={{ display: "grid", gap: 20 }}>
               <Panel
-                title="Open assessments"
+                title="Your assessments"
                 Icon={MonitorCheck}
-                desc="Choose a paper when you are ready to begin."
+                desc="Choose an open paper when you are ready to begin. Scheduled and expired resits stay visible."
                 actions={
                   <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                     <span className="tp-live"><span className="tp-live-dot" aria-hidden="true" />Updates automatically</span>
-                    <Badge tone={active.length ? "success" : undefined}>{active.length} open</Badge>
+                    <Badge tone={openCount ? "success" : undefined}>{openCount} open</Badge>
                   </div>
                 }
               >
@@ -291,12 +295,16 @@ export default function TakeAssessmentPicker() {
                     {active.map((assessment) => {
                       const isSelected = selected && String(selected.id) === String(assessment.id);
                       const timeLeft = assessment._end ? assessment._end - now : null;
-                      const urgent = timeLeft !== null && timeLeft < 10 * 60 * 1000;
+                      const urgent = timeLeft !== null && timeLeft > 0 && timeLeft < 10 * 60 * 1000;
+                      const explicit = resitOf(assessment);
+                      const state = explicit ? resitWindowState(assessment, now) : "open";
+                      const starts = assessment.resit_starts_at || assessment.my_resit_starts_at;
+                      const expires = resitEnd(assessment);
 
                       return (
                         <article key={assessment.id} className="tp-card" data-selected={isSelected && assessment.cover_page_url ? "true" : undefined}>
                           <div className="tp-card-top">
-                            {assessment.offline ? <Badge tone="info">Offline paper</Badge> : <Badge tone="success">Open now</Badge>}
+                            {explicit ? <Badge tone={state === "open" ? "success" : state === "expired" ? "danger" : "warning"}>{state === "open" ? "Resit open" : state === "expired" ? "Resit expired" : "Resit scheduled"}</Badge> : assessment.offline ? <Badge tone="info">Offline paper</Badge> : <Badge tone="success">Open now</Badge>}
                             {assessment.duration_minutes ? (
                               <span className="tp-meta"><span><Clock size={13} />{assessment.duration_minutes} minutes allowed</span></span>
                             ) : null}
@@ -307,20 +315,23 @@ export default function TakeAssessmentPicker() {
                             <div className="tp-meta" style={{ marginTop: 6 }}>
                               {assessment.subject && <span><BookOpen size={13} />{assessment.subject}</span>}
                               {assessment.question_count != null && <span><ListChecks size={13} />{assessment.question_count} questions</span>}
-                              {assessment.opens_at && <span><CalendarDays size={13} />Opens {new Date(assessment.opens_at).toLocaleString()}</span>}
+                              {explicit && starts && <span><CalendarDays size={13} />Starts {formatResitTime(starts)}</span>}
+                              {explicit && expires && <span><CalendarDays size={13} />Expires {formatResitTime(expires)}</span>}
+                              {!explicit && assessment.opens_at && <span><CalendarDays size={13} />Opens {new Date(assessment.opens_at).toLocaleString()}</span>}
                             </div>
                           </div>
 
                           <div className="tp-time" data-urgent={urgent ? "true" : undefined}>
                             <div className="tp-time-icon"><Timer size={17} /></div>
                             <div>
-                              <div className="tp-time-label">{assessment._end ? "Time left to submit" : "Time allowed"}</div>
+                              <div className="tp-time-label">{state === "scheduled" ? "Starts in" : state === "expired" ? "Access closed" : assessment._end ? "Time left to submit" : "Time allowed"}</div>
                               <div className="tp-time-value">
-                                {assessment._end
+                                {state === "scheduled" ? fmtCountdown(new Date(starts).getTime() - now) : state === "expired" ? "Resit expired" : assessment._end
                                   ? fmtCountdown(timeLeft)
                                   : assessment.duration_minutes ? `${assessment.duration_minutes} minutes` : "Not set"}
                               </div>
-                              {urgent && <div className="tp-time-label" style={{ color: "var(--warning)" }}>Closing soon</div>}
+                              {urgent && state === "open" && <div className="tp-time-label" style={{ color: "var(--warning)" }}>Closing soon</div>}
+                              {state === "expired" && <div className="tp-time-label">Any previous marks are unchanged.</div>}
                             </div>
                           </div>
 
@@ -343,15 +354,15 @@ export default function TakeAssessmentPicker() {
                           <div className="tp-actions">
                             {assessment.offline ? (
                               <Button variant="primary" Icon={Download} onClick={() => goOffline(assessment)}
-                                loading={!!offlineRun[assessment.id]?.busy} disabled={!!offlineRun[assessment.id]?.busy}>
+                                loading={!!offlineRun[assessment.id]?.busy} disabled={state !== "open" || !!offlineRun[assessment.id]?.busy}>
                                 {offlineRun[assessment.id]?.busy ? "Starting…" : offlineRun[assessment.id]?.code ? "Go to offline exams again" : "Go to offline exams"}
                               </Button>
                             ) : (
-                              <Button variant="primary" Icon={PlayCircle} onClick={() => navigate(`/take-assessment/${assessment.id}`)}>
-                                Start assessment
+                              <Button variant={state === "open" ? "primary" : "secondary"} Icon={PlayCircle} disabled={state !== "open"} onClick={() => navigate(`/take-assessment/${assessment.id}`)}>
+                                {state === "scheduled" ? "Scheduled" : state === "expired" ? "Resit expired" : explicit ? "Start resit" : "Start assessment"}
                               </Button>
                             )}
-                            {assessment.cover_page_url && (
+                            {assessment.cover_page_url && state === "open" && (
                               <Button Icon={Eye} aria-pressed={!!isSelected} onClick={() => setSelectedId(assessment.id)}>
                                 {isSelected ? "Cover shown" : "View cover"}
                               </Button>
@@ -364,7 +375,7 @@ export default function TakeAssessmentPicker() {
                 )}
               </Panel>
 
-              {selected?.cover_page_url && (
+              {selected?.cover_page_url && (!resitOf(selected) || resitWindowState(selected, now) === "open") && (
                 <Panel title="Cover page" Icon={FileText} desc={selected.title}>
                   <div className="tp-cover">
                     <iframe
