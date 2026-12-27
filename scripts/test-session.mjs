@@ -88,6 +88,8 @@ await test("stale: another session's entry; an unstamped signed-in page only cou
   assert.deepEqual(stampState({ usr: 1, key: "k" }, "e"), { usr: 1, key: "k", dvE: "e" });
   assert.deepEqual(stampState(null, "e"), { dvE: "e" });
   assert.equal(isPublicPath("/take-assessment/5"), true);
+  assert.equal(isPublicPath("/student/e-assessments/5"), true, "old exam links are public aliases");
+  assert.equal(isPublicPath("/student/e-assessments/5/result"), false, "marked papers still need a portal session");
   assert.equal(isPublicPath("/student/marks"), false);
 });
 

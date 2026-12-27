@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createOfflineSchool, onlineOnly, copyable, serverDown, ownerOfStaff, COMPUTER_KEY } from "../src/utils/offlineSchool.js";
 import { memoryBackend } from "../src/utils/lmsOfflinePacks.js";
-import { examModeActive, examModeRedirect, saveExamMode, readExamMode, lockedUser, serverNow, EXAM_MODE_KEY } from "../src/utils/examMode.js";
+import { examModeActive, examModeRedirect, saveExamMode, readExamMode, lockedUser, serverNow, allowExamStaffSignIn, isLegacyExamPath, EXAM_MODE_KEY } from "../src/utils/examMode.js";
 import { clearSignedInData, DEVICE_KEYS } from "../src/utils/deviceKeep.js";
 
 let passed = 0, failed = 0;
@@ -246,6 +246,31 @@ await test("who is locked: students, exam-only and signed-out; staff pass", () =
   assert.equal(examModeRedirect({ saved: s, user: null, path: "/login" }), null, "staff sign-in stays open");
   assert.equal(examModeRedirect({ saved: saved(), user: STUDENT, path: "/student" , now: T0 }), null, "outside a period");
   assert.equal(lockedUser({ role: "sub_admin" }), false);
+});
+
+await test("staff sign-in stays available on a shared exam device with a regular student session", () => {
+  const active = saved({ manual: { on: true } });
+  assert.equal(allowExamStaffSignIn({ saved: active, user: STUDENT }), true);
+  assert.equal(allowExamStaffSignIn({ saved: active, user: { ...STUDENT, mustChangePassword: true } }), true, "a previous student's forced password change must not hide staff sign-in");
+  assert.equal(allowExamStaffSignIn({ saved: active, user: { ...TEACHER, examOnly: true } }), true);
+  assert.equal(allowExamStaffSignIn({ saved: active, user: null }), true);
+  assert.equal(allowExamStaffSignIn({ saved: active, user: TEACHER }), false, "signed-in staff still go to their own portal");
+  assert.equal(allowExamStaffSignIn({ saved: active, user: ADMIN }), false);
+  assert.equal(allowExamStaffSignIn({ saved: saved(), user: STUDENT, now: T0 }), false, "outside exam mode the existing login redirect stays");
+  assert.equal(allowExamStaffSignIn({ saved: active, user: STUDENT, path: "/student" }), false);
+});
+
+await test("old exam links pass through exam mode without losing the assessment ID", () => {
+  const active = saved({ manual: { on: true } });
+  for (const user of [null, STUDENT, { ...STUDENT, examOnly: true }]) {
+    assert.equal(examModeRedirect({ saved: active, user, path: "/student/e-assessments/42" }), null);
+    assert.equal(examModeRedirect({ saved: active, user, path: "/student/e-assessments/42/" }), null);
+  }
+  assert.equal(isLegacyExamPath("/student/e-assessments/42"), true);
+  assert.equal(isLegacyExamPath("/student/e-assessments/42/"), true);
+  assert.equal(isLegacyExamPath("/student/e-assessments/42/result"), false, "marked papers stay protected");
+  assert.equal(isLegacyExamPath("/student/e-assessments"), false);
+  assert.equal(examModeRedirect({ saved: active, user: STUDENT, path: "/student/e-assessments/42/result" }), "/take-assessment");
 });
 
 await test("saving: signed out, another school's answer never replaces the saved one", () => {

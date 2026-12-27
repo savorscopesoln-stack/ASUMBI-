@@ -65,13 +65,22 @@ export function lockedUser(user) {
   return !STAFF.has(String(user.role || "").toLowerCase());
 }
 
+/* The old student exam links are public aliases, not portal pages. Keep their ID through the gate. */
+export const isLegacyExamPath = (path) => /^\/student\/e-assessments\/[^/]+\/?$/.test(String(path || ""));
+
 /* Paths a locked device may still open: the exam pages, and the sign-in page so staff can sign in. */
 const OPEN_PATHS = /^\/(take-assessment(\/|$)|login\/?$|force-password-change\/?$)/;
+
+/* A shared exam device may still have a regular student session. The staff sign-in link must
+   show the form rather than bounce that student back to their portal (and then the exam picker). */
+export function allowExamStaffSignIn({ saved, user, path = "/login", now = Date.now() } = {}) {
+  return /^\/login\/?$/.test(String(path || "")) && examModeActive(saved, now) && lockedUser(user);
+}
 
 /* Where to send this visit, or null to let it through. */
 export function examModeRedirect({ saved, user, path = "/", now = Date.now() }) {
   if (!examModeActive(saved, now)) return null;
   if (!lockedUser(user)) return null;
-  if (OPEN_PATHS.test(path)) return null;
+  if (OPEN_PATHS.test(path) || isLegacyExamPath(path)) return null;
   return "/take-assessment";
 }

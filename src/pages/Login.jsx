@@ -13,6 +13,7 @@ import WelcomeBack from "../components/auth/WelcomeBack";
 import ForgotPassword, { ForgotLink } from "../components/auth/ForgotPassword";
 import { inDoravoApp } from "../utils/appMode";
 import { saveParentSessions } from "../utils/parentSession";
+import { allowExamStaffSignIn, readExamMode } from "../utils/examMode";
 
 /*
   Hero photo: a PUBLIC path (not a static import) so a missing file
@@ -101,10 +102,9 @@ export default function Login() {
       user = null;
     }
 
-    // An exam-only sign-in must not redirect away from the login page: every
-    // other route sends it straight back to the exam, so the student could
-    // never get here. Let them log in normally (or just leave).
-    if (token && user?.role && !user.examOnly) {
+    // Exam-only sessions and regular students on a shared exam-mode device may open
+    // staff sign-in. Opening the form itself must not clear the existing session.
+    if (token && user?.role && !user.examOnly && !allowExamStaffSignIn({ saved: readExamMode(), user })) {
       if (user.mustChangePassword) {
         navigate("/force-password-change", { replace: true });
         return;

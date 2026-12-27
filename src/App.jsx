@@ -5,6 +5,7 @@ import {
   Navigate,
   useNavigate,
   useParams,
+  useLocation,
 } from "react-router-dom";
 import { getDefaultRoute, hasPage } from "./permissions";
 import useSessionTimeout from "./hooks/useSessionTimeout";
@@ -178,6 +179,7 @@ import BiometricPrompt from "./components/BiometricPrompt";
 import ReauthPanel from "./components/ReauthPanel";
 import OfflineStatus from "./components/OfflineStatus";
 import ExamModeGate from "./components/ExamModeGate";
+import { allowExamStaffSignIn, readExamMode } from "./utils/examMode";
 import SchemesModeGate from "./components/SchemesModeGate";
 import OfflineSchoolBar from "./components/OfflineSchoolBar";
 import InstallBanner from "./components/InstallBanner";
@@ -405,10 +407,10 @@ const ProtectedRoute = ({
 const PublicRoute = ({
   children,
 }) => {
-  // Exam-only sessions don't count as "logged in" here — see the "/" route.
-  if (isLoggedIn() && !getUser()?.examOnly) {
-    const user = getUser();
-
+  const user = getUser();
+  // Exam-only sessions don't count as "logged in" here. A regular student can also open
+  // staff sign-in on a shared exam device without destroying their own session first.
+  if (isLoggedIn() && !user?.examOnly && !allowExamStaffSignIn({ saved: readExamMode(), user })) {
     if (user?.mustChangePassword) {
       return (
         <Navigate
@@ -500,7 +502,8 @@ const Unauthorized = () => {
 ========================================================= */
 const TakeAssessmentRedirect = () => {
   const { id } = useParams();
-  return <Navigate to={`/take-assessment/${id}`} replace />;
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: `/take-assessment/${id}`, search, hash }} replace />;
 };
 
 /* =========================================================
@@ -647,6 +650,9 @@ export default function App() {
         path="/take-assessment/:id"
         element={<ExamThemeScope><TakeAssessment /></ExamThemeScope>}
       />
+
+      {/* Old exam links must work without a portal session, including when exam mode is on. */}
+      <Route path="/student/e-assessments/:id" element={<TakeAssessmentRedirect />} />
 
       {/* FORCE PASSWORD CHANGE — any logged-in role, no allowedRoles filter */}
       <Route
@@ -1830,15 +1836,7 @@ export default function App() {
           element={<ExamThemeScope><StudentEAssessments /></ExamThemeScope>}
         />
 
-        {/* TAKE EXAM — moved to the standalone /take-assessment/:id
-            route (outside this ProtectedRoute) so it can be reached
-            without a portal login. This old path just forwards there
-            so any existing links/bookmarks keep working. */}
-        <Route
-          path="e-assessments/:id"
-          element={<TakeAssessmentRedirect />}
-        />
-
+        {/* The old exam link is a public alias above; marked papers still require a portal session. */}
         {/* MARKED PAPER — a student's own graded paper, only ever
             populated once the submission's marks are released (see
             getStudentResult / StudentMarkedPaper.jsx). Requires a full
