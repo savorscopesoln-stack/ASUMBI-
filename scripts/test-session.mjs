@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { whoOf, currentEpoch, startNewEpoch, isStale, stampState, isPublicPath, installSessionHistory, EPOCH_KEY } from "../src/utils/sessionHistory.js";
 import { clearSignedInData } from "../src/utils/deviceKeep.js";
+import { LOGIN_ACCOUNT_KEY, readLoginAccount } from "../src/utils/loginAccounts.js";
 
 let n = 0, failed = 0;
 const test = async (name, fn) => {
@@ -189,6 +190,14 @@ await test("clearSignedInData: the person's data goes; device settings, waiting 
   clearSignedInData(st);
   for (const k of ["token", "user", "loginAt", "lastActivityAt", "doravo.lms.readcache.v1.student-9", "pz_logs", "dv:app-notify"]) assert.equal(st.getItem(k), null, k);
   for (const k of ["doravo_exam_mode", "doravo_offline_computer", "theme", "dc-sidebar-collapsed", "doravo.lms.offline.v1.student-9", "doravo.lms.wipe.pending.v1", "exam_device_id", "doravo_bio_done_admin_1"]) assert.notEqual(st.getItem(k), null, k);
+});
+
+await test("clearSignedInData: the chosen account type belongs to the device, not the person", () => {
+  const st = memStorage({ token: "t", user: "{}", [LOGIN_ACCOUNT_KEY]: "parent" });
+  clearSignedInData(st);
+  assert.equal(readLoginAccount(st), "parent");
+  assert.equal(st.getItem("token"), null);
+  assert.equal(st.getItem("user"), null);
 });
 
 console.log("every sign-out goes through utils/signOut.js");

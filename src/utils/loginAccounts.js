@@ -8,6 +8,9 @@ export const LOGIN_ACCOUNTS = [
 ];
 
 const IDS = new Set(LOGIN_ACCOUNTS.map((a) => a.id));
+export const LOGIN_ACCOUNT_KEY = "dv:login-account";
+const loginStorage = () => { try { return typeof window !== "undefined" ? window.localStorage : typeof localStorage !== "undefined" ? localStorage : null; } catch { return null; } };
+
 export const accountFromSearch = (search = "") => {
   const params = new URLSearchParams(search);
   const account = params.get("account");
@@ -15,6 +18,39 @@ export const accountFromSearch = (search = "") => {
   if (params.get("staff") === "1") return "staff"; // shared exam-device shortcut
   return null;
 };
+
+export const pickerRequested = (search = "") => new URLSearchParams(search).get("choose") === "1";
+
+export function readLoginAccount(storage = loginStorage()) {
+  try { const id = storage?.getItem(LOGIN_ACCOUNT_KEY); return IDS.has(id) ? id : null; } catch { return null; }
+}
+
+export function rememberLoginAccount(id, storage = loginStorage()) {
+  if (!IDS.has(id)) return false;
+  try { if (!storage) return false; storage.setItem(LOGIN_ACCOUNT_KEY, id); return true; } catch { return false; }
+}
+
+export function forgetLoginAccount(storage = loginStorage()) {
+  try { if (storage) { storage.removeItem(LOGIN_ACCOUNT_KEY); return true; } } catch { /* blocked */ }
+  return false;
+}
+
+// A direct link wins for this visit, as does the staff shortcut on a shared exam device.
+// Only a picker selection writes the device preference; opening a link never changes it.
+export function resolveLoginAccount(search = "", { storage = loginStorage(), examMode = false } = {}) {
+  if (pickerRequested(search)) return null;
+  const direct = accountFromSearch(search);
+  if (direct) return direct;
+  if (examMode) return "staff";
+  return readLoginAccount(storage);
+}
+
+export function accountLoginPath(search, id) {
+  const params = new URLSearchParams(search);
+  for (const key of ["account", "staff", "choose", "expired"]) params.delete(key);
+  if (IDS.has(id)) params.set("account", id); else params.set("choose", "1");
+  return `/login?${params.toString()}`;
+}
 
 export const accountLabel = (id) => LOGIN_ACCOUNTS.find((a) => a.id === id)?.label || "School account";
 const adminRoles = new Set(["admin", "module_admin", "sub_admin", "sub_admin_2"]);
@@ -30,6 +66,11 @@ export function accountMatches(account, role) {
   if (account === "admin") return adminRoles.has(r);
   if (account === "professional") return r === "teacher" || adminRoles.has(r);
   return true;
+}
+
+export function explicitAccountMismatch(search, role) {
+  const direct = accountFromSearch(search);
+  return !!direct && !accountMatches(direct, role);
 }
 
 export function accountForRole(role) {

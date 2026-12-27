@@ -1,6 +1,6 @@
 import React from "react";
 import { ArrowRight, BookOpen, BriefcaseBusiness, ChevronRight, FileText, GraduationCap, HeartHandshake, ShieldCheck, Sparkles } from "lucide-react";
-import { LOGIN_ACCOUNTS } from "../../utils/loginAccounts";
+import { LOGIN_ACCOUNTS, accountLabel } from "../../utils/loginAccounts";
 
 const ICONS = { student: GraduationCap, teacher: BookOpen, parent: HeartHandshake, admin: ShieldCheck, staff: BriefcaseBusiness, professional: FileText };
 const CSS = `
@@ -28,19 +28,20 @@ const CSS = `
 .ap-link:hover { text-decoration:underline; }
 .ap-link:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
 .ap-note { margin:0; color:var(--text-muted); font-size:12px; line-height:1.5; }
+.ap-remembered { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
 .ap-back { justify-self:start; margin-bottom:-4px; }
 @media (max-width:420px) { .ap-grid { grid-template-columns:1fr; } .ap-card { min-height:72px; } }
 @media (prefers-reduced-motion:reduce) { .ap-card { transition:none; } .ap-card:hover { transform:none; } }
 `;
 
-export default function AccountPicker({ onSelect, onExam }) {
+export default function AccountPicker({ onSelect, onExam, rememberedAccount, onForget }) {
   return (
     <section className="ap-picker" aria-label="Choose your account type">
       <style>{CSS}</style>
       <div>
         <div className="ap-kicker"><Sparkles size={15} /> A good place to start</div>
         <h1 className="dc-auth-title" style={{ marginTop: 8 }}>Where are we heading?</h1>
-        <p className="dc-auth-desc">Pick your account type. We’ll take you to the right place.</p>
+        <p className="dc-auth-desc">Pick your account type. We’ll remember your choice on this device.</p>
       </div>
       <div className="ap-grid">
         {LOGIN_ACCOUNTS.map((a) => { const Icon = ICONS[a.icon]; return (
@@ -56,6 +57,7 @@ export default function AccountPicker({ onSelect, onExam }) {
         <button type="button" className="ap-link" onClick={() => onSelect("docs")}>Independent teacher? Open Teacher Docs <ArrowRight size={15} /></button>
       </div>
       <p className="ap-note">Not sure? Choose School staff if your account was issued by the school office.</p>
+      {rememberedAccount && <div className="ap-remembered"><span className="ap-note">Last choice on this device: {accountLabel(rememberedAccount)}.</span><button type="button" className="ap-link" onClick={onForget}>Forget this device</button></div>}
     </section>
   );
 }

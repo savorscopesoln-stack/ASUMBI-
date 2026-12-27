@@ -10,7 +10,7 @@ import { passkeysAvailable, signInWithPasskey, usesAppKey, appKeyReady, bioHere,
 import { PasswordField, Button, ThemeToggle, useDashboardStyles } from "../components/dashboard/DashboardKit";
 import LoginShowcase from "../components/auth/LoginShowcase";
 import AccountPicker from "../components/auth/AccountPicker";
-import { accountFromSearch, accountLabel, accountMatches, accountForRole, destinationForAccount, rememberedUsername } from "../utils/loginAccounts";
+import { LOGIN_ACCOUNT_KEY, accountLabel, accountLoginPath, accountMatches, accountForRole, destinationForAccount, explicitAccountMismatch, forgetLoginAccount, pickerRequested, readLoginAccount, rememberLoginAccount, rememberedUsername, resolveLoginAccount } from "../utils/loginAccounts";
 import WelcomeBack from "../components/auth/WelcomeBack";
 import ForgotPassword, { ForgotLink } from "../components/auth/ForgotPassword";
 import { inDoravoApp } from "../utils/appMode";
@@ -44,6 +44,7 @@ const LOGIN_RETRY_BASE_DELAY_MS = 400;
 const LOGIN_RETRY_MAX_DELAY_MS = 2000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const loginAccount = (search) => resolveLoginAccount(search, { examMode: examModeActive(readExamMode()) });
 
 const isRetryableLoginError = (err) => {
   if (!err.response) return true; // connection refused/reset, timeout, DNS, etc. — nothing reached us
@@ -53,12 +54,13 @@ const isRetryableLoginError = (err) => {
 export default function Login() {
   useSchoolSettings(); // loads the school name / logo for the rest of the app (the value is not shown here)
   const location = useLocation();
-  const [account, setAccount] = useState(() => accountFromSearch(window.location.search) || (examModeActive(readExamMode()) ? "staff" : null));
+  const [account, setAccount] = useState(() => loginAccount(window.location.search));
+  const [rememberedAccount, setRememberedAccount] = useState(readLoginAccount);
   const parentAccount = account === "parent";
   const previousSearch = useRef(location.search);
   useEffect(() => {
-    const chosen = accountFromSearch(location.search);
-    const previous = accountFromSearch(previousSearch.current);
+    const chosen = loginAccount(location.search);
+    const previous = loginAccount(previousSearch.current);
     if (location.search === previousSearch.current) return;
     previousSearch.current = location.search;
     if (chosen === previous) return;
@@ -66,6 +68,11 @@ export default function Login() {
     const remembered = usesAppKey() && bioHere() ? bioUser() : null;
     setUsername(rememberedUsername(chosen, remembered));
   }, [location.search]);
+  useEffect(() => {
+    const sync = (e) => { if (e.key === LOGIN_ACCOUNT_KEY || e.key === null) setRememberedAccount(readLoginAccount()); };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
   // update 79: in the app, the person who set up fingerprint sign-in on this phone finds their username filled in
   const [username, setUsername] = useState(() => rememberedUsername(account, usesAppKey() && bioHere() ? bioUser() : null));
   const [password, setPassword] = useState("");
@@ -120,7 +127,7 @@ export default function Login() {
 
     // Exam-only sessions and regular students on a shared exam-mode device may open
     // staff sign-in. Opening the form itself must not clear the existing session.
-    if (token && user?.role && !user.examOnly && accountFromSearch(location.search) !== "parent" && !allowExamStaffSignIn({ saved: readExamMode(), user })) {
+    if (token && user?.role && !user.examOnly && loginAccount(location.search) !== "parent" && !pickerRequested(location.search) && !explicitAccountMismatch(location.search, user.role) && !allowExamStaffSignIn({ saved: readExamMode(), user })) {
       if (user.mustChangePassword) {
         navigate("/force-password-change", { replace: true });
         return;
@@ -510,14 +517,16 @@ export default function Login() {
   const chooseAccount = (id) => {
     if (id === "docs") { navigate(inDoravoApp() ? "/schemes?app=schemes" : "/schemes"); return; }
     const remembered = usesAppKey() && bioHere() ? bioUser() : null;
+    if (rememberLoginAccount(id)) setRememberedAccount(id);
     setAccount(id); setError(""); setForgot(false); setPassword(""); setMfaStep(false); setMfaToken(null); setMfaCode("");
     setUsername(rememberedUsername(id, remembered));
-    navigate(`/login?account=${encodeURIComponent(id)}`);
+    navigate(accountLoginPath(location.search, id));
   };
   const changeAccount = () => {
     setAccount(null); setError(""); setForgot(false); setPassword(""); setUsername(""); cancelMfaStep();
-    if (location.search) navigate("/login", { replace: true });
+    if (!pickerRequested(location.search)) navigate(accountLoginPath(location.search), { replace: true });
   };
+  const forgetAccount = () => { forgetLoginAccount(); setRememberedAccount(null); };
   const accountTitle = mfaStep ? "Two-step verification" : forgot ? "Reset your password"
     : parentAccount ? "Parent / guardian sign-in" : account === "professional" ? "Professional documents"
     : account === "staff" ? "School staff sign-in" : `${accountLabel(account)} sign-in`;
@@ -559,9 +568,12 @@ export default function Login() {
         <div className="dc-auth-top"><ThemeToggle theme={theme} onToggle={toggleTheme} /></div>
         <div className="dc-auth-body">
           <div className={`dc-auth-form${!account ? " is-wide" : ""}`}>
-      {!account ? <><AccountPicker onSelect={chooseAccount} onExam={() => navigate("/take-assessment")} />{error && <div className="dc-alert" role="alert"><AlertTriangle size={16} style={{ flexShrink: 0 }} /><span>{error}</span></div>}</> : <>
+      {!account ? <><AccountPicker onSelect={chooseAccount} onExam={() => navigate("/take-assessment")} rememberedAccount={rememberedAccount} onForget={forgetAccount} />{error && <div className="dc-alert" role="alert"><AlertTriangle size={16} style={{ flexShrink: 0 }} /><span>{error}</span></div>}</> : <>
       <div>
-        {!mfaStep && !forgot && <Button type="button" variant="ghost" Icon={ArrowLeft} onClick={changeAccount} style={{ alignSelf: "flex-start", marginBottom: 8 }}>Change account</Button>}
+        {!mfaStep && !forgot && <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+          <Button type="button" variant="ghost" Icon={ArrowLeft} onClick={changeAccount} style={{ alignSelf: "flex-start" }}>Change account</Button>
+          {rememberedAccount === account && <Button type="button" variant="ghost" size="sm" onClick={forgetAccount} title="Stop remembering the account type on this device">Forget this device</Button>}
+        </div>}
         <h1 className="dc-auth-title">{accountTitle}</h1>
         {!forgot && <p className="dc-auth-desc">
           {mfaStep ? "Enter the 6-digit code from your authenticator app."

@@ -179,8 +179,8 @@ import BiometricPrompt from "./components/BiometricPrompt";
 import ReauthPanel from "./components/ReauthPanel";
 import OfflineStatus from "./components/OfflineStatus";
 import ExamModeGate from "./components/ExamModeGate";
-import { allowExamStaffSignIn, readExamMode } from "./utils/examMode";
-import { accountFromSearch } from "./utils/loginAccounts";
+import { allowExamStaffSignIn, examModeActive, readExamMode } from "./utils/examMode";
+import { explicitAccountMismatch, pickerRequested, resolveLoginAccount } from "./utils/loginAccounts";
 import SchemesModeGate from "./components/SchemesModeGate";
 import OfflineSchoolBar from "./components/OfflineSchoolBar";
 import InstallBanner from "./components/InstallBanner";
@@ -411,7 +411,9 @@ const PublicRoute = ({
   const user = getUser();
   // Exam-only sessions don't count as "logged in" here. A regular student can also open
   // staff sign-in on a shared exam device without destroying their own session first.
-  if (isLoggedIn() && !user?.examOnly && accountFromSearch(window.location.search) !== "parent" && !allowExamStaffSignIn({ saved: readExamMode(), user })) {
+  const savedExam = readExamMode();
+  const loginAccount = resolveLoginAccount(window.location.search, { examMode: examModeActive(savedExam) });
+  if (isLoggedIn() && !user?.examOnly && loginAccount !== "parent" && !pickerRequested(window.location.search) && !explicitAccountMismatch(window.location.search, user?.role) && !allowExamStaffSignIn({ saved: savedExam, user })) {
     if (user?.mustChangePassword) {
       return (
         <Navigate

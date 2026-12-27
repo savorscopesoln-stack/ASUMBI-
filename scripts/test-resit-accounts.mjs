@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { LOGIN_ACCOUNTS, accountFromSearch, accountMatches, accountForRole, destinationForAccount, rememberedUsername } from "../src/utils/loginAccounts.js";
+import { LOGIN_ACCOUNTS, LOGIN_ACCOUNT_KEY, accountFromSearch, accountLoginPath, accountMatches, accountForRole, destinationForAccount, explicitAccountMismatch, forgetLoginAccount, pickerRequested, readLoginAccount, rememberLoginAccount, rememberedUsername, resolveLoginAccount } from "../src/utils/loginAccounts.js";
+import { clearSignedInData } from "../src/utils/deviceKeep.js";
 import { blankResitSchedule, eatInput, eatInputToIso, formatResitTime, resitInstant, resitSchedulePayload, resitWindowState } from "../src/utils/resitSchedule.js";
 
 let n = 0;
@@ -26,10 +27,69 @@ test("direct account URLs, legacy staff shortcut and browser Back state", () => 
   assert.equal(accountFromSearch("?staff=1"), "staff");
   assert.equal(accountFromSearch("?account=invalid"), null);
   const login = src("pages/Login.jsx");
-  assert.match(login, /navigate\(`\/login\?account=\$\{encodeURIComponent\(id\)\}`\)/);
+  assert.match(login, /navigate\(accountLoginPath\(location\.search, id\)\)/);
   assert.match(login, /if \(location\.search === previousSearch\.current\) return/);
   assert.match(login, /setAccount\(chosen\); setPassword\(\"\"\); setError\(\"\"\); setForgot\(false\); setMfaStep\(false\)/);
   assert.match(src("App.jsx"), /path="\/parent\/login" element=\{<Navigate to="\/login\?account=parent" replace \/>\}/);
+});
+
+const mem = (initial = {}) => {
+  const data = new Map(Object.entries(initial));
+  return { getItem: (k) => data.has(k) ? data.get(k) : null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k), clear: () => data.clear(), key: (i) => [...data.keys()][i] ?? null, get length() { return data.size; } };
+};
+
+test("the last picker choice is stored on the device, survives sign-out and can be forgotten", () => {
+  const st = mem({ token: "private", user: "{}", [LOGIN_ACCOUNT_KEY]: "invalid" });
+  assert.equal(readLoginAccount(st), null);
+  assert.equal(rememberLoginAccount("docs", st), false);
+  assert.equal(rememberLoginAccount("student", st), true);
+  assert.equal(st.getItem(LOGIN_ACCOUNT_KEY), "student");
+  clearSignedInData(st);
+  assert.equal(st.getItem("token"), null);
+  assert.equal(st.getItem("user"), null);
+  assert.equal(readLoginAccount(st), "student");
+  assert.equal(rememberLoginAccount("parent", st), true);
+  assert.equal(readLoginAccount(st), "parent");
+  assert.equal(forgetLoginAccount(st), true);
+  assert.equal(readLoginAccount(st), null);
+  const blocked = { getItem() { throw Error("blocked"); }, setItem() { throw Error("blocked"); }, removeItem() { throw Error("blocked"); } };
+  assert.equal(readLoginAccount(blocked), null);
+  assert.equal(rememberLoginAccount("teacher", blocked), false);
+  assert.equal(forgetLoginAccount(blocked), false);
+});
+
+test("explicit picker and account links override the device; exam staff never overwrites it", () => {
+  const st = mem(); rememberLoginAccount("teacher", st);
+  assert.equal(resolveLoginAccount("", { storage: st }), "teacher");
+  assert.equal(resolveLoginAccount("?expired=idle", { storage: st }), "teacher");
+  assert.equal(resolveLoginAccount("?app=core", { storage: st }), "teacher");
+  assert.equal(resolveLoginAccount("?account=parent", { storage: st, examMode: true }), "parent");
+  assert.equal(resolveLoginAccount("?staff=1", { storage: st }), "staff");
+  assert.equal(resolveLoginAccount("", { storage: st, examMode: true }), "staff");
+  assert.equal(resolveLoginAccount("?choose=1", { storage: st, examMode: true }), null);
+  assert.equal(resolveLoginAccount("?choose=1&account=student", { storage: st }), null);
+  assert.equal(readLoginAccount(st), "teacher");
+  assert.equal(pickerRequested("?choose=1"), true);
+  assert.equal(pickerRequested("?choose=0"), false);
+  assert.equal(accountLoginPath("?choose=1&app=core&expired=idle", "student"), "/login?app=core&account=student");
+  assert.equal(accountLoginPath("?account=parent&staff=1&app=core", null), "/login?app=core&choose=1");
+  assert.equal(accountLoginPath("", null), "/login?choose=1");
+  assert.equal(accountLoginPath("", "invalid"), "/login?choose=1");
+  assert.equal(explicitAccountMismatch("?account=student", "admin"), true);
+  assert.equal(explicitAccountMismatch("?account=teacher", "teacher"), false);
+  assert.equal(explicitAccountMismatch("", "admin"), false);
+});
+
+test("picker preference is wired without affecting independent Teacher Docs or passkeys", () => {
+  const login = src("pages/Login.jsx");
+  assert.match(login, /useState\(\(\) => loginAccount\(window\.location\.search\)\)/);
+  assert.match(login, /if \(rememberLoginAccount\(id\)\) setRememberedAccount\(id\)/);
+  assert.match(login, /const forgetAccount = \(\) => \{ forgetLoginAccount\(\); setRememberedAccount\(null\); \}/);
+  assert.match(login, /rememberedAccount=\{rememberedAccount\} onForget=\{forgetAccount\}/);
+  assert.match(login, /loginAccount\(location\.search\) !== "parent" && !pickerRequested\(location\.search\)/);
+  assert.match(src("App.jsx"), /loginAccount !== "parent" && !pickerRequested\(window\.location\.search\)/);
+  assert.match(src("components/auth/AccountPicker.jsx"), /Forget this device/);
+  assert.match(src("components/auth/AccountPicker.jsx"), /Last choice on this device/);
 });
 
 test("role mismatch and Professional Documents permission routing", () => {

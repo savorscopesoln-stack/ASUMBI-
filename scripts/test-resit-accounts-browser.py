@@ -45,6 +45,8 @@ def picker(browser):
         assert 'account=student' in page.url
         page.get_by_role('button', name='Change account').click()
         page.get_by_role('heading', name='Where are we heading?').wait_for()
+        assert 'choose=1' in page.url
+        assert page.get_by_text('Last choice on this device: Student.').is_visible()
         page.get_by_role('button', name='Parent / guardian', exact=True).click()
         page.get_by_role('heading', name='Parent / guardian sign-in').wait_for()
         assert page.locator('#username').get_attribute('type') == 'tel'
@@ -57,6 +59,73 @@ def picker(browser):
         page.goto(BASE + '/parent/login', wait_until='domcontentloaded')
         page.get_by_role('heading', name='Parent / guardian sign-in').wait_for()
         assert 'account=parent' in page.url
+    finally:
+        context.close()
+
+
+def remembered(browser):
+    context, page = page_for(browser)
+    api(page, lambda path, request: {})
+    try:
+        page.goto(BASE + '/login', wait_until='domcontentloaded')
+        page.get_by_role('heading', name='Where are we heading?').wait_for(timeout=20000)
+        page.get_by_role('button', name='Teacher', exact=True).click()
+        page.get_by_role('heading', name='Teacher sign-in').wait_for()
+        assert page.evaluate("localStorage.getItem('dv:login-account')") == 'teacher'
+        page.reload(wait_until='domcontentloaded')
+        page.get_by_role('heading', name='Teacher sign-in').wait_for()
+        page.goto(BASE + '/login', wait_until='domcontentloaded')
+        page.get_by_role('heading', name='Teacher sign-in').wait_for()
+        page.goto(BASE + '/login?account=student', wait_until='domcontentloaded')
+        page.get_by_role('heading', name='Student sign-in').wait_for()
+        assert page.evaluate("localStorage.getItem('dv:login-account')") == 'teacher'
+        page.goto(BASE + '/login?staff=1', wait_until='domcontentloaded')
+        page.get_by_role('heading', name='School staff sign-in').wait_for()
+        assert page.evaluate("localStorage.getItem('dv:login-account')") == 'teacher'
+        page.evaluate("localStorage.setItem('doravo_exam_mode', JSON.stringify({tenant:'default',manual:{on:true},windows:[]}))")
+        page.goto(BASE + '/login', wait_until='domcontentloaded')
+        page.get_by_role('heading', name='School staff sign-in').wait_for()
+        assert page.evaluate("localStorage.getItem('dv:login-account')") == 'teacher'
+        page.evaluate("localStorage.removeItem('doravo_exam_mode')")
+        page.goto(BASE + '/login', wait_until='domcontentloaded')
+        page.get_by_role('heading', name='Teacher sign-in').wait_for()
+        page.get_by_role('button', name='Change account').click()
+        page.get_by_role('heading', name='Where are we heading?').wait_for()
+        page.reload(wait_until='domcontentloaded')
+        page.get_by_role('heading', name='Where are we heading?').wait_for()
+        assert page.get_by_text('Last choice on this device: Teacher.').is_visible()
+        page.get_by_role('button', name='Parent / guardian', exact=True).click()
+        page.get_by_role('heading', name='Parent / guardian sign-in').wait_for()
+        assert page.evaluate("localStorage.getItem('dv:login-account')") == 'parent'
+        page.evaluate("localStorage.setItem('token','school-token'); localStorage.setItem('user',JSON.stringify({id:1,role:'admin',username:'admin',tenant:'default'})); localStorage.setItem('loginAt','9999999999999'); localStorage.setItem('lastActivityAt','9999999999999')")
+        page.goto(BASE + '/login', wait_until='domcontentloaded')
+        page.get_by_role('heading', name='Parent / guardian sign-in').wait_for()
+        page.get_by_role('button', name='Change account').click()
+        page.get_by_role('heading', name='Where are we heading?').wait_for()
+        page.get_by_role('button', name='Student', exact=True).click()
+        page.get_by_role('heading', name='Student sign-in').wait_for()
+        assert page.evaluate("localStorage.getItem('token')") == 'school-token'
+        assert page.evaluate("localStorage.getItem('dv:login-account')") == 'student'
+        page.evaluate("localStorage.removeItem('token'); localStorage.removeItem('user')")
+        page.get_by_role('button', name='Change account').click()
+        page.get_by_role('heading', name='Where are we heading?').wait_for()
+        page.get_by_role('button', name='Forget this device').click()
+        assert page.evaluate("localStorage.getItem('dv:login-account')") is None
+        page.goto(BASE + '/login', wait_until='domcontentloaded')
+        page.get_by_role('heading', name='Where are we heading?').wait_for()
+        page.get_by_role('button', name='Student', exact=True).click()
+        page.get_by_role('heading', name='Student sign-in').wait_for()
+        page.get_by_role('button', name='Forget this device').click()
+        assert page.evaluate("localStorage.getItem('dv:login-account')") is None
+        page.get_by_role('heading', name='Student sign-in').wait_for()
+        page.goto(BASE + '/login', wait_until='domcontentloaded')
+        page.get_by_role('heading', name='Where are we heading?').wait_for()
+        page.get_by_role('button', name='Teacher', exact=True).click()
+        page.get_by_role('heading', name='Teacher sign-in').wait_for()
+        page.get_by_role('button', name='Change account').click()
+        page.get_by_role('button', name='Independent teacher? Open Teacher Docs').click()
+        page.wait_for_url('**/schemes', timeout=15000)
+        assert page.evaluate("localStorage.getItem('dv:login-account')") == 'teacher'
     finally:
         context.close()
 
@@ -257,7 +326,7 @@ def replay(browser):
 
 
 def main():
-    tests = [picker, staff, mfa, parent, resits, portal_marks, admin, replay]
+    tests = [picker, remembered, staff, mfa, parent, resits, portal_marks, admin, replay]
     results = []
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=BROWSER, args=['--no-sandbox'])
