@@ -8,6 +8,14 @@ BROWSER = os.environ.get('DORAVO_CHROMIUM') or ('/opt/playwright/browsers/chromi
 NOW = datetime.now(timezone.utc)
 ISO = lambda **kw: (NOW + timedelta(**kw)).isoformat().replace('+00:00', 'Z')
 
+ROOM_LIVE = {
+    'role': 'member', 'canJoin': True, 'waiting': False, 'videoReady': False, 'livekit': None,
+    'me': {'name': 'Kevin', 'kind': 'student'},
+    'room': {'id': 3, 'title': 'Physics', 'subject': 'Physics', 'ownerName': 'Mr Otieno', 'color': '#123456', 'settings': {'chat': True, 'studentCams': True}, 'lms': None},
+    'session': {'id': 40, 'title': 'Waves', 'status': 'live', 'startsAt': ISO(minutes=-12), 'startedAt': ISO(minutes=-12), 'durationMin': 45, 'locked': False, 'hasRecap': False},
+    'notes': [],
+}
+
 def room(next_obj):
     return {
         'public': [],
@@ -30,7 +38,12 @@ def open_page(browser, data_holder, extra_state=None):
 
     def mock(route):
         path = urlparse(route.request.url).path
-        value = data_holder['data'] if path.endswith('/live/my/classes') else {'rooms': [], 'classes': [], 'notices': [], 'school': [], 'public': []}
+        if path.endswith('/live/room/40'):
+            value = ROOM_LIVE
+        elif path.endswith('/live/my/classes'):
+            value = data_holder['data']
+        else:
+            value = {'rooms': [], 'classes': [], 'notices': [], 'school': [], 'public': [], 'rows': []}
         route.fulfill(status=200, content_type='application/json', body=json.dumps(value))
 
     page.route('**/api/**', mock)
@@ -84,6 +97,18 @@ def scenario_remind_button(browser):
     print('PASS Remind me button stores the reminder on this device')
     context.close()
 
+def scenario_room_lobby(browser):
+    holder = {'data': room({'id': 40, 'startsAt': ISO(minutes=-2), 'status': 'live', 'title': 'Waves'})}
+    context, page = open_page(browser, holder)
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(BASE + '/live/room/40', wait_until='domcontentloaded')
+    page.get_by_text('Join the lesson').wait_for(timeout=30000)
+    assert page.get_by_text('Share my camera in this lesson').is_visible()
+    assert not errors, errors
+    print('PASS live room lobby renders (no initialization crash)')
+    context.close()
+
 def main():
     launches = {'executable_path': BROWSER} if BROWSER else {}
     with sync_playwright() as pw:
@@ -91,6 +116,7 @@ def main():
         scenario_ring(browser)
         scenario_soon(browser)
         scenario_remind_button(browser)
+        scenario_room_lobby(browser)
         browser.close()
 
 if __name__ == '__main__':

@@ -92,6 +92,15 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
 
   const say = useCallback((t) => { setToast(t); window.clearTimeout(say.t); say.t = window.setTimeout(() => setToast(""), 3500); }, []);
 
+  // defined before `load` (whose dependency array names it) — referencing it earlier is a TDZ crash
+  const goSuspended = useCallback((reason) => {
+    suspendedRef.current = true;
+    ended.current = true;
+    setSuspendedReason(String(reason || ""));
+    setPhase("suspended");
+    try { roomRef.current?.disconnect(); } catch { /* ignore */ }
+  }, []);
+
   /* ---------- load the lesson ---------- */
   const load = useCallback(async () => {
     try {
@@ -142,13 +151,6 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
     return { mic: !!perms?.canPublish, cam: !!perms?.canPublish };
   };
   const applyMyPerms = useCallback((p) => { const g = permsOf(p); setMyMic(g.mic); setMyCamPub(g.cam); if (!g.mic) { setMyHand(false); setHandPos(0); } }, []);
-  const goSuspended = useCallback((reason) => {
-    suspendedRef.current = true;
-    ended.current = true;
-    setSuspendedReason(String(reason || ""));
-    setPhase("suspended");
-    try { roomRef.current?.disconnect(); } catch { /* ignore */ }
-  }, []);
 
   /* ---------- boards ---------- */
   const applyDraw = useCallback((k, d, mine = false) => {
