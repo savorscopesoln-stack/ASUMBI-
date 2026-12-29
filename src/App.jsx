@@ -9,6 +9,7 @@ import {
 } from "react-router-dom";
 import { getDefaultRoute, hasPage } from "./permissions";
 import useSessionTimeout from "./hooks/useSessionTimeout";
+import { useLinkAudit } from "./utils/linkAudit"; // Finance link-click/visit audit + referral attribution
 import useFreshDataRemount from "./hooks/useFreshDataRemount";
 import {
   Dashboard,
@@ -519,6 +520,8 @@ export default function App() {
   useSessionTimeout();
   // Last-seen lists / settings shown while the server was slow: remount once when fresher data arrives.
   const freshKey = useFreshDataRemount();
+  // Link audit: records page views + link clicks (Finance desk) and remembers utm/ref attribution.
+  useLinkAudit();
 
   return (
     <>

@@ -3,7 +3,7 @@ import {
   Landmark, Building2, Search, BarChart3, Coins, Lock, ShoppingCart, Radio, CheckCircle2, AlertTriangle, RefreshCw,
   LayoutGrid, FileText, BadgeCheck, Receipt, Undo2, History, ScrollText, Hourglass, GraduationCap, KeyRound, School,
   Wallet, Send, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban, FileType2, Settings2,
-  PartyPopper, Server, Rocket, BellRing,
+  PartyPopper, Server, Rocket, BellRing, MousePointerClick, Gift,
 } from "lucide-react";
 import API from "../../api";
 import AiFinanceWalletPanel from "../../components/aiMarking/AiFinanceWalletPanel";
@@ -19,6 +19,8 @@ import FestiveDesk from "../../components/festive/FestiveDesk";
 import SchoolsDesk from "../../components/schools/SchoolsDesk";
 import SignupDesk from "../../components/signup/SignupDesk";
 import NotifyDesk from "../../components/finance/NotifyDesk";
+import LinkAuditDesk from "../../components/finance/LinkAuditDesk"; // who opened/clicked the Doravo link, and who logged in
+import ReferralsDesk from "../../components/finance/ReferralsDesk"; // referral codes, sign-ups, conversions & rewards
 import PageAccessPanel from "../../components/finance/PageAccessPanel";
 import ModulesPanel from "../../components/finance/ModulesPanel";
 import InstitutionTypePanel from "../../components/finance/InstitutionTypePanel";
@@ -598,6 +600,10 @@ function FinanceDashboardPage() {
           ? "Notification settings: Doravo's SMS gateway and email for forgot-password codes. Doravo pays for codes on its own pages; schools pay with their SMS allowance."
           : platformView === "festive"
           ? "Festive themes: holiday greetings and decorations across the whole app, set automatically from the Kenyan calendar, and holiday posters to share."
+          : platformView === "linkaudit"
+          ? "Link clicks & logins: who opened the Doravo link, who clicked what, and who went on to log in — the full audit trail."
+          : platformView === "referrals"
+          ? "Referrals: shareable Doravo links for schools, teachers and partners. Clicks, sign-ups and paid conversions, with rewards to approve and pay."
           : platformView
           ? "AI marking cost, charges and margin across every institution."
           : selected
@@ -766,6 +772,33 @@ function FinanceDashboardPage() {
             </span>
           </button>
 
+          {/* Link audit: opens/clicks on the public site joined to sign-in outcomes. */}
+          <button
+            type="button"
+            className={`fin-inst${platformView === "linkaudit" ? " is-active" : ""}`}
+            onClick={() => { setPlatformView("linkaudit"); setMessage(null); }}
+            data-testid="fin-linkaudit"
+          >
+            <span className="fin-inst-icon"><MousePointerClick size={15} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span className="fin-inst-name">Link clicks &amp; logins</span>
+              <span className="fin-inst-sub">Who opened the link, who logged in</span>
+            </span>
+          </button>
+          {/* Referrals: codes for schools, teachers and partners; rewards to approve. */}
+          <button
+            type="button"
+            className={`fin-inst${platformView === "referrals" ? " is-active" : ""}`}
+            onClick={() => { setPlatformView("referrals"); setMessage(null); }}
+            data-testid="fin-referrals"
+          >
+            <span className="fin-inst-icon"><Gift size={15} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span className="fin-inst-name">Referrals</span>
+              <span className="fin-inst-sub">Codes, sign-ups, rewards to pay</span>
+            </span>
+          </button>
+
           <label className="dc-field" style={{ margin: "12px 0 8px" }}>
             <span className="dc-input-wrap" style={{ position: "relative" }}>
               <Search size={15} style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
@@ -834,6 +867,8 @@ function FinanceDashboardPage() {
           {platformView === "wallets" && <WalletsDesk api={API} />}
           {platformView === "sendouts" && <SendoutsDesk api={API} />}
           {platformView === "festive" && <FestiveDesk api={API} />}
+          {platformView === "linkaudit" && <LinkAuditDesk api={API} />}
+          {platformView === "referrals" && <ReferralsDesk api={API} />}
           {platformView === "notify" && <NotifyDesk api={API} />}
           {platformView === "schools" && <SchoolsDesk api={API} />}
           {platformView === "signups" && <SignupDesk api={API} onChanged={askSignupAlerts} />}

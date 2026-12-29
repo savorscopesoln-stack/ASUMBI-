@@ -8,6 +8,7 @@ import { signOut } from "../utils/signOut";
 import { PayAmount, WalletCard } from "../components/wallet/WalletPay";
 import { amountOk, readAmount } from "../utils/walletPay";
 import useDoravoWallet from "../utils/useDoravoWallet";
+import ReferralCard from "../components/referrals/ReferralCard"; // this school's referral code + rewards
 
 /* =========================================================================
    SUBSCRIPTION & PAYMENTS (update 68) — /billing, the school admin only (Settings hub).
@@ -212,6 +213,14 @@ export default function Billing() {
           <Panel title="Doravo wallet" Icon={Wallet} desc="The school's money with Doravo. Pay invoices, exam credits, AI marking, SMS and marketplace items from it, with no M-Pesa prompt." data-testid="billing-wallet">
             <WalletCard api={API} path="/billing/wallet" wallet={wallet} reload={reloadWallet} defaultPhone={phone} compact />
           </Panel>
+
+          <div style={{ marginTop: 16 }}>
+            <ReferralCard
+              load={() => API.get("/referrals/mine/school").then((r) => r.data)}
+              title="Refer another school"
+              shareText={`Hello! We use Doravo at our school for exams, reports and fees. You can open your own Doravo school here:`}
+            />
+          </div>
         </div>
 
         {canBuy && !paused && (

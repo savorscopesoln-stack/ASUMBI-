@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   FileText, LogIn, LogOut, UserRound, Plus, NotebookPen, ClipboardList, Receipt, Lock, Unlock, Download, Save, Trash2, ArrowLeft,
   ListChecks, Smartphone, CheckCircle2, AlertTriangle, BookOpen, Sparkles, FileType2, FileSpreadsheet, GraduationCap, Wallet, Clock3,
-  Store, Monitor, Layers, ShieldCheck, Repeat2, Target, Check,
+  Store, Monitor, Layers, ShieldCheck, Repeat2, Target, Check, ChevronRight,
 } from "lucide-react";
 import { APP_DOWNLOADS } from "../../config/appReleases";
 import { inDoravoApp, schemesMode, goToSchoolSignIn } from "../../utils/appMode";
@@ -28,6 +28,8 @@ import ForgotPassword, { ForgotLink } from "../../components/auth/ForgotPassword
 import { UsagePolicy, PrivacyPolicy, POLICY_CSS } from "./TeacherDocsPolicies";
 import PortalGuides from "../../guides/PortalGuides";
 import StickyUnder from "../../components/StickyUnder";
+import ReferralCard from "../../components/referrals/ReferralCard"; // My account: refer a teacher, earn a wallet reward
+import { attributionPayload } from "../../utils/linkAudit"; // joins link opens to sign-up/sign-in (Finance audit + referrals)
 
 /* =========================================================================
    DORAVO TEACHER DOCS (update 40)  /schemes, /schemes/my, /schemes/doc/:id
@@ -234,7 +236,9 @@ function Gate({ api, meta, start = "login", onToken, onClose }) {
   async function submit(e) {
     e.preventDefault(); setBusy(true); setError("");
     try {
-      const r = mode === "signup" ? await api.post("/doc-shop/public/signup", f) : await api.post("/doc-shop/public/login", { phone: f.phone, password: f.password });
+      const r = mode === "signup"
+        ? await api.post("/doc-shop/public/signup", { ...f, refCode: f.refCode || undefined, ...attributionPayload("/schemes"), ...(f.refCode ? { refCode: f.refCode } : {}) })
+        : await api.post("/doc-shop/public/login", { phone: f.phone, password: f.password, ...attributionPayload("/schemes") });
       onToken(r.data.token, r.data.customer);
     } catch (err) { setError(errText(err)); } finally { setBusy(false); }
   }
@@ -274,6 +278,7 @@ function Gate({ api, meta, start = "login", onToken, onClose }) {
                 <Field label="I teach in"><select className="dc-select" value={f.schoolType} onChange={(e) => set("schoolType", e.target.value)}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field>
                 <Field label="Email (optional)"><input className="dc-input" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></Field>
                 <Field label="TSC number (optional)"><input className="dc-input" value={f.tscNo} onChange={(e) => set("tscNo", e.target.value)} maxLength={20} /></Field>
+                <Field label="Referral code (optional)" hint="If a teacher shared their Doravo link with you, theirs is already remembered from that link. Type it here only if you opened Doravo another way."><input className="dc-input" value={f.refCode || ""} onChange={(e) => set("refCode", e.target.value)} maxLength={60} placeholder="e.g. REF-T42" /></Field>
                 <label className="td-check is-full"><input type="checkbox" checked={f.terms} onChange={(e) => set("terms", e.target.checked)} /> <span>I accept the <a href="/schemes/terms" target="_blank" rel="noopener noreferrer">Usage Policy</a> and the <a href="/schemes/privacy" target="_blank" rel="noopener noreferrer">Data Collection and Protection Policy</a>. I check documents and their curriculum sources before use; I pay Doravo by M-Pesa only when I download.</span></label>
               </>
             )}
@@ -359,6 +364,9 @@ function useBasics(meta, me, onType) {
   const [type, setTypeRaw] = useState(me.schoolType || "junior");
   const [subject, setSubject] = useState("");
   const [className, setClassName] = useState("");
+  // The school name printed on this document. Starts from the account's school
+  // name; the creation wizard asks for it first, one screen at a time.
+  const [schoolName, setSchoolName] = useState(me.schoolName || "");
   const [term, setTerm] = useState(meta.defaultTerm.term);
   const [year, setYear] = useState(meta.defaultTerm.year);
   // update 84: each level has its own terms (a teacher training college has Term 1 to Term 9)
@@ -373,7 +381,7 @@ function useBasics(meta, me, onType) {
   };
   const t = meta.types.find((x) => x.key === type) || meta.types[0];
   const fm = meta.formats[t.format];
-  return { type, setType, subject, setSubject, className, setClassName, term, setTerm, year, setYear, t, fm, terms: termsOf(t), termWeeks: weeksOf(t) };
+  return { type, setType, subject, setSubject, className, setClassName, schoolName, setSchoolName, term, setTerm, year, setYear, t, fm, terms: termsOf(t), termWeeks: weeksOf(t) };
 }
 function BasicsFields({ b, meta, onTerm, confirmTypeChange }) {
   const w = b.fm.format.words;
@@ -387,6 +395,56 @@ function BasicsFields({ b, meta, onTerm, confirmTypeChange }) {
       <Field label="Year"><select className="dc-select" value={b.year} onChange={(e) => b.setYear(Number(e.target.value))}>{[y0 - 1, y0, y0 + 1].map((y) => <option key={y} value={y}>{y}</option>)}</select></Field>
     </div>
   );
+}
+/* Step-by-step creation wizard (one thing at a time, at most 3 fields on a
+   screen): the header shows where you are, and Back/Continue move between
+   screens. A screen that needs an answer cannot be skipped — Continue stays
+   disabled with a hint until it is filled. All state lives in the builders,
+   so going Back never loses anything typed. */
+function WizardHead({ group, title, step, total }) {
+  return (
+    <>
+      <h3 className="pd-strand">{group}</h3>
+      <div className="td-wiz-head" role="status">
+        <b>{title}</b>
+        <span className="td-muted td-small">Step {step + 1} of {total} · one thing at a time</span>
+      </div>
+      <div className="td-wiz-track" aria-hidden="true"><div style={{ width: `${Math.round(((step + 1) / Math.max(1, total)) * 100)}%` }} /></div>
+    </>
+  );
+}
+function WizardNav({ onBack, onNext, nextOk, nextLabel = "Continue", hint, isFirst, isLast }) {
+  return (
+    <div className="td-wiz-nav">
+      {!isFirst ? <Button type="button" onClick={onBack}><ArrowLeft size={15} /> Back</Button> : <span />}
+      <span className="td-wiz-hint td-muted td-small">{!nextOk && hint}</span>
+      {!isLast && (
+        <Button type="button" variant="primary" disabled={!nextOk} onClick={onNext}>{nextLabel} <ChevronRight size={15} /></Button>
+      )}
+    </div>
+  );
+}
+const chunk3 = (arr) => { const out = []; for (let i = 0; i < (arr || []).length; i += 3) out.push(arr.slice(i, i + 3)); return out; };
+/* One basic at a time: level, subject, class, or term+year (2 fields). */
+function BasicsStepFields({ b, meta, stepKey, onTerm, confirmTypeChange }) {
+  const w = b.fm.format.words;
+  const y0 = new Date().getFullYear();
+  if (stepKey === "level") return (
+    <div className="dc-form-2"><Field label="Curriculum / level" hint="Changing level later clears a selected built-in design."><select className="dc-select" value={b.type} onChange={(e) => { if (!confirmTypeChange || confirmTypeChange()) b.setType(e.target.value); }}>{meta.types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field></div>
+  );
+  if (stepKey === "subject") return (
+    <div className="dc-form-2"><Field label={w.subject}><input className="dc-input" value={b.subject} onChange={(e) => b.setSubject(e.target.value)} maxLength={160} placeholder="e.g. Mathematics" autoFocus /></Field></div>
+  );
+  if (stepKey === "class") return (
+    <div className="dc-form-2"><Field label={w.className} hint="As it should appear on the document"><input className="dc-input" value={b.className} onChange={(e) => b.setClassName(e.target.value)} maxLength={120} placeholder="e.g. Grade 7 East" autoFocus /></Field></div>
+  );
+  if (stepKey === "term") return (
+    <div className="dc-form-2">
+      <Field label="Term"><select className="dc-select" value={b.term} onChange={(e) => { b.setTerm(Number(e.target.value)); if (onTerm) onTerm(Number(e.target.value)); }}>{b.terms.map((n) => <option key={n} value={n}>Term {n}</option>)}</select></Field>
+      <Field label="Year"><select className="dc-select" value={b.year} onChange={(e) => b.setYear(Number(e.target.value))}>{[y0 - 1, y0, y0 + 1].map((y) => <option key={y} value={y}>{y}</option>)}</select></Field>
+    </div>
+  );
+  return null;
 }
 function useLibrary(api, type, enabled) {
   const [got, setGot] = useState({ type: null, list: [] });
@@ -470,6 +528,10 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [step, setStep] = useState(0); // creation wizard: one screen at a time (max 3 fields per screen)
+  const [breakPage, setBreakPage] = useState({}); // break index -> editor page (max 3 fields per screen)
+  const [ttPage, setTtPage] = useState(0); // weekly-timetable page
+  const [doublePageState, setDoublePageState] = useState(0); // double-lesson pairs page (3 per screen)
   const w = b.fm.format.words;
   const lessonWord = w.lesson.toLowerCase();
 
@@ -513,17 +575,57 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
   const termLabel = `Term ${b.term}`;
   const ready = detailsOk && fitOk && (source === "blank" || (source === "library" && chosen.size > 0) || (source === "own" && parsed && !parsed.errors.length));
 
+  /* Creation wizard screens: school name → level → subject → class → term → weeks →
+     first/last lesson → optional header fields (3 per screen) → optional extras →
+     resources → what to teach → review. Preview appears once generated. */
+  const headerFields = b.fm.format.scheme.header || [];
+  const headerChunks = chunk3(headerFields);
+  const stepKeys = ["school", "level", "subject", "class", "term", "weeks", "first", "last",
+    ...headerChunks.map((_, i) => `header-${i}`), "double", "breaks", "lastdates", "resources", "teach", "review"];
+  const stepIdx = Math.min(step, stepKeys.length - 1);
+  const stepKey = stepKeys[stepIdx];
+  const DETAIL_KEYS = ["school", "level", "subject", "class", "term", "weeks", "first", "last", "double", "breaks", "lastdates"];
+  const wizGroup = DETAIL_KEYS.includes(stepKey) || stepKey.startsWith("header-") ? "1. Document details"
+    : stepKey === "resources" ? "2. Curriculum resources"
+    : stepKey === "teach" ? "3. What to teach" : "4. Preflight checks";
+  const wizTitle = {
+    school: "School name", level: "Curriculum / level", subject: w.subject, class: w.className,
+    term: "Term and year", weeks: `Weeks in term ${b.term}`, first: "First lesson", last: "Last lesson",
+    double: "Double lessons (optional)", breaks: "Breaks and interruptions (optional)",
+    lastdates: "Last week's lesson dates (optional)", resources: "Find your curriculum design",
+    teach: "What to teach this term", review: "Check everything, then preview",
+  }[stepKey] || (stepKey.startsWith("header-") ? `Document details (${Number(stepKey.slice(7)) + 1} of ${headerChunks.length})` : "Document details");
+  const wizCanNext = stepKey === "school" ? !!b.schoolName.trim()
+    : stepKey === "subject" ? !!b.subject.trim()
+    : stepKey === "class" ? !!b.className.trim()
+    : stepKey === "weeks" ? have > 0 && !calendarError
+    : stepKey === "teach" ? ready
+    : true;
+  const wizHint = stepKey === "school" ? "Type the school name exactly as it should appear on the document."
+    : stepKey === "subject" ? `Type the ${w.subject.toLowerCase()}.`
+    : stepKey === "class" ? `Type the ${w.className.toLowerCase()}.`
+    : stepKey === "weeks" ? "The weeks and lessons a week must make a valid term (no schedule error)."
+    : stepKey === "teach" ? (detailsOk ? "Your topics must fill the term exactly (or use the rest for revision) before preview opens." : "Finish the earlier screens first.")
+    : "";
+  const wizNext = () => { setStep((s) => Math.min(stepKeys.length - 1, s + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const wizBack = () => { setStep((s) => Math.max(0, s - 1)); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const ttPages = 1 + Math.ceil(Math.max(0, perWeek - 2) / 3); // weekly timetable: Monday + 2 lessons, then 3 lessons per screen
+  const doublePairs = Array.from({ length: Math.max(0, perWeek - 1) }, (_, i) => i + 1);
+  const doublePages = Math.max(1, Math.ceil(doublePairs.length / 3));
+  const doublePage = Math.min(doublePageState, doublePages - 1);
+
   const [sloOn, setSloOn] = useState(true);
   const [coursebook, setCoursebook] = useState("");
   const body = (save) => ({
-    type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, startLesson, endWeek: finalWeek, endLesson: finalLesson, breaks, doubleLessons, weekOneMonday, lessonDays: Array.from({length: perWeek}, (_, i) => lessonDays[i] ?? ""), firstLastWeekDate, lastLastWeekDate, header: { ...extra, sloOpener: sloOn ? "on" : "off", ...(source === "library" && coursebook ? { coursebook } : {}) }, save,
+    type: b.type, subject: b.subject, className: b.className, schoolName: b.schoolName, term: b.term, year: b.year, weeks, lessonsPerWeek: perWeek, startWeek, startLesson, endWeek: finalWeek, endLesson: finalLesson, breaks, doubleLessons, weekOneMonday, lessonDays: Array.from({length: perWeek}, (_, i) => lessonDays[i] ?? ""), firstLastWeekDate, lastLastWeekDate, header: { ...extra, sloOpener: sloOn ? "on" : "off", ...(source === "library" && coursebook ? { coursebook } : {}) }, save,
     ...(source === "library" ? { designKey, subNos: allSubs.filter((n) => chosen.has(n)), lessonsOverride: override } : {}),
     ...(source === "own" && parsed ? { design: { subject: b.subject, strands: ownStrands, lessonsPerWeek: perWeek } } : {}),
     ...(source === "blank" ? { blank: true } : {}),
   });
   const currentKey = JSON.stringify(body(false));
   const currentPreview = previewMatches(preview, previewKey, currentKey) ? preview : null;
-  const dirtyScheme = !!(outline.trim() || designKey || b.subject.trim() || b.className.trim() || breaks.length || doubleLessons.length || weekOneMonday || firstLastWeekDate || lastLastWeekDate || startWeek !== 1 || startLesson !== 1 || endWeek !== "" || endLesson !== "" || perWeekTyped.current || Object.values(extra).some(Boolean));
+  useEffect(() => { if (currentPreview) setStep(stepKeys.length - 1); }, [currentPreview]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirtyScheme = !!(outline.trim() || designKey || b.subject.trim() || b.className.trim() || b.schoolName !== (me.schoolName || "") || breaks.length || doubleLessons.length || weekOneMonday || firstLastWeekDate || lastLastWeekDate || startWeek !== 1 || startLesson !== 1 || endWeek !== "" || endLesson !== "" || perWeekTyped.current || Object.values(extra).some(Boolean));
   useEffect(() => { onDirty(dirtyScheme); }, [dirtyScheme, onDirty]);
   useEffect(() => { if (!dirtyScheme) return undefined; const warn = e => { e.preventDefault(); e.returnValue = ""; }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirtyScheme]);
   const selectedStrands = source === "own" ? ownStrands : source === "library" && design ? design.strands.map(st => ({ ...st, subs: st.subs.filter(sb => chosen.has(String(sb.no))) })) : [];
@@ -555,66 +657,132 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
       </>}>
       {error && <Note tone="bad">{error}</Note>}
       <style>{TERM_FIT_CSS}</style>
-      {/* update 84: the document details (term, weeks, lessons a week) come first, so the term's capacity is known */}
-      <h3 className="pd-strand">1. Document details</h3>
+      {/* update 84: the document details (term, weeks, lessons a week) come first, so the term's capacity is known.
+          Wizard: one screen at a time (school name, level, subject, class, term…), at most 3 fields per screen,
+          so nothing can be skipped by accident. Back/Continue are at the bottom of the screen. */}
+      <WizardHead group={wizGroup} title={wizTitle} step={stepIdx} total={stepKeys.length} />
       <fieldset disabled={!!busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
-      <BasicsFields b={b} meta={meta} onTerm={changeTerm} confirmTypeChange={() => !designKey || window.confirm("Changing level clears the selected built-in design and topic selection. Continue?")} />
-      {(b.fm.format.scheme.header || []).length > 0 && (
-        <div className="dc-form-2" style={{ marginTop: 8 }}>
-          {b.fm.format.scheme.header.map((h) => <Field key={h.key} label={`${h.label} (optional)`}><input className="dc-input" value={extra[h.key] || ""} onChange={(e) => setExtra((x) => ({ ...x, [h.key]: e.target.value }))} maxLength={600} /></Field>)}
+      {stepKey === "school" && (
+        <div className="dc-form-2">
+          <Field label="School name" hint="Printed at the top of your document. Type it exactly as it should appear; you can change it later in My account."><input className="dc-input" value={b.schoolName} onChange={(e) => b.setSchoolName(e.target.value)} maxLength={160} placeholder="e.g. Hillside Academy" autoFocus /></Field>
         </div>
       )}
-      <div className="dc-form-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", marginTop: 8 }}>
-        <Field label={`Weeks in term ${b.term}`}><input className="dc-input" type="number" min={1} max={20} value={weeks} onChange={(e) => { setWeeks(Math.min(20, Number(e.target.value) || 1)); setPreview(null); }} /></Field>
-        <Field label={hours ? "Hours per week" : `${w.lesson}s per week`}><input className="dc-input" type="number" min={1} max={15} value={perWeek} onChange={(e) => { setPerWeek(Math.min(15, Number(e.target.value) || 1)); setDesignNote(""); setPreview(null); }} /></Field>
-        <Field label="First lesson: week"><input className="dc-input" type="number" min={1} max={weeks} value={startWeek} onChange={(e) => { setStartWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
-        <Field label="First lesson: lesson number"><input className="dc-input" type="number" min={1} max={perWeek} value={startLesson} onChange={(e) => { setStartLesson(Number(e.target.value) || 1); setPreview(null); }} /></Field>
-        <Field label="Last lesson: week"><input className="dc-input" type="number" min={1} max={weeks} value={finalWeek} onChange={(e) => { setEndWeek(e.target.value === "" ? "" : Number(e.target.value)); setPreview(null); }} /></Field>
-        <Field label="Last lesson: lesson number"><input className="dc-input" type="number" min={1} max={perWeek} value={finalLesson} onChange={(e) => { setEndLesson(e.target.value === "" ? "" : Number(e.target.value)); setPreview(null); }} /></Field>
-
-      </div>
+      {(stepKey === "level" || stepKey === "subject" || stepKey === "class" || stepKey === "term") && (
+        <BasicsStepFields b={b} meta={meta} stepKey={stepKey} onTerm={changeTerm} confirmTypeChange={() => !designKey || window.confirm("Changing level clears the selected built-in design and topic selection. Continue?")} />
+      )}
+      {stepKey.startsWith("header-") && (
+        <div className="dc-form-2" style={{ marginTop: 8 }}>
+          {(headerChunks[Number(stepKey.slice(7)) || 0] || []).map((h) => <Field key={h.key} label={`${h.label} (optional)`}><input className="dc-input" value={extra[h.key] || ""} onChange={(e) => setExtra((x) => ({ ...x, [h.key]: e.target.value }))} maxLength={600} /></Field>)}
+        </div>
+      )}
+      {stepKey === "weeks" && (
+        <div className="dc-form-2" style={{ marginTop: 8 }}>
+          <Field label={`Weeks in term ${b.term}`}><input className="dc-input" type="number" min={1} max={20} value={weeks} onChange={(e) => { setWeeks(Math.min(20, Number(e.target.value) || 1)); setPreview(null); }} /></Field>
+          <Field label={hours ? "Hours per week" : `${w.lesson}s per week`}><input className="dc-input" type="number" min={1} max={15} value={perWeek} onChange={(e) => { setPerWeek(Math.min(15, Number(e.target.value) || 1)); setDesignNote(""); setPreview(null); }} /></Field>
+        </div>
+      )}
+      {stepKey === "first" && (
+        <div className="dc-form-2" style={{ marginTop: 8 }}>
+          <Field label="First lesson: week"><input className="dc-input" type="number" min={1} max={weeks} value={startWeek} onChange={(e) => { setStartWeek(Number(e.target.value) || 1); setPreview(null); }} /></Field>
+          <Field label="First lesson: lesson number"><input className="dc-input" type="number" min={1} max={perWeek} value={startLesson} onChange={(e) => { setStartLesson(Number(e.target.value) || 1); setPreview(null); }} /></Field>
+        </div>
+      )}
+      {stepKey === "last" && (
+        <div className="dc-form-2" style={{ marginTop: 8 }}>
+          <Field label="Last lesson: week"><input className="dc-input" type="number" min={1} max={weeks} value={finalWeek} onChange={(e) => { setEndWeek(e.target.value === "" ? "" : Number(e.target.value)); setPreview(null); }} /></Field>
+          <Field label="Last lesson: lesson number"><input className="dc-input" type="number" min={1} max={perWeek} value={finalLesson} onChange={(e) => { setEndLesson(e.target.value === "" ? "" : Number(e.target.value)); setPreview(null); }} /></Field>
+        </div>
+      )}
+      {stepKey === "double" && (<>
       <h4>Double lessons (optional)</h4>
-      <p className="td-muted td-small">Choose non-overlapping consecutive pairs. Both periods count; they appear as one row wherever both periods are taught in a week.</p>
-      <div style={{display: "flex", flexWrap: "wrap", gap: 8}}>{Array.from({length: Math.max(0, perWeek - 1)}, (_,i) => i+1).map(n => <label key={n}><input type="checkbox" checked={doubleLessons.includes(n)} onChange={(e) => { setPreview(null); setDoubleLessons(xs => e.target.checked ? [...xs,n] : xs.filter(x => x !== n)); }} /> {n}–{n+1}</label>)}</div>
+      <p className="td-muted td-small">Choose non-overlapping consecutive pairs (at most 3 on a screen — page through them). Both periods count; they appear as one row wherever both periods are taught in a week.</p>
+      <div style={{display: "flex", flexWrap: "wrap", gap: 8}}>{doublePairs.slice(doublePage * 3, doublePage * 3 + 3).map(n => <label key={n}><input type="checkbox" checked={doubleLessons.includes(n)} onChange={(e) => { setPreview(null); setDoubleLessons(xs => e.target.checked ? [...xs,n] : xs.filter(x => x !== n)); }} /> {n}–{n+1}</label>)}</div>
+      {doublePages > 1 && (
+        <div className="td-wiz-pages">
+          <Button size="sm" type="button" disabled={doublePage === 0} onClick={() => setDoublePageState((v) => Math.max(0, v - 1))}>Back</Button>
+          <span className="td-muted td-small">Pairs part {doublePage + 1} of {doublePages}</span>
+          <Button size="sm" type="button" disabled={doublePage >= doublePages - 1} onClick={() => setDoublePageState((v) => Math.min(doublePages - 1, v + 1))}>More pairs</Button>
+        </div>
+      )}
+      </>)}
+      {stepKey === "breaks" && (<>
       <h4>Breaks and interruptions (optional)</h4>
       <p className="td-muted td-small">Mark a break using dates, lesson numbers, or both. For dates, set the weekly timetable so Doravo can find the affected lessons.</p>
       {breaks.some(x => x.basis === "date" || x.basis === "both") && <div style={{border: "1px solid var(--border)", borderRadius: 12, padding: 14, marginBottom: 12}}>
-        <b>Weekly lesson timetable</b><p className="td-muted td-small">Choose the Monday of week 1, then the weekday of each lesson in chronological order. Multiple lessons can be on the same day.</p>
-        <Field label="Monday of week 1"><input className="dc-input" type="date" value={weekOneMonday} onChange={e => { setWeekOneMonday(e.target.value); setPreview(null); }} /></Field>
-        <div className="dc-form-2">{Array.from({length: perWeek}, (_,i) => <Field key={i} label={`Lesson ${i+1} weekday`}><select className="dc-select" value={lessonDays[i] ?? ""} onChange={e => { const v=e.target.value; setLessonDays(xs => { const n=[...xs]; n[i]=v; return n; }); setPreview(null); }}><option value="">Choose…</option>{["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map((d,j)=><option key={d} value={j}>{d}</option>)}</select></Field>)}</div>
+        <b>Weekly lesson timetable</b><p className="td-muted td-small">Choose the Monday of week 1, then the weekday of each lesson in chronological order. Multiple lessons can be on the same day. At most 3 on a screen — page through the lessons.</p>
+        <div className="dc-form-2">
+          {ttPage === 0 && <Field label="Monday of week 1"><input className="dc-input" type="date" value={weekOneMonday} onChange={e => { setWeekOneMonday(e.target.value); setPreview(null); }} /></Field>}
+          {Array.from({ length: perWeek }, (_, i) => i).filter(i => ttPage === 0 ? i < 2 : (i >= 2 + (ttPage - 1) * 3 && i < 2 + ttPage * 3)).map(i => <Field key={i} label={`Lesson ${i + 1} weekday`}><select className="dc-select" value={lessonDays[i] ?? ""} onChange={e => { const v = e.target.value; setLessonDays(xs => { const n = [...xs]; n[i] = v; return n; }); setPreview(null); }}><option value="">Choose…</option>{["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map((d, dj) => <option key={d} value={dj}>{d}</option>)}</select></Field>)}
+        </div>
+        {ttPages > 1 && (
+          <div className="td-wiz-pages">
+            <Button size="sm" type="button" disabled={ttPage === 0} onClick={() => setTtPage((v) => Math.max(0, v - 1))}>Back</Button>
+            <span className="td-muted td-small">Timetable part {ttPage + 1} of {ttPages}</span>
+            <Button size="sm" type="button" disabled={ttPage >= ttPages - 1} onClick={() => setTtPage((v) => Math.min(ttPages - 1, v + 1))}>More lessons</Button>
+          </div>
+        )}
       </div>}
       {breaks.map((item, i) => {
-        const change = (k,v) => { setPreview(null); setBreaks(xs => xs.map((x,j) => j === i ? {...x,[k]:v} : x)); };
+        const change = (k, v) => { setPreview(null); setBreaks(xs => xs.map((x, j) => j === i ? { ...x, [k]: v } : x)); };
         const byLessons = item.basis !== "date";
         const byDates = item.basis === "date" || item.basis === "both";
+        const page = Math.min(breakPage[i] || 0, (byLessons ? 2 : 0) + (byDates ? 1 : 0));
+        const pageCount = 1 + (byLessons ? 2 : 0) + (byDates ? 1 : 0);
+        const datesPage = byLessons ? 3 : 1;
+        const setPage = (v) => setBreakPage((m) => ({ ...m, [i]: Math.max(0, Math.min(pageCount - 1, v)) }));
         return <div key={i} style={{border: "1px solid var(--border)", borderRadius: 12, padding: 14, marginBottom: 12}}>
-          <b>Break {i+1}</b><div className="dc-form-2">
-          <Field label="Break title"><input className="dc-input" maxLength={60} value={item.label} onChange={e=>change("label",e.target.value)} /></Field>
-          <Field label="Mark this break using"><select className="dc-select" value={item.basis || "lesson"} onChange={e=>change("basis",e.target.value)}><option value="lesson">Lesson numbers</option><option value="date">Dates</option><option value="both">Dates and lesson numbers</option></select></Field>
-          {byLessons && <><Field label="First interrupted lesson: week"><input className="dc-input" type="number" min={1} max={weeks} value={item.week} onChange={e=>change("week",e.target.value)} /></Field><Field label="First interrupted lesson: number"><input className="dc-input" type="number" min={1} max={perWeek} value={item.fromLesson || ""} onChange={e=>change("fromLesson",e.target.value)} /></Field><Field label="Last interrupted lesson: week"><input className="dc-input" type="number" min={1} max={weeks} value={item.toWeek || ""} onChange={e=>change("toWeek",e.target.value)} /></Field><Field label="Last interrupted lesson: number"><input className="dc-input" type="number" min={1} max={perWeek} value={item.toLesson || ""} onChange={e=>change("toLesson",e.target.value)} /></Field></>}
-          {byDates && <><Field label="Break start date"><input className="dc-input" type="date" value={item.startDate} onChange={e=>change("startDate",e.target.value)} /></Field><Field label="Break end date"><input className="dc-input" type="date" value={item.endDate} onChange={e=>change("endDate",e.target.value)} /></Field></>}
-          </div>{item.basis === "both" && <p className="td-muted td-small">The dates and lesson numbers must identify the same interrupted lessons.</p>}<Button size="sm" onClick={() => { setPreview(null); setBreaks(xs => xs.filter((_,j)=>j!==i)); }}>Remove break {i+1}</Button>
+          <b>Break {i + 1}</b><div className="dc-form-2">
+          {page === 0 && <>
+            <Field label="Break title"><input className="dc-input" maxLength={60} value={item.label} onChange={e=>change("label",e.target.value)} /></Field>
+            <Field label="Mark this break using"><select className="dc-select" value={item.basis || "lesson"} onChange={e=>change("basis",e.target.value)}><option value="lesson">Lesson numbers</option><option value="date">Dates</option><option value="both">Dates and lesson numbers</option></select></Field>
+          </>}
+          {byLessons && page === 1 && <>
+            <Field label="First interrupted lesson: week"><input className="dc-input" type="number" min={1} max={weeks} value={item.week} onChange={e=>change("week",e.target.value)} /></Field>
+            <Field label="First interrupted lesson: number"><input className="dc-input" type="number" min={1} max={perWeek} value={item.fromLesson || ""} onChange={e=>change("fromLesson",e.target.value)} /></Field>
+          </>}
+          {byLessons && page === 2 && <>
+            <Field label="Last interrupted lesson: week"><input className="dc-input" type="number" min={1} max={weeks} value={item.toWeek || ""} onChange={e=>change("toWeek",e.target.value)} /></Field>
+            <Field label="Last interrupted lesson: number"><input className="dc-input" type="number" min={1} max={perWeek} value={item.toLesson || ""} onChange={e=>change("toLesson",e.target.value)} /></Field>
+          </>}
+          {byDates && page === datesPage && <>
+            <Field label="Break start date"><input className="dc-input" type="date" value={item.startDate} onChange={e=>change("startDate",e.target.value)} /></Field>
+            <Field label="Break end date"><input className="dc-input" type="date" value={item.endDate} onChange={e=>change("endDate",e.target.value)} /></Field>
+          </>}
+          </div>
+          <div className="td-wiz-pages">
+            <Button size="sm" type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Back</Button>
+            <span className="td-muted td-small">Break {i + 1}, part {page + 1} of {pageCount}</span>
+            <Button size="sm" type="button" disabled={page >= pageCount - 1} onClick={() => setPage(page + 1)}>Continue</Button>
+          </div>
+          {item.basis === "both" && <p className="td-muted td-small">The dates and lesson numbers must identify the same interrupted lessons.</p>}
+          <Button size="sm" onClick={() => { setPreview(null); setBreaks(xs => xs.filter((_,j)=>j!==i)); }}>Remove break {i + 1}</Button>
         </div>;
       })}
       <Button size="sm" Icon={Plus} disabled={breaks.length >= 20} onClick={() => { setPreview(null); setBreaks(xs => [...xs, { week: "", fromLesson: "", toWeek: "", toLesson: "", label: "Break", basis: "lesson", startDate: "", endDate: "" }]); }}>Add another break</Button>
+      </>)}
+      {stepKey === "lastdates" && (<>
       <h4>Last week’s lesson dates (optional)</h4>
       <p className="td-muted td-small">These dates label the first and last teaching lessons in week {finalWeek}; they do not change the number of lessons.</p>
       <div className="dc-form-2">
         <Field label="First lesson of last week"><input className="dc-input" type="date" value={firstLastWeekDate} onChange={(e) => { setFirstLastWeekDate(e.target.value); setPreview(null); }} /></Field>
         <Field label="Last lesson of last week"><input className="dc-input" type="date" value={lastLastWeekDate} onChange={(e) => { setLastLastWeekDate(e.target.value); setPreview(null); }} /></Field>
       </div>
-      {calendarError && <Note tone="bad">{calendarError}</Note>}
-      <TermCapacity have={have} hours={hours} lessonWord={lessonWord} termLabel={termLabel} perWeek={0} />
-      {designNote && <p className="td-muted td-small">{designNote}</p>}
+      </>)}
+      {(stepKey === "weeks" || stepKey === "first" || stepKey === "last" || stepKey === "breaks" || stepKey === "review") && (<>
+        {calendarError && <Note tone="bad">{calendarError}</Note>}
+        <TermCapacity have={have} hours={hours} lessonWord={lessonWord} termLabel={termLabel} perWeek={0} />
+        {designNote && <p className="td-muted td-small">{designNote}</p>}
+      </>)}
 
-      <h3 className="pd-strand">2. Curriculum resources</h3>
+      {stepKey === "resources" && (<>
+      <p className="td-muted td-small">Search this level’s built-in designs and reference links. Built-in content is not independently verified complete or current; check source and edition. References are links, not imported syllabus text.</p>
       <p className="td-muted td-small">Search this level’s built-in designs and reference links. Built-in content is not independently verified complete or current; check source and edition. References are links, not imported syllabus text.</p>
       <Field label="Search subject, level, source or status"><input className="dc-input" value={resourceQuery} onChange={e=>setResourceQuery(e.target.value)} placeholder="e.g. Geography Form 4" /></Field>
       <details><summary>Browse {resources.length} matching resources {lib === null ? "(built-in list loading…)" : ""}</summary>
         <div style={{maxHeight:300,overflowY:"auto"}}>{resources.length ? resources.map((x,i)=><div key={`${x.key || x.url}-${i}`} style={{padding:"8px 0",borderBottom:"1px solid var(--border)"}}><b>{x.subject}</b> · {x.level}<br/><span className="td-muted td-small">{x.source} · {x.status}</span><br/>{x.url ? <a href={x.url} target="_blank" rel="noopener noreferrer">Open reference</a> : <Button size="sm" onClick={()=>{setSource("library"); loadDesign(x.key);}}>Choose built-in design</Button>}</div>) : <p>No matching resources. Try a broader search.</p>}</div>
       </details>
-      <h3 className="pd-strand">3. What to teach</h3>
-      {!detailsOk ? <p className="td-muted">Fill in the {w.subject.toLowerCase()}, the {w.className.toLowerCase()} and the weeks in step 1 first.</p> : (
+      </>)}
+      {stepKey === "teach" && (!detailsOk ? <p className="td-muted">Fill in the {w.subject.toLowerCase()}, the {w.className.toLowerCase()} and the weeks in step 1 first — press Back to return to those screens.</p> : (
       <>
       <Tabs value={source} onChange={(s) => { setSource(s); setPreview(null); setRevision(false); }} tabs={[
         ...(b.t.library ? [{ key: "library", label: b.t.system === "cambridge" ? "Cambridge curriculum library" : "KICD curriculum design" }] : []),
@@ -701,8 +869,13 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
       )}
       {source === "blank" && <p className="td-muted" style={{ marginTop: 10 }}>You get the {b.fm.format.label} table with the weeks and {lessonWord}s numbered; you type the rest after unlocking.</p>}
       </>
-      )}
-      <h3 className="pd-strand">4. Preflight checks</h3>
+      ))}
+      {stepKey === "review" && (<>
+      <div className="td-wiz-review td-muted td-small">
+        <span><b>School:</b> {b.schoolName || "—"} · <b>Level:</b> {b.t.label}</span>
+        <span><b>{w.subject}:</b> {b.subject || "—"} · <b>{w.className}:</b> {b.className || "—"} · <b>Term {b.term}, {b.year}</b></span>
+        <span><b>Teaching time:</b> week {startWeek} lesson {startLesson} to week {finalWeek} lesson {finalLesson} · {weeks} weeks · {perWeek} {hours ? "hours" : `${lessonWord}s`} a week · capacity {have}</span>
+      </div>
       <div role="status" className="td-muted td-small">
         <p>Capacity: {have} periods · selected: {need} · {check.over ? `${check.over} periods will not fit` : check.remaining ? `${check.remaining} periods ${revision ? "for revision / catch-up" : "unallocated"}` : "no unused periods"}. {check.calendarError && `Schedule: ${check.calendarError}`}</p>
         {source !== "blank" && <p>Selected topics: {check.topics} · missing outcomes: {check.missingOutcomes} · missing activities: {check.missingActivities} · without topic-specific resources: {check.missingResources} · without topic-specific assessment: {check.missingAssessment} · explicit placeholder topics: {check.placeholderNames}{placeholders ? ` · ${placeholders} one-period starter allocations may still be placeholders` : ""}. Generated defaults may appear where resources or assessments are absent; review them.</p>}
@@ -711,6 +884,7 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
       </div>
       <p className="td-muted td-small">{ready ? <>Press <b>Preview free</b> at the top.</> : source !== "blank" && detailsOk ? <><b>Preview free</b> opens when the {hours ? "hours" : `${lessonWord}s`} fill the term exactly (or you use the rest for revision).</> : <>Press <b>Preview free</b> at the top when you are ready.</>}</p>
 
+      </>)}
       {currentPreview && (
         <>
           <h3 className="pd-strand">5. Preview</h3>
@@ -721,6 +895,11 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
           {currentPreview.rows.length > 12 && <p className="td-muted">…and {currentPreview.rows.length - Math.max(12, meta.previewRows + 4)} more rows.</p>}
           <p className="td-muted td-small">Press <b>Save to my documents</b> at the top. Saving is free. Unlock it for {money(currentPreview.price)} when you are ready.</p>
         </>
+      )}
+      {!currentPreview && (
+        <WizardNav onBack={wizBack} onNext={wizNext} nextOk={wizCanNext} hint={wizHint}
+          nextLabel={stepKey === "teach" ? "Review & preview" : "Continue"}
+          isFirst={stepIdx === 0} isLast={stepIdx >= stepKeys.length - 1} />
       )}
       </fieldset>
     </Panel>
@@ -738,6 +917,7 @@ function NewPlan({ api, meta, me, onSaved }) {
   const loadBooks = useCallback((k) => api.get("/doc-shop/app/coursebooks", { params: { designKey: k } }).then((r) => r.data), [api]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [step, setStep] = useState(0); // creation wizard: one screen at a time (max 3 fields per screen)
   function resetForType() { setDesignKey(""); setDesign(null); setSubNo(""); }
   const loadDesign = (key) => {
     setDesignKey(key); setDesign(null); setSubNo("");
@@ -747,40 +927,94 @@ function NewPlan({ api, meta, me, onSaved }) {
   const create = async () => {
     setBusy(true); setError("");
     try {
-      const r = await api.post("/doc-shop/app/lesson-plans", { type: b.type, subject: b.subject, className: b.className, term: b.term, year: b.year, ...(design && subNo ? { designKey, subNo, ...(coursebook ? { coursebook } : {}) } : { topic }) });
+      const r = await api.post("/doc-shop/app/lesson-plans", { type: b.type, subject: b.subject, className: b.className, schoolName: b.schoolName, term: b.term, year: b.year, ...(design && subNo ? { designKey, subNo, ...(coursebook ? { coursebook } : {}) } : { topic }) });
       onSaved(r.data.id);
     } catch (e) { setError(errText(e)); setBusy(false); }
   };
   const w = b.fm.format.words;
+  /* Wizard screens: school name → level → subject → class → term → design (if the
+     level has one) → sub-strand or topic → review. Continue cannot skip a screen
+     that still needs an answer. */
+  const stepKeys = ["school", "level", "subject", "class", "term", ...(b.t.library ? ["source"] : []), design ? "sub" : "topic", "review"];
+  const stepIdx = Math.min(step, stepKeys.length - 1);
+  const stepKey = stepKeys[stepIdx];
+  const wizTitle = {
+    school: "School name", level: "Curriculum / level", subject: w.subject, class: w.className,
+    term: "Term and year", source: "Curriculum design (optional)",
+    sub: w.subStrand, topic: `Topic / ${w.subStrand.toLowerCase()}`, review: "Check everything, then generate",
+  }[stepKey] || "Lesson plan";
+  const wizCanNext = stepKey === "school" ? !!b.schoolName.trim()
+    : stepKey === "subject" ? !!b.subject.trim()
+    : stepKey === "class" ? !!b.className.trim()
+    : stepKey === "sub" ? !!subNo
+    : stepKey === "topic" ? !!topic.trim()
+    : true;
+  const wizHint = stepKey === "school" ? "Type the school name exactly as it should appear on the plan."
+    : stepKey === "subject" ? `Type the ${w.subject.toLowerCase()}.`
+    : stepKey === "class" ? `Type the ${w.className.toLowerCase()}.`
+    : stepKey === "sub" ? `Choose the ${w.subStrand.toLowerCase()} this plan is for.`
+    : stepKey === "topic" ? "Type the topic for this lesson plan."
+    : "";
+  const wizNext = () => { setStep((v) => Math.min(stepKeys.length - 1, v + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const wizBack = () => { setStep((v) => Math.max(0, v - 1)); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const subName = design && subNo ? (design.strands.flatMap((x) => x.subs).find((x) => String(x.no) === String(subNo)) || {}).name : "";
   return (
     <Panel title={`New ${b.fm.kinds.lesson_plan.toLowerCase()}`} Icon={NotebookPen} desc={`${b.fm.format.label} · ${money(meta.prices.lesson_plan)} to unlock`}
-      actions={<Button size="sm" variant="primary" Icon={Sparkles} loading={busy} disabled={!b.subject.trim() || !b.className.trim() || (design ? !subNo : !topic.trim())} onClick={create}>Generate the lesson plan</Button>}>
+      actions={<Button size="sm" variant="primary" Icon={Sparkles} loading={busy} disabled={!b.schoolName.trim() || !b.subject.trim() || !b.className.trim() || (design ? !subNo : !topic.trim())} onClick={create}>Generate the lesson plan</Button>}>
       {error && <Note tone="bad">{error}</Note>}
       <Note>Have a scheme of work here? Open it and press <b>Plan</b> on any {w.lesson.toLowerCase()}: the plan is filled from that row.</Note>
-      <BasicsFields b={b} meta={meta} />
-      <div className="dc-form-2" style={{ marginTop: 8 }}>
-        {b.t.library && (
-          <Field label="Curriculum design (optional)">
+      <WizardHead group="1. Document details" title={wizTitle} step={stepIdx} total={stepKeys.length} />
+      <fieldset disabled={!!busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
+      {stepKey === "school" && (
+        <div className="dc-form-2">
+          <Field label="School name" hint="Printed at the top of your lesson plan. Type it exactly as it should appear; you can change it later in My account."><input className="dc-input" value={b.schoolName} onChange={(e) => b.setSchoolName(e.target.value)} maxLength={160} placeholder="e.g. Hillside Academy" autoFocus /></Field>
+        </div>
+      )}
+      {(stepKey === "level" || stepKey === "subject" || stepKey === "class" || stepKey === "term") && (
+        <BasicsStepFields b={b} meta={meta} stepKey={stepKey} />
+      )}
+      {stepKey === "source" && (
+        <div className="dc-form-2" style={{ marginTop: 8 }}>
+          <Field label="Curriculum design (optional)" hint="Choose “None” to type your own topic on the next screen.">
             <select className="dc-select" value={designKey} onChange={(e) => loadDesign(e.target.value)} disabled={lib === null}>
               <option value="">{lib === null ? "Loading…" : "None: I type the topic"}</option>
               <DesignOptions list={(lib || []).filter((d) => d.recommended)} />
             </select>
           </Field>
-        )}
-        {design ? (
+        </div>
+      )}
+      {stepKey === "sub" && design && (
+        <div className="dc-form-2" style={{ marginTop: 8 }}>
           <Field label={w.subStrand}>
             <select className="dc-select" value={subNo} onChange={(e) => setSubNo(e.target.value)}>
               <option value="">Choose…</option>
               {design.strands.map((s) => <optgroup key={s.no} label={`${s.no} ${s.name}`}>{s.subs.map((sb) => <option key={sb.no} value={sb.no}>{sb.no} {sb.name}</option>)}</optgroup>)}
             </select>
           </Field>
-        ) : (
-          <Field label={`Topic / ${w.subStrand.toLowerCase()}`}><input className="dc-input" value={topic} onChange={(e) => setTopic(e.target.value)} maxLength={200} placeholder="e.g. Fractions: adding unlike fractions" /></Field>
-        )}
-        {b.fm.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={design ? designKey : ""} value={coursebook} onChange={setCoursebook} />}
-      </div>
-      {design?.system === "cambridge" && <CambridgeSource source={design} />}
-      <p className="td-muted td-small" style={{ marginTop: 10 }}>Press <b>Generate the lesson plan</b> at the top.</p>
+          {b.fm.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={designKey} value={coursebook} onChange={setCoursebook} />}
+        </div>
+      )}
+      {stepKey === "topic" && (
+        <div className="dc-form-2" style={{ marginTop: 8 }}>
+          <Field label={`Topic / ${w.subStrand.toLowerCase()}`}><input className="dc-input" value={topic} onChange={(e) => setTopic(e.target.value)} maxLength={200} placeholder="e.g. Fractions: adding unlike fractions" autoFocus /></Field>
+          {b.fm.format.key === "cbe" && <CoursebookPicker load={loadBooks} designKey={design ? designKey : ""} value={coursebook} onChange={setCoursebook} />}
+        </div>
+      )}
+      {stepKey === "review" && (
+        <>
+          <div className="td-wiz-review td-muted td-small">
+            <span><b>School:</b> {b.schoolName || "—"} · <b>Level:</b> {b.t.label}</span>
+            <span><b>{w.subject}:</b> {b.subject || "—"} · <b>{w.className}:</b> {b.className || "—"} · <b>Term {b.term}, {b.year}</b></span>
+            <span><b>This plan is for:</b> {design ? `${subNo} ${subName}` : topic || "—"}</span>
+          </div>
+          {design?.system === "cambridge" && <CambridgeSource source={design} />}
+          <p className="td-muted td-small" style={{ marginTop: 10 }}>Press <b>Generate the lesson plan</b> at the top.</p>
+        </>
+      )}
+      <WizardNav onBack={wizBack} onNext={wizNext} nextOk={wizCanNext} hint={wizHint}
+        nextLabel={stepKey === "sub" || stepKey === "topic" ? "Review" : "Continue"}
+        isFirst={stepIdx === 0} isLast={stepIdx >= stepKeys.length - 1} />
+      </fieldset>
     </Panel>
   );
 }
@@ -1111,6 +1345,14 @@ function Account({ api, meta, me, onSaved }) {
           <div className="is-full"><TopActions><Button type="submit" variant="primary" Icon={Save} loading={busy === "p"}>Save</Button></TopActions></div>
         </form>
       </Panel>
+      <div style={{ marginTop: 14 }}>
+        <ReferralCard
+          load={() => api.get("/doc-shop/app/me/referral").then((r) => r.data)}
+          title="Refer a teacher"
+          desc="Share your link with another teacher. When they pay for their first document, Doravo Finance approves a reward for you — paid into your Doravo wallet or by M-Pesa."
+          shareText="Hello fellow teacher! I make my schemes of work, records and lesson plans with Doravo Teacher Docs. Try it free from my link:"
+        />
+      </div>
       <Panel title="Change password" Icon={Lock} style={{ marginTop: 14 }}>
         <form onSubmit={change} className="dc-form-2">
           <PasswordField id="td-pw-cur" label="Current password" value={pw.current} onChange={(e) => setPw((p) => ({ ...p, current: e.target.value }))} />
@@ -1187,6 +1429,13 @@ const CSS = `
 .td-prices { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 14px; }
 .td-price { display: grid; gap: 4px; padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); } .td-price svg { color: #1f6f43; }
 .td-amount { font-size: 22px; font-weight: 700; color: #1f6f43; }
+.td-wiz-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 2px 0 6px; }
+.td-wiz-track { height: 6px; border-radius: 3px; background: rgba(31,111,67,.15); overflow: hidden; margin-bottom: 14px; }
+.td-wiz-track > div { height: 100%; background: #1f6f43; border-radius: 3px; transition: width .25s; }
+.td-wiz-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.td-wiz-nav .td-wiz-hint { flex: 1; text-align: center; }
+.td-wiz-pages { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.td-wiz-review { display: grid; gap: 2px; margin: 10px 0; }
 .td-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.5; }
 .td-levels { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } .td-levels div { display: grid; gap: 2px; }
 .td-muted { color: var(--text-muted); } .td-small { font-size: 12.5px; }

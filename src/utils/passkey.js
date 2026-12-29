@@ -6,6 +6,7 @@
 import API from "../api";
 import { startRegistration, startAuthentication, browserSupportsWebAuthn, platformAuthenticatorIsAvailable, browserSupportsWebAuthnAutofill, WebAuthnAbortService } from "@simplewebauthn/browser";
 import { nativeBioSupported, nativeBioInfo, nativeBioEnrol, nativeBioSign, nativeBioForget } from "./nativeBio";
+import { attributionPayload } from "./linkAudit"; // Finance login audit attribution
 
 /** true when this browser + device can use fingerprint / face / screen-lock sign-in */
 export async function passkeysAvailable() {
@@ -60,7 +61,7 @@ export async function signInWithPasskeyAutofill() {
     response = await startAuthentication({ optionsJSON: data.options, useBrowserAutofill: true });
   } catch (err) { throw named(friendly(err), "AbortError"); }
   try {
-    const res = await API.post("/auth/passkey/login/verify", { response, challengeToken: data.challengeToken });
+    const res = await API.post("/auth/passkey/login/verify", { response, challengeToken: data.challengeToken, ...attributionPayload("/login") });
     markBioHere();
     return res.data;
   } catch (err) { throw named(friendly(err)); }
@@ -99,7 +100,7 @@ async function appSign(kind) {
   const r = await nativeBioSign(data.message);
   if (!r?.ok) { if (r?.error === "invalid" || r?.error === "nokey") nativeBioForget(); throw nativeError(r); }
   try {
-    const res = await API.post(`${base}/verify`, { keyId: r.keyId, signature: r.signature, challengeToken: data.challengeToken });
+    const res = await API.post(`${base}/verify`, { keyId: r.keyId, signature: r.signature, challengeToken: data.challengeToken, ...attributionPayload("/login") });
     return res.data;
   } catch (err) {
     if (err?.response?.data?.code === "KEY_UNKNOWN") nativeBioForget(); // removed on the profile page, or a password reset
@@ -125,7 +126,7 @@ export async function signInWithPasskey() {
   try {
     const { data } = await API.post("/auth/passkey/login/options");
     const response = await startAuthentication({ optionsJSON: data.options });
-    const res = await API.post("/auth/passkey/login/verify", { response, challengeToken: data.challengeToken });
+    const res = await API.post("/auth/passkey/login/verify", { response, challengeToken: data.challengeToken, ...attributionPayload("/login") });
     markBioHere();
     return res.data;
   } catch (err) { throw named(friendly(err), err?.name); }

@@ -398,7 +398,7 @@ export default function Landing() {
             <div className="sec-head" data-reveal="">
               <p className="kicker">Start today</p>
               <h2 id="start-title">Can we open our school on Doravo Core ourselves?</h2>
-              <p>Yes. Pick your school type, pay the setup fee with M-Pesa and your school is live a minute later, with no installation and no waiting for a call.</p>
+              <p>Yes. Pick your school type, pay the setup fee with M-Pesa and your school is live a minute later, with no installation and no waiting for a call. Came from a friend's shared link? Its referral code is already remembered here — the school that referred you earns a reward from Doravo when your school pays (never from your fee).</p>
             </div>
             <ol className="how" data-reveal="">
               {START_STEPS.map(([t, c], i) => (

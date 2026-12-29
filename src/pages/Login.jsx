@@ -16,6 +16,7 @@ import ForgotPassword, { ForgotLink } from "../components/auth/ForgotPassword";
 import { inDoravoApp } from "../utils/appMode";
 import { saveParentSessions } from "../utils/parentSession";
 import { allowExamStaffSignIn, examModeActive, readExamMode } from "../utils/examMode";
+import { attributionPayload } from "../utils/linkAudit"; // joins "opened the link" to this sign-in (Finance audit + referrals)
 
 /*
   Hero photo: a PUBLIC path (not a static import) so a missing file
@@ -353,6 +354,7 @@ export default function Login() {
           const res = await API.post("/auth/login", {
             username,
             password,
+            ...attributionPayload("/login"),
           });
 
           /* ================= FINANCE MFA CHALLENGE =================
@@ -482,6 +484,7 @@ export default function Login() {
       const res = await API.post("/auth/finance-mfa/verify", {
         mfaToken,
         code: mfaCode,
+        ...attributionPayload("/login"),
       });
       const { token, user } = res.data;
       if (!token || !user) {

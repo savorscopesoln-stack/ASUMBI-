@@ -5,6 +5,7 @@ import { SiteHeader, SiteFooter, SignIn } from "../components/LandingChrome";
 import { Icon } from "../components/LandingFx";
 import { WA_URL, usePublicPage } from "../components/landingPage";
 import { waLink } from "../config/site";
+import { attributionPayload, readAttribution } from "../utils/linkAudit"; // referral code remembered from the shared link
 
 /* =========================================================================
    START YOUR SCHOOL (update 58) — /start-school and /start-school/order/:token
@@ -114,7 +115,7 @@ export function StartSchoolForm() {
   const demo = params.get("demo") === "1"; // update 60
   const [plans, setPlans] = useState(null);
   const [err, setErr] = useState("");
-  const [f, setF] = useState({ type: "", schoolName: "", key: "", motto: "", contactName: "", phone: "", email: "", password: "", confirm: "" });
+  const [f, setF] = useState(() => ({ type: "", schoolName: "", key: "", motto: "", contactName: "", phone: "", email: "", password: "", confirm: "", refCode: readAttribution().refCode || "" }));
   const [keyState, setKeyState] = useState(null);
   const [keyTouched, setKeyTouched] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -159,7 +160,7 @@ export function StartSchoolForm() {
     if (keyState && !keyState.free) { setErr(keyState.message || "Pick another school key."); return; }
     setBusy(true);
     try {
-      const r = await API.post("/signup/start", { type: f.type, schoolName: f.schoolName, key: f.key, motto: f.motto, contactName: f.contactName, phone: f.phone, email: f.email, password: f.password, ...(demo ? { demo: true } : {}) });
+      const r = await API.post("/signup/start", { type: f.type, schoolName: f.schoolName, key: f.key, motto: f.motto, contactName: f.contactName, phone: f.phone, email: f.email, password: f.password, ...(demo ? { demo: true } : {}), refCode: f.refCode || undefined, ...attributionPayload("/start-school"), ...(f.refCode ? { refCode: f.refCode } : {}) });
       try { localStorage.setItem(TOKEN_KEY, r.data.token); } catch { /* private mode */ }
       navigate(`/start-school/order/${r.data.token}`, { state: { first: r.data } });
     } catch (e2) { setErr(errText(e2)); } finally { setBusy(false); }
@@ -206,6 +207,7 @@ export function StartSchoolForm() {
                 <label className="ss-field wide">Email (optional)<input type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} /></label>
                 <label className="ss-field">Admin password <small>At least 8 characters, letters and numbers.</small><input required type="password" autoComplete="new-password" value={f.password} onChange={(e) => set({ password: e.target.value })} /></label>
                 <label className="ss-field">Type it again<input required type="password" autoComplete="new-password" value={f.confirm} onChange={(e) => set({ confirm: e.target.value })} /></label>
+                <label className="ss-field wide">Referral code (optional) <small>If a school or teacher shared their Doravo link with you, their code is already filled in from that link. Type it here only if you opened Doravo another way.</small><input value={f.refCode || ""} maxLength={60} onChange={(e) => set({ refCode: e.target.value })} placeholder="e.g. REF-EREGI" /></label>
               </div>
               {demo ? (
                 <div className="ss-total"><span>{`Demo school, ${dayWord(offer.days)}`}</span><b>{free ? "Free" : money(offer.fee)}</b></div>

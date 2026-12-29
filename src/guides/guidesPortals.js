@@ -32,6 +32,7 @@ export const PORTAL_GUIDES = [
       { to: { field: "Password" }, act: "look", title: "A password", body: "At least 8 characters with letters and numbers. A warning shows if Caps Lock is on." },
       { to: { field: "School name" }, act: "type", example: "Kisumu Day Secondary School", title: "School name", body: "Printed at the top of your schemes, records and lesson plans. You can change it later under Account." },
       { to: { field: "I teach in" }, act: "look", title: "Level", body: "Where you teach (for example Junior School, Senior School, Primary or a teachers' college). New documents start at this level; you can pick another level for any document." },
+      { to: { field: "Referral code (optional)" }, act: "type", example: "REF-T12", title: "Referral code (optional)", body: "If a friend or partner gave you a referral code, paste it here. It is remembered for 30 days, so you can also sign up later and it still counts." },
       { to: { text: "I accept the" }, act: "look", title: "The policies", body: "Tick to accept the Usage Policy and the Data Collection and Protection Policy." },
       { to: { button: "Create account" }, act: "click", final: true, title: "Create the account", body: "Press Create account. You go straight to My documents." },
     ] },
@@ -47,10 +48,11 @@ export const PORTAL_GUIDES = [
     ] },
 
   { id: "docs-scheme", portal: "docs", cat: "Schemes of work", icon: "ClipboardList",
-    title: "Generate a scheme of work", summary: "Set the term and weeks first, tick sub strands until the term is full, preview free and save.",
+    title: "Generate a scheme of work", summary: "One thing at a time: school, level, subject, class, term, then tick sub strands until the term is full.",
     steps: [
       DOCS_MY,
-      { to: { tab: "New scheme of work" }, act: "click", safe: true, title: "New scheme of work", body: "Press New scheme of work." },
+      { to: { tab: "New scheme of work" }, act: "click", safe: true, title: "New scheme of work", body: "Press New scheme of work. The builder asks one thing at a time — at most three fields per screen — and Continue stays greyed until you answer." },
+      { to: { field: "School name" }, act: "type", example: "Kisumu Day Secondary School", title: "Your school name", body: "Printed at the top of the scheme. It starts as your account school name; change it for this document if it differs. Press Continue after each screen." },
       { to: { field: "Level" }, act: "look", title: "Level", body: "Junior School, Senior School, Primary, DTE and the other levels. The level decides the format (CBE, DTE and others) and the words on the document." },
       { to: { field: ["Learning area", "Unit of competency", "Subject"] }, act: "type", example: "Mathematics", title: "Learning area", body: "The learning area as it should appear on the document. It fills itself when you choose a curriculum design." },
       { to: { field: ["Grade", "Class", "Form"] }, act: "type", example: "Grade 7 East", title: "Class", body: "Your class, as it should appear on the document, for example Grade 7 East." },
@@ -63,7 +65,7 @@ export const PORTAL_GUIDES = [
       { to: { field: "Course book the class uses (KICD-approved)" }, act: "look", title: "Course book", body: "Optional. Only books on the KICD approved list are offered. The book is cited in the resources with its Teacher's Guide. Page numbers are never added." },
       { to: { guide: "term-tally" }, act: "look", title: "Sub strands for this term", body: "Tick the sub strands in teaching order. The total adds up as you tick and also shows at the top. A sub strand that does not fit is refused; press Add it with the lessons left, or untick another. When the term is full you are told." },
       { to: { guide: "term-fill" }, act: "look", title: "Fill the term in order", body: "Ticks the sub strands in teaching order until the term is full. Change the number of lessons next to one if yours differs; it cannot go past the term." },
-      { to: { button: "Preview free" }, act: "click", safe: true, title: "Preview free", body: "Press Preview free at the top. It opens when the lessons fill the term exactly, or when you tick Use the lessons left for revision. Nothing is saved and nothing is charged." },
+      { to: { button: "Preview free" }, act: "click", safe: true, title: "Preview free", body: "Press Preview free at the top (or on the final review screen). It opens when the lessons fill the term exactly, or when you tick Use the lessons left for revision. Nothing is saved and nothing is charged." },
       { to: { text: "Start the outcomes with" }, act: "look", title: "The outcome opener", body: "Leave it ticked and every lesson's outcomes start with \"By the end of the lesson, the learner should be able to:\". Untick it for a plain list." },
       { to: { button: "Save to my documents" }, act: "click", final: true, title: "Save it", body: "Press Save to my documents. Saving is free; you pay only when you download." },
     ] },
@@ -72,8 +74,8 @@ export const PORTAL_GUIDES = [
     title: "A scheme from your own topics, or a blank one", summary: "For levels without a KICD design in the library: type your topics, or get an empty numbered table.",
     steps: [
       DOCS_MY,
-      { to: { tab: "New scheme of work" }, act: "click", safe: true, title: "New scheme of work", body: "Press New scheme of work and fill in the level, learning area and class." },
-      { to: { tab: "Type my topics" }, act: "click", safe: true, title: "Type my topics", body: "Press Type my topics." },
+      { to: { tab: "New scheme of work" }, act: "click", safe: true, title: "New scheme of work", body: "Press New scheme of work and answer one screen at a time: school, level, learning area, class and term." },
+      { to: { tab: "Type my topics" }, act: "click", safe: true, title: "Type my topics", body: "On the What to teach screen, press Type my topics." },
       { to: { field: "Your topics (one line each)" }, act: "look", title: "Your topics", body: "One line each: ## for a strand, - for a sub strand with its number of lessons in brackets, * for an outcome, + for a learning experience and ? for a key inquiry question." },
       { to: { tab: "Blank (I fill it)" }, act: "look", title: "Or a blank table", body: "Blank gives the table with the weeks and lessons numbered; you type the rest after unlocking." },
       { to: { button: "Preview free" }, act: "look", final: true, title: "Preview and save", body: "Press Preview free, check it, then Save to my documents." },
@@ -84,11 +86,12 @@ export const PORTAL_GUIDES = [
     steps: [
       DOCS_MY,
       { to: { tab: "New lesson plan" }, act: "click", safe: true, title: "New lesson plan", body: "Press New lesson plan. Already have a scheme here? Open it and press Plan on any lesson instead: the plan is filled from that row." },
-      { to: { field: ["Learning area", "Unit of competency", "Subject"] }, act: "type", example: "Integrated Science", title: "Learning area and class", body: "The level, learning area, class, term and year printed on the plan." },
+      { to: { field: "School name" }, act: "type", example: "Kisumu Day Secondary School", title: "Your school name", body: "One screen at a time: school first, then level, learning area, class and term. Continue stays greyed until each screen is answered." },
+      { to: { field: ["Learning area", "Unit of competency", "Subject"] }, act: "look", title: "Level, learning area and class", body: "The level, learning area, class, term and year printed on the plan." },
       { to: { field: "Curriculum design (optional)" }, act: "choose", title: "Curriculum design", body: "Choose the design to fill the outcomes, inquiry question and experiences from it. Choose None to type your own topic." },
       { to: { field: ["Sub strand", "Session title", "Topic / sub strand", "Topic"] }, act: "choose", title: "Sub strand or topic", body: "The sub strand the lesson is about (or type the topic if you chose no design)." },
       { to: { field: "Course book the class uses (KICD-approved)" }, act: "look", title: "Course book", body: "Optional: a KICD-approved course book cited in the resources. No page numbers are added." },
-      { to: { button: "Generate the lesson plan" }, act: "click", final: true, title: "Generate it", body: "Press Generate the lesson plan at the top. It opens as a free preview; you pay only when you download." },
+      { to: { button: ["Preview the plan", "Generate the lesson plan"] }, act: "click", final: true, title: "Generate it", body: "Press Preview the plan at the top (or on the final review screen). It opens as a free preview; you pay only when you download." },
     ] },
 
   { id: "docs-from-scheme", portal: "docs", cat: "Lesson plans", icon: "BookOpen",
@@ -266,7 +269,7 @@ export const PORTAL_GUIDES = [
       { to: { button: "Credits & billing" }, act: "click", safe: true, title: "Credits and billing", body: "Wallet, invoices, payments, receipts and the ledger." },
       { to: { tab: "Issue credits" }, act: "click", safe: true, title: "Issue credits", body: "The number of credits and the reason. They are added to the school's available credits at once and written to the ledger." },
       { to: { tab: "Reverse credits" }, act: "look", title: "Reverse credits", body: "Takes credits back (for example a mistake), with a reason." },
-      { to: { tab: "Ledger" }, act: "look", final: true, title: "Ledger and audit log", body: "Every movement of credits, and every Finance action in the audit log." },
+      { to: { tab: "Ledger" }, act: "look", final: true, title: "Ledger and audit log", body: "Every movement of credits, and every Finance action in the audit log. Who opens the Doravo link and every sign-in attempt are under Link clicks and logins on the left." },
     ] },
 
   // update 68: automatic billing for one school, and the price list for every school
@@ -337,6 +340,28 @@ export const PORTAL_GUIDES = [
       { to: { css: ".fin-inst-list .fin-inst" }, act: "click", safe: true, title: "One institution", body: "Press an institution on the left." },
       { to: { button: "AI marking" }, act: "click", safe: true, title: "AI marking", body: "Press AI marking." },
       { to: { tab: "AI marking wallet" }, act: "look", final: true, title: "Wallet and analytics", body: "The school's AI marking balance, top-ups and usage." },
+    ] },
+
+  // update 85: who opens the Doravo link, every sign-in, and the referral programme
+  { id: "fin-link-audit", portal: "finance", cat: "Access and licensing", icon: "MousePointerClick",
+    title: "Who opens the Doravo link and signs in", summary: "Opens, clicks, visitors, every sign-in attempt and the full audit log, with a CSV download.",
+    steps: [
+      FIN,
+      { to: { button: "Link clicks" }, act: "click", safe: true, title: "Opens, presses and sign-ins", body: "Press Link clicks and logins on the left. It shows every open of the public pages, every press on a Doravo link and every sign-in attempt across Doravo." },
+      { to: [{ text: "Link opens" }], act: "look", title: "The numbers", body: "Link opens, clicks, unique visitors, sign-ins (with failed and denied), new accounts and referral conversions. The daily table shows the trend." },
+      { to: [{ heading: "Logins by role" }, { heading: "Audit trail" }], act: "look", title: "Every sign-in attempt", body: "Logins by role counts them, and the audit trail below lists each one: who signed in (or tried), when, from which school, browser and device, and why a failed one failed: wrong password, suspended school, demo ended, billing paused and more." },
+      { to: [{ heading: "Audit trail" }], act: "look", final: true, title: "Audit trail and CSV", body: "Search the trail by school, page, device or referral code, filter by event, and download the recent rows as a CSV with the school letterhead." },
+    ] },
+
+  { id: "fin-referrals", portal: "finance", cat: "Credits and billing", icon: "Gift",
+    title: "Referrals: codes, rewards and paying them", summary: "See who a code brings, approve the earned rewards and pay by M-Pesa, wallet credit or exam credits.",
+    steps: [
+      FIN,
+      { to: { button: "Referrals" }, act: "click", safe: true, title: "Referrals", body: "Press Referrals on the left: every code, sign-up and conversion, and the rewards waiting to be paid." },
+      { to: [{ heading: "Rewards waiting" }, { text: "waiting" }], act: "look", title: "Rewards waiting", body: "A reward is only created — never paid automatically — when a referred school pays or converts from demo, or a referred teacher buys their first document." },
+      { to: [{ button: "Approve" }], act: "look", title: "Approve or reject", body: "Approve a reward after checking it, or reject it with a reason. Nothing leaves Doravo before approval." },
+      { to: [{ button: "Pay by M-Pesa" }, { button: "Credit wallet" }, { button: "Give exam credits" }], act: "look", title: "Pay the reward", body: "Pay by M-Pesa records the payment reference; Credit wallet puts it in the teachers Doravo wallet; Give exam credits issues exam credits to the school. A partner code can be created here too." },
+      { to: [{ heading: "Referral codes" }], act: "look", final: true, title: "Your codes and partners", body: "Every school, teacher and partner code with its link clicks, sign-ups and conversions. Copy a link to share, or switch a code off." },
     ] },
 
   { id: "fin-teacher-docs", portal: "finance", cat: "Teacher Docs and marketplace", icon: "ClipboardList",
