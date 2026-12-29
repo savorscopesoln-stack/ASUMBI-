@@ -1,15 +1,37 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Search, Radio, Clock, Users, FileText, Star, Play, CheckCircle2, Loader2, Smartphone, ArrowLeft, Gift, PenTool, LogIn, Calendar, ShieldCheck, Wallet,
+  Search, Radio, Clock, Users, FileText, Star, Play, CheckCircle2, Loader2, Smartphone, ArrowLeft, Gift, PenTool, LogIn, Calendar, ShieldCheck, Wallet, Bell, BellRing,
 } from "lucide-react";
 import { Button, EmptyState, StatusCard, Badge, Panel, PageOverlay } from "../dashboard/DashboardKit";
 import { Field } from "../market/marketShared";
 import { LiveUiStyles, ClassCard, SessionBadge, Stars, RecapView, CalendarLink } from "./LiveParts";
-import { errText, fmtWhen, fmtDay, money, untilText, BILLING_LABEL, SUBJECTS } from "./liveUtil";
+import { errText, fmtWhen, fmtDay, money, untilText, fmtClock, BILLING_LABEL, SUBJECTS } from "./liveUtil";
 import { startPoll } from "../../utils/smartPoll";
 import { PayAmount, WalletCard } from "../wallet/WalletPay";
 import { amountOk, readAmount } from "../../utils/walletPay";
 import useDoravoWallet from "../../utils/useDoravoWallet";
+import LiveRinger from "./LiveRinger";
+import { REMIND_KEY, parseReminds, setRemind } from "../../utils/liveRing";
+
+/* "Remind me" for an upcoming lesson: kept on this device; the ringer chimes 10 minutes before. */
+function useReminds() {
+  const [map, setMap] = useState(() => { try { return parseReminds(localStorage.getItem(REMIND_KEY)); } catch { return {}; } });
+  const toggle = useCallback((sessionId) => {
+    setMap((m) => {
+      const next = setRemind(m, sessionId, !m[String(sessionId)]);
+      try { localStorage.setItem(REMIND_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+      return next;
+    });
+  }, []);
+  return [map, toggle];
+}
+function RemindBtn({ sessionId, on, onToggle }) {
+  return (
+    <Button size="sm" variant={on ? "primary" : "ghost"} Icon={on ? BellRing : Bell} onClick={(e) => { e.stopPropagation(); onToggle(sessionId); }} title={on ? "We will chime 10 minutes before this lesson" : "Remind me 10 minutes before"}>
+      {on ? "Reminder on" : "Remind me"}
+    </Button>
+  );
+}
 
 /* Live Classes for learners (update 35): the public catalogue, one class page (enrol, M-Pesa, trial
    lesson, join, recap, rating) and "my classes". Used by the public /learn portal (learner login) and by
@@ -71,6 +93,7 @@ export function ClassPage({ api, id, signedIn, onNeedLogin, onJoin, onBack, defa
   const [rate, setRate] = useState({ stars: 0, comment: "" });
   const [payAmount, setPayAmount] = useState(""); // update 71: typed before the prompt; extra goes to the Doravo wallet
   const [wallet, reloadWallet] = useDoravoWallet(api, "/live/my/wallet", signedIn);
+  const [reminds, toggleRemind] = useReminds();
   const poll = useRef(null);
 
   const load = useCallback(async () => {
@@ -161,6 +184,7 @@ export function ClassPage({ api, id, signedIn, onNeedLogin, onJoin, onBack, defa
                           {paid && room.trialFree && !signedIn && <Button size="sm" Icon={Gift} onClick={() => need()}>Try free</Button>}
                         </>
                       )}
+                      {has(s) && s.status === "scheduled" && <RemindBtn sessionId={s.id} on={!!reminds[String(s.id)]} onToggle={toggleRemind} />}
                       <CalendarLink sessionId={s.id} />
                     </div>
                   </div>
@@ -239,15 +263,21 @@ export function MyWallet({ api, defaultPhone = "" }) {
 export function MyClasses({ api, onOpenClass, onJoin, onBrowse }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState("");
+  const [reminds, toggleRemind] = useReminds();
+  const [nowTick, setNowTick] = useState(Date.now());
   const load = useCallback(() => api.get("/live/my/classes").then((r) => { setD(r.data); setError(""); }).catch((e) => setError(errText(e))), [api]);
   useEffect(() => { load(); return startPoll(load, 30000); }, [load]);
+  useEffect(() => { const t = setInterval(() => setNowTick(Date.now()), 1000); return () => clearInterval(t); }, []);
   if (error) return <StatusCard error title="Could not load your classes" message={error} />;
   if (!d) return <StatusCard loading title="Loading your classes…" />;
   const all = [...(d.school || []).map((r) => ({ ...r, _school: true })), ...(d.public || [])];
   const live = all.filter((r) => r.next?.status === "live");
+  const coming = all.filter((r) => r.next?.status === "scheduled" && new Date(r.next.startsAt).getTime() > nowTick - 60000)
+    .sort((a, b) => new Date(a.next.startsAt) - new Date(b.next.startsAt)).slice(0, 3);
   return (
     <>
       <LiveUiStyles />
+      <LiveRinger api={api} onJoin={onJoin} />
       {live.length > 0 && (
         <div className="lc-list" style={{ marginBottom: 16 }}>
           {live.map((r) => (
@@ -257,6 +287,25 @@ export function MyClasses({ api, onOpenClass, onJoin, onBrowse }) {
             </div>
           ))}
         </div>
+      )}
+      {coming.length > 0 && (
+        <Panel title="Coming up next" Icon={Clock} style={{ marginBottom: 16 }}>
+          <div className="lc-list">
+            {coming.map((r) => {
+              const ms = new Date(r.next.startsAt).getTime() - nowTick;
+              return (
+                <div key={`soon${r.id}`} className="lc-item">
+                  <span><b>{r.title}</b> <span className="lc-muted lc-small">{r.next.title ? `${r.next.title} · ` : ""}{fmtWhen(r.next.startsAt)}{ms > 0 ? ` · starts in ${fmtClock(ms / 1000)}` : ""}</span></span>
+                  <span className="lc-row">
+                    <RemindBtn sessionId={r.next.id} on={!!reminds[String(r.next.id)]} onToggle={toggleRemind} />
+                    <Button size="sm" variant="primary" Icon={Play} onClick={() => onJoin(r.next.id)}>Open waiting room</Button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="lc-muted lc-small" style={{ marginBottom: 0 }}>Tap <b>Remind me</b> and this device chimes 10 minutes before — then rings like a phone when the lesson goes live.</p>
+        </Panel>
       )}
       {!all.length ? (
         <EmptyState Icon={Radio} title="No live classes yet" hint={d.school ? "When a teacher opens a classroom for your class, it appears here. You can also join public classes taught by teachers across Kenya." : "Find a class you like and enrol."}>
@@ -268,14 +317,20 @@ export function MyClasses({ api, onOpenClass, onJoin, onBrowse }) {
             <ClassCard key={`${r._school ? "s" : "p"}${r.id}`} room={r} next={r.next} showPrice={false} onOpen={r._school ? undefined : () => onOpenClass(r.id)}>
               <span className="lc-row">
                 <Badge tone={r._school ? "info" : "primary"}>{r._school ? "My school" : r.access?.source === "trial" ? "Trial lesson" : r.access?.sessionId ? "One lesson" : "Enrolled"}</Badge>
+                {r.lms?.courseId && <Badge tone="success">LMS · {r.lms.lessonTitle || r.lms.courseTitle}</Badge>}
                 {r.access?.expiresAt && <span className="lc-muted lc-small">until {fmtDay(r.access.expiresAt)}</span>}
               </span>
-              {r.next && <Button size="sm" variant={r.next.status === "live" ? "danger" : "primary"} Icon={Play} onClick={(e) => { e.stopPropagation(); onJoin(r.next.id); }}>{r.next.status === "live" ? "Join" : "Open"}</Button>}
+              {r.next && (
+                <span className="lc-row">
+                  {r.next.status === "scheduled" && <RemindBtn sessionId={r.next.id} on={!!reminds[String(r.next.id)]} onToggle={toggleRemind} />}
+                  <Button size="sm" variant={r.next.status === "live" ? "danger" : "primary"} Icon={Play} onClick={(e) => { e.stopPropagation(); onJoin(r.next.id); }}>{r.next.status === "live" ? "Join" : "Open"}</Button>
+                </span>
+              )}
             </ClassCard>
           ))}
         </div>
       )}
-      <p className="lc-muted lc-small" style={{ marginTop: 14 }}><Users size={12} /> You join with your microphone and camera off. Raise your hand to ask to speak. On a weak connection, switch on <b>Data saver</b> in the lesson.</p>
+      <p className="lc-muted lc-small" style={{ marginTop: 14 }}><Users size={12} /> When a lesson starts, this app rings like a phone so you do not miss it — tap <b>Remind me</b> for a gentle chime 10 minutes before. You join with your microphone off; switch on your camera if your teacher allows it, and raise your hand to ask to speak. If you join late, a catch-up card shows what you missed. On a weak connection, <b>Data saver</b> switches on by itself.</p>
     </>
   );
 }

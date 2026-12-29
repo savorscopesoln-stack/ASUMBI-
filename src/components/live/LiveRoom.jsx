@@ -3,11 +3,13 @@ import { Room, RoomEvent, Track, VideoPresets, VideoQuality, ConnectionQuality }
 import {
   Mic, MicOff, Video, VideoOff, MonitorUp, MonitorX, PenTool, FileText, Hand, MessageSquare, Users, BarChart3, LogOut, PhoneOff,
   Lock, Unlock, VolumeX, Volume2, Wifi, WifiOff, Signal, ChevronLeft, ChevronRight, Plus, Eraser, Undo2, Trash2, Pin, PinOff, Send,
-  Download, Smile, Feather, Loader2, Radio, Clock, UserX, MicVocal, CheckCircle2, X, Presentation, Layers, Gauge,
+  Download, Smile, Feather, Loader2, Radio, Clock, UserX, MicVocal, CheckCircle2, X, Presentation, Layers, Gauge, Ban, RotateCcw,
+  Maximize2, Minimize2, Sparkles,
 } from "lucide-react";
 import { ConfirmProvider, useConfirm } from "../dashboard/DashboardKit";
 import Whiteboard from "./Whiteboard";
 import NotesStage from "./NotesStage";
+import { RecapView } from "./LiveParts";
 import { TOPIC, encodeMsg, makeDecoder, uid, boardKey, boardLabel, REACTIONS, PEN_COLORS, fmtClock, fmtWhen, errText, personKind, roleText, fmtSize } from "./liveUtil";
 import { startPoll } from "../../utils/smartPoll";
 
@@ -63,7 +65,20 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
   const [reconnecting, setReconnecting] = useState(false);
   const [needAudio, setNeedAudio] = useState(false);
   const [locked, setLocked] = useState(false);
-  const [canSpeak, setCanSpeak] = useState(false);
+  const [myMic, setMyMic] = useState(false);   // the teacher has granted me the microphone
+  const [myCamPub, setMyCamPub] = useState(false); // I may publish my camera (teacher allows student cameras)
+  const [shareCam, setShareCam] = useState(false); // lobby choice: switch my camera on when I join
+  const [suspendedReason, setSuspendedReason] = useState("");
+  const [suspendedList, setSuspendedList] = useState([]); // host: students suspended from this lesson
+  const [focus, setFocus] = useState(() => { try { return localStorage.getItem("dv:live-focus") === "1"; } catch { return false; } }); // hide the side panels, big stage
+  const [handPos, setHandPos] = useState(0); // my place in the hand queue, told by the teacher
+  const [handTotal, setHandTotal] = useState(0);
+  const [lateBy, setLateBy] = useState(0); // seconds into the lesson when I joined (catch-up card)
+  const [catchDismissed, setCatchDismissed] = useState(true);
+  const [showRecap, setShowRecap] = useState(false);
+  const autoSaverRef = useRef(false); // data saver auto-switched on once for a weak connection
+  const grantsRef = useRef({}); // host: identity -> { mic, cam } grants it has given in this lesson
+  const suspendedRef = useRef(false);
   const [pen, setPen] = useState({ color: "#111111", width: 3, eraser: false });
   const [now, setNow] = useState(Date.now());
   const [preview, setPreview] = useState({ cam: true, mic: true });
@@ -88,8 +103,11 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
       if (r.data.session.status === "ended") setPhase("ended");
       else setPhase((p) => (p === "loading" ? "lobby" : p));
       return r.data;
-    } catch (e) { setLoadErr(errText(e, "Could not open this lesson.")); setPhase("loading"); return null; }
-  }, [api, sessionId]);
+    } catch (e) {
+      if (e?.response?.data?.code === "LESSON_SUSPENDED") { goSuspended(e.response.data.reason || e.response.data.message); return null; }
+      setLoadErr(errText(e, "Could not open this lesson.")); setPhase("loading"); return null;
+    }
+  }, [api, sessionId, goSuspended]);
   useEffect(() => { load(); }, [load]);
 
   // waiting room: check every 8 s until the teacher starts, then step in by itself
@@ -103,6 +121,7 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
     return startPoll(load, 8000);
   }, [phase, info, isHost, load]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => { try { localStorage.setItem("dv:live-focus", focus ? "1" : "0"); } catch { /* private mode */ } }, [focus]);
 
   /* ---------- sending ---------- */
   const send = useCallback((msg, to) => {
@@ -113,6 +132,23 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
     }
   }, []);
   const hostIds = () => { const room = roomRef.current; if (!room) return []; return [...room.remoteParticipants.values()].filter((p) => personKind(p) === "host").map((p) => p.identity); };
+  // What may this participant publish? LiveKit names the sources on the local participant.
+  const permsOf = (p) => {
+    const perms = p?.permissions;
+    const sources = perms?.canPublishSources;
+    if (Array.isArray(sources) && sources.length) {
+      return { mic: sources.some((s) => String(s).toLowerCase().includes("microphone")), cam: sources.some((s) => String(s).toLowerCase().includes("camera")) };
+    }
+    return { mic: !!perms?.canPublish, cam: !!perms?.canPublish };
+  };
+  const applyMyPerms = useCallback((p) => { const g = permsOf(p); setMyMic(g.mic); setMyCamPub(g.cam); if (!g.mic) { setMyHand(false); setHandPos(0); } }, []);
+  const goSuspended = useCallback((reason) => {
+    suspendedRef.current = true;
+    ended.current = true;
+    setSuspendedReason(String(reason || ""));
+    setPhase("suspended");
+    try { roomRef.current?.disconnect(); } catch { /* ignore */ }
+  }, []);
 
   /* ---------- boards ---------- */
   const applyDraw = useCallback((k, d, mine = false) => {
@@ -144,7 +180,7 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
   /* ---------- the host tells newcomers what is going on ---------- */
   const snapshot = useCallback(() => {
     const s = stateRef.current;
-    return { t: "state", stage: stageRef.current, boards: boards.current, chat: s.chat.slice(-60), pinned: s.pinned, chatOn: s.chatOn, drawOn: s.drawOn, polls: s.polls, boardCount: s.boardCount };
+    return { t: "state", stage: stageRef.current, boards: boards.current, chat: s.chat.slice(-60), pinned: s.pinned, chatOn: s.chatOn, drawOn: s.drawOn, polls: s.polls, boardCount: s.boardCount, grants: grantsRef.current };
   }, []);
 
   /* ---------- receiving ---------- */
@@ -161,8 +197,11 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
         if (sideRef.current !== "chat") setUnread((u) => u + 1);
         break;
       case "pin": if (fromHost) setPinned(m.id || null); break;
+      case "queue":
+        if (fromHost && m.to === roomRef.current?.localParticipant?.identity) { setHandPos(Number(m.pos || 0)); setHandTotal(Number(m.total || 0)); }
+        break;
       case "hand":
-        if (m.to) { if (fromHost && m.to === roomRef.current?.localParticipant?.identity) setMyHand(!!m.up); break; }
+        if (m.to) { if (fromHost && m.to === roomRef.current?.localParticipant?.identity) { setMyHand(!!m.up); if (!m.up) setHandPos(0); } break; }
         setHands((h) => { const n = { ...h }; if (m.up) n[from] = { name: fromName, at: Date.now() }; else delete n[from]; return n; });
         break;
       case "react": setReactions((r) => [...r.slice(-20), { id: uid(), e: String(m.e).slice(0, 4), n: fromName, x: 10 + Math.random() * 70 }]); break;
@@ -187,6 +226,17 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
       case "speak":
         if (fromHost && m.to === roomRef.current?.localParticipant?.identity) { say(m.allowed ? "The teacher invited you to speak. Switch on your microphone." : "The teacher ended your turn to speak."); if (!m.allowed) setMyHand(false); }
         break;
+      case "media":
+        if (fromHost && m.to === roomRef.current?.localParticipant?.identity) {
+          if (typeof m.mic === "boolean") setMyMic(m.mic);
+          if (typeof m.cam === "boolean") setMyCamPub(m.cam);
+          if (m.mic === false) { setMyHand(false); setHandPos(0); }
+          say(m.mic && m.cam ? "You may now use your microphone and camera." : m.cam ? "You may now switch on your camera." : m.mic ? "You may now use your microphone." : "Your speaking and camera turn has ended.");
+        }
+        break;
+      case "suspended":
+        if (fromHost && (!m.to || m.to === roomRef.current?.localParticipant?.identity)) goSuspended(m.reason || "The teacher removed you from this lesson.");
+        break;
       case "hello": if (info?.role === "host") send(snapshot(), from); break;
       case "state":
         if (!fromHost) break;
@@ -198,11 +248,12 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
         if (typeof m.drawOn === "boolean") setDrawOn(m.drawOn);
         if (Array.isArray(m.polls)) setPolls(m.polls);
         if (m.boardCount) setBoardCount(m.boardCount);
+        if (m.grants && typeof m.grants === "object") { for (const [id, g] of Object.entries(m.grants)) if (g && typeof g === "object") grantsRef.current[id] = { mic: !!g.mic, cam: !!g.cam }; }
         break;
       case "end": if (fromHost) { ended.current = true; setPhase("ended"); try { roomRef.current?.disconnect(); } catch { /* ignore */ } } break;
       default: break;
     }
-  }, [decode, applyDraw, send, snapshot, say, info?.role]);
+  }, [decode, applyDraw, send, snapshot, say, info?.role, goSuspended]);
 
   // keep the poll results flowing to students (host, at most once a second)
   useEffect(() => {
@@ -210,6 +261,13 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
     const t = setInterval(() => { for (const p of stateRef.current.polls) if (p.open && p.dirty !== p.votes?.join(",")) { p.dirty = p.votes?.join(","); send({ t: "poll", poll: { id: p.id, votes: p.votes } }); } }, 1000);
     return () => clearInterval(t);
   }, [isHost, send]);
+
+  // fair hand queue: keep every raised hand told its place ("you are 2nd of 5")
+  useEffect(() => {
+    if (!isHost) return;
+    const list = Object.entries(hands).sort((a, b) => a[1].at - b[1].at);
+    list.forEach(([id], i) => send({ t: "queue", to: id, pos: i + 1, total: list.length }, id));
+  }, [isHost, hands, send]);
 
   /* phones (and the Android app) cannot share a screen: hide the button there; teach with Notes and Board instead */
   const canShareScreen = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
@@ -255,7 +313,7 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
       room
         .on(RoomEvent.DataReceived, onData)
         .on(RoomEvent.ParticipantConnected, (p) => { bump(); if (data.role === "host") window.setTimeout(() => send(snapshot(), p.identity), 600); })
-        .on(RoomEvent.ParticipantDisconnected, (p) => { setHands((h) => { const n = { ...h }; delete n[p.identity]; return n; }); bump(); })
+        .on(RoomEvent.ParticipantDisconnected, (p) => { setHands((h) => { const n = { ...h }; delete n[p.identity]; return n; }); delete grantsRef.current[p.identity]; bump(); })
         .on(RoomEvent.TrackSubscribed, () => { applySaver(); bump(); })
         .on(RoomEvent.TrackUnsubscribed, bump).on(RoomEvent.TrackMuted, bump).on(RoomEvent.TrackUnmuted, bump)
         .on(RoomEvent.TrackPublished, () => { applySaver(); bump(); }).on(RoomEvent.TrackUnpublished, bump)
@@ -264,13 +322,26 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
           bump();
         })
         .on(RoomEvent.ActiveSpeakersChanged, bump)
-        .on(RoomEvent.ConnectionQualityChanged, (q, p) => { if (p.isLocal) { setQuality(q); if (q === ConnectionQuality.Poor && !saverRef.current && data.role !== "host") say("Your connection is weak. Switch on Data saver to keep the sound and notes smooth."); } })
+        .on(RoomEvent.ConnectionQualityChanged, (q, p) => { bump(); if (p.isLocal) { setQuality(q); if (q === ConnectionQuality.Poor && data.role !== "host" && !saverRef.current && !autoSaverRef.current) { autoSaverRef.current = true; setSaver(true); say("Weak connection — Data saver switched on automatically so the sound and notes stay smooth. Tap Data saver to turn it off."); } else if (q === ConnectionQuality.Poor && data.role !== "host" && !saverRef.current) say("Your connection is weak. Switch on Data saver to keep the sound and notes smooth."); } })
         .on(RoomEvent.Reconnecting, () => setReconnecting(true)).on(RoomEvent.Reconnected, () => { setReconnecting(false); if (data.role !== "host") window.setTimeout(() => send({ t: "hello" }, hostIds()), 500); })
         .on(RoomEvent.AudioPlaybackStatusChanged, () => setNeedAudio(!room.canPlaybackAudio))
-        .on(RoomEvent.ParticipantPermissionsChanged, (_prev, p) => { if (p && p.isLocal) { const can = !!p.permissions?.canPublish; setCanSpeak(can); if (!can) setMyHand(false); bump(); } })
-        .on(RoomEvent.Disconnected, () => { if (!ended.current) setPhase((ph) => (ph === "in" || ph === "connecting" ? "left" : ph)); });
+        .on(RoomEvent.ParticipantPermissionsChanged, (_prev, p) => { if (p && p.isLocal) { applyMyPerms(p); bump(); } })
+        .on(RoomEvent.Disconnected, () => {
+          if (ended.current || suspendedRef.current) return;
+          // Removed by the teacher without the message arriving? Ask the server: it knows.
+          api.get(`/live/room/${sessionId}`).then(() => setPhase((ph) => (ph === "in" || ph === "connecting" ? "left" : ph)))
+            .catch((e) => {
+              if (e?.response?.data?.code === "LESSON_SUSPENDED") goSuspended(e.response.data.reason || e.response.data.message);
+              else setPhase((ph) => (ph === "in" || ph === "connecting" ? "left" : ph));
+            });
+        });
       await room.connect(data.livekit.url, data.livekit.token, { autoSubscribe: true });
-      setCanSpeak(!!room.localParticipant.permissions?.canPublish);
+      applyMyPerms(room.localParticipant);
+      // joined well into the lesson? remember how late, for the catch-up card
+      const startedMs = data.session?.startedAt ? new Date(data.session.startedAt).getTime() : 0;
+      const lateSecs = startedMs ? Math.max(0, (Date.now() - startedMs) / 1000) : 0;
+      setLateBy(data.role !== "host" && lateSecs > 180 ? lateSecs : 0);
+      setCatchDismissed(!(data.role !== "host" && lateSecs > 180));
       setPhase("in");
       try { await room.startAudio(); } catch { /* the "tap for sound" button covers this */ }
       setNeedAudio(!room.canPlaybackAudio);
@@ -279,6 +350,10 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
         if (preview.cam) room.localParticipant.setCameraEnabled(true).catch(() => say("Could not open your camera. Allow it in the browser."));
       } else {
         window.setTimeout(() => send({ t: "hello" }, hostIds()), 800);
+        // the student asked in the lobby to share their camera, and the classroom allows it
+        if (shareCam && permsOf(room.localParticipant).cam) {
+          room.localParticipant.setCameraEnabled(true).catch(() => say("Your camera could not be opened. Allow it in the browser settings."));
+        }
       }
       heartbeat();
     } catch (e) {
@@ -293,8 +368,11 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
       const room = roomRef.current;
       const r = await api.post(`/live/room/${sessionId}/heartbeat`, { count: room ? room.remoteParticipants.size + 1 : 1 });
       if (r.data && r.data.status && r.data.status !== "live" && info?.role !== "host") { ended.current = true; setPhase("ended"); try { room?.disconnect(); } catch { /* ignore */ } }
-    } catch { /* attendance is best-effort */ }
-  }, [api, sessionId, info?.role]);
+    } catch (e) {
+      if (e?.response?.data?.code === "LESSON_SUSPENDED") goSuspended(e.response.data.reason || e.response.data.message);
+      /* other attendance errors are best-effort */
+    }
+  }, [api, sessionId, info?.role, goSuspended]);
   useEffect(() => {
     if (phase !== "in") return undefined;
     const t = setInterval(heartbeat, 30000); // presence: steady on purpose, also while the tab is hidden
@@ -325,21 +403,70 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
     setChat((c) => [...c, { id: m.id, from: lp()?.identity, n: "You", text: m.text, q: m.q, at: Date.now(), mine: true, host: isHost }]);
     setChatText(""); setAsQuestion(false);
   };
-  const raiseHand = () => { const up = !myHand; setMyHand(up); send({ t: "hand", up }, hostIds()); say(up ? "Hand raised. The teacher can see it." : "Hand lowered."); };
+  const raiseHand = () => { const up = !myHand; setMyHand(up); if (!up) setHandPos(0); send({ t: "hand", up }, hostIds()); say(up ? "Hand raised. The teacher can see it — your place in the queue appears here." : "Hand lowered."); };
+  const pingTeacher = () => {
+    const m = { t: "chat", id: uid(), text: "I'm here — I joined late and I'm catching up.", q: false };
+    send(m);
+    setChat((c) => [...c, { id: m.id, from: lp()?.identity, n: "You", text: m.text, q: false, at: Date.now(), mine: true, host: false }]);
+    setCatchDismissed(true);
+    say("The teacher can see you're here.");
+  };
   const react = (e) => { send({ t: "react", e }); setReactions((r) => [...r.slice(-20), { id: uid(), e, n: "You", x: 10 + Math.random() * 70 }]); };
   useEffect(() => { if (!reactions.length) return undefined; const t = setTimeout(() => setReactions((r) => r.slice(1)), 3200); return () => clearTimeout(t); }, [reactions]);
   const moderate = async (action, identity, extra = {}) => {
     try { const r = await api.post(`/live/room/${sessionId}/moderate`, { action, identity, ...extra }); return r.data; } catch (e) { say(errText(e)); return null; }
   };
+  const studentCamsOn = !!info?.room?.settings?.studentCams;
+  const grantOf = (identity) => grantsRef.current[identity] || { mic: false, cam: studentCamsOn };
+  const setGrant = (identity, g) => { grantsRef.current[identity] = g; bump(); };
   const allowSpeak = async (identity, allowed) => {
+    const prev = grantOf(identity);
+    const next = allowed ? { mic: true, cam: prev.cam || studentCamsOn } : { mic: false, cam: studentCamsOn };
     const r = await moderate(allowed ? "allowSpeak" : "revokeSpeak", identity);
     if (!r) return;
+    setGrant(identity, next);
     send({ t: "speak", to: identity, allowed });
+    send({ t: "media", to: identity, mic: next.mic, cam: next.cam });
     if (allowed) { setHands((h) => { const n = { ...h }; delete n[identity]; return n; }); send({ t: "hand", to: identity, up: false }, identity); }
     say(allowed ? "Invited to speak." : "Turn to speak ended.");
   };
+  const toggleCameraGrant = async (identity) => {
+    const g = grantOf(identity);
+    if (g.cam) {
+      const next = { mic: g.mic, cam: false };
+      if (!(await moderate("revokeCamera", identity, { withMic: g.mic }))) return;
+      setGrant(identity, next);
+      send({ t: "media", to: identity, mic: next.mic, cam: false });
+      say("Camera sharing stopped for that student.");
+    } else {
+      const next = { mic: g.mic, cam: true };
+      if (!(await moderate("allowCamera", identity, { withMic: g.mic }))) return;
+      setGrant(identity, next);
+      send({ t: "media", to: identity, mic: next.mic, cam: true });
+      say("That student may switch on their camera.");
+    }
+  };
   const muteAll = async () => { const r = await moderate("muteAll"); if (r) say(`${r.muted || 0} microphone(s) muted.`); };
-  const removeP = async (p) => { if (await confirm(`Remove ${p.name || p.identity} from the lesson?`, { confirmLabel: "Remove", danger: true })) { if (await moderate("remove", p.identity)) say("Removed."); } };
+  const fetchSuspended = useCallback(async () => {
+    if (!isHost) return;
+    try { const r = await api.get(`/live/room/${sessionId}/suspended`); setSuspendedList(r.data.suspended || []); } catch { /* list is a nicety */ }
+  }, [api, sessionId, isHost]);
+  useEffect(() => { if (phase === "in" && isHost) fetchSuspended(); }, [phase, isHost, fetchSuspended]);
+  const removeP = async (p) => {
+    if (!(await confirm(`Remove ${p.name || p.identity}? They will be suspended from this lesson and cannot rejoin it.`, { confirmLabel: "Remove & suspend", danger: true }))) return;
+    // tell the student first, so their screen shows the suspension notice
+    send({ t: "suspended", to: p.identity, reason: "The teacher removed you from this lesson." }, p.identity);
+    await new Promise((res) => setTimeout(res, 700));
+    if (!(await moderate("remove", p.identity, { name: String(p.name || "").replace(/\s*\(you\)$/, ""), reason: "Removed by the teacher" }))) return;
+    delete grantsRef.current[p.identity];
+    setHands((h) => { const n = { ...h }; delete n[p.identity]; return n; });
+    fetchSuspended();
+    say("Removed. The student is suspended from this lesson.");
+  };
+  const restoreP = async (memberKey, name) => {
+    if (!(await confirm(`Allow ${name || "this student"} back into this lesson?`, { confirmLabel: "Allow back" }))) return;
+    if (await moderate("restore", memberKey)) { fetchSuspended(); say("Allowed back — they can rejoin the lesson now."); }
+  };
   const lowerHand = (identity) => { setHands((h) => { const n = { ...h }; delete n[identity]; return n; }); send({ t: "hand", to: identity, up: false }, identity); };
   const toggleLock = async () => { try { const r = await api.post(`/live/teach/sessions/${sessionId}/lock`, { locked: !locked }); setLocked(!!r.data.locked); say(r.data.locked ? "Locked: nobody new can join." : "Unlocked."); } catch (e) { say(errText(e)); } };
   const setChatAll = (v) => { setChatOn(v); send({ t: "settings", chat: v }); };
@@ -393,6 +520,8 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
       p, identity: p.identity, name: p.isLocal ? `${p.name || info?.me?.name || "You"} (you)` : (p.name || p.identity), role: personKind(p), isLocal: p.isLocal,
       speaking: p.isSpeaking, mic: p.getTrackPublication(Track.Source.Microphone), cam: p.getTrackPublication(Track.Source.Camera), screen: p.getTrackPublication(Track.Source.ScreenShare),
       canPublish: !!p.permissions?.canPublish,
+      quality: p.connectionQuality,
+      grant: p.isLocal ? permsOf(p) : (grantsRef.current[p.identity] || null),
     })).sort((a, b) => (a.role === "host" ? -1 : b.role === "host" ? 1 : 0) || a.name.localeCompare(b.name));
   }, [room, tick, info]); // eslint-disable-line react-hooks/exhaustive-deps
   const host = people.find((x) => x.role === "host");
@@ -408,6 +537,9 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
   const handList = Object.entries(hands).sort((a, b) => a[1].at - b[1].at);
   const shownChat = side === "qa" ? chat.filter((c) => c.q) : chat;
   const pinnedMsg = pinned ? chat.find((c) => c.id === pinned) : null;
+  const catchQuestions = chat.filter((c) => c.q).length;
+  const catchBoards = Object.values(boards.current).filter((l) => (l || []).some((s) => s.p && s.p.length >= 2)).length;
+  const showCatch = phase === "in" && !isHost && !isObserver && lateBy > 180 && !catchDismissed;
   useEffect(() => { if (side === "chat") setUnread(0); }, [side]);
 
   /* ================= RENDER ================= */
@@ -422,19 +554,38 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
     );
   }
 
+  if (phase === "suspended") {
+    return (
+      <Shell>
+        <div className="lv-center">
+          <Ban size={46} color="#f87171" />
+          <h2>You have been suspended from this lesson</h2>
+          <p className="lv-muted">{suspendedReason || "Your teacher removed you from this lesson."}</p>
+          <p className="lv-muted">You cannot rejoin this lesson. If you think this was a mistake, please talk to your teacher.</p>
+          <div className="lv-row">
+            {onExit && <button className="lv-btn primary" onClick={onExit}>{exitLabel}</button>}
+          </div>
+        </div>
+      </Shell>
+    );
+  }
+
   if (phase === "ended" || phase === "left") {
+    const hasRecap = phase === "ended" && !!sess?.hasRecap;
     return (
       <Shell>
         <div className="lv-center">
           {phase === "ended" ? <CheckCircle2 size={44} color="#34d399" /> : <WifiOff size={40} />}
           <h2>{phase === "ended" ? "This lesson has ended" : "You left the lesson"}</h2>
           <p className="lv-muted">{info?.room?.title}{sess?.title ? ` — ${sess.title}` : ""}</p>
-          {phase === "ended" && <p className="lv-muted">The board pages, chat and polls are saved in the recap. Open it from the class page.</p>}
+          {phase === "ended" && <p className="lv-muted">The board pages, chat and polls are saved in the recap — open it here, no need to hunt for it.</p>}
           <div className="lv-row">
+            {hasRecap && <button className="lv-btn primary" onClick={() => setShowRecap((v) => !v)}><Sparkles size={16} /> {showRecap ? "Hide the recap" : "View the lesson recap"}</button>}
             {phase === "left" && <button className="lv-btn primary" onClick={() => { ended.current = false; setPhase("lobby"); load(); }}><Radio size={16} /> Rejoin</button>}
             {onExit && <button className="lv-btn" onClick={onExit}>{exitLabel}</button>}
           </div>
         </div>
+        {showRecap && hasRecap && <div className="lv-recap-wrap"><RecapView api={api} sessionId={sessionId} /></div>}
       </Shell>
     );
   }
@@ -449,6 +600,12 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
             <div className="lv-chip" style={{ background: r.color }}>{r.subject || "Live class"}</div>
             <h1>{r.title}</h1>
             <p className="lv-muted">{sess.title ? `${sess.title} · ` : ""}{fmtWhen(sess.startsAt)} · {sess.durationMin} min · {r.ownerName}</p>
+            {r.lms?.courseId && (
+              <p className="lv-note" style={{ margin: 0 }}>
+                Linked to your LMS lesson{r.lms.courseTitle ? `: ${r.lms.courseTitle}` : ""}{r.lms.lessonTitle ? ` — ${r.lms.lessonTitle}` : ""}.
+                {!isHost && r.lms.lessonId ? <> <a href={`/student/courses/${r.lms.courseId}/learn?lesson=${r.lms.lessonId}`} style={{ color: "#fca5a5", fontWeight: 700 }}>Open in LMS</a></> : null}
+              </p>
+            )}
             {!info.videoReady && (
               <div className="lv-note bad">{isHost ? "Live video is not switched on for Doravo yet (LiveKit keys missing on the server). Ask Doravo to finish the set-up." : "The live video service is not available right now. Please try again later."}</div>
             )}
@@ -467,11 +624,17 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
               </>
             ) : info.canJoin ? (
               <>
+                {info.room.settings?.studentCams && (
+                  <>
+                    <label className="lv-check"><input type="checkbox" checked={shareCam} onChange={(e) => setShareCam(e.target.checked)} /> <Video size={15} /> Share my camera in this lesson</label>
+                    {shareCam && <Preview cam />}
+                  </>
+                )}
                 <label className="lv-check"><input type="checkbox" checked={saver} onChange={(e) => setSaver(e.target.checked)} /> <Feather size={15} /> Data saver (no cameras, lighter screen) — for weak connections or limited bundles</label>
                 <button className="lv-btn primary big" disabled={busy || phase === "connecting"} onClick={join}>
                   {busy || phase === "connecting" ? <Loader2 className="lv-spin" size={18} /> : <Radio size={18} />} Join the lesson
                 </button>
-                <p className="lv-muted small">You join with your microphone and camera off. Raise your hand to ask the teacher to let you speak.</p>
+                <p className="lv-muted small">You join with your microphone off. {info.room.settings?.studentCams ? "Switch your camera on if you ticked above, and raise your hand to ask the teacher to let you speak." : "Raise your hand to ask the teacher to let you speak."} If your connection goes weak, Data saver switches on by itself.</p>
               </>
             ) : (
               <div className="lv-waiting">
@@ -503,6 +666,7 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
         <div className="lv-top-tools">
           <QualityIcon q={quality} />
           <span className="lv-tag"><Users size={13} /> {people.length}</span>
+          {!isHost && <button className={`lv-chipbtn${focus ? " on" : ""}`} onClick={() => setFocus((v) => !v)} title={focus ? "Show chat, people, notes and polls" : "Focus mode: hide the side panels and make the lesson bigger"}>{focus ? <Minimize2 size={14} /> : <Maximize2 size={14} />} <span className="lv-hide-sm">{focus ? "Show panels" : "Focus"}</span></button>}
           {!isHost && <button className={`lv-chipbtn${saver ? " on" : ""}`} onClick={() => setSaver(!saver)} title="Data saver: no cameras, lighter screen share"><Feather size={14} /> <span className="lv-hide-sm">Data saver</span></button>}
           {isHost
             ? <button className="lv-btn danger" disabled={busy} onClick={endLesson}><PhoneOff size={16} /> <span className="lv-hide-sm">End lesson</span></button>
@@ -511,8 +675,28 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
       </header>
       {reconnecting && <div className="lv-banner">Connection lost — reconnecting…</div>}
       {needAudio && <button className="lv-banner action" onClick={async () => { try { await room.startAudio(); setNeedAudio(false); } catch { /* ignore */ } }}><Volume2 size={16} /> Tap here to turn on the sound</button>}
+      {showCatch && (
+        <div className="lv-catchup" role="status">
+          <Sparkles size={20} />
+          <div className="lv-catchup-text">
+            <b>You joined {fmtClock(lateBy)} into the lesson — welcome, catching up is easy here.</b>
+            <span>
+              {pinnedMsg ? `Teacher pinned: “${pinnedMsg.text}” ` : ""}
+              {catchBoards > 0 ? `${catchBoards} board page${catchBoards === 1 ? "" : "s"} drawn. ` : ""}
+              {polls.length > 0 ? `${polls.length} poll${polls.length === 1 ? "" : "s"} so far. ` : ""}
+              {catchQuestions > 0 ? `${catchQuestions} question${catchQuestions === 1 ? "" : "s"} asked. ` : ""}
+              The notes and board below are already up to date on your screen.
+            </span>
+          </div>
+          <div className="lv-row wrap">
+            <button className="lv-tool" onClick={() => { setSide(polls.length ? "polls" : "chat"); setCatchDismissed(true); }}>{polls.length ? "See the polls" : "Open chat"}</button>
+            <button className="lv-tool" onClick={pingTeacher}>Tell teacher I'm here</button>
+            <button className="lv-tool" aria-label="Dismiss catch-up card" onClick={() => setCatchDismissed(true)}><X size={14} /></button>
+          </div>
+        </div>
+      )}
 
-      <div className="lv-body">
+      <div className={`lv-body${focus ? " focus" : ""}`}>
         <main className="lv-main">
           <div className="lv-stage-head">
             <span>{stageTitle}</span>
@@ -598,28 +782,46 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
               )}
               {isHost && handList.length > 0 && (
                 <div className="lv-hands">
-                  <b><Hand size={14} /> Hands up ({handList.length})</b>
+                  <span className="lv-row spread"><b><Hand size={14} /> Hands up ({handList.length})</b><button className="lv-tool" onClick={() => allowSpeak(handList[0][0], true)} title="Invite the longest-waiting hand to speak"><Mic size={14} /> Call next hand</button></span>
                   {handList.map(([id, h], i) => (
                     <div key={id} className="lv-person"><span>{i + 1}. {h.name}</span><span className="lv-row"><button className="lv-tool" onClick={() => allowSpeak(id, true)}><Mic size={14} /> Let speak</button><button className="lv-tool" onClick={() => lowerHand(id)}><X size={14} /></button></span></div>
                   ))}
                 </div>
               )}
-              {people.map((x) => (
+              {people.map((x) => {
+                const g = x.grant || { mic: false, cam: studentCamsOn };
+                const camLive = x.cam && x.cam.track && !x.cam.isMuted;
+                return (
                 <div key={x.identity} className={`lv-person${x.speaking ? " speaking" : ""}`}>
-                  <span className="lv-row"><Avatar name={x.name} /> <span><b>{x.name}</b><small>{roleText[x.role] || "Student"}{hands[x.identity] ? " · ✋" : ""}{x.canPublish && x.role !== "host" ? " · may speak" : ""}</small></span></span>
+                  <span className="lv-row"><Avatar name={x.name} /> <span><b>{x.name}</b><small>{roleText[x.role] || "Student"}{hands[x.identity] ? " · ✋" : ""}{x.role !== "host" ? ` · ${g.mic ? "may speak" : "listening only"}${studentCamsOn ? ` · camera ${g.cam ? "allowed" : "off"}` : ""}` : ""}</small></span></span>
                   <span className="lv-row">
+                    <QualityIcon q={x.quality} />
                     {x.mic && x.mic.track && !x.mic.isMuted ? <Mic size={14} /> : <MicOff size={14} className="lv-dim" />}
+                    {studentCamsOn && x.role !== "host" && (camLive ? <Video size={14} /> : <VideoOff size={14} className="lv-dim" />)}
                     {isHost && !x.isLocal && x.role !== "host" && (
                       <>
-                        {x.canPublish ? <button className="lv-tool" onClick={() => allowSpeak(x.identity, false)} title="End turn to speak"><MicOff size={14} /></button>
+                        {g.mic ? <button className="lv-tool" onClick={() => allowSpeak(x.identity, false)} title="End turn to speak"><MicOff size={14} /></button>
                           : <button className="lv-tool" onClick={() => allowSpeak(x.identity, true)} title="Let speak"><Mic size={14} /></button>}
+                        {studentCamsOn && (g.cam
+                          ? <button className="lv-tool" onClick={() => toggleCameraGrant(x.identity)} title="Stop their camera sharing"><VideoOff size={14} /></button>
+                          : <button className="lv-tool" onClick={() => toggleCameraGrant(x.identity)} title="Let them share their camera"><Video size={14} /></button>)}
                         {x.mic && x.mic.track && !x.mic.isMuted && <button className="lv-tool" title="Mute" onClick={() => moderate("mute", x.identity, { trackSid: x.mic.trackSid })}><VolumeX size={14} /></button>}
-                        <button className="lv-tool" title="Remove" onClick={() => removeP(x)}><UserX size={14} /></button>
+                        <button className="lv-tool" title="Remove & suspend from this lesson" onClick={() => removeP(x)}><UserX size={14} /></button>
                       </>
                     )}
                   </span>
                 </div>
-              ))}
+                );
+              })}
+              {isHost && suspendedList.length > 0 && (
+                <div className="lv-hands" style={{ background: "#2a1215" }}>
+                  <b><Ban size={14} /> Suspended from this lesson ({suspendedList.length})</b>
+                  {suspendedList.map((s) => (
+                    <div key={s.memberKey} className="lv-person"><span><b>{s.name}</b><small>{s.reason || "Removed by the teacher"}</small></span>
+                      <button className="lv-tool" onClick={() => restoreP(s.memberKey, s.name)} title="Allow back into this lesson"><RotateCcw size={14} /> Allow back</button></div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -643,14 +845,14 @@ function RoomInner({ api, sessionId, onExit, exitLabel = "Back" }) {
       </div>
 
       <footer className="lv-bar">
-        {(isHost || canSpeak) && (
+        {(isHost || myMic || myCamPub) && (
           <>
-            <button className={`lv-round${me?.isMicrophoneEnabled ? "" : " off"}`} onClick={toggleMic} aria-label="Microphone" title="Microphone">{me?.isMicrophoneEnabled ? <Mic size={19} /> : <MicOff size={19} />}</button>
-            {(isHost || info.room.settings?.studentCams) && <button className={`lv-round${me?.isCameraEnabled ? "" : " off"}`} onClick={toggleCam} aria-label="Camera" title="Camera">{me?.isCameraEnabled ? <Video size={19} /> : <VideoOff size={19} />}</button>}
+            {(isHost || myMic) && <button className={`lv-round${me?.isMicrophoneEnabled ? "" : " off"}`} onClick={toggleMic} aria-label="Microphone" title="Microphone">{me?.isMicrophoneEnabled ? <Mic size={19} /> : <MicOff size={19} />}</button>}
+            {(isHost || myCamPub) && <button className={`lv-round${me?.isCameraEnabled ? "" : " off"}`} onClick={toggleCam} aria-label="Camera" title="Camera">{me?.isCameraEnabled ? <Video size={19} /> : <VideoOff size={19} />}</button>}
           </>
         )}
         {isHost && canShareScreen && <button className={`lv-round wide${me?.isScreenShareEnabled ? " live" : ""}`} onClick={toggleShare}>{me?.isScreenShareEnabled ? <MonitorX size={19} /> : <MonitorUp size={19} />}<span>{me?.isScreenShareEnabled ? "Stop sharing" : "Share screen"}</span></button>}
-        {!isHost && !isObserver && <button className={`lv-round wide${myHand ? " live" : ""}`} onClick={raiseHand}><Hand size={19} /><span>{myHand ? "Lower hand" : "Raise hand"}</span></button>}
+        {!isHost && !isObserver && <button className={`lv-round wide${myHand ? " live" : ""}`} onClick={raiseHand} title={myHand && handPos ? `You are number ${handPos} in the speaking queue` : "Raise your hand to ask to speak"}><Hand size={19} /><span>{myHand ? `Lower hand${handPos ? ` · #${handPos}${handTotal ? ` of ${handTotal}` : ""}` : ""}` : "Raise hand"}</span></button>}
         {!isObserver && <ReactMenu onPick={react} />}
         {!isHost && <button className={`lv-round${saver ? " live" : ""}`} onClick={() => setSaver(!saver)} title="Data saver" aria-label="Data saver"><Gauge size={19} /></button>}
         <button className="lv-round" onClick={leave} title={isHost ? "Leave (lesson continues)" : "Leave"} aria-label="Leave"><LogOut size={19} /></button>
@@ -840,6 +1042,10 @@ const CSS = `
 .lv-chipbtn.on { background: #064e3b; border-color: #065f46; color: #a7f3d0; }
 .lv-banner { padding: 8px 14px; background: #78350f; color: #fde68a; text-align: center; font-size: 13px; border: 0; font: inherit; }
 .lv-banner.action { background: #1e3a8a; color: #dbeafe; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.lv-catchup { display: flex; align-items: flex-start; gap: 10px; margin: 8px 10px 0; padding: 10px 12px; border-radius: 12px; background: #14342a; border: 1px solid #166534; color: #d1fae5; }
+.lv-catchup-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; } .lv-catchup-text span { color: #a7f3d0; font-size: 12.5px; }
+.lv-body.focus { grid-template-columns: minmax(0, 1fr); } .lv-body.focus .lv-side, .lv-body.focus .lv-strip { display: none; }
+.lv-recap-wrap { width: min(980px, 96vw); margin: 0 auto 24px; max-height: 58vh; overflow: auto; background: #151a22; border: 1px solid #252c38; border-radius: 14px; padding: 14px; color: #e7e9ee; }
 .lv-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
 .lv-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 10px; gap: 8px; }
 .lv-stage-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #c9cfda; font-size: 13px; flex-wrap: wrap; }
@@ -915,6 +1121,7 @@ const CSS = `
 .lv-toast { position: fixed; left: 50%; top: calc(var(--navbar-h, 0px) + 120px); transform: translateX(-50%); z-index: 60; background: #f8fafc; color: #0f172a; padding: 10px 14px; border-radius: 10px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.4); max-width: 90vw; }
 @media (max-width: 900px) {
   .lv-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .lv-body.focus { grid-template-rows: minmax(0, 1fr); }
   .lv-side { border-left: 0; border-top: 1px solid #1f2530; }
   .lv-hide-sm { display: none; }
   .lv-stage { min-height: 160px; }

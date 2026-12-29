@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { EmptyState } from "../../components/dashboard/DashboardKit";
-import { BookOpen, Lock } from "lucide-react";
+import { BookOpen, Lock, Radio } from "lucide-react";
 import API from "../../api";
 import UpgradePrompt from "../../components/UpgradePrompt";
 import { errText, isModuleNotLicensed } from "./lmsUtil";
@@ -30,6 +30,10 @@ function CourseLessons() {
   const [newTitle, setNewTitle] = useState("");
   const [newSection, setNewSection] = useState("");
   const [creating, setCreating] = useState(false);
+  const [liveRooms, setLiveRooms] = useState([]); // Live Classrooms linked to this course
+  useEffect(() => {
+    API.get("/live/teach/rooms").then((r) => setLiveRooms((r.data.rooms || []).filter((x) => Number(x.lms?.courseId) === Number(courseId)))).catch(() => {});
+  }, [courseId]);
 
   const loadAll = useCallback(async () => {
     try {
@@ -82,6 +86,12 @@ function CourseLessons() {
     <LmsPage title={course?.title || "Lessons"} Icon={BookOpen} crumb="Lessons"
       desc={`${course?.code ? course.code + " · " : ""}Lessons${course?.status && course.status !== "published" ? ` · this course is ${course.status}, so students cannot see any lessons yet` : ""}`}>
       <Notice msg={msg} />
+      {liveRooms.length > 0 && (
+        <div role="status" className="lms-box" style={{ margin: "8px 0 14px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <span style={{ flex: "1 1 240px" }}><Radio size={15} /> <b>Live Classes linked to this course:</b> {liveRooms.map((r) => `${r.title}${r.lms?.lessonTitle ? ` (${r.lms.lessonTitle})` : ""}${r.next?.status === "live" ? " — LIVE now" : r.next ? ` — next ${new Date(r.next.startsAt).toLocaleString("en-KE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}`).join("; ")}. Students attending count time toward the linked LMS lesson.</span>
+          <Link className="dc-btn dc-btn-secondary" to="/teacher/live">Open Live Classes</Link>
+        </div>
+      )}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
         <aside aria-label="Lessons" style={{ flex: "1 1 260px", maxWidth: 360, minWidth: 0 }}>
           <form onSubmit={create} className="lms-box" style={{ marginBottom: 12 }} aria-label="New lesson">

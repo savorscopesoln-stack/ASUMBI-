@@ -133,6 +133,7 @@ function RoomForm({ api, me, room, onSaved, onCancel }) {
     color: room?.color || "#8B1E2D", price: room?.price ?? 0, billing: room?.billing || "once", maxSeats: room?.maxSeats || 100, trialFree: room?.trialFree ?? true,
     settings: { chat: true, studentsDraw: false, notesDownload: true, studentCams: false, ...(room?.settings || {}) },
     audience: room?.audience || { classes: [], studentIds: [] }, cohosts: room?.cohosts || [], publish: true,
+    lms: { courseId: room?.lms?.courseId || "", lessonId: room?.lms?.lessonId || "", courseTitle: room?.lms?.courseTitle || "", lessonTitle: room?.lms?.lessonTitle || "" },
   }));
   const [opts, setOpts] = useState(null);
   const [q, setQ] = useState("");
@@ -146,8 +147,10 @@ function RoomForm({ api, me, room, onSaved, onCancel }) {
   useEffect(() => {
     if (f.scope !== "school" || !me.canSchool) return;
     const ids = (f.audience.studentIds || []).join(",");
-    api.get("/live/teach/school-options", { params: { ids: ids || undefined } }).then((r) => { setOpts(r.data); if (r.data.picked) setPicked(r.data.picked); }).catch(() => setOpts({ classes: [], students: [], teachers: [] }));
-  }, [api, f.scope, me.canSchool]); // eslint-disable-line react-hooks/exhaustive-deps
+    api.get("/live/teach/school-options", { params: { ids: ids || undefined, courseId: f.lms.courseId || undefined } })
+      .then((r) => { setOpts(r.data); if (r.data.picked) setPicked(r.data.picked); })
+      .catch(() => setOpts({ classes: [], students: [], teachers: [], lmsCourses: [], lmsLessons: [] }));
+  }, [api, f.scope, me.canSchool, f.lms.courseId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (f.scope !== "school" || q.trim().length < 2) return undefined;
     const t = setTimeout(() => api.get("/live/teach/school-options", { params: { q: q.trim() } }).then((r) => setOpts((o) => ({ ...(o || {}), students: r.data.students || [] }))).catch(() => {}), 300);
@@ -164,7 +167,8 @@ function RoomForm({ api, me, room, onSaved, onCancel }) {
   async function submit(e) {
     e.preventDefault(); setBusy(true); setProblems([]);
     try {
-      const body = { ...f, price, maxSeats: Number(f.maxSeats) || undefined };
+      const body = { ...f, price, maxSeats: Number(f.maxSeats) || undefined,
+        lms: f.scope === "school" ? { courseId: Number(f.lms.courseId) || null, lessonId: Number(f.lms.lessonId) || null, courseTitle: f.lms.courseTitle || "", lessonTitle: f.lms.lessonTitle || "" } : { courseId: null, lessonId: null } };
       const r = editing ? await api.put(`/live/teach/rooms/${room.id}`, body) : await api.post("/live/teach/rooms", body);
       onSaved(r.data.room);
     } catch (err) { setProblems(err?.response?.data?.problems || [errText(err)]); } finally { setBusy(false); }
@@ -223,7 +227,7 @@ function RoomForm({ api, me, room, onSaved, onCancel }) {
               </div>
             )}
             <Field label="Seats"><input className="dc-input" type="number" min={2} max={s.maxSeats} value={f.maxSeats} onChange={(e) => set("maxSeats", e.target.value)} /></Field>
-            {price > 0 && <label className="lc-toggle"><input type="checkbox" checked={!!f.trialFree} onChange={(e) => set("trialFree", e.target.checked)} /> <span>Free trial lesson — a learner may attend one lesson free before paying</span></label>}
+            {price > 0 && <label className="lc-toggle"><input type="checkbox" checked={!!f.trialFree} onChange={(e) => set("trialFree", e.target.checked)} /> <span>Free trial lesson — a learner ma free before paying</span></label>}
           </>
         )}
 
@@ -252,6 +256,21 @@ function RoomForm({ api, me, room, onSaved, onCancel }) {
                 {f.cohosts.length > 0 && <div className="lc-chips" style={{ marginTop: 8 }}>{f.cohosts.map((id) => <span key={id} className="lc-chip on">{opts.teachers.find((t) => t.id === id)?.name || `Teacher ${id}`} <X size={12} onClick={() => toggleCohost(id)} role="button" aria-label="Remove" /></span>)}</div>}
               </Field>
             )}
+            <Field label="Link to the LMS (optional)" full hint="Only courses you teach in the LMS are listed. When a student attends a live lesson linked to an LMS lesson, the time counts toward that lesson's progress, and the lesson shows a live banner in the LMS.">
+              <div className="lc-form" style={{ gridTemplateColumns: "1fr 1fr" }}>
+                <select className="dc-input" value={f.lms.courseId} aria-label="LMS course"
+                  onChange={(e) => { const c = (opts?.lmsCourses || []).find((x) => String(x.id) === e.target.value); setLms({ courseId: e.target.value, lessonId: "", lessonTitle: "", courseTitle: c ? c.title : "" }); }}>
+                  <option value="">No LMS course</option>
+                  {(opts?.lmsCourses || []).map((c) => <option key={c.id} value={c.id}>{c.code ? `${c.code} · ` : ""}{c.title}</option>)}
+                </select>
+                <select className="dc-input" value={f.lms.lessonId} aria-label="LMS lesson" disabled={!f.lms.courseId}
+                  onChange={(e) => { const l = (opts?.lmsLessons || []).find((x) => String(x.id) === e.target.value); setLms({ lessonId: e.target.value, lessonTitle: l ? l.title : "" }); }}>
+                  <option value="">{f.lms.courseId ? "Whole course" : "Choose a course first"}</option>
+                  {(opts?.lmsLessons || []).map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
+                </select>
+              </div>
+              {!!f.lms.courseId && !(opts?.lmsCourses || []).length && <span className="lc-muted lc-small">No LMS courses found for you. Create or publish a course in the LMS first.</span>}
+            </Field>
           </>
         )}
 
@@ -260,7 +279,7 @@ function RoomForm({ api, me, room, onSaved, onCancel }) {
             <label className="lc-toggle"><input type="checkbox" checked={f.settings.chat} onChange={(e) => setS("chat", e.target.checked)} /> <span>Students can chat (you can pause it during the lesson)</span></label>
             <label className="lc-toggle"><input type="checkbox" checked={f.settings.notesDownload} onChange={(e) => setS("notesDownload", e.target.checked)} /> <span>Students can download the notes</span></label>
             <label className="lc-toggle"><input type="checkbox" checked={f.settings.studentsDraw} onChange={(e) => setS("studentsDraw", e.target.checked)} /> <span>Students can draw on the whiteboard from the start</span></label>
-            <label className="lc-toggle"><input type="checkbox" checked={f.settings.studentCams} onChange={(e) => setS("studentCams", e.target.checked)} /> <span>A student you invite to speak may also switch on their camera</span></label>
+            <label className="lc-toggle"><input type="checkbox" checked={f.settings.studentCams} onChange={(e) => setS("studentCams", e.target.checked)} /> <span>Students may switch on their cameras in the lesson (microphone only when you invite them to speak; you can stop a camera any time)</span></label>
           </div>
         </Field>
         {!editing && <label className="lc-toggle"><input type="checkbox" checked={f.publish} onChange={(e) => set("publish", e.target.checked)} /> <span>{f.scope === "public" ? "Publish in the class catalogue now" : "Open it to students now"}</span></label>}
@@ -301,7 +320,7 @@ function RoomDetail({ api, id, me, onBack, onEdit, go, notify, toast }) {
   };
   return (
     <PageOverlay title={room ? room.title : "Classroom"} Icon={Radio} onClose={onBack} backLabel="All classrooms"
-      desc={room ? `${room.scope === "public" ? `Public class · ${room.priceText}` : "School classroom · free"} · ${[room.subject, room.level].filter(Boolean).join(" · ")}` : ""}
+      desc={room ? `${room.scope === "public" ? `Public class · ${room.priceText}` : "School classroom · free"} · ${[room.subject, room.level].filter(Boolean).join(" · ")}${room.lms?.courseId ? ` · LMS: ${room.lms.courseTitle}${room.lms.lessonTitle ? ` — ${room.lms.lessonTitle}` : ""}` : ""}` : ""}
       actions={room && room.status !== "suspended" ? <Button Icon={Pencil} onClick={() => onEdit(room)}>Edit</Button> : null}>
       <LiveUiStyles />
       {error ? <StatusCard error title="Could not open the classroom" message={error} /> : !data ? <StatusCard loading title="Loading…" /> : (
@@ -423,7 +442,7 @@ function Lessons({ api, room, sessions, reload, go, notify, me, onSub }) {
             <Button type="submit" variant="primary" disabled={busy || disabled} Icon={CheckCircle2}>{editing ? "Save" : "Schedule"}</Button>
             {editing && <Button onClick={() => setEditing(null)}>Cancel</Button>}
           </div>
-          <p className="lc-muted lc-small" style={{ margin: 0 }}>Students get a notification now and again 15 minutes before the start. They can join up to {me.settings.earlyJoinMin} minutes early and wait for you.</p>
+          <p className="lc-muted lc-small" style={{ margin: 0 }}>Students get a notification now, again 15 minutes before the start, and their app <b>rings like a phone</b> the moment you start the lesson. They can join up to {me.settings.earlyJoinMin} minutes early and wait for you.</p>
         </form>
       </Panel>
     </div>

@@ -47,7 +47,8 @@
     "test:id-cards": "node scripts/test-id-cards.mjs",
     "test:forgot-password": "node scripts/test-forgot-password.mjs",
     "test:resit-accounts": "node scripts/test-resit-accounts.mjs",
-    "test:preprimary-levels": "node scripts/test-preprimary-levels.mjs"
+    "test:preprimary-levels": "node scripts/test-preprimary-levels.mjs",
+    "test:live-classes": "node scripts/test-live-classes.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",

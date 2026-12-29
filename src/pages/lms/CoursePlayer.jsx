@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, NavLink, useParams, useSearchParams } from "react-router-dom";
+import { Link, NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { EmptyState } from "../../components/dashboard/DashboardKit";
 import { BookOpen, Lock } from "lucide-react";
 import API from "../../api";
@@ -13,6 +13,7 @@ import useOfflineQueue from "../../hooks/useOfflineQueue";
 import { queueLessonAction, noResponse } from "../../utils/lmsOfflineEnqueue";
 import usePackStore from "../../hooks/usePackStore";
 import useLmsLicence from "../../hooks/useLmsLicence";
+import LiveRinger from "../../components/live/LiveRinger";
 import { packLessonList, loadPackLesson } from "../../utils/lmsOfflineReader";
 
 /* Student course player (L4.2 first cut) at /student/courses/:courseId/learn?lesson=ID.
@@ -55,6 +56,25 @@ function CertificateBanner({ base }) {
 
 export default function CoursePlayer() {
   const { courseId } = useParams();
+  const navigate = useNavigate();
+  /* Live Classes link: classrooms linked to this course (key 0 = whole course, else the lesson id). */
+  const [liveMap, setLiveMap] = useState({});
+  useEffect(() => {
+    let alive = true;
+    const loadLive = () => API.get("/live/my/classes").then((r) => {
+      if (!alive) return;
+      const map = {};
+      for (const room of r.data?.school || []) {
+        if (Number(room.lms?.courseId) !== Number(courseId) || !room.next) continue;
+        const k = room.lms.lessonId ? String(room.lms.lessonId) : "0";
+        if (!map[k] || room.next.status === "live") map[k] = room;
+      }
+      setLiveMap(map);
+    }).catch(() => { /* Live Classes not on / not available: the LMS alone still works */ });
+    loadLive();
+    const t = setInterval(loadLive, 30000);
+    return () => { alive = false; clearInterval(t); };
+  }, [courseId]);
   const [params, setParams] = useSearchParams();
   const licFlags = useLmsLicence().flags, pathsOn = licFlags.includes("lms_paths"), outcomesOn = licFlags.includes("lms_competency"), discussionsOn = licFlags.includes("lms_discussions"); // the Discussions link belongs to the Standard tier (A241); the server enforces it anyway
   const lessonId = Number(params.get("lesson")) || null;
@@ -114,7 +134,7 @@ export default function CoursePlayer() {
           className="lms-nav-item" data-active={String(l.id === lessonId)}>
           <span className="lms-nav-title">{l.title}</span>
           <span className="lms-nav-meta">
-            {l.locked ? "Locked: finish earlier lessons first" : STATUS_TEXT[st]}{l.estimatedMinutes ? ` · ${l.estimatedMinutes} min` : ""}
+            {l.locked ? "Locked: finish earlier lessons first" : STATUS_TEXT[st]}{l.estimatedMinutes ? ` · ${l.estimatedMinutes} min` : ""}{(liveMap[l.id] || liveMap[0]) ? ((liveMap[l.id] || liveMap[0]).next.status === "live" ? " · ● LIVE now" : " · live lesson coming") : ""}
           </span>
         </button>
       </li>
@@ -125,6 +145,19 @@ export default function CoursePlayer() {
     <LmsPage back={STU_BACK} title="Lessons" Icon={BookOpen}>
       <nav className="lms-subnav" aria-label="Course sections"><NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/learn`} end>Lessons</NavLink><NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/assignments`}>Assignments</NavLink><NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/quizzes`}>Quizzes</NavLink>{pathsOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/paths`}>Learning paths</NavLink>}{outcomesOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/outcomes`}>My outcomes</NavLink>}{discussionsOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/discussions`}>Discussions</NavLink>}{discussionsOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/peer-review`}>Peer review</NavLink>}{discussionsOn && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/help`}>Help</NavLink>}{queue && <NavLink className="lms-subnav-link" to={`/student/courses/${courseId}/offline`}>Offline lessons</NavLink>}</nav>
       {!offlineMode && <CertificateBanner base={base} />}
+      <LiveRinger api={API} onJoin={(sid) => navigate(`/live/room/${sid}`)} />
+      {!offlineMode && linkedLive?.next && (
+        <div role="status" className="lms-box" style={{ margin: "8px 0 14px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", borderColor: linkedLive.next.status === "live" ? "#b91c1c" : undefined }}>
+          <span style={{ flex: "1 1 240px" }}>
+            {linkedLive.next.status === "live"
+              ? <><b>● Live lesson now:</b> {linkedLive.title}{linkedLive.lms?.lessonTitle ? ` — ${linkedLive.lms.lessonTitle}` : ""}. Your time in the lesson counts toward this LMS lesson.</>
+              : <><b>Live lesson coming:</b> {linkedLive.title} · {new Date(linkedLive.next.startsAt).toLocaleString("en-KE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Your app will ring when it starts.</>}
+          </span>
+          <Link className={linkedLive.next.status === "live" ? "dc-btn dc-btn-primary" : "dc-btn dc-btn-secondary"} to={linkedLive.next.status === "live" ? `/live/room/${linkedLive.next.id}` : "/student/live"}>
+            {linkedLive.next.status === "live" ? "Join the live lesson" : "Open Live Classes"}
+          </Link>
+        </div>
+      )}
       {offlineMode && <div role="status" className="lms-box" style={{ margin: "8px 0 14px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}><span>Offline: showing lessons saved on this device.</span><button type="button" className="dc-btn dc-btn-secondary" onClick={loadAll}>Go online</button></div>}
       {!offlineMode && <div className="lms-box" style={{ margin: "8px 0 14px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 220px" }}>

@@ -987,11 +987,11 @@ export const MORE_GUIDES = [
     steps: [
       { go: "/student/live" },
       { to: { tab: "My live classes" }, act: "click", safe: true, title: "My live classes",
-        body: "Your school's live classrooms and any public classes you joined. A lesson that is on now shows LIVE — press Join. You can open a lesson up to 15 minutes early and wait for the teacher." },
+        body: "Your school's live classrooms and any public classes you joined. Coming up shows the next lessons with a live countdown — tap Remind me for a gentle chime 10 minutes before. When a lesson starts, your app rings like a phone — press Join now. You can open a lesson up to 15 minutes early and wait for the teacher." },
       { to: { tab: "Find a class" }, act: "click", safe: true, title: "Find more classes",
         body: "Classes taught live by verified teachers across Kenya. Some are free; others are paid with M-Pesa and many offer a free trial lesson." },
       { to: { tab: "My live classes" }, act: "look", final: true, title: "In the lesson",
-        body: "You join with your microphone and camera off. Raise your hand to ask to speak, type in the chat or tick Ask as a question, answer polls and react. On a weak connection switch on Data saver: cameras go off but the sound, notes and board stay smooth." },
+        body: "You join with your microphone off. If your teacher allows student cameras, switch yours on in the lobby or lesson. Raise your hand to ask to speak — your place in the queue shows on the button, first come first served. Type in the chat or tick Ask as a question, answer polls and react. Joining late? A catch-up card shows the pinned instruction, board pages and polls you missed, and can tell the teacher you are here. Tap Focus to hide the panels and make the lesson big. On a weak connection Data saver switches on by itself: cameras go off but the sound, notes and board stay smooth. When the lesson ends, the recap opens right there." },
     ] },
   { id: "live-office", portal: "admin", cat: "Live classes", icon: "Radio", route: "/live",
     title: "Follow live lessons and attendance", summary: "See every classroom and lesson, sit in on a live lesson and download attendance.",

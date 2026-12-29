@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Users, Clock, MessageSquare, BarChart3, PenTool, Download, CalendarPlus, Radio, Star } from "lucide-react";
+import { Users, Clock, MessageSquare, BarChart3, PenTool, Download, CalendarPlus, Radio, Star, Share2 } from "lucide-react";
 import { Badge, EmptyState, MetricStrip, StatusCard, Tabs, Button } from "../dashboard/DashboardKit";
 import Whiteboard from "./Whiteboard";
 import NotesStage from "./NotesStage";
@@ -167,6 +167,18 @@ export function RecapView({ api, sessionId }) {
   const boards = recap.boards || [];
   const b = boards[Math.min(pageIdx, Math.max(0, boards.length - 1))];
   const note = b && b.noteId ? (data.notes || []).find((n) => n.id === b.noteId) : null;
+  /* One-tap WhatsApp summary for the class/parent group: what was taught, board pages,
+     questions asked and each poll's correct answer (where the teacher marked one). */
+  const summaryText = [
+    `*${data.room.title}*${data.session.title ? ` — ${data.session.title}` : ""} (lesson recap)`,
+    fmtWhen(data.session.startsAt),
+    "",
+    `· Board pages: ${(recap.boards || []).length}`,
+    `· Questions asked in chat: ${(recap.chat || []).filter((m) => m.q).length}`,
+    ...((recap.polls || []).length ? ["", "*Quick check*", ...(recap.polls || []).map((p) => `Q: ${p.q}${p.correct != null && p.options[p.correct] ? `\n   Correct: ${p.options[p.correct]}` : ""}`)] : []),
+    "",
+    "Full recap (board, notes, chat and polls) is on the class page in Doravo.",
+  ].join("\n");
   const downloadTxt = () => {
     const lines = [`${data.room.title}${data.session.title ? ` — ${data.session.title}` : ""}`, fmtWhen(data.session.startsAt), "", "CHAT", ...(recap.chat || []).map((m) => `${m.n}${m.q ? " (question)" : ""}: ${m.t}`), "", "POLLS",
       ...(recap.polls || []).flatMap((p) => [p.q, ...p.options.map((o, i) => `  ${String.fromCharCode(65 + i)}. ${o} — ${p.votes[i] || 0} vote(s)${p.correct === i ? " (correct)" : ""}`), ""])];
@@ -181,7 +193,10 @@ export function RecapView({ api, sessionId }) {
           { key: "chat", label: "Chat", Icon: MessageSquare, count: (recap.chat || []).length },
           { key: "polls", label: "Polls", Icon: BarChart3, count: (recap.polls || []).length },
         ]} />
-        <Button size="sm" Icon={Download} onClick={downloadTxt}>Chat & polls (.txt)</Button>
+        <span className="lc-row">
+          <a className="dc-btn dc-btn-secondary dc-btn-sm" href={`https://wa.me/?text=${encodeURIComponent(summaryText)}`} target="_blank" rel="noreferrer"><Share2 size={14} /> WhatsApp summary</a>
+          <Button size="sm" Icon={Download} onClick={downloadTxt}>Chat & polls (.txt)</Button>
+        </span>
       </div>
       {tab === "boards" && (!boards.length ? <EmptyState Icon={PenTool} title="Nothing was drawn in this lesson" /> : (
         <>
