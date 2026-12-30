@@ -364,6 +364,18 @@ export const PORTAL_GUIDES = [
       { to: [{ heading: "Referral codes" }], act: "look", final: true, title: "Your codes and partners", body: "Every school, teacher and partner code with its link clicks, sign-ups and conversions. Copy a link to share, or switch a code off." },
     ] },
 
+  // update 98: Settings & keys — env values typed at the desk instead of on the server
+  { id: "fin-settings", portal: "finance", cat: "Access and licensing", icon: "KeyRound",
+    title: "Settings and keys: no server edits", summary: "Fill in a school's M-Pesa and Daraja keys, LiveKit and AI keys here — encrypted, effective at once.",
+    steps: [
+      FIN,
+      { to: { button: ["Settings & keys", "M-Pesa, bank and server keys"] }, act: "click", safe: true, title: "Settings and keys", body: "Press Settings and keys on the left. Keys typed here are encrypted and used at once — nobody edits the server or restarts anything." },
+      { to: { text: "Whose keys are these?" }, act: "look", title: "Choose the school", body: "M-Pesa paybill, till and Daraja keys belong to one school: choose it here first. LiveKit, AI marking and referral rewards are platform-wide, under Doravo platform." },
+      { to: { text: "Fill in the keys Doravo needs" }, act: "look", title: "A school's M-Pesa", body: "Fill in the paybill or till, consumer key and secret, and the passkey. A box showing Saved means it is already filled in; leave a secret box blank to keep the saved one. Clear removes it and the server value is used again." },
+      { to: { button: "Test M-Pesa" }, act: "look", title: "Prove it works", body: "Press Test M-Pesa: Doravo asks Safaricom for a token with exactly those credentials and tells you whether they work. LiveKit and AI marking have the same check." },
+      { to: { heading: "Server-only keys (read-only)" }, act: "look", final: true, title: "What stays on the server", body: "Database logins, the sign-in secret, the encryption master key and the Finance login never move into a desk — this page only shows whether each is set. SMS and email for password resets live under Notification settings." },
+    ] },
+
   { id: "fin-teacher-docs", portal: "finance", cat: "Teacher Docs and marketplace", icon: "ClipboardList",
     title: "Teacher Docs: orders, refunds and prices", summary: "Confirm or refund document orders, help teachers and set the prices and rules.",
     steps: [

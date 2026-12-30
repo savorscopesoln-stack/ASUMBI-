@@ -21,6 +21,7 @@ import SignupDesk from "../../components/signup/SignupDesk";
 import NotifyDesk from "../../components/finance/NotifyDesk";
 import LinkAuditDesk from "../../components/finance/LinkAuditDesk"; // who opened/clicked the Doravo link, and who logged in
 import ReferralsDesk from "../../components/finance/ReferralsDesk"; // referral codes, sign-ups, conversions & rewards
+import SettingsDesk from "../../components/finance/SettingsDesk"; // env keys & school bank details filled in at the desk, encrypted
 import PageAccessPanel from "../../components/finance/PageAccessPanel";
 import ModulesPanel from "../../components/finance/ModulesPanel";
 import InstitutionTypePanel from "../../components/finance/InstitutionTypePanel";
@@ -604,6 +605,8 @@ function FinanceDashboardPage() {
           ? "Link clicks & logins: who opened the Doravo link, who clicked what, and who went on to log in — the full audit trail."
           : platformView === "referrals"
           ? "Referrals: shareable Doravo links for schools, teachers and partners. Clicks, sign-ups and paid conversions, with rewards to approve and pay."
+          : platformView === "syskeys"
+          ? "Settings and keys: M-Pesa paybill and Daraja keys per school, LiveKit, AI marking and reward amounts — typed here, encrypted, no server edits."
           : platformView
           ? "AI marking cost, charges and margin across every institution."
           : selected
@@ -798,6 +801,19 @@ function FinanceDashboardPage() {
               <span className="fin-inst-sub">Codes, sign-ups, rewards to pay</span>
             </span>
           </button>
+          {/* Settings & keys: env values (school M-Pesa/bank details, LiveKit, AI) filled in here, encrypted. */}
+          <button
+            type="button"
+            className={`fin-inst${platformView === "syskeys" ? " is-active" : ""}`}
+            onClick={() => { setPlatformView("syskeys"); setMessage(null); }}
+            data-testid="fin-syskeys"
+          >
+            <span className="fin-inst-icon"><KeyRound size={15} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span className="fin-inst-name">Settings &amp; keys</span>
+              <span className="fin-inst-sub">M-Pesa, bank and server keys without the server</span>
+            </span>
+          </button>
 
           <label className="dc-field" style={{ margin: "12px 0 8px" }}>
             <span className="dc-input-wrap" style={{ position: "relative" }}>
@@ -869,6 +885,7 @@ function FinanceDashboardPage() {
           {platformView === "festive" && <FestiveDesk api={API} />}
           {platformView === "linkaudit" && <LinkAuditDesk api={API} />}
           {platformView === "referrals" && <ReferralsDesk api={API} />}
+          {platformView === "syskeys" && <SettingsDesk api={API} institutions={institutions} />}
           {platformView === "notify" && <NotifyDesk api={API} />}
           {platformView === "schools" && <SchoolsDesk api={API} />}
           {platformView === "signups" && <SignupDesk api={API} onChanged={askSignupAlerts} />}
