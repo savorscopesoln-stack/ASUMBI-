@@ -4,12 +4,14 @@
      branch deposit. Payments arrive by the bank's live notification (where the bank offers one)
      or by importing the statement.
    • Pesapal: card / bank checkout.
-   API keys live in the server environment, never in this screen. */
+   The school's Daraja keys are typed in "Daraja keys for this school" below (encrypted
+   store shared with Finance > Settings & keys); other providers' keys stay server-side. */
 import React, { useEffect, useMemo, useState } from "react";
 import { Smartphone, Landmark, CreditCard, Copy, Check, Save, Search, Pencil, X, RefreshCw, AlertTriangle, Link2 } from "lucide-react";
 import API from "../../api";
 import { Panel, Button, Badge, Switch, Skeleton, EmptyState } from "../../components/dashboard/DashboardKit";
 import BrandLogo from "../../components/fees/BrandLogo";
+import SchoolPaymentKeys from "./SchoolPaymentKeys";
 import { FEES_BASE, fmtDate, errMsg, fillAccount } from "../../utils/studentFees";
 
 const API_LABEL = {
@@ -197,7 +199,7 @@ export default function FeesChannels({ notify }) {
           {!m.configured && (
             <div className="dc-inline" data-tone="info" style={{ marginTop: 0, marginBottom: 14 }}>
               <AlertTriangle size={15} />
-              <span className="dc-inline-text">Set MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE and MPESA_PASSKEY on the server (from the Safaricom Daraja portal) to switch on prompts.</span>
+              <span className="dc-inline-text">Fill in the Daraja keys for this school in “Daraja keys for this school” below (encrypted, works at once) — or ask Doravo Finance to set them — to switch on prompts.</span>
             </div>
           )}
           <div className="fc-row">
@@ -212,6 +214,7 @@ export default function FeesChannels({ notify }) {
             <Button variant="primary" Icon={Save} loading={mpBusy} disabled={mpBusy} onClick={saveMpesa}>Save M-Pesa</Button>
             {m.configured && <Button Icon={Link2} loading={c2bBusy} disabled={c2bBusy} onClick={registerC2B}>Register paybill URLs with Safaricom</Button>}
           </div>
+          <SchoolPaymentKeys notify={notify} />
           <div style={{ marginTop: 16 }}>
             <Url k="Prompt callback" v={m.hooks.stk} />
             <Url k="Paybill confirmation" v={m.hooks.c2bConfirm} />

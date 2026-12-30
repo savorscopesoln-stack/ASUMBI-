@@ -360,15 +360,66 @@ function DocList({ api, meta, onOpen, onNew }) {
 }
 
 /* Level + subject + class + term: shared by both generators */
+/* Remembered defaults: the last school / level / subject / class / term a
+   teacher generated with becomes the starting point next time, so the
+   wizard is mostly taps. Stored on the device only. */
+const LAST_BASICS_KEY = "td:last-basics";
+function rememberedBasics(meta, me) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(LAST_BASICS_KEY) || "null"); } catch { saved = null; }
+  const typeOk = !!(saved && meta.types.some((t) => t.key === saved.type));
+  const typeKey = typeOk ? saved.type : (me.schoolType || "junior");
+  const t = meta.types.find((x) => x.key === typeKey);
+  const terms = (t && t.terms && t.terms.length ? t.terms : meta.terms) || [];
+  return {
+    type: typeKey,
+    schoolName: String((saved && saved.schoolName) || me.schoolName || ""),
+    subject: String((saved && saved.subject) || ""),
+    className: String((saved && saved.className) || ""),
+    term: typeOk && terms.includes(Number(saved.term)) ? Number(saved.term) : meta.defaultTerm.term,
+    year: saved && Number(saved.year) > 2000 ? Number(saved.year) : meta.defaultTerm.year,
+  };
+}
+function rememberBasics(b) {
+  try { localStorage.setItem(LAST_BASICS_KEY, JSON.stringify({ type: b.type, schoolName: b.schoolName, subject: b.subject, className: b.className, term: b.term, year: b.year })); } catch { /* private mode */ }
+}
+
+/* Draft autosave for the creation wizards: an unfinished scheme/plan is kept
+   on the device (debounced) and offered back on the next visit, instead of
+   being lost on a refresh. */
+const SCHEME_DRAFT_KEY = "td:draft:scheme";
+const PLAN_DRAFT_KEY = "td:draft:plan";
+function readDraft(key) {
+  try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; }
+}
+function writeDraft(key, data) {
+  try { localStorage.setItem(key, JSON.stringify({ ...data, savedAt: Date.now() })); } catch { /* storage full/blocked: the wizard still works */ }
+}
+function clearDraft(key) {
+  try { localStorage.removeItem(key); } catch { /* ignore */ }
+}
+function DraftBanner({ draft, onResume, onDiscard }) {
+  if (!draft) return null;
+  return (
+    <div className="dc-inline" data-tone="info" style={{ marginBottom: 14 }}>
+      <span className="dc-inline-text">You have an unfinished draft from {new Date(draft.savedAt || Date.now()).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Resume it, or discard it and start fresh.</span>
+      <Button size="sm" variant="primary" onClick={onResume}>Resume draft</Button>
+      <Button size="sm" variant="ghost" onClick={onDiscard}>Discard</Button>
+    </div>
+  );
+}
+
 function useBasics(meta, me, onType) {
-  const [type, setTypeRaw] = useState(me.schoolType || "junior");
-  const [subject, setSubject] = useState("");
-  const [className, setClassName] = useState("");
-  // The school name printed on this document. Starts from the account's school
-  // name; the creation wizard asks for it first, one screen at a time.
-  const [schoolName, setSchoolName] = useState(me.schoolName || "");
-  const [term, setTerm] = useState(meta.defaultTerm.term);
-  const [year, setYear] = useState(meta.defaultTerm.year);
+  const [initial] = useState(() => rememberedBasics(meta, me));
+  const [type, setTypeRaw] = useState(initial.type);
+  const [subject, setSubject] = useState(initial.subject);
+  const [className, setClassName] = useState(initial.className);
+  // The school name printed on this document. Starts from the last used name
+  // (or the account's school name); the creation wizard asks for it first,
+  // one screen at a time.
+  const [schoolName, setSchoolName] = useState(initial.schoolName);
+  const [term, setTerm] = useState(initial.term);
+  const [year, setYear] = useState(initial.year);
   // update 84: each level has its own terms (a teacher training college has Term 1 to Term 9)
   const termsOf = (x) => (x && x.terms && x.terms.length ? x.terms : meta.terms);
   const weeksOf = (x) => (x && x.termWeeks) || meta.termWeeks;
@@ -628,6 +679,57 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
   const dirtyScheme = !!(outline.trim() || designKey || b.subject.trim() || b.className.trim() || b.schoolName !== (me.schoolName || "") || breaks.length || doubleLessons.length || weekOneMonday || firstLastWeekDate || lastLastWeekDate || startWeek !== 1 || startLesson !== 1 || endWeek !== "" || endLesson !== "" || perWeekTyped.current || Object.values(extra).some(Boolean));
   useEffect(() => { onDirty(dirtyScheme); }, [dirtyScheme, onDirty]);
   useEffect(() => { if (!dirtyScheme) return undefined; const warn = e => { e.preventDefault(); e.returnValue = ""; }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirtyScheme]);
+  // Draft autosave: keep an unfinished scheme on this device and offer it back.
+  const [draftOffer, setDraftOffer] = useState(() => readDraft(SCHEME_DRAFT_KEY));
+  const schemeDraftData = () => ({
+    basics: { type: b.type, schoolName: b.schoolName, subject: b.subject, className: b.className, term: b.term, year: b.year },
+    source, designKey, chosen: [...chosen], override, outline, editorMode, topicDraft, kecSubject, starterSubject,
+    weeks, perWeek, revision, startWeek, breaks, startLesson, endWeek, endLesson, doubleLessons, weekOneMonday,
+    lessonDays, ownChosen: ownChosen ? [...ownChosen] : null, firstLastWeekDate, lastLastWeekDate, extra, sloOn, coursebook, step,
+  });
+  useEffect(() => {
+    if (!dirtyScheme) return undefined;
+    const t = setTimeout(() => writeDraft(SCHEME_DRAFT_KEY, schemeDraftData()), 600);
+    return () => clearTimeout(t);
+  });
+  const applySchemeDraft = (d) => {
+    if (!d) return;
+    const bs = d.basics || {};
+    if (bs.type && bs.type !== b.type) b.setType(bs.type);
+    if (bs.schoolName != null) b.setSchoolName(bs.schoolName);
+    if (bs.subject != null) b.setSubject(bs.subject);
+    if (bs.className != null) b.setClassName(bs.className);
+    if (bs.term != null) b.setTerm(Number(bs.term));
+    if (bs.year != null) b.setYear(Number(bs.year));
+    setSource(d.source || "own");
+    if (d.outline != null) setOutline(d.outline);
+    if (d.editorMode) setEditorMode(d.editorMode);
+    if (Array.isArray(d.topicDraft)) setTopicDraft(d.topicDraft);
+    if (d.kecSubject != null) setKecSubject(d.kecSubject);
+    if (d.starterSubject != null) setStarterSubject(d.starterSubject);
+    if (d.weeks != null) setWeeks(Number(d.weeks) || 1);
+    if (d.perWeek != null) setPerWeek(Number(d.perWeek) || 5);
+    if (d.revision != null) setRevision(!!d.revision);
+    if (d.startWeek != null) setStartWeek(Number(d.startWeek) || 1);
+    if (Array.isArray(d.breaks)) setBreaks(d.breaks);
+    if (d.startLesson != null) setStartLesson(Number(d.startLesson) || 1);
+    if (d.endWeek != null) setEndWeek(d.endWeek);
+    if (d.endLesson != null) setEndLesson(d.endLesson);
+    if (Array.isArray(d.doubleLessons)) setDoubleLessons(d.doubleLessons);
+    if (d.weekOneMonday != null) setWeekOneMonday(d.weekOneMonday);
+    if (Array.isArray(d.lessonDays)) setLessonDays(d.lessonDays);
+    setOwnChosen(Array.isArray(d.ownChosen) ? new Set(d.ownChosen) : null);
+    if (d.firstLastWeekDate != null) setFirstLastWeekDate(d.firstLastWeekDate);
+    if (d.lastLastWeekDate != null) setLastLastWeekDate(d.lastLastWeekDate);
+    if (d.extra) setExtra(d.extra);
+    if (d.sloOn != null) setSloOn(!!d.sloOn);
+    if (d.coursebook != null) setCoursebook(d.coursebook);
+    if (d.designKey) loadDesign(d.designKey);
+    if (Array.isArray(d.chosen)) setChosen(new Set(d.chosen));
+    if (d.override) setOverride(d.override);
+    setStep(Math.max(0, Math.min(Number(d.step) || 0, stepKeys.length - 1)));
+    setDraftOffer(null);
+  };
   const selectedStrands = source === "own" ? ownStrands : source === "library" && design ? design.strands.map(st => ({ ...st, subs: st.subs.filter(sb => chosen.has(String(sb.no))) })) : [];
   const check = schemePreflight({ source, strands:selectedStrands, need, have, revision, calendarError, subject:b.subject, className:b.className, design:source === "library" ? design : null, starterSubject:source === "own" ? starterSubject : "" });
   const placeholders = source === "own" && starterSubject && outline.includes("teacher review required") ? ownStrands.flatMap(st => st.subs).filter(sb => sb.lessons === 1).length : 0;
@@ -638,7 +740,8 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
     setBusy(save ? "save" : "preview"); setError("");
     try {
       const r = await api.post("/doc-shop/app/generate/scheme", { ...requestBody, save });
-      if (save) { onSaved(r.data.id); return; }
+      if (save) { clearDraft(SCHEME_DRAFT_KEY); rememberBasics(b); onSaved(r.data.id); return; }
+      rememberBasics(b);
       setPreviewKey(key); setPreview(r.data);
     } catch (e) { setError(errText(e)); }
     setBusy(false);
@@ -656,6 +759,7 @@ function NewScheme({ api, meta, me, onSaved, onDirty }) {
         {currentPreview && <Button size="sm" variant="primary" Icon={Save} loading={busy === "save"} disabled={!!busy} onClick={() => run(true)}>Save to my documents</Button>}
       </>}>
       {error && <Note tone="bad">{error}</Note>}
+      <DraftBanner draft={draftOffer} onResume={() => applySchemeDraft(draftOffer)} onDiscard={() => { clearDraft(SCHEME_DRAFT_KEY); setDraftOffer(null); }} />
       <style>{TERM_FIT_CSS}</style>
       {/* update 84: the document details (term, weeks, lessons a week) come first, so the term's capacity is known.
           Wizard: one screen at a time (school name, level, subject, class, term…), at most 3 fields per screen,
@@ -924,10 +1028,38 @@ function NewPlan({ api, meta, me, onSaved }) {
     if (!key) return;
     api.get(`/doc-shop/app/library/${encodeURIComponent(key)}`, { params: { type: b.type } }).then((r) => { setDesign(r.data.design); if (!b.subject) b.setSubject(r.data.design.subject); }).catch((e) => setError(errText(e)));
   };
+  // Draft autosave for the lesson-plan wizard (same pattern as the scheme).
+  const [draftOffer, setDraftOffer] = useState(() => readDraft(PLAN_DRAFT_KEY));
+  const planDirty = !!(designKey || subNo || topic.trim() || coursebook || b.subject.trim() || b.className.trim());
+  useEffect(() => {
+    if (!planDirty) return undefined;
+    const t = setTimeout(() => writeDraft(PLAN_DRAFT_KEY, {
+      basics: { type: b.type, schoolName: b.schoolName, subject: b.subject, className: b.className, term: b.term, year: b.year },
+      designKey, subNo, topic, coursebook, step,
+    }), 600);
+    return () => clearTimeout(t);
+  }, [planDirty, designKey, subNo, topic, coursebook, step, b.type, b.schoolName, b.subject, b.className, b.term, b.year]);
+  const applyPlanDraft = (d) => {
+    if (!d) return;
+    const bs = d.basics || {};
+    if (bs.type && bs.type !== b.type) b.setType(bs.type);
+    if (bs.schoolName != null) b.setSchoolName(bs.schoolName);
+    if (bs.subject != null) b.setSubject(bs.subject);
+    if (bs.className != null) b.setClassName(bs.className);
+    if (bs.term != null) b.setTerm(Number(bs.term));
+    if (bs.year != null) b.setYear(Number(bs.year));
+    if (d.topic != null) setTopic(d.topic);
+    if (d.coursebook != null) setCoursebook(d.coursebook);
+    if (d.designKey) loadDesign(d.designKey);
+    if (d.subNo != null) setSubNo(d.subNo);
+    setStep(Math.max(0, Number(d.step) || 0));
+    setDraftOffer(null);
+  };
   const create = async () => {
     setBusy(true); setError("");
     try {
       const r = await api.post("/doc-shop/app/lesson-plans", { type: b.type, subject: b.subject, className: b.className, schoolName: b.schoolName, term: b.term, year: b.year, ...(design && subNo ? { designKey, subNo, ...(coursebook ? { coursebook } : {}) } : { topic }) });
+      clearDraft(PLAN_DRAFT_KEY); rememberBasics(b);
       onSaved(r.data.id);
     } catch (e) { setError(errText(e)); setBusy(false); }
   };
@@ -962,6 +1094,7 @@ function NewPlan({ api, meta, me, onSaved }) {
     <Panel title={`New ${b.fm.kinds.lesson_plan.toLowerCase()}`} Icon={NotebookPen} desc={`${b.fm.format.label} · ${money(meta.prices.lesson_plan)} to unlock`}
       actions={<Button size="sm" variant="primary" Icon={Sparkles} loading={busy} disabled={!b.schoolName.trim() || !b.subject.trim() || !b.className.trim() || (design ? !subNo : !topic.trim())} onClick={create}>Generate the lesson plan</Button>}>
       {error && <Note tone="bad">{error}</Note>}
+      <DraftBanner draft={draftOffer} onResume={() => applyPlanDraft(draftOffer)} onDiscard={() => { clearDraft(PLAN_DRAFT_KEY); setDraftOffer(null); }} />
       <Note>Have a scheme of work here? Open it and press <b>Plan</b> on any {w.lesson.toLowerCase()}: the plan is filled from that row.</Note>
       <WizardHead group="1. Document details" title={wizTitle} step={stepIdx} total={stepKeys.length} />
       <fieldset disabled={!!busy} style={{border:0,padding:0,margin:0,minWidth:0}}>

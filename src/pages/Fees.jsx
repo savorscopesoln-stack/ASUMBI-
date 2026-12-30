@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
-  Wallet, LayoutDashboard, Users, FilePlus2, Receipt, Upload, Lock, Landmark, History, FileSpreadsheet,
+  Wallet, LayoutDashboard, Users, FilePlus2, Receipt, Upload, Lock, Landmark, History, FileSpreadsheet, MessageSquare,
 } from "lucide-react";
 import { Screen, PageHeader, Tabs, Toast, ConfirmProvider } from "../components/dashboard/DashboardKit";
 import FeesOverview from "./fees/FeesOverview";
@@ -16,6 +16,7 @@ import FeesImport from "./fees/FeesImport";
 import FeesLocks from "./fees/FeesLocks";
 import FeesChannels from "./fees/FeesChannels";
 import FeesAudit from "./fees/FeesAudit";
+import FeesParentMsg from "./fees/FeesParentMsg";
 
 const TABS = [
   { key: "overview", label: "Overview", Icon: LayoutDashboard, C: FeesOverview },
@@ -26,6 +27,7 @@ const TABS = [
   { key: "import", label: "Bank statements", Icon: Upload, C: FeesImport },
   { key: "locks", label: "Locks & notices", Icon: Lock, C: FeesLocks },
   { key: "channels", label: "Banks & M-Pesa", Icon: Landmark, C: FeesChannels },
+  { key: "parentmsg", label: "Message parents", Icon: MessageSquare, C: FeesParentMsg },
   { key: "audit", label: "Activity", Icon: History, C: FeesAudit },
 ];
 

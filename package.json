@@ -50,7 +50,8 @@
     "test:preprimary-levels": "node scripts/test-preprimary-levels.mjs",
     "test:live-classes": "node scripts/test-live-classes.mjs",
     "test:link-audit-referrals": "node scripts/test-link-audit-referrals.mjs",
-    "test:system-settings": "node scripts/test-system-settings.mjs"
+    "test:system-settings": "node scripts/test-system-settings.mjs",
+    "test:all-four": "node scripts/test-all-four-improvements.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",

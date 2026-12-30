@@ -3,7 +3,7 @@ import {
   Landmark, Building2, Search, BarChart3, Coins, Lock, ShoppingCart, Radio, CheckCircle2, AlertTriangle, RefreshCw,
   LayoutGrid, FileText, BadgeCheck, Receipt, Undo2, History, ScrollText, Hourglass, GraduationCap, KeyRound, School,
   Wallet, Send, LineChart, ChevronRight, Download, FileDown, Plus, Trash2, Ban, FileType2, Settings2,
-  PartyPopper, Server, Rocket, BellRing, MousePointerClick, Gift,
+  PartyPopper, Server, Rocket, BellRing, MousePointerClick, Gift, HeartPulse,
 } from "lucide-react";
 import API from "../../api";
 import AiFinanceWalletPanel from "../../components/aiMarking/AiFinanceWalletPanel";
@@ -22,6 +22,7 @@ import NotifyDesk from "../../components/finance/NotifyDesk";
 import LinkAuditDesk from "../../components/finance/LinkAuditDesk"; // who opened/clicked the Doravo link, and who logged in
 import ReferralsDesk from "../../components/finance/ReferralsDesk"; // referral codes, sign-ups, conversions & rewards
 import SettingsDesk from "../../components/finance/SettingsDesk"; // env keys & school bank details filled in at the desk, encrypted
+import HealthDesk from "../../components/finance/HealthDesk"; // tenant DB pings, stuck M-Pesa prompts, key-change history
 import PageAccessPanel from "../../components/finance/PageAccessPanel";
 import ModulesPanel from "../../components/finance/ModulesPanel";
 import InstitutionTypePanel from "../../components/finance/InstitutionTypePanel";
@@ -607,6 +608,8 @@ function FinanceDashboardPage() {
           ? "Referrals: shareable Doravo links for schools, teachers and partners. Clicks, sign-ups and paid conversions, with rewards to approve and pay."
           : platformView === "syskeys"
           ? "Settings and keys: M-Pesa paybill and Daraja keys per school, LiveKit, AI marking and reward amounts — typed here, encrypted, no server edits."
+          : platformView === "health"
+          ? "Health and webhooks: is every school's database up, are M-Pesa prompts completing, and who changed a key last?"
           : platformView
           ? "AI marking cost, charges and margin across every institution."
           : selected
@@ -814,6 +817,19 @@ function FinanceDashboardPage() {
               <span className="fin-inst-sub">M-Pesa, bank and server keys without the server</span>
             </span>
           </button>
+          {/* Health & webhooks: tenant DBs up? M-Pesa prompts completing? Who changed a key? */}
+          <button
+            type="button"
+            className={`fin-inst${platformView === "health" ? " is-active" : ""}`}
+            onClick={() => { setPlatformView("health"); setMessage(null); }}
+            data-testid="fin-health"
+          >
+            <span className="fin-inst-icon"><HeartPulse size={15} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span className="fin-inst-name">Health &amp; webhooks</span>
+              <span className="fin-inst-sub">Databases up, payments completing</span>
+            </span>
+          </button>
 
           <label className="dc-field" style={{ margin: "12px 0 8px" }}>
             <span className="dc-input-wrap" style={{ position: "relative" }}>
@@ -886,6 +902,7 @@ function FinanceDashboardPage() {
           {platformView === "linkaudit" && <LinkAuditDesk api={API} />}
           {platformView === "referrals" && <ReferralsDesk api={API} />}
           {platformView === "syskeys" && <SettingsDesk api={API} institutions={institutions} />}
+          {platformView === "health" && <HealthDesk api={API} />}
           {platformView === "notify" && <NotifyDesk api={API} />}
           {platformView === "schools" && <SchoolsDesk api={API} />}
           {platformView === "signups" && <SignupDesk api={API} onChanged={askSignupAlerts} />}

@@ -376,6 +376,17 @@ export const PORTAL_GUIDES = [
       { to: { heading: "Server-only keys (read-only)" }, act: "look", final: true, title: "What stays on the server", body: "Database logins, the sign-in secret, the encryption master key and the Finance login never move into a desk — this page only shows whether each is set. SMS and email for password resets live under Notification settings." },
     ] },
 
+  // update 99: health & webhooks — tenant databases, stuck M-Pesa prompts, key-change history
+  { id: "fin-health", portal: "finance", cat: "Access and licensing", icon: "HeartPulse",
+    title: "Health: databases up, payments completing", summary: "See every school database answer, unstick M-Pesa prompts with one re-check, and trace key changes.",
+    steps: [
+      FIN,
+      { to: { button: ["Health & webhooks", "Databases up, payments completing"] }, act: "click", safe: true, title: "Health and webhooks", body: "Press Health and webhooks on the left. Every school database is pinged live, so a down school shows here before the school phones you." },
+      { to: { text: "School databases and stuck payments" }, act: "look", title: "Stuck payments", body: "A stuck payment is an M-Pesa prompt still pending after 5 minutes. Press Re-check with Safaricom and Doravo asks Safaricom for the final answer and settles the prompt." },
+      { to: { heading: "Settings & keys — change history" }, act: "look", title: "Who changed a key", body: "Every save and clear from Settings & keys and from a school's own Banks and M-Pesa tab is listed here with the name and time. The values themselves are never shown." },
+      { to: { heading: "Link audit — last 24 hours" }, act: "look", final: true, title: "Sign-in failures", body: "Failed and refused sign-ins in the last day. A sudden rise usually means one school is locked out — the full trail is under Link clicks and logins." },
+    ] },
+
   { id: "fin-teacher-docs", portal: "finance", cat: "Teacher Docs and marketplace", icon: "ClipboardList",
     title: "Teacher Docs: orders, refunds and prices", summary: "Confirm or refund document orders, help teachers and set the prices and rules.",
     steps: [

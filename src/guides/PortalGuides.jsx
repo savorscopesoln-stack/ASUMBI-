@@ -12,7 +12,7 @@ import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   LifeBuoy, X, Play, MousePointerClick, UserRound, ClipboardList, PenLine, NotebookPen, BookOpen, Download, Receipt,
-  Settings, FileText, Wallet, Radio, Search, Coins, KeyRound, LineChart, Store, Compass, LogIn, PartyPopper, Image, Server, School, Send, Gift,
+  Settings, FileText, Wallet, Radio, Search, Coins, KeyRound, LineChart, Store, Compass, LogIn, PartyPopper, Image, Server, School, Send, Gift, HeartPulse,
 } from "lucide-react";
 import { Button } from "../components/dashboard/DashboardKit";
 import { PORTAL_GUIDES, PORTAL_CATEGORY_ORDER, portalGuideMinutes } from "./guidesPortals";
@@ -20,7 +20,7 @@ import { STANDALONE_PORTALS } from "./standalonePortals";
 import { guideState } from "./guideState";
 import { guideCovers, startsOn } from "./guideEngine";
 
-const ICONS = { UserRound, ClipboardList, PenLine, NotebookPen, BookOpen, Download, Receipt, Settings, FileText, Wallet, Radio, Search, Coins, KeyRound, LineChart, Store, LogIn, PartyPopper, Image, Server, School, Send, MousePointerClick, Gift };
+const ICONS = { UserRound, ClipboardList, PenLine, NotebookPen, BookOpen, Download, Receipt, Settings, FileText, Wallet, Radio, Search, Coins, KeyRound, LineChart, Store, LogIn, PartyPopper, Image, Server, School, Send, MousePointerClick, Gift, HeartPulse };
 
 export default function PortalGuides({ portal, plain = false, className = "" }) {
   const [open, setOpen] = useState(false);
