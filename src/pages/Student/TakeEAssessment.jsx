@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Button, Badge, ProgressBar, ThemeToggle as KitThemeToggle, useDashboardStyles } from "../../components/dashboard/DashboardKit";
 import { useCapsLock } from "../../utils/capsLock";
+import { reportIntegrity, sendIntegrityBeacon, effectiveMaxViolations, NATIVE_EVENT_MAP, typeForLabel } from "../../utils/examIntegrity";
 import { CapsLockNote } from "../../components/CapsLock";
 
 // The admin's "Desktop only" switch rejects phones/tablets with a 403 whose
@@ -355,7 +356,8 @@ const HEARTBEAT_MS = 15000;
 const TIME_UP_JITTER_MS = 20000;
 const RETRY_JITTER_MS = 4000; // extra random delay added to every submit retry
 const LOCK_POLL_MS = 5000; // how often a locked screen asks the server whether an admin unlocked it
-const MAX_VIOLATIONS = 3;
+// (The serious-event limit is per assessment now: security.integrity_max_serious,
+//  applied by effectiveMaxViolations in utils/examIntegrity.js.)
 const START_PAPER_TIMEOUT_MS = 25000; // max wait for the paper to load after activation
 // Turns a getUserMedia failure into something a student can act on.
 const describeCameraError = (err) => {
@@ -376,6 +378,7 @@ const DEFAULT_SECURITY = {
   require_screen_share: true,
   require_fullscreen: true,
   lock_on_violations: true,
+  integrity_max_serious: 3,
 };
 const REVEAL_SECONDS = 5; // minimum time the student must sit with the token before continuing
 
@@ -1280,6 +1283,12 @@ export default function TakeEAssessment() {
   // where the student is still legitimately logged into the portal.
   const [loggedOut, setLoggedOut] = useState(false);
   const [violations, setViolations] = useState(0);
+  const violationsRef = useRef(0); // mirror for callbacks/timers that must read the count now
+  const phaseRef = useRef(phase); // mirror so setTimeout fallbacks can ask "still in the exam?"
+  const integrityStartedRef = useRef(false); // exam_started reported once per sitting
+  const nativeAwayRef = useRef(0); // last "left the exam" signal time (page + native dedupe)
+  useEffect(() => { violationsRef.current = violations; }, [violations]);
+  useEffect(() => { phaseRef.current = phase; }, [phase]);
   const [lockReason, setLockReason] = useState("");
 
   // camera/eye-gaze monitoring — see EYES_OFF_LIMIT_MS note above
@@ -1318,6 +1327,7 @@ export default function TakeEAssessment() {
   // entirely, so screen sharing stayed mandatory even when switched OFF.
   const [security, setSecurity] = useState(DEFAULT_SECURITY);
   const securityRef = useRef(DEFAULT_SECURITY);
+  const maxViolations = effectiveMaxViolations(security); // 0 = record only, never auto-submit
   // True once this device has pressed Resume and the server activated it. From
   // then on "active" on the server means "unlocked and mine", NOT "my lock
   // never reached the server" — the locked screen must not re-report a lock.
@@ -2103,15 +2113,39 @@ export default function TakeEAssessment() {
     }
   }, [id, deviceId, autosaveNow]);
 
-  const registerViolation = useCallback((label) => {
-    setViolations((v) => {
-      const next = v + 1;
-      if (next >= MAX_VIOLATIONS && securityRef.current.lock_on_violations) {
-        triggerLock(`Too many suspicious actions detected (${label}). This device has been locked for this exam.`);
-      }
-      return next;
-    });
-  }, [triggerLock]);
+  const registerViolation = useCallback((label, type) => {
+    const resolvedType = type || typeForLabel(label);
+    // One escape often fires several detectors at once (page blur +
+    // visibilitychange + the native app's signal). Count/report the whole
+    // "away" family once per 3 seconds so the local tally and the server
+    // tally describe the same actions.
+    const away = ["tab_hidden", "window_blur", "app_backgrounded", "window_minimized"].includes(resolvedType);
+    const nowAway = Date.now();
+    if (away && nowAway - nativeAwayRef.current < 3000) return;
+    if (away) nativeAwayRef.current = nowAway;
+    const next = violationsRef.current + 1;
+    violationsRef.current = next;
+    setViolations(next);
+    // Record it on the server against this session (fire-and-forget): the
+    // tally must survive this tab closing, and the teacher sees the flags.
+    reportIntegrity({ token: tokenRef.current, deviceId, type: resolvedType, label });
+    const maxV = effectiveMaxViolations(securityRef.current);
+    if (maxV > 0 && next >= maxV) {
+      // At the limit the attempt submits itself and is flagged for review.
+      // Report the threshold + the auto-submit first, so the server tally is
+      // complete even if the submit itself struggles on a bad network.
+      reportIntegrity({ token: tokenRef.current, deviceId, type: "threshold_reached", label: `Serious-event limit reached (${label})` });
+      reportIntegrity({ token: tokenRef.current, deviceId, type: "auto_submitted", label: "Exam submitted automatically at the integrity limit" });
+      handleSubmitRef.current?.(true);
+      // If the submit could not get through (still sitting here 8s later),
+      // fall back to locking this device like a server-side lock.
+      setTimeout(() => {
+        if (phaseRef.current === "active") {
+          triggerLock(`Too many suspicious actions detected (${label}). This device has been locked for this exam.`);
+        }
+      }, 8000);
+    }
+  }, [deviceId, triggerLock]);
 
   /* Shrinks `text` with a trailing "…" until it fits `maxWidth` on the
      canvas context `ctx` — used so a long name/exam title never spills
@@ -2437,39 +2471,73 @@ export default function TakeEAssessment() {
   useEffect(() => {
     if (phase !== "active") return;
 
-    const onVisibility = () => { if (document.hidden) registerViolation("left the exam tab"); };
-    const onBlur = () => registerViolation("switched away from the exam window");
-    const onContextMenu = (e) => e.preventDefault();
-    const onCopyCutPaste = (e) => e.preventDefault();
+    const onVisibility = () => { if (document.hidden) registerViolation("left the exam tab", "tab_hidden"); };
+    const onBlur = () => registerViolation("switched away from the exam window", "window_blur");
+    // Copy / cut / paste / right-click are blocked AND reported (minor: they
+    // never count towards the limit on their own).
+    const onContextMenu = (e) => {
+      e.preventDefault();
+      reportIntegrity({ token: tokenRef.current, deviceId, type: "context_menu", label: "Right-clicked during the exam" });
+    };
+    const onCopy = (e) => { e.preventDefault(); reportIntegrity({ token: tokenRef.current, deviceId, type: "copy_attempt", label: "Tried to copy during the exam" }); };
+    const onCut = (e) => { e.preventDefault(); reportIntegrity({ token: tokenRef.current, deviceId, type: "cut_attempt", label: "Tried to cut during the exam" }); };
+    const onPaste = (e) => { e.preventDefault(); reportIntegrity({ token: tokenRef.current, deviceId, type: "paste_attempt", label: "Tried to paste during the exam" }); };
     const onKeyDown = (e) => {
       const blocked =
         e.key === "F12" ||
         (e.ctrlKey && e.shiftKey && ["I", "J", "C"].includes(e.key.toUpperCase())) ||
         (e.ctrlKey && ["c", "v", "x", "u", "p"].includes(e.key.toLowerCase()));
-      if (blocked) { e.preventDefault(); registerViolation("attempted a blocked shortcut"); }
+      if (blocked) { e.preventDefault(); registerViolation("attempted a blocked shortcut", "blocked_shortcut"); }
     };
-    const onFullscreenChange = () => { if (securityRef.current.require_fullscreen && !document.fullscreenElement) registerViolation("exited fullscreen"); };
+    const onFullscreenChange = () => { if (securityRef.current.require_fullscreen && !document.fullscreenElement) registerViolation("exited fullscreen", "fullscreen_exit"); };
+    // The page is going away mid-exam (tab closed, app killed): leave one
+    // last minor marker so the timeline shows how the sitting ended here.
+    const onPageHide = () => {
+      sendIntegrityBeacon({ token: tokenRef.current, deviceId, type: "page_unloaded", label: `Exam page closed or unloaded with ${violationsRef.current} serious event(s) so far` });
+    };
 
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
     document.addEventListener("contextmenu", onContextMenu);
-    document.addEventListener("copy", onCopyCutPaste);
-    document.addEventListener("cut", onCopyCutPaste);
-    document.addEventListener("paste", onCopyCutPaste);
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("cut", onCut);
+    document.addEventListener("paste", onPaste);
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("fullscreenchange", onFullscreenChange);
+    window.addEventListener("pagehide", onPageHide);
 
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("contextmenu", onContextMenu);
-      document.removeEventListener("copy", onCopyCutPaste);
-      document.removeEventListener("cut", onCopyCutPaste);
-      document.removeEventListener("paste", onCopyCutPaste);
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("cut", onCut);
+      document.removeEventListener("paste", onPaste);
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("fullscreenchange", onFullscreenChange);
+      window.removeEventListener("pagehide", onPageHide);
     };
-  }, [phase, registerViolation]);
+  }, [phase, deviceId, registerViolation]);
+
+  /* ── native kiosk signals ──
+     The Android app and the Exam Kiosk EXE dispatch "doravo:exam-event" on
+     window when the student leaves the app, escapes the pin, blurs or
+     minimises the kiosk window, or tries to close it. Count them exactly
+     like the in-page detectors above. Also reports exam_started once, so
+     the teacher's timeline has a beginning. */
+  useEffect(() => {
+    if (phase !== "active") return undefined;
+    if (!integrityStartedRef.current) {
+      integrityStartedRef.current = true;
+      reportIntegrity({ token: tokenRef.current, deviceId, type: "exam_started", label: "Exam started" });
+    }
+    const onNative = (e) => {
+      const m = NATIVE_EVENT_MAP[e?.detail?.type || ""];
+      if (m) registerViolation(m.label, m.type);
+    };
+    window.addEventListener("doravo:exam-event", onNative);
+    return () => window.removeEventListener("doravo:exam-event", onNative);
+  }, [phase, deviceId, registerViolation]);
 
   /* ── webcam eye/gaze monitoring ──
      Only runs during the active exam, same lifecycle as the other
@@ -3731,8 +3799,10 @@ export default function TakeEAssessment() {
         <div className="dc-inline" data-tone="warning" role="alert" style={{ marginTop: 0, marginBottom: 12 }}>
           <ShieldAlert size={15} aria-hidden="true" style={{ flexShrink: 0, color: "var(--warning)" }} />
           <span className="dc-inline-text">
-            Warning {violations} of {MAX_VIOLATIONS}: suspicious activity detected on this device.{" "}
-            {security.lock_on_violations ? <>Reaching {MAX_VIOLATIONS} locks your exam.</> : "This is being recorded."}
+            Warning {violations}{maxViolations > 0 ? ` of ${maxViolations}` : ""}: suspicious activity detected on this device and reported to your teacher.{" "}
+            {maxViolations > 0
+              ? <>Reaching {maxViolations} submits your exam automatically and flags it for review.</>
+              : "This is being recorded."}
           </span>
         </div>
       )}

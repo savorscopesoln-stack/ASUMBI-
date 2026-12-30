@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Lock, LockOpen, CalendarClock, Plus, Trash2, RefreshCw, Info } from "lucide-react";
+import { Lock, LockOpen, CalendarClock, Plus, Trash2, RefreshCw, Info, ShieldAlert } from "lucide-react";
 import API from "../../api";
 import { Panel, Button, Badge, Skeleton, EmptyState, useConfirm } from "../dashboard/DashboardKit";
 
@@ -39,12 +39,22 @@ export default function ExamModePanel({ showToast }) {
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  // Anti-cheat flags in the last 24 hours (Device locks tab has the detail).
+  const [flags, setFlags] = useState(null);
+  useEffect(() => {
+    let live = true;
+    API.get("/e-assessments/admin/integrity-recent?hours=24")
+      .then((r) => { if (live) setFlags(r.data || null); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+
   const now = Date.now();
   const windows = useMemo(() => (data?.all || []).slice().sort((a, b) => new Date(b.start) - new Date(a.start)), [data]);
 
   const setSwitch = async (on) => {
     const ok = await confirm(on
-      ? "Switch exam mode on now? Students and signed-out devices will open only the Take exam page as soon as each device is online. Staff can still sign in with their password."
+      ? "Switch exam mode on now? Students will open only the Take exam page, and the Doravo apps will lock themselves into the exam kiosk, as soon as each device is online. Staff can still sign in with their password."
       : "Switch exam mode off now? This also ends a scheduled period that is running now. Later periods still start on time.",
     { confirmLabel: on ? "Switch on" : "Switch off", danger: on });
     if (!ok) return;
@@ -83,7 +93,7 @@ export default function ExamModePanel({ showToast }) {
       <Panel
         title="Exam mode"
         Icon={data.active ? Lock : LockOpen}
-        desc="While it is on, students and signed-out devices open only the Take exam page. Teachers and office staff who sign in with their password get the normal app."
+        desc="While it is on, students open only the Take exam page, and the Doravo apps lock themselves into the exam kiosk on every phone and computer. Teachers and office staff who sign in with their password get the normal app."
         actions={manualOn || data.active
           ? <Button variant="secondary" Icon={LockOpen} loading={busy} onClick={() => setSwitch(false)}>Switch off now</Button>
           : <Button variant="primary" Icon={Lock} loading={busy} onClick={() => setSwitch(true)}>Switch on now</Button>}
@@ -97,9 +107,22 @@ export default function ExamModePanel({ showToast }) {
             {data.updatedBy ? ` Last changed by ${data.updatedBy}, ${fmt(data.updatedAt)}.` : ""}
           </span>
         </div>
+        {flags && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontSize: 12.5, color: "var(--text-secondary)", flexWrap: "wrap" }}>
+            <ShieldAlert size={14} aria-hidden="true" style={{ color: flags.flaggedStudents > 0 ? "var(--warning, #b45309)" : "var(--text-muted)", flexShrink: 0 }} />
+            {flags.flaggedStudents > 0 ? (
+              <span>
+                <strong style={{ color: "var(--text)" }}>{flags.flaggedStudents} student{flags.flaggedStudents === 1 ? "" : "s"} flagged</strong> in the last 24 hours ({flags.seriousEvents} serious event{flags.seriousEvents === 1 ? "" : "s"}). Details are under the Device locks tab → Exam integrity.
+              </span>
+            ) : (
+              <span>No students were flagged by the exam kiosk in the last 24 hours.</span>
+            )}
+          </div>
+        )}
         <p style={{ margin: "12px 0 0", fontSize: 12.5, color: "var(--text-muted)", lineHeight: 1.55 }}>
-          Every phone and computer saves this school's exam mode each time Doravo opens on it with internet, and keeps it after sign-out.
-          A scheduled period therefore locks a device on time even with no internet. Switching on or off by hand reaches a device the next time it is online.
+          The Doravo apps (Android phones and the Windows Exam Kiosk) remember this switch on the device itself, so a scheduled
+          period locks them on time even with no internet, and the app itself becomes the kiosk. A normal browser remembers
+          nothing: it checks live and locks only while a student is signed in. Switching on or off by hand reaches every device the next time it is online.
         </p>
       </Panel>
 

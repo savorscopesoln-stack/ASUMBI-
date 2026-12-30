@@ -1,18 +1,87 @@
 /* =========================================================================
-   EXAM MODE on this device (update 10). Server: backend/routes/examMode.js.
+   EXAM MODE on this device (update 10; kiosk upgrade).
 
-   Every time the app opens online (signed in or not) it saves the school's
-   exam-mode switch and schedule under doravo_exam_mode. That key belongs to
-   the device and survives sign-out (utils/deviceKeep.js), so:
-     • a scheduled period locks the device on time, even with no internet;
-     • "Switch on now" reaches a device the next time it talks to the server.
-   While exam mode is on, students and signed-out visitors get only the Take
-   exam page (/take-assessment). Staff who sign in with their password get the
-   normal app. Pure functions here; components/ExamModeGate.jsx applies them.
+   The SCHOOL's exam-mode switch + schedule comes from the server
+   (/api/exam-mode/status). What "remembering" it means depends on where
+   Doravo is running:
+
+     • In a normal BROWSER nothing is stored on the device. The status is
+       fetched live, kept only in memory for this tab, and the lock applies
+       only while a student is signed in — sign out (or close the tab) and
+       the browser has forgotten exam mode completely.
+     • In the APPS (Android phone, Windows desktop, Exam Kiosk EXE) the
+       status is remembered by the app itself (native storage, through the
+       bridge below), so a scheduled period locks the device on time even
+       offline and signed out — and the app's native kiosk engages (see
+       engageExamKiosk). Older apps without the native store fall back to
+       the localStorage copy (utils/deviceKeep.js).
+
+   While exam mode is on, students get only the Take exam page
+   (/take-assessment). Staff who sign in with their password get the
+   normal app. Pure functions here; components/ExamModeGate.jsx applies
+   them. Server: backend/routes/examMode.js + utils/examMode.js.
 ========================================================================= */
 export const EXAM_MODE_KEY = "doravo_exam_mode";
 export const EXAM_MODE_REFRESH_MS = 5 * 60 * 1000;
 const STAFF = new Set(["admin", "module_admin", "sub_admin", "sub_admin_2", "finance", "teacher"]);
+
+const G = () => (typeof window !== "undefined" ? window : globalThis);
+
+/* Which native shell (if any) hosts this page: "android" | "desktop" |
+   "kiosk" | null (a plain browser). */
+export function examNativeKind() {
+  const w = G();
+  if (w?.DoravoNative) return "android";
+  if (w?.DoravoDesktop) return "desktop";
+  if (w?.DoravoKiosk) return "kiosk";
+  return null;
+}
+const inNativeApp = () => examNativeKind() !== null;
+
+/* The bridge object with exam functions, or null. Android and the desktop
+   app expose examKiosk/examModeStore*; the Exam Kiosk EXE exposes
+   DoravoKiosk.examMode/examModeStore*. */
+function examBridge() {
+  const w = G();
+  const n = w?.DoravoNative || w?.DoravoDesktop || null;
+  if (n && (typeof n.examKiosk === "function" || typeof n.examModeStored === "function")) return n;
+  const k = w?.DoravoKiosk || null;
+  return k || n;
+}
+const bridgeCall = (name, ...args) => {
+  const b = examBridge();
+  if (!b || typeof b[name] !== "function") return undefined;
+  try { return b[name](...args); } catch { return undefined; }
+};
+const bridgeHas = (name) => {
+  const b = examBridge();
+  return !!b && typeof b[name] === "function";
+};
+
+/* Ask the app what it remembered (synchronous in every shell). */
+export function nativeExamModeStored() {
+  const raw = bridgeCall("examModeStored");
+  if (raw == null || raw === "") return null;
+  try { const v = typeof raw === "string" ? JSON.parse(raw) : raw; return v && typeof v === "object" ? v : null; } catch { return null; }
+}
+
+/* Tell the app to remember this status (its own native storage). */
+export function nativeExamModeStore(saved) {
+  try { bridgeCall("examModeStore", JSON.stringify(saved)); } catch { /* old app */ }
+}
+
+/* Engage or release the app's native kiosk. Called by the gate whenever
+   the remembered status or the signed-in user changes. Browsers: no-op. */
+export function engageExamKiosk(saved, user, now = Date.now()) {
+  const on = examModeActive(saved, now) && lockedUser(user);
+  if (examNativeKind() === "kiosk") {
+    const p = bridgeCall("examMode", on);
+    if (p && typeof p.catch === "function") p.catch(() => {});
+  } else {
+    bridgeCall("examKiosk", on);
+  }
+  return on;
+}
 
 const ms = (v) => (v == null ? NaN : new Date(v).getTime());
 
@@ -44,17 +113,37 @@ export function examModeUntil(saved, now = Date.now()) {
   return w ? new Date(ms(w.end) - (serverNow(saved, now) - now)).toISOString() : null;
 }
 
-export function readExamMode(storage = typeof localStorage !== "undefined" ? localStorage : null) {
+/* Browser memory: this tab only, gone when the tab closes. */
+let memorySaved = null;
+
+const defaultStorage = () => { try { return G().localStorage || null; } catch { return null; } };
+const parseStored = (storage) => {
   try { const v = JSON.parse(storage?.getItem(EXAM_MODE_KEY) || "null"); return v && typeof v === "object" ? v : null; } catch { return null; }
+};
+
+/* The status this device is working from. Apps: what the app remembered
+   (localStorage only as a legacy fallback for old apps). Browser: this
+   tab's memory only — a stale localStorage copy from before this change
+   is deliberately ignored. */
+export function readExamMode(storage = defaultStorage()) {
+  if (inNativeApp()) {
+    return nativeExamModeStored() || parseStored(storage) || memorySaved;
+  }
+  return memorySaved;
 }
 
-/* Save what the server said. Signed out, only the same school's answer replaces a saved one. */
-export function saveExamMode(status, { signedIn = false, storage = typeof localStorage !== "undefined" ? localStorage : null, now = Date.now() } = {}) {
+/* Save what the server said, where this device is allowed to remember it.
+   Signed out, only the same school's answer replaces a saved one. */
+export function saveExamMode(status, { signedIn = false, storage = defaultStorage(), now = Date.now() } = {}) {
   if (!status || typeof status !== "object" || !Array.isArray(status.windows)) return readExamMode(storage);
   const prev = readExamMode(storage);
   if (!signedIn && prev && prev.tenant && status.tenant && prev.tenant !== status.tenant) return prev;
   const v = { tenant: status.tenant || prev?.tenant || "default", serverTime: status.serverTime, manual: status.manual || { on: false, offAt: null }, windows: status.windows, savedAt: now };
-  try { storage?.setItem(EXAM_MODE_KEY, JSON.stringify(v)); } catch { /* ignore */ }
+  memorySaved = v;
+  if (inNativeApp()) {
+    if (bridgeHas("examModeStore")) nativeExamModeStore(v);
+    else { try { storage?.setItem(EXAM_MODE_KEY, JSON.stringify(v)); } catch { /* ignore */ } }
+  }
   return v;
 }
 
@@ -69,7 +158,7 @@ export function lockedUser(user) {
 export const isLegacyExamPath = (path) => /^\/student\/e-assessments\/[^/]+\/?$/.test(String(path || ""));
 
 /* Paths a locked device may still open: the exam pages, and the sign-in page so staff can sign in. */
-const OPEN_PATHS = /^\/(take-assessment(\/|$)|login\/?$|force-password-change\/?$)/;
+const OPEN_PATHS = /^\/((take-assessment)(\/|$)|login\/?$|force-password-change\/?$)/;
 
 /* A shared exam device may still have a regular student session. The staff sign-in link must
    show the form rather than bounce that student back to their portal (and then the exam picker). */
@@ -77,10 +166,14 @@ export function allowExamStaffSignIn({ saved, user, path = "/login", now = Date.
   return /^\/login\/?$/.test(String(path || "")) && examModeActive(saved, now) && lockedUser(user);
 }
 
-/* Where to send this visit, or null to let it through. */
-export function examModeRedirect({ saved, user, path = "/", now = Date.now() }) {
+/* Where to send this visit, or null to let it through.
+   Browsers lock only a signed-in student (they remember nothing);
+   apps lock signed-out visitors too, from the remembered status. */
+export function examModeRedirect({ saved, user, path = "/", now = Date.now(), nativeApp = undefined } = {}) {
   if (!examModeActive(saved, now)) return null;
   if (!lockedUser(user)) return null;
+  const app = nativeApp === undefined ? inNativeApp() : nativeApp;
+  if (!app && !user) return null;
   if (OPEN_PATHS.test(path) || isLegacyExamPath(path)) return null;
   return "/take-assessment";
 }

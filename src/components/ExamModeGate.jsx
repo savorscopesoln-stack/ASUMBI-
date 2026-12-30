@@ -2,17 +2,19 @@ import React, { useEffect, useRef, useState } from "react";
 import { Navigate, Link, useLocation } from "react-router-dom";
 import { Lock } from "lucide-react";
 import API from "../api";
-import { readExamMode, saveExamMode, examModeActive, examModeUntil, examModeRedirect, lockedUser, EXAM_MODE_REFRESH_MS } from "../utils/examMode";
+import { readExamMode, saveExamMode, examModeActive, examModeUntil, examModeRedirect, lockedUser, engageExamKiosk, EXAM_MODE_REFRESH_MS } from "../utils/examMode";
 
 /* =========================================================
-   EXAM MODE GATE (update 10) — utils/examMode.js
-   Wraps the routes. While the school's exam mode is on, students and
-   signed-out visitors are sent to the Take exam page; staff pass. It
-   refreshes the saved switch + schedule whenever the device is online
-   (on load, every 5 minutes, when the internet comes back, after sign-in)
-   and re-checks the clock every 20 seconds, so a scheduled period starts
-   on time with no internet. On the Take exam page it adds one line in the
-   page flow (never a popup) saying exam mode is on, with the staff sign-in.
+   EXAM MODE GATE (update 10; kiosk upgrade) — utils/examMode.js
+   Wraps the routes. While the school's exam mode is on, students are sent
+   to the Take exam page; staff pass. In the APPS the remembered status
+   also engages the native kiosk (screen pinning on Android, locked
+   window in the Exam Kiosk EXE) and signed-out visitors are locked too;
+   a plain BROWSER remembers nothing and locks only a signed-in student.
+   The status refreshes on load, every 5 minutes, when the internet
+   comes back and after sign-in; the clock re-checks every 20 seconds so
+   a scheduled period starts on time. On the Take exam page it adds one
+   line in the page flow (never a popup) saying exam mode is on.
 ========================================================= */
 const CSS = `
 .emg { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 16px; font-size: 13px; line-height: 1.45; color: var(--text-secondary); background: var(--info-tint, color-mix(in srgb, #2563eb 9%, var(--bg, #fff))); border-bottom: 1px solid var(--border, #e7e2dc); }
@@ -68,6 +70,11 @@ export default function ExamModeGate({ children }) {
 
   // New page (often right after a sign-in): refresh at most once a minute, or at once when the sign-in changed.
   useEffect(() => { refresh(false).then((v) => { if (v && mounted.current) setSaved(v); }); }, [pathname]);
+
+  // The native apps lock themselves into the exam kiosk while exam mode is
+  // on for a student/visitor (and release for staff or when it switches
+  // off). Browsers have no native kiosk, so this is a no-op there.
+  useEffect(() => { engageExamKiosk(saved, readUser()); }, [saved, pathname]);
 
   const user = readUser();
   const to = examModeRedirect({ saved, user, path: pathname });

@@ -93,6 +93,21 @@ export default function useAssessmentControls({ setList, reload, showToast, askC
     }
   };
 
+  /* Anti-cheat auto-submit limit for this assessment (0 = record only). */
+  const setIntegrityThreshold = async (a, n) => {
+    const prev = a.integrity_max_serious == null ? 3 : Number(a.integrity_max_serious);
+    patch(a.id, { integrity_max_serious: n });
+    try {
+      await API.put(`/e-assessments/admin/${a.id}/security`, { integrity_max_serious: n });
+      showToast(n === 0
+        ? "Violations will be recorded only — the exam never submits itself for this assessment"
+        : `The exam submits itself after ${n} serious event${n === 1 ? "" : "s"} for this assessment`);
+    } catch (err) {
+      patch(a.id, { integrity_max_serious: prev });
+      showToast(msg(err, "The submit limit did not change"), "error");
+    }
+  };
+
   const saveSeb = async (a, payload) => {
     const prev = { require_seb: a.require_seb, seb_keys: a.seb_keys, seb_quit_password: a.seb_quit_password };
     if ("enabled" in payload) patch(a.id, { require_seb: payload.enabled });
@@ -184,7 +199,7 @@ export default function useAssessmentControls({ setList, reload, showToast, askC
 
   return {
     attendanceBusy, access, setAccess, stats, setStats,
-    start, stop, downloadAttendance, openAccess, saveAccess, toggleDesktop, toggleSecurity,
+    start, stop, downloadAttendance, openAccess, saveAccess, toggleDesktop, toggleSecurity, setIntegrityThreshold,
     saveSeb, uploadSebConfig, removeSebConfig, toggleMusic, toggleArt, toggleWritingAid, openStats, remove,
   };
 }

@@ -11,6 +11,7 @@ import {
   Eye, Pause, Send,
 } from "lucide-react";
 import LocalSyncPanel from "../components/eassessment/LocalSyncPanel";
+import IntegrityPanel from "../components/eassessment/IntegrityPanel";
 import { fmtDateTime } from "../components/mainExams/shared";
 import MarkingLeaderboard from "../components/eassessment/MarkingLeaderboard";
 import MarksTableView from "../components/eassessment/MarksTableView";
@@ -218,6 +219,7 @@ function AdminEAssessmentsPage() {
   const [releasedMarks,    setReleasedMarks]    = useState([]);
   const [releasedView,     setReleasedView]     = useState("log"); // "log" = release log · "table" = Marks table, per student
   const [examSessions,     setExamSessions]     = useState([]);
+  const [integrityByKey,   setIntegrityByKey]   = useState({}); // `${assessment}:${student}` -> { serious, minor } (last 30 days of flags)
   const [assignBatches,    setAssignBatches]    = useState([]); // history of assignments/allocations (for Undo)
   const [deviceAccess,     setDeviceAccess]     = useState([]); // phones/tablets the Desktop-only switch rejected
   const [gradingSystem,    setGradingSystem]    = useState(null);
@@ -330,6 +332,11 @@ function AdminEAssessmentsPage() {
     pull("/e-assessments/admin/remark-requests",           (r) => setRemarkRequests(extract(r)));
     pull("/e-assessments/admin/released-marks",            (r) => setReleasedMarks(extract(r)));
     pull("/e-assessments/admin/exam-sessions",             (r) => setExamSessions(extract(r)));
+    pull("/e-assessments/admin/integrity-recent?hours=720", (r) => {
+      const map = {};
+      for (const s of r?.data?.students || []) map[`${s.e_assessment_id}:${s.student_id}`] = { serious: s.serious, minor: s.minor };
+      setIntegrityByKey(map);
+    });
     pull("/e-assessments/admin/exam-sessions/unsubmitted", (r) => setUnsubmitted(extract(r)));
     pull("/e-assessments/admin/device-access",             (r) => setDeviceAccess(extract(r)));
     pull("/e-assessments/admin/assignment-batches",        (r) => setAssignBatches(extract(r)));
@@ -703,6 +710,21 @@ function AdminEAssessmentsPage() {
     } catch (err) {
       setList((prev) => prev.map((x) => (x.id === a.id ? { ...x, [key]: cur } : x)));
       showToast(err?.response?.data?.message || "Failed to change the security setting", "error");
+    }
+  };
+
+  // Anti-cheat auto-submit limit (0 = record only). Optimistic, rolled back on error.
+  const setIntegrityThreshold = async (a, n) => {
+    const prev = a.integrity_max_serious == null ? 3 : Number(a.integrity_max_serious);
+    setList((prevList) => prevList.map((x) => (x.id === a.id ? { ...x, integrity_max_serious: n } : x)));
+    try {
+      await API.put(`/e-assessments/admin/${a.id}/security`, { integrity_max_serious: n });
+      showToast(n === 0
+        ? "Violations will be recorded only — the exam never submits itself for this assessment"
+        : `The exam submits itself after ${n} serious event${n === 1 ? "" : "s"} for this assessment`);
+    } catch (err) {
+      setList((prevList) => prevList.map((x) => (x.id === a.id ? { ...x, integrity_max_serious: prev } : x)));
+      showToast(err?.response?.data?.message || "Failed to change the submit limit", "error");
     }
   };
 
@@ -1752,6 +1774,7 @@ function AdminEAssessmentsPage() {
                   onToggleArt={() => toggleArtPaper(a)}
                   onToggleWritingAid={(field) => toggleWritingAid(a, field)}
                   onToggleSecurity={(key) => toggleSecurity(a, key)}
+                  onSetIntegrityThreshold={(n) => setIntegrityThreshold(a, n)}
                   onSaveSeb={(payload) => saveSeb(a, payload)}
                   onUploadSebConfig={(file) => uploadSebConfig(a, file)}
                   onRemoveSebConfig={() => removeSebConfig(a)}
@@ -2189,8 +2212,11 @@ function AdminEAssessmentsPage() {
             </div>
           </div>
 
+          <IntegrityPanel assessments={list} />
+
           <DeviceSessionsPanel
             sessions={examSessions}
+            integrityByKey={integrityByKey}
             saving={saving}
             onUnlock={unlockSession}
             onBulkUnlock={bulkUnlock}
@@ -3774,7 +3800,7 @@ async function downloadSessionsPdf(rows, filename, title = "Device Sessions") {
   } catch { /* already fell back to the browser copy */ }
 }
 
-function DeviceSessionsPanel({ sessions, saving, onUnlock, onBulkUnlock, onStop, onSubmit, onBulkStop, onBulkSubmit, onCancelResit, onPhotos }) {
+function DeviceSessionsPanel({ sessions, integrityByKey = {}, saving, onUnlock, onBulkUnlock, onStop, onSubmit, onBulkStop, onBulkSubmit, onCancelResit, onPhotos }) {
   const askConfirm = useConfirm();
   const C = useC();
   const [q, setQ] = useState("");
@@ -3838,11 +3864,21 @@ function DeviceSessionsPanel({ sessions, saving, onUnlock, onBulkUnlock, onStop,
   const input = { padding: "8px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.textPri, fontSize: 13, minWidth: 0 };
 
   const columnsFor = (key) => {
-    const student = { label: "Student", render: (s) => (
+    const student = { label: "Student", render: (s) => {
+      const flags = integrityByKey[`${s.e_assessment_id}:${s.student_id}`];
+      return (
       <>
         <div style={{ fontWeight: 600, color: C.textPri }}>{s.student_name || `#${s.student_id}`}</div>
         <div style={{ fontSize: 11, color: C.textMuted }}>{[s.student_class, s.student_username].filter(Boolean).join(" · ") || "—"}</div>
-      </>) };
+        {flags && flags.serious > 0 && (
+          <span
+            title="Serious integrity events reported during this exam (see Exam integrity below)"
+            style={{ display: "inline-block", marginTop: 3, fontSize: 10.5, fontWeight: 700, padding: "1px 7px", borderRadius: 999, color: "var(--warning, #b45309)", border: "1px solid var(--warning, #b45309)", background: "var(--warning-tint, #fef3c7)" }}
+          >
+            {flags.serious} flag{flags.serious === 1 ? "" : "s"}
+          </span>
+        )}
+      </>); } };
     const assessment = { label: "Assessment", render: (s) => <span style={{ color: C.textSec, fontSize: 13 }}>{s.assessment_title || "—"}</span> };
     const token = { label: "Token", render: (s) => <span style={{ fontFamily: "monospace", fontWeight: 600, letterSpacing: "0.08em", color: C.textPri }}>{s.token}</span> };
     const step = { label: "Step", render: (s) => (

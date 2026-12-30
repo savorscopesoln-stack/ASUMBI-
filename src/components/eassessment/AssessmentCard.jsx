@@ -87,7 +87,7 @@ function ModalInput({ value, onChange, placeholder, type = "text" }) {
   );
 }
 
-export default function AssessmentCard({ a, selected, onSelect, teacherMode = false, children, extraActions, onStart, onStop, onAccess, onResit, onToggleDesktop, onToggleMusic, onToggleArt, onToggleWritingAid, onToggleSecurity, onSaveSeb, onUploadSebConfig, onRemoveSebConfig, onStats, onAttendance, attendanceBusy, onEdit, onDelete, onAddQuestions, onOpenExam, onCounts, onReviewed, showToast }) {
+export default function AssessmentCard({ a, selected, onSelect, teacherMode = false, children, extraActions, onStart, onStop, onAccess, onResit, onToggleDesktop, onToggleMusic, onToggleArt, onToggleWritingAid, onToggleSecurity, onSetIntegrityThreshold, onSaveSeb, onUploadSebConfig, onRemoveSebConfig, onStats, onAttendance, attendanceBusy, onEdit, onDelete, onAddQuestions, onOpenExam, onCounts, onReviewed, showToast }) {
   const [sebKeysDraft, setSebKeysDraft] = useState(a.seb_keys || "");
   const [sebSaving, setSebSaving] = useState(false);
   const sebKeysDirty = (sebKeysDraft || "").trim() !== (a.seb_keys || "").trim();
@@ -308,7 +308,7 @@ export default function AssessmentCard({ a, selected, onSelect, teacherMode = fa
           ["require_camera", "Camera required", "Students must allow their camera (eye-gaze monitoring and photos)."],
           ["require_screen_share", "Entire-screen sharing required", "Students must share their whole screen before starting and throughout."],
           ["require_fullscreen", "Fullscreen required", "Exam must run in fullscreen. Window mode or minimising locks the student out at once and the reason is shown under Device Locks."],
-          ["lock_on_violations", "Lock after repeated violations", "Switching tabs/windows or blocked shortcuts 3 times locks the exam."],
+          ["lock_on_violations", "Act after repeated violations", "Switching tabs/app/windows or blocked shortcuts are recorded and flagged for you; at the limit below the exam submits itself."],
         ].map(([key, label, desc]) => {
           const on = a[key] == null ? true : !!a[key];
           return (
@@ -331,6 +331,33 @@ export default function AssessmentCard({ a, selected, onSelect, teacherMode = fa
             </div>
           );
         })}
+        {onSetIntegrityThreshold && (() => {
+          const cur = a.integrity_max_serious == null ? 3 : Number(a.integrity_max_serious);
+          const opts = [...new Set([0, 2, 3, 5, 10, cur])].sort((x, y) => x - y);
+          return (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "6px 0", borderTop: `1px solid ${C.border}` }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: C.textPri }}>Submit the exam after serious events</div>
+                <div style={{ fontSize: 10.5, color: C.textMuted, lineHeight: 1.35 }}>
+                  {cur === 0
+                    ? "Record only — events are flagged for you, but the exam never submits itself."
+                    : `At ${cur} serious event${cur === 1 ? "" : "s"} the exam submits itself and is flagged for your review.`}
+                </div>
+              </div>
+              <select
+                aria-label="Submit the exam after this many serious events (0 = record only)"
+                value={cur}
+                disabled={a.lock_on_violations === false}
+                onChange={(e) => onSetIntegrityThreshold(Number(e.target.value))}
+                style={{ flexShrink: 0, fontSize: 12, padding: "5px 7px", borderRadius: 7, border: `1px solid ${C.border}`, background: C.bg, color: C.textPri }}
+              >
+                {opts.map((n) => (
+                  <option key={n} value={n}>{n === 0 ? "Record only" : `${n} events`}</option>
+                ))}
+              </select>
+            </div>
+          );
+        })()}
       </div>
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 8, padding: "10px 14px", background: C.bgAlt, borderRadius: 8, border: `1px solid ${a.music_paper ? C.accent : C.border}` }}>

@@ -5,9 +5,12 @@ import { LOGIN_ACCOUNT_KEY } from "./loginAccounts.js";
 
    Sign-out clears localStorage, but two things belong to the device, not
    to the person, and must survive:
-     doravo_exam_mode        the school's exam-mode switch + schedule, so the
-                             device still locks on time with no internet
-                             (utils/examMode.js)
+     doravo_exam_mode        LEGACY fallback only: old apps without native
+                             exam storage keep the school's exam-mode switch
+                             + schedule here, so the device still locks on
+                             time with no internet. Current apps remember it
+                             natively (utils/examMode.js) and browsers never
+                             write it at all.
      doravo_offline_computer this computer's offline key (utils/offlineSchool.js)
    Every former `localStorage.clear()` calls clearSignedInData() instead.
 ========================================================= */

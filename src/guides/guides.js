@@ -223,7 +223,7 @@ const FIRST_GUIDES = [
       { go: "/e-assessments" },
       { to: { tab: "Exam mode" }, act: "click", safe: true, title: "Exam mode", body: "Open the Exam mode tab." },
       { to: { button: ["Switch on now", "Switch off now"] }, act: "look", final: true, title: "Now",
-        body: "Switch on now sends every student to the Take exam page until you switch it off. Staff are not affected." },
+        body: "Switch on now sends every student to the Take exam page until you switch it off — and the Doravo apps lock themselves into the exam kiosk (screen pinning on Android, a locked window in the Windows Exam Kiosk). Staff are not affected. Suspicious actions during exams are flagged under the Device locks tab → Exam integrity." },
       { to: { field: "Starts" }, act: "type", example: "now+1h", title: "Or plan a period", body: "Pick when exam mode should start…" },
       { to: { field: "Ends" }, act: "type", example: "now+3h", title: "…and end", body: "…and when it ends. A period can last up to 14 days." },
       { to: { field: "Name" }, act: "type", example: "End of term exams", title: "Name", body: "Give the period a name (optional)." },
