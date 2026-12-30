@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { Button, Badge, ProgressBar, ThemeToggle as KitThemeToggle, useDashboardStyles } from "../../components/dashboard/DashboardKit";
 import { useCapsLock } from "../../utils/capsLock";
-import { reportIntegrity, sendIntegrityBeacon, effectiveMaxViolations, NATIVE_EVENT_MAP, typeForLabel } from "../../utils/examIntegrity";
+import { reportIntegrity, sendIntegrityBeacon, effectiveMaxViolations, effectiveAction, NATIVE_EVENT_MAP, typeForLabel } from "../../utils/examIntegrity";
 import { CapsLockNote } from "../../components/CapsLock";
 
 // The admin's "Desktop only" switch rejects phones/tablets with a 403 whose
@@ -379,6 +379,7 @@ const DEFAULT_SECURITY = {
   require_fullscreen: true,
   lock_on_violations: true,
   integrity_max_serious: 3,
+  integrity_action: "submit",
 };
 const REVEAL_SECONDS = 5; // minimum time the student must sit with the token before continuing
 
@@ -1327,7 +1328,8 @@ export default function TakeEAssessment() {
   // entirely, so screen sharing stayed mandatory even when switched OFF.
   const [security, setSecurity] = useState(DEFAULT_SECURITY);
   const securityRef = useRef(DEFAULT_SECURITY);
-  const maxViolations = effectiveMaxViolations(security); // 0 = record only, never auto-submit
+  const maxViolations = effectiveMaxViolations(security); // 0 = record only, never act
+  const integrityAction = effectiveAction(security); // at the limit: "submit" | "lock" (teacher's choice)
   // True once this device has pressed Resume and the server activated it. From
   // then on "active" on the server means "unlocked and mine", NOT "my lock
   // never reached the server" — the locked screen must not re-report a lock.
@@ -2131,19 +2133,26 @@ export default function TakeEAssessment() {
     reportIntegrity({ token: tokenRef.current, deviceId, type: resolvedType, label });
     const maxV = effectiveMaxViolations(securityRef.current);
     if (maxV > 0 && next >= maxV) {
-      // At the limit the attempt submits itself and is flagged for review.
-      // Report the threshold + the auto-submit first, so the server tally is
-      // complete even if the submit itself struggles on a bad network.
-      reportIntegrity({ token: tokenRef.current, deviceId, type: "threshold_reached", label: `Serious-event limit reached (${label})` });
-      reportIntegrity({ token: tokenRef.current, deviceId, type: "auto_submitted", label: "Exam submitted automatically at the integrity limit" });
-      handleSubmitRef.current?.(true);
-      // If the submit could not get through (still sitting here 8s later),
-      // fall back to locking this device like a server-side lock.
-      setTimeout(() => {
-        if (phaseRef.current === "active") {
-          triggerLock(`Too many suspicious actions detected (${label}). This device has been locked for this exam.`);
-        }
-      }, 8000);
+      if (effectiveAction(securityRef.current) === "lock") {
+        // The teacher chose LOCK: stop this device now; an invigilator
+        // unlocks it from Device locks when ready (nothing is submitted).
+        reportIntegrity({ token: tokenRef.current, deviceId, type: "threshold_reached", label: `Serious-event limit reached (${label}) — exam locked for the invigilator` });
+        triggerLock(`Too many suspicious actions detected (${label}). This device has been locked for this exam. Your teacher can unlock it.`);
+      } else {
+        // The teacher chose SUBMIT: the attempt submits itself (flagged for
+        // review). Report the threshold + the auto-submit first, so the
+        // server tally is complete even if the submit struggles.
+        reportIntegrity({ token: tokenRef.current, deviceId, type: "threshold_reached", label: `Serious-event limit reached (${label})` });
+        reportIntegrity({ token: tokenRef.current, deviceId, type: "auto_submitted", label: "Exam submitted automatically at the integrity limit" });
+        handleSubmitRef.current?.(true);
+        // If the submit could not get through (still sitting here 8s later),
+        // fall back to locking this device like a server-side lock.
+        setTimeout(() => {
+          if (phaseRef.current === "active") {
+            triggerLock(`Too many suspicious actions detected (${label}). This device has been locked for this exam.`);
+          }
+        }, 8000);
+      }
     }
   }, [deviceId, triggerLock]);
 
@@ -3801,7 +3810,9 @@ export default function TakeEAssessment() {
           <span className="dc-inline-text">
             Warning {violations}{maxViolations > 0 ? ` of ${maxViolations}` : ""}: suspicious activity detected on this device and reported to your teacher.{" "}
             {maxViolations > 0
-              ? <>Reaching {maxViolations} submits your exam automatically and flags it for review.</>
+              ? (integrityAction === "lock"
+                ? <>Reaching {maxViolations} locks your exam — your teacher can unlock it.</>
+                : <>Reaching {maxViolations} submits your exam automatically and flags it for review.</>)
               : "This is being recorded."}
           </span>
         </div>

@@ -105,8 +105,10 @@ export default function IntegrityPanel({ assessments = [] }) {
         <>
           <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 8 }}>
             {report.threshold > 0
-              ? <>The exam submits itself at <strong style={{ color: "var(--text)" }}>{report.threshold} serious events</strong> (set this on the assessment card under Exam security).</>
-              : <>This assessment is <strong style={{ color: "var(--text)" }}>record-only</strong> — flags are kept here, but the exam never submits itself.</>}
+              ? (report.action === "lock"
+                ? <>The exam <strong style={{ color: "var(--text)" }}>locks itself at {report.threshold} serious events</strong> — unlock the student from Device locks below when you are ready (set this on the assessment card under Exam security).</>
+                : <>The exam <strong style={{ color: "var(--text)" }}>submits itself at {report.threshold} serious events</strong> (set this on the assessment card under Exam security).</>)
+              : <>This assessment is <strong style={{ color: "var(--text)" }}>record-only</strong> — flags are kept here, but the exam never submits or locks itself.</>}
             {flagged > 0 && <> · <strong style={{ color: "var(--text)" }}>{flagged} student{flagged === 1 ? "" : "s"} flagged</strong> so far.</>}
           </div>
 
@@ -143,6 +145,11 @@ export default function IntegrityPanel({ assessments = [] }) {
                           Submitted by system
                         </span>
                       )}
+                      {!s.system_submitted && s.limit_reached && (
+                        <span style={chip("var(--info-tint, #eff6ff)", "var(--primary, #8B1E2D)", "var(--primary, #8B1E2D)")}>
+                          Locked at limit
+                        </span>
+                      )}
                       <span style={{ flex: 1 }} />
                       <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>Last: {fmtWhen(s.last_at)}</span>
                     </button>
@@ -152,7 +159,7 @@ export default function IntegrityPanel({ assessments = [] }) {
                           <div key={e.id} style={{ display: "flex", gap: 8, alignItems: "baseline", fontSize: 12.5, padding: "3px 0", color: "var(--text-secondary, var(--text))" }}>
                             <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, flexShrink: 0, background: e.serious ? "var(--danger)" : "var(--border-strong, #cbd5e1)", transform: "translateY(-1px)" }} />
                             <span style={{ fontWeight: 600, color: e.serious ? "var(--danger)" : "var(--text-muted)", minWidth: 118 }}>{fmtWhen(e.created_at)}</span>
-                            <span>{e.label || e.event_type}{e.submit_now ? " — exam submitted here" : ""}</span>
+                            <span>{e.label || e.event_type}{e.submit_now ? " — limit reached" : ""}</span>
                           </div>
                         ))}
                       </div>

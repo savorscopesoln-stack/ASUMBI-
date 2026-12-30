@@ -713,7 +713,22 @@ function AdminEAssessmentsPage() {
     }
   };
 
-  // Anti-cheat auto-submit limit (0 = record only). Optimistic, rolled back on error.
+  // What happens at the integrity limit: submit, or lock for the invigilator.
+  const setIntegrityAction = async (a, action) => {
+    const prev = a.integrity_action === "lock" ? "lock" : "submit";
+    setList((prevList) => prevList.map((x) => (x.id === a.id ? { ...x, integrity_action: action } : x)));
+    try {
+      await API.put(`/e-assessments/admin/${a.id}/security`, { integrity_action: action });
+      showToast(action === "lock"
+        ? "At the limit the exam now locks for you to unlock (Device locks)"
+        : "At the limit the exam now submits itself and is flagged for review");
+    } catch (err) {
+      setList((prevList) => prevList.map((x) => (x.id === a.id ? { ...x, integrity_action: prev } : x)));
+      showToast(err?.response?.data?.message || "Failed to change the limit action", "error");
+    }
+  };
+
+  // Anti-cheat limit (0 = record only). Optimistic, rolled back on error.
   const setIntegrityThreshold = async (a, n) => {
     const prev = a.integrity_max_serious == null ? 3 : Number(a.integrity_max_serious);
     setList((prevList) => prevList.map((x) => (x.id === a.id ? { ...x, integrity_max_serious: n } : x)));
@@ -1775,6 +1790,7 @@ function AdminEAssessmentsPage() {
                   onToggleWritingAid={(field) => toggleWritingAid(a, field)}
                   onToggleSecurity={(key) => toggleSecurity(a, key)}
                   onSetIntegrityThreshold={(n) => setIntegrityThreshold(a, n)}
+                  onSetIntegrityAction={(action) => setIntegrityAction(a, action)}
                   onSaveSeb={(payload) => saveSeb(a, payload)}
                   onUploadSebConfig={(file) => uploadSebConfig(a, file)}
                   onRemoveSebConfig={() => removeSebConfig(a)}

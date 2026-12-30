@@ -20,7 +20,7 @@
 const DEFAULT_MAX_SERIOUS = 3;
 const MAX_SERIOUS_CAP = 20;
 
-/* The auto-submit limit for an assessment's security switches.
+/* The limit for an assessment's security switches.
    lock_on_violations OFF, or a stored 0, means record-only (0). */
 export function effectiveMaxViolations(security) {
   const s = security || {};
@@ -29,6 +29,13 @@ export function effectiveMaxViolations(security) {
   if (s.integrity_max_serious == null) return DEFAULT_MAX_SERIOUS;
   const n = Number(s.integrity_max_serious);
   return Number.isInteger(n) && n >= 0 ? Math.min(n, MAX_SERIOUS_CAP) : DEFAULT_MAX_SERIOUS;
+}
+
+/* What happens at the limit: "submit" the attempt (default) or "lock" the
+   device for the invigilator to unlock. The teacher picks per assessment;
+   the two never override each other. */
+export function effectiveAction(security) {
+  return security?.integrity_action === "lock" ? "lock" : "submit";
 }
 
 /* Native shell event (detail.type) -> { type, label } for the report. */

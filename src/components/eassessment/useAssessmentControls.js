@@ -93,7 +93,23 @@ export default function useAssessmentControls({ setList, reload, showToast, askC
     }
   };
 
-  /* Anti-cheat auto-submit limit for this assessment (0 = record only). */
+  /* What happens at the integrity limit: submit the attempt, or lock the
+     device for the invigilator. The two are alternatives, never both forced. */
+  const setIntegrityAction = async (a, action) => {
+    const prev = a.integrity_action === "lock" ? "lock" : "submit";
+    patch(a.id, { integrity_action: action });
+    try {
+      await API.put(`/e-assessments/admin/${a.id}/security`, { integrity_action: action });
+      showToast(action === "lock"
+        ? "At the limit the exam now locks for you to unlock (Device locks)"
+        : "At the limit the exam now submits itself and is flagged for review");
+    } catch (err) {
+      patch(a.id, { integrity_action: prev });
+      showToast(msg(err, "The limit action did not change"), "error");
+    }
+  };
+
+  /* Anti-cheat limit for this assessment (0 = record only). */
   const setIntegrityThreshold = async (a, n) => {
     const prev = a.integrity_max_serious == null ? 3 : Number(a.integrity_max_serious);
     patch(a.id, { integrity_max_serious: n });
@@ -199,7 +215,7 @@ export default function useAssessmentControls({ setList, reload, showToast, askC
 
   return {
     attendanceBusy, access, setAccess, stats, setStats,
-    start, stop, downloadAttendance, openAccess, saveAccess, toggleDesktop, toggleSecurity, setIntegrityThreshold,
+    start, stop, downloadAttendance, openAccess, saveAccess, toggleDesktop, toggleSecurity, setIntegrityThreshold, setIntegrityAction,
     saveSeb, uploadSebConfig, removeSebConfig, toggleMusic, toggleArt, toggleWritingAid, openStats, remove,
   };
 }

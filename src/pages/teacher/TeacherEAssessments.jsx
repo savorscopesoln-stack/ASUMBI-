@@ -296,6 +296,7 @@ function TeacherEAssessmentsPage() {
                       onToggleWritingAid={(field) => ctl.toggleWritingAid(a, field)}
                       onToggleSecurity={(key) => ctl.toggleSecurity(a, key)}
                       onSetIntegrityThreshold={(n) => ctl.setIntegrityThreshold(a, n)}
+                      onSetIntegrityAction={(action) => ctl.setIntegrityAction(a, action)}
                       onSaveSeb={(payload) => ctl.saveSeb(a, payload)}
                       onUploadSebConfig={(file) => ctl.uploadSebConfig(a, file)}
                       onRemoveSebConfig={() => ctl.removeSebConfig(a)}
