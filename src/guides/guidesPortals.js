@@ -52,7 +52,8 @@ export const PORTAL_GUIDES = [
     steps: [
       DOCS_MY,
       { to: { tab: "New scheme of work" }, act: "click", safe: true, title: "New scheme of work", body: "Press New scheme of work. The builder asks one thing at a time — at most three fields per screen — and Continue stays greyed until you answer." },
-      { to: { field: "School name" }, act: "type", example: "Kisumu Day Secondary School", title: "Your school name", body: "Printed at the top of the scheme. It starts as your account school name; change it for this document if it differs. Press Continue after each screen." },
+      { to: [{ text: "unfinished draft" }], act: "look", title: "An unfinished draft?", body: "If you left a scheme half-finished on this device, a line at the top offers it back: press Resume draft to carry on where you stopped, or Discard to start fresh. The draft is kept on this device only, and nothing reaches My documents until you save." },
+      { to: { field: "School name" }, act: "type", example: "Kisumu Day Secondary School", title: "Your school name", body: "Printed at the top of the scheme. It starts as your account school name; change it for this document if it differs. Press Continue after each screen. On this device, the level, subject, class, term and year from the last document you generated are remembered and filled in next time." },
       { to: { field: "Level" }, act: "look", title: "Level", body: "Junior School, Senior School, Primary, DTE and the other levels. The level decides the format (CBE, DTE and others) and the words on the document." },
       { to: { field: ["Learning area", "Unit of competency", "Subject"] }, act: "type", example: "Mathematics", title: "Learning area", body: "The learning area as it should appear on the document. It fills itself when you choose a curriculum design." },
       { to: { field: ["Grade", "Class", "Form"] }, act: "type", example: "Grade 7 East", title: "Class", body: "Your class, as it should appear on the document, for example Grade 7 East." },
@@ -86,12 +87,24 @@ export const PORTAL_GUIDES = [
     steps: [
       DOCS_MY,
       { to: { tab: "New lesson plan" }, act: "click", safe: true, title: "New lesson plan", body: "Press New lesson plan. Already have a scheme here? Open it and press Plan on any lesson instead: the plan is filled from that row." },
-      { to: { field: "School name" }, act: "type", example: "Kisumu Day Secondary School", title: "Your school name", body: "One screen at a time: school first, then level, learning area, class and term. Continue stays greyed until each screen is answered." },
+      { to: [{ text: "unfinished draft" }], act: "look", title: "An unfinished draft?", body: "If you left a lesson plan half-finished on this device, a line at the top offers it back: press Resume draft to carry on where you stopped, or Discard to start fresh. Lesson plan drafts are kept separately from scheme drafts." },
+      { to: { field: "School name" }, act: "type", example: "Kisumu Day Secondary School", title: "Your school name", body: "One screen at a time: school first, then level, learning area, class and term. Continue stays greyed until each screen is answered. The level, subject, class, term and year from your last generated document are remembered on this device and filled in." },
       { to: { field: ["Learning area", "Unit of competency", "Subject"] }, act: "look", title: "Level, learning area and class", body: "The level, learning area, class, term and year printed on the plan." },
       { to: { field: "Curriculum design (optional)" }, act: "choose", title: "Curriculum design", body: "Choose the design to fill the outcomes, inquiry question and experiences from it. Choose None to type your own topic." },
       { to: { field: ["Sub strand", "Session title", "Topic / sub strand", "Topic"] }, act: "choose", title: "Sub strand or topic", body: "The sub strand the lesson is about (or type the topic if you chose no design)." },
       { to: { field: "Course book the class uses (KICD-approved)" }, act: "look", title: "Course book", body: "Optional: a KICD-approved course book cited in the resources. No page numbers are added." },
       { to: { button: ["Preview the plan", "Generate the lesson plan"] }, act: "click", final: true, title: "Generate it", body: "Press Preview the plan at the top (or on the final review screen). It opens as a free preview; you pay only when you download." },
+    ] },
+
+  { id: "docs-draft", portal: "docs", cat: "Schemes of work", icon: "FileText",
+    title: "Resume an unfinished scheme or lesson plan", summary: "Leave halfway and come back: your draft is kept on this device, and your last basics fill themselves.",
+    steps: [
+      DOCS_MY,
+      { to: { tab: "New scheme of work" }, act: "click", safe: true, title: "New scheme of work", body: "Press New scheme of work (a lesson plan draft is offered the same way from New lesson plan). The builder asks one thing at a time." },
+      { to: [{ text: "unfinished draft" }], act: "look", title: "The draft is offered back", body: "You have an unfinished draft from ... shows when the draft was kept. As you type, the builder keeps your answers on this device, so closing the tab or refreshing loses nothing." },
+      { to: { button: "Resume draft" }, act: "look", title: "Resume it", body: "Press Resume draft: you return to the same screen with your answers filled in, ready to carry on. Press Discard instead to clear the saved draft on this device and start fresh." },
+      { to: { field: "School name" }, act: "look", title: "Your basics are remembered", body: "School name, level, subject, class, term and year from the last document you generated fill themselves next time, on this device. Change any of them here, and the next generation remembers the new ones." },
+      { to: { button: "Discard" }, act: "look", final: true, title: "Discarding, and where drafts live", body: "Discard throws away only the kept draft on this device. Nothing reaches My documents until you save a document there, and a draft from another phone or browser is not offered here." },
     ] },
 
   { id: "docs-from-scheme", portal: "docs", cat: "Lesson plans", icon: "BookOpen",
@@ -254,7 +267,7 @@ export const PORTAL_GUIDES = [
     steps: [
       LEARN_MY,
       { to: { tab: "My classes" }, act: "click", safe: true, title: "My classes", body: "The classes you are enrolled in and their next lessons." },
-      { to: { button: "Join now", hint: true }, act: "look", title: "Join a lesson", body: "Join now shows when a lesson is live. You can ask questions, answer polls and open the recap afterwards." },
+      { to: { button: "Join now", hint: true }, act: "look", title: "Join a lesson", body: "Join now shows when a lesson is live. You can ask questions, answer polls and raise your hand. On a weak connection Data saver switches on by itself to save your bundles, and afterwards Recap reopens the board pages, chat and poll results of a finished lesson." },
       { to: { tab: "Notices" }, act: "click", safe: true, title: "Notices", body: "You are told here when a lesson is scheduled, moved, starts or is cancelled." },
       { to: { tab: "Payments" }, act: "click", safe: true, title: "Payments", body: "Every M-Pesa payment and its receipt." },
       { to: { tab: "Account" }, act: "look", final: true, title: "Account", body: "The learner's name, email, parent or guardian and level." },
@@ -358,7 +371,7 @@ export const PORTAL_GUIDES = [
     steps: [
       FIN,
       { to: { button: "Referrals" }, act: "click", safe: true, title: "Referrals", body: "Press Referrals on the left: every code, sign-up and conversion, and the rewards waiting to be paid." },
-      { to: [{ heading: "Rewards waiting" }, { text: "waiting" }], act: "look", title: "Rewards waiting", body: "A reward is only created — never paid automatically — when a referred school pays or converts from demo, or a referred teacher buys their first document." },
+      { to: [{ heading: "Rewards waiting" }, { text: "waiting" }], act: "look", title: "Rewards waiting", body: "A reward is only created — never paid automatically — when a referred school pays or converts from demo, or a referred teacher buys their first document. The amounts paid come from Settings and keys, under Rewards, site and general." },
       { to: [{ button: "Approve" }], act: "look", title: "Approve or reject", body: "Approve a reward after checking it, or reject it with a reason. Nothing leaves Doravo before approval." },
       { to: [{ button: "Pay by M-Pesa" }, { button: "Credit wallet" }, { button: "Give exam credits" }], act: "look", title: "Pay the reward", body: "Pay by M-Pesa records the payment reference; Credit wallet puts it in the teachers Doravo wallet; Give exam credits issues exam credits to the school. A partner code can be created here too." },
       { to: [{ heading: "Referral codes" }], act: "look", final: true, title: "Your codes and partners", body: "Every school, teacher and partner code with its link clicks, sign-ups and conversions. Copy a link to share, or switch a code off." },
@@ -371,7 +384,7 @@ export const PORTAL_GUIDES = [
       FIN,
       { to: { button: ["Settings & keys", "M-Pesa, bank and server keys"] }, act: "click", safe: true, title: "Settings and keys", body: "Press Settings and keys on the left. Keys typed here are encrypted and used at once — nobody edits the server or restarts anything." },
       { to: { text: "Whose keys are these?" }, act: "look", title: "Choose the school", body: "M-Pesa paybill, till and Daraja keys belong to one school: choose it here first. LiveKit, AI marking and referral rewards are platform-wide, under Doravo platform." },
-      { to: { text: "Fill in the keys Doravo needs" }, act: "look", title: "A school's M-Pesa", body: "Fill in the paybill or till, consumer key and secret, and the passkey. A box showing Saved means it is already filled in; leave a secret box blank to keep the saved one. Clear removes it and the server value is used again." },
+      { to: { text: "Fill in the keys Doravo needs" }, act: "look", title: "A school's M-Pesa", body: "Fill in the paybill or till, consumer key and secret, and the passkey. A box showing Saved means it is already filled in; leave a secret box blank to keep the saved one. Clear removes it and the server value is used again. The school's bursar can type the same M-Pesa keys under Fees, Banks and M-Pesa, Daraja keys for this school — it is the same encrypted store, and every save from there appears in the change history under Health and webhooks." },
       { to: { button: "Test M-Pesa" }, act: "look", title: "Prove it works", body: "Press Test M-Pesa: Doravo asks Safaricom for a token with exactly those credentials and tells you whether they work. LiveKit and AI marking have the same check." },
       { to: { heading: "Server-only keys (read-only)" }, act: "look", final: true, title: "What stays on the server", body: "Database logins, the sign-in secret, the encryption master key and the Finance login never move into a desk — this page only shows whether each is set. SMS and email for password resets live under Notification settings." },
     ] },
@@ -382,7 +395,7 @@ export const PORTAL_GUIDES = [
     steps: [
       FIN,
       { to: { button: ["Health & webhooks", "Databases up, payments completing"] }, act: "click", safe: true, title: "Health and webhooks", body: "Press Health and webhooks on the left. Every school database is pinged live, so a down school shows here before the school phones you." },
-      { to: { text: "School databases and stuck payments" }, act: "look", title: "Stuck payments", body: "A stuck payment is an M-Pesa prompt still pending after 5 minutes. Press Re-check with Safaricom and Doravo asks Safaricom for the final answer and settles the prompt." },
+      { to: { text: "School databases and stuck payments" }, act: "look", title: "Stuck payments", body: "A stuck payment is an M-Pesa prompt still pending after 5 minutes. Press Re-check with Safaricom and Doravo asks Safaricom about that prompt. A prompt Safaricom says was cancelled or failed is settled at once; one Safaricom says was paid is flagged as paid with M-Pesa's confirmation callback missing, so the school confirms the receipt on its statement and the payment is allocated by hand; one still waiting for the PIN stays pending with the time re-checked." },
       { to: { heading: "Settings & keys — change history" }, act: "look", title: "Who changed a key", body: "Every save and clear from Settings & keys and from a school's own Banks and M-Pesa tab is listed here with the name and time. The values themselves are never shown." },
       { to: { heading: "Link audit — last 24 hours" }, act: "look", final: true, title: "Sign-in failures", body: "Failed and refused sign-ins in the last day. A sudden rise usually means one school is locked out — the full trail is under Link clicks and logins." },
     ] },

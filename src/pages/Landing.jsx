@@ -38,7 +38,7 @@ const TRUST_ICONS = ["shield", "finger", "phoneLock", "lock", "clock", "save"];
 const KENYA_ICONS = ["money", "wallet", "award", "cap", "chat", "wifiOff"];
 const HOW_ICONS = ["chat", "play", "rocket"];
 const APP_ICONS = ["phoneLock", "wifiOff", "save", "clock", "finger", "shield"];
-const TICKER = FEATURE_INDEX.map((f) => f.name).concat(["Phone app", "Report cards", "M-Pesa", "Transcripts", "Invigilation", "QR check-in"]);
+const TICKER = FEATURE_INDEX.map((f) => f.name).concat(["Phone app", "Report cards", "M-Pesa", "Transcripts", "Invigilation", "QR check-in", "Message parents", "Resits", "Teacher Docs"]);
 const BRAND_SWATCHES = ["#7A1B36", "#1E3A8A", "#0F766E", "#6D28D9"];
 const META = { title: TITLE, desc: DESC, path: "/", jsonld: buildJsonLd() };
 const slugId = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");

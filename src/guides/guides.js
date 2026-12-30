@@ -230,6 +230,20 @@ const FIRST_GUIDES = [
       { to: { button: "Add period" }, act: "click", final: true, title: "Save the period", body: "Press Add period. It switches on and off by itself." },
     ] },
 
+  { id: "exam-resits", portal: "admin", cat: "Exams & results", icon: "MonitorCheck", route: "/e-assessments",
+    title: "Grant a resit to one, some, a class or the school", summary: "Give another attempt by student, ticked list, class or whole school — now or scheduled, with an expiry.",
+    steps: [
+      { go: "/e-assessments" },
+      { to: { button: "Grant resit" }, act: "click", safe: true, title: "Grant resit", body: "Press Grant resit at the top. The picker asks for the assessment and exactly who gets another attempt." },
+      { to: { field: "Assessment" }, act: "choose", title: "The assessment", body: "Choose the paper that is being resat. Paper-and-pen papers are not offered here." },
+      { to: [{ text: "One / multiple" }], act: "look", title: "Who gets the resit", body: "One / multiple ticks specific students. A class gives everyone in one class the resit, and Entire school gives it to every active student with e-assessment access, even outside the paper's class." },
+      { to: { field: "Find students" }, act: "type", example: "Jane", title: "Find and tick students", body: "Search by name, username, admission number or class and tick each student. Select all shown ticks the students on screen (the first 100 matches); your ticks stay when you search again." },
+      { to: [{ text: "When can students take the resit?" }], act: "look", title: "Start now or schedule it", body: "Start now, or Schedule for later and set the start (East Africa Time). An expiry is always needed: type it, or use +30 min, +1 hour or +1 day. Access closes by itself at expiry, and a student already sitting gets only the time left." },
+      { to: { field: "Which score should count if a student already submitted?" }, act: "look", title: "Which score counts", body: "Replace the old score, or Keep the higher of the two. A student with no submission gets a fresh attempt. Until the resit is submitted, each student's current result stays as it is." },
+      { to: { button: "Grant resit" }, act: "click", final: true, title: "Grant the resits",
+        body: "Press Grant resit to N students. Doravo reports how many were granted and which could not be given one. A resit can be cancelled later from the device sessions — the student keeps their existing result." },
+    ] },
+
   { id: "main-exam", portal: "admin", cat: "Exams & results", icon: "ClipboardList", route: "/main-exams",
     title: "Set up a main examination", summary: "Create the exam, then add papers, rooms and candidates.",
     steps: [
@@ -395,7 +409,32 @@ const FIRST_GUIDES = [
       { go: "/fees" },
       { to: { tab: "Locks & notices" }, act: "click", safe: true, title: "Locks & notices", body: "Open Locks & notices." },
       { to: [{ text: "Pause features for overdue fees" }, { heading: "Fee locks" }], act: "look", title: "Fee locks", body: "Choose which features pause for overdue fees, and the grace period. Access returns as soon as payment is confirmed." },
-      { to: [{ button: "Send reminder" }, { text: "Send a reminder now" }], act: "look", final: true, title: "Reminders", body: "Send a reminder now, or switch on automatic reminders every few days." },
+      { to: [{ button: "Send reminder" }, { text: "Send a reminder now" }], act: "look", final: true, title: "Reminders", body: "Send a reminder now, or switch on automatic reminders every few days. For a personal message to each parent (fee balance, absence, a meeting) use Message parents, below." },
+    ] },
+
+  { id: "fees-daraja-keys", portal: "admin", cat: "Fees", icon: "KeyRound", route: "/fees",
+    title: "Put your school's M-Pesa (Daraja) keys in yourself", summary: "Type the paybill or till and Daraja keys under Fees, encrypted and working at once — no server edits.",
+    steps: [
+      { go: "/fees" },
+      { to: { tab: "Banks & M-Pesa" }, act: "click", safe: true, title: "Banks & M-Pesa", body: "Open Banks & M-Pesa, then scroll to Daraja keys for this school." },
+      { to: [{ text: "Daraja keys for this school" }], act: "look", title: "Your school's own keys", body: "Fill these in here: the environment (sandbox while testing, production for live money), paybill or till, the shortcode or till number, the Daraja consumer key and secret, and the Lipa na M-Pesa passkey. They are encrypted and used at once — nobody touches the server and nothing restarts. Saving asks you to confirm your password again." },
+      { to: { field: "Daraja consumer key" }, act: "look", title: "Saved means saved", body: "A badge shows where each value comes from: Saved here, or From the server. A secret box shows dots only. Leave a secret box blank to keep the saved one, type over it to replace it, and press Save on that field." },
+      { to: [{ text: "Fill these in here" }], act: "look", title: "Clear falls back", body: "Clear removes the value typed here and the server value is used again. Doravo Finance can set the same keys for this school in Settings & keys — it is the same store, and every save and clear is written in its change history." },
+      { to: { button: "Test M-Pesa" }, act: "look", final: true, title: "Prove it works", body: "Press Test M-Pesa: Doravo asks Safaricom for a token with exactly these credentials and tells you whether they work, before any student pays." },
+    ] },
+
+  { id: "fees-parent-msg", portal: "admin", cat: "Fees", icon: "MessageSquare", route: "/fees",
+    title: "Message parents about fees, absence and meetings", summary: "Personal SMS or WhatsApp to parents: real fee balances, absent today, results, meetings or your own words.",
+    steps: [
+      { go: "/fees" },
+      { to: { tab: "Message parents" }, act: "click", safe: true, title: "Message parents", body: "Open the Message parents tab. These messages are personal: each parent gets a message about their own children, not one notice to everybody." },
+      { to: { field: "Message type" }, act: "look", title: "Message type", body: "Fee balance reminder goes only to parents who owe, with each learner's real balance. Absent today follows today's register. Results are ready, Parents' meeting and Own message cover the rest; your own words can use {learner}, {class}, {balance} and {school}." },
+      { to: { field: "Audience" }, act: "look", title: "Who gets it", body: "All classes, or one class. Parents whose children share one phone number get one combined message naming each child." },
+      { to: { field: "Channel" }, act: "look", title: "SMS or WhatsApp", body: "Choose SMS or WhatsApp. SMS comes out of the school's monthly allowance and bought bundles, and the count left is shown here. WhatsApp needs the school's Twilio WhatsApp sender set under Notification settings." },
+      { to: { button: "Preview" }, act: "look", title: "Preview first, always", body: "Press Preview. It shows how many parents and learners this reaches, a sample of each message exactly as it will arrive, and how much of the SMS allowance it will use. Nothing is sent yet." },
+      { to: [{ text: "Recent parent messages" }], act: "look", title: "Every send is logged", body: "Recent parent messages lists each send: the type, channel, status, the learners, a masked phone number and who sent it. A parent with no phone number on a learner's record is skipped and the reason is shown." },
+      { to: { button: "Send to parents" }, act: "click", final: true, title: "Send",
+        body: "After previewing, press Send to parents and confirm. Doravo stops early and tells you if the SMS allowance runs out; a failed message is not charged." },
     ] },
 
   { id: "send-notification", portal: "admin", cat: "Messages", icon: "Send", route: "/notifications",
