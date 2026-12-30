@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useRef } from "react";
 import API, { resolvePhotoUrl } from "../api";
 import useSchoolSettings from "../hooks/useSchoolSettings";
+import AssessmentModePicker from "../components/AssessmentModePicker";
+import { normalizeAssessmentMode } from "../utils/assessmentMode";
 import {
   Save, CheckCircle2, Building2, Plus, Trash2,
   Star, Upload, FileCheck2, Stamp, X, SlidersHorizontal,
@@ -52,7 +54,7 @@ const SS_CSS = `
 const emptyForm = {
   schoolName: "", shortName: "", motto: "", centreCode: "",
   address: "", phone: "", email: "", website: "", numberOfClasses: "", finalYear: "3", lastPromotedAt: null, logoUrl: "", governmentLogoUrl: "", stampUrl: "",
-  reportTheme: "", reportSubjects: [],
+  reportTheme: "", reportSubjects: [], assessmentMode: "",
 };
 
 export default function SchoolSettings() {
@@ -292,6 +294,7 @@ function SchoolSettingsInner() {
         stampUrl: settings.stampUrl || "",
         reportTheme: settings.reportTheme || "",
         reportSubjects: Array.isArray(settings.reportSubjects) ? settings.reportSubjects : [],
+        assessmentMode: normalizeAssessmentMode(settings.assessmentMode) || "",
       });
     }
   }, [settings]);
@@ -675,6 +678,25 @@ function SchoolSettingsInner() {
                 Promote Year can run once every 6 months.
               </p>
             </div>
+          </div>
+
+          <div style={sx.fieldWrap}>
+            <label className="dc-field-label" style={sx.fieldLabel}>How exams are run</label>
+            <p style={{ margin: "-2px 0 10px", fontSize: 11.5, color: C.textMuted }}>
+              Choose how your school runs its examinations and assessments: online, on pen and paper,
+              or a blend of both. New examinations start this way; each one can still be made the other
+              way when it is created. Reports and analytics work the same either way.
+            </p>
+            <AssessmentModePicker
+              value={form.assessmentMode}
+              onChange={(mode) => setForm((f) => ({ ...f, assessmentMode: mode }))}
+              name="How exams are run"
+            />
+            {!form.assessmentMode && (
+              <p style={{ margin: "8px 0 0", fontSize: 11.5, color: C.textMuted }}>
+                Not chosen yet — examinations can be Online or Paper and pen (Blend). Pick one to set your school's starting choice.
+              </p>
+            )}
           </div>
 
           <div style={sx.fieldWrap}>

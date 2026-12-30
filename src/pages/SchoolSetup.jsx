@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Building2, Layers, BookOpen, UserRound, GraduationCap, CheckCircle2, Circle, LogOut, Plus, Trash2, Copy as CopyIcon, ArrowRight, ArrowLeft, PartyPopper } from "lucide-react";
+import { Building2, Layers, BookOpen, UserRound, GraduationCap, CheckCircle2, Circle, LogOut, Plus, Trash2, Copy as CopyIcon, ArrowRight, ArrowLeft, PartyPopper, ClipboardList } from "lucide-react";
 import API, { clearApiCache } from "../api";
 import { Screen, Panel, Button, Badge, StatusCard, ProgressBar } from "../components/dashboard/DashboardKit";
+import AssessmentModePicker from "../components/AssessmentModePicker";
+import { ASSESSMENT_MODE_INFO, effectiveAssessmentMode } from "../utils/assessmentMode";
 import { ensureThemeTokens } from "../utils/themeTokens";
 import { signOut } from "../utils/signOut";
 import { suggestedClasses, suggestedSubjects, typeLabel, yearFromClass } from "../config/setupSuggestions";
@@ -19,6 +21,7 @@ const STEPS = [
   { key: "details", title: "School details", Icon: Building2, hint: "Name, phone and where the school is." },
   { key: "classes", title: "Classes", Icon: Layers, hint: "The classes or levels you teach." },
   { key: "subjects", title: "Subjects", Icon: BookOpen, hint: "The subjects your learners take." },
+  { key: "assessmentMode", title: "How exams are run", Icon: ClipboardList, hint: "Online, pen and paper, or a blend." },
   { key: "teacher", title: "First teacher", Icon: UserRound, hint: "At least one teacher." },
   { key: "learner", title: "First learner", Icon: GraduationCap, hint: "At least one learner." },
 ];
@@ -84,6 +87,7 @@ export default function SchoolSetup() {
   const [typed, setTyped] = useState("");
   const [teacher, setTeacher] = useState({ name: "", staffId: "", phone: "", email: "", subjectId: "", classIds: [] });
   const [learner, setLearner] = useState({ name: "", admissionNo: "", classId: "", gender: "", yearOfStudy: "" });
+  const [assessmentMode, setAssessmentMode] = useState("");
   const [cred, setCred] = useState(null);
 
   const load = useCallback(async (moveOn = false) => {
@@ -94,6 +98,7 @@ export default function SchoolSetup() {
       if (moveOn === "first") {
         const d = r.data.details || {};
         setDetails((x) => ({ ...x, ...Object.fromEntries(Object.keys(x).map((k) => [k, d[k] || x[k]])) }));
+        setAssessmentMode(r.data.assessmentMode?.stored || "");
         const first = STEPS.findIndex((s) => !r.data.done[s.key]);
         setStep(first === -1 ? STEPS.length : first);
       }
@@ -126,6 +131,7 @@ export default function SchoolSetup() {
   const go = (i) => { setMsg(null); setCred(null); setTyped(""); setStep(i); };
 
   const saveDetails = (e) => { e.preventDefault(); run(async () => (await API.put("/school-setup/details", details)).data); };
+  const saveAssessmentMode = () => run(async () => (await API.put("/school-setup/assessment-mode", { assessmentMode })).data);
   const addNames = (kind, list) => run(async () => {
     const names = [...list, ...typed.split(/[,\n]/).map((x) => x.trim()).filter(Boolean)];
     const r = (await API.post(`/school-setup/${kind}`, { names })).data;
@@ -190,7 +196,7 @@ export default function SchoolSetup() {
           <div>
             <h1 style={{ margin: 0, fontSize: 22 }}>Set up {st.details.schoolName || "your school"}</h1>
             <p style={{ margin: "4px 0 0", color: "var(--text-muted)", fontSize: 14 }}>
-              {type ? `${typeLabel(type)} · ` : ""}Fill in these five steps once. Then your admin pages open.
+              {type ? `${typeLabel(type)} · ` : ""}Fill in these steps once. Then your admin pages open.
             </p>
           </div>
           <Button Icon={LogOut} onClick={() => signOut()}>Sign out</Button>
@@ -221,7 +227,7 @@ export default function SchoolSetup() {
             {msg && <div className="dc-alert" data-tone={msg.tone} role="status" style={{ marginBottom: 12 }}><span>{msg.text}</span></div>}
 
             {/* update 64: subjects, classes, teachers and learners from one Excel template (stays mounted so its results survive a step change) */}
-            <SetupExcelImport st={st} type={type} show={step >= 1 && step <= 4} onImported={afterImport} />
+            <SetupExcelImport st={st} type={type} show={[1, 2, 4, 5].includes(step)} onImported={afterImport} />
 
             {cur?.key === "details" && (
               <Panel title="School details" Icon={Building2} desc="These show on report forms, receipts and the sign-in page. You can change them later in School Settings.">
@@ -283,6 +289,22 @@ export default function SchoolSetup() {
                 </Panel>
               );
             })()}
+
+            {cur?.key === "assessmentMode" && (
+              <Panel title="How exams are run" Icon={ClipboardList} desc="Choose how your school runs its examinations and assessments: online, on pen and paper, or a blend of both.">
+                <AssessmentModePicker value={assessmentMode} onChange={setAssessmentMode} name="How exams are run" />
+                <p style={{ margin: "12px 0 0", fontSize: 13, color: "var(--text-muted)", lineHeight: 1.6 }}>
+                  This sets the starting choice for new examinations. Each examination can still be made the
+                  other way when it is created, and you can change this later in <b>School Settings</b>.
+                  Reports and analytics work the same either way — online sittings and typed-in paper marks
+                  feed the same results.
+                </p>
+                <div style={{ marginTop: 14 }}>
+                  <Button variant="primary" loading={busy} disabled={!assessmentMode} onClick={saveAssessmentMode} data-testid="save-assessment-mode">Save how exams are run</Button>
+                </div>
+                {footer}
+              </Panel>
+            )}
 
             {cur?.key === "teacher" && (
               <Panel title="First teacher" Icon={UserRound} desc="Add at least one teacher here, or all of them with the Excel template above. The staff number becomes their username.">
@@ -352,6 +374,7 @@ export default function SchoolSetup() {
                       <span>{s.title}</span>
                       {s.key === "classes" && <Badge>{st.counts.classes}</Badge>}
                       {s.key === "subjects" && <Badge>{st.counts.subjects}</Badge>}
+                      {s.key === "assessmentMode" && st.assessmentMode?.stored && <Badge>{ASSESSMENT_MODE_INFO[effectiveAssessmentMode(st.assessmentMode.stored)].label}</Badge>}
                       {s.key === "teacher" && <Badge>{st.counts.teachers}</Badge>}
                       {s.key === "learner" && <Badge>{st.counts.learners}</Badge>}
                       {!st.done[s.key] && <Button size="sm" onClick={() => go(i)}>Open</Button>}

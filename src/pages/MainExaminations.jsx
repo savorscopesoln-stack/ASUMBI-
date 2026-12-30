@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import API from "../api";
 import { useTheme } from "../context/ThemeContext";
+import useSchoolSettings from "../hooks/useSchoolSettings";
+import { assessmentModeOf, ASSESSMENT_MODE_INFO, defaultDeliveryForMode, assessmentDeliveryWarning } from "../utils/assessmentMode";
 import {
   Plus, RefreshCw, CalendarRange, Users, BookOpenCheck,
   CheckCircle2, ClipboardCheck, GraduationCap, Wallet, AlertTriangle, Send, Link2, X, Search,
@@ -29,6 +31,11 @@ export default function MainExaminations() {
   injectStyles(); // still needed by the report-link / transcript modals
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
+  // The school's assessment mode (setup / School Settings): a new examination
+  // starts in this mode, but the office can still choose the other way here.
+  const { settings: schoolSettings } = useSchoolSettings();
+  const schoolMode = assessmentModeOf(schoolSettings);
+  const schoolDefaultDelivery = defaultDeliveryForMode(schoolSettings?.assessmentMode);
 
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -88,6 +95,13 @@ export default function MainExaminations() {
     reserve_credits: false, // paper and pen only: reserve exam credits as an online exam does (off by default)
   };
   const [form, setForm] = useState(blank);
+  // Until the office touches the Online/Paper choice, the form follows the
+  // school's assessment mode (reset every time the create page is opened).
+  const [deliveryTouched, setDeliveryTouched] = useState(false);
+  useEffect(() => {
+    if (deliveryTouched) return;
+    setForm((f) => (f.delivery_mode === schoolDefaultDelivery ? f : { ...f, delivery_mode: schoolDefaultDelivery }));
+  }, [schoolDefaultDelivery, deliveryTouched]);
 
   // Gap fix: previously the create form always funded the whole
   // eligible cohort the backend resolves — POST /main-exams already
@@ -215,6 +229,7 @@ export default function MainExaminations() {
       showToast("Main Examination created");
       setCreateOpen(false);
       setForm(blank);
+      setDeliveryTouched(false);
       setFundMode("whole");
       setPickedIds(new Set());
       setPickerSearch("");
@@ -243,7 +258,8 @@ export default function MainExaminations() {
   // Online exams always reserve credits; a paper-and-pen exam only when "Use exam credits" is on.
   const isPaperForm = form.delivery_mode === "paper";
   const usesCredits = !isPaperForm || !!form.reserve_credits;
-  const openCreate = () => { setFundingError(null); setFundMode("whole"); setPickedIds(new Set()); setPickerSearch(""); setCreateOpen(true); };
+  const openCreate = () => { setFundingError(null); setFundMode("whole"); setPickedIds(new Set()); setPickerSearch(""); setDeliveryTouched(false); setCreateOpen(true); };
+  const deliveryWarning = assessmentDeliveryWarning(schoolSettings?.assessmentMode, form.delivery_mode);
 
   /* ---------------- CREATE (full page view) ---------------- */
   if (createOpen) {
@@ -324,14 +340,20 @@ export default function MainExaminations() {
               <div className="dc-field" style={{ gridColumn: "1 / -1" }}>
                 <span className="dc-field-label" id="me-delivery-label">How students write it</span>
                 <div role="group" aria-labelledby="me-delivery-label" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button type="button" aria-pressed={form.delivery_mode !== "paper"} className={`dc-btn dc-btn-sm ${form.delivery_mode !== "paper" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => setForm((f) => ({ ...f, delivery_mode: "online" }))}>Online</button>
-                  <button type="button" aria-pressed={form.delivery_mode === "paper"} className={`dc-btn dc-btn-sm ${form.delivery_mode === "paper" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => setForm((f) => ({ ...f, delivery_mode: "paper" }))}>Paper and pen</button>
+                  <button type="button" aria-pressed={form.delivery_mode !== "paper"} className={`dc-btn dc-btn-sm ${form.delivery_mode !== "paper" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => { setDeliveryTouched(true); setForm((f) => ({ ...f, delivery_mode: "online" })); }}>Online</button>
+                  <button type="button" aria-pressed={form.delivery_mode === "paper"} className={`dc-btn dc-btn-sm ${form.delivery_mode === "paper" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => { setDeliveryTouched(true); setForm((f) => ({ ...f, delivery_mode: "paper" })); }}>Paper and pen</button>
                 </div>
                 <span className="dc-field-hint">
                   {form.delivery_mode === "paper"
                     ? "Schedule each paper as usual (date, time, venue) and set the last day for marks. Students write on paper; the subject teachers enter the marks for the classes they teach, and you release them."
                     : "Each paper is an online assessment that students sit in the exam window."}
                 </span>
+                {schoolMode.explicit && (
+                  <span className="dc-field-hint" data-testid="school-mode-note">
+                    School mode: <b>{ASSESSMENT_MODE_INFO[schoolMode.mode].label}</b> — new examinations start this way.
+                    {deliveryWarning ? <> {deliveryWarning}</> : null}
+                  </span>
+                )}
               </div>
               {isPaperForm && (
                 <div className="dc-field" style={{ gridColumn: "1 / -1" }}>

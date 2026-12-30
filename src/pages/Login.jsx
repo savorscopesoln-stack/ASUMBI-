@@ -10,7 +10,7 @@ import { passkeysAvailable, signInWithPasskey, usesAppKey, appKeyReady, bioHere,
 import { PasswordField, Button, ThemeToggle, useDashboardStyles } from "../components/dashboard/DashboardKit";
 import LoginShowcase from "../components/auth/LoginShowcase";
 import AccountPicker from "../components/auth/AccountPicker";
-import { LOGIN_ACCOUNT_KEY, accountLabel, accountLoginPath, accountMatches, accountForRole, destinationForAccount, explicitAccountMismatch, forgetLoginAccount, pickerRequested, readLoginAccount, rememberLoginAccount, rememberedUsername, resolveLoginAccount } from "../utils/loginAccounts";
+import { LOGIN_ACCOUNT_KEY, accountLabel, accountLoginPath, accountMatches, accountForRole, destinationForAccount, explicitAccountMismatch, forgetLoginAccount, loginAccountTheme, pickerRequested, readLoginAccount, rememberLoginAccount, rememberedUsername, resolveLoginAccount } from "../utils/loginAccounts";
 import WelcomeBack from "../components/auth/WelcomeBack";
 import ForgotPassword, { ForgotLink } from "../components/auth/ForgotPassword";
 import { inDoravoApp } from "../utils/appMode";
@@ -25,6 +25,17 @@ import { attributionPayload } from "../utils/linkAudit"; // joins "opened the li
   It sits faintly behind the animated showcase (components/auth/LoginShowcase.jsx).
 */
 const HERO_IMAGE_SRC = "/assets/student-hero.jpg";
+
+/* Per-account-type colours on the sign-in form: the form carries
+   --login-accent (the chosen type's colour, utils/loginAccounts.js) and
+   the username/password fields take their border, tint, focus ring and
+   show-password toggle from it. Student blue, Teacher green, Parent rose,
+   Administrator purple, School staff amber, Professional Documents teal. */
+const LOGIN_ACCENT_CSS = `
+.lg-accent .dc-input { border-color: color-mix(in srgb, var(--login-accent) 65%, var(--border)); background: color-mix(in srgb, var(--login-accent) 7%, var(--card)); }
+.dc-auth .lg-accent .dc-input:focus { border-color: var(--login-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--login-accent) 28%, transparent); }
+.lg-accent .dc-pw-toggle { color: var(--login-accent); }
+`;
 
 /* ═══════════════════════════════════════════════════════════
    NEW — LOGIN RETRY CONFIG
@@ -533,6 +544,7 @@ export default function Login() {
   const accountTitle = mfaStep ? "Two-step verification" : forgot ? "Reset your password"
     : parentAccount ? "Parent / guardian sign-in" : account === "professional" ? "Professional documents"
     : account === "staff" ? "School staff sign-in" : `${accountLabel(account)} sign-in`;
+  const accountTheme = loginAccountTheme(account); // this account type's colour for the fields below
 
   const { theme, toggleTheme } = useTheme();
   useDashboardStyles();
@@ -607,8 +619,9 @@ export default function Login() {
       ) : null}
 
       {!(forgot && !mfaStep) && (<>
+      <style>{LOGIN_ACCENT_CSS}</style>
       {!mfaStep ? (
-        <form onSubmit={login} noValidate style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <form onSubmit={login} noValidate className="lg-accent" data-account={account} style={{ display: "flex", flexDirection: "column", gap: 16, "--login-accent": accountTheme.accent }}>
           <label className="dc-field" htmlFor="username">
             <span className="dc-field-label">{parentAccount ? "Phone number" : "Username"}</span>
             <input

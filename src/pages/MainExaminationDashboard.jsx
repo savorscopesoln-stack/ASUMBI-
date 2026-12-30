@@ -23,6 +23,7 @@ import {
   fmtDateTime, fmtDayName, dateKeyOf, globalStyles, SectionHeader, TabErrorBoundary,
 } from "../components/mainExams/shared";
 import useSchoolSettings from "../hooks/useSchoolSettings";
+import { assessmentModeOf, ASSESSMENT_MODE_INFO, assessmentDeliveryWarning } from "../utils/assessmentMode";
 import ExamInsights from "../components/mainExams/ExamInsights";
 import PaperMarkersTab from "../components/mainExams/PaperMarkersTab";
 import ResitScheduleFields from "../components/eassessment/ResitScheduleFields";
@@ -3448,6 +3449,8 @@ function StudentProfileView({ loading, data, onBack }) {
 function SettingsTab({ id, examination, onChanged, showToast, navigate }) {
   const askConfirm = useConfirm();
   const C = useC();
+  const { settings: schoolSettings } = useSchoolSettings();
+  const schoolMode = assessmentModeOf(schoolSettings);
   const [form, setForm] = useState({
     name: examination.name || "",
     academic_year: examination.academic_year || "",
@@ -3524,6 +3527,12 @@ function SettingsTab({ id, examination, onChanged, showToast, navigate }) {
         <button type="button" aria-pressed={form.delivery_mode !== "paper"} className={`dc-btn dc-btn-sm ${form.delivery_mode !== "paper" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => setForm((f) => ({ ...f, delivery_mode: "online" }))}>Online</button>
         <button type="button" aria-pressed={form.delivery_mode === "paper"} className={`dc-btn dc-btn-sm ${form.delivery_mode === "paper" ? "dc-btn-primary" : "dc-btn-secondary"}`} onClick={() => setForm((f) => ({ ...f, delivery_mode: "paper" }))}>Paper and pen</button>
       </div>
+      {schoolMode.explicit && (
+        <p style={{ fontSize: 12, color: C.textMuted, margin: "0 0 6px" }} data-testid="school-mode-note">
+          School mode: <b>{ASSESSMENT_MODE_INFO[schoolMode.mode].label}</b> — new examinations start this way (change it in School Settings).
+          {assessmentDeliveryWarning(schoolSettings?.assessmentMode, form.delivery_mode) ? <> {assessmentDeliveryWarning(schoolSettings?.assessmentMode, form.delivery_mode)}</> : null}
+        </p>
+      )}
       <p style={{ fontSize: 12, color: C.textMuted, margin: "0 0 14px" }}>
         {form.delivery_mode === "paper"
           ? "Students write on paper. Each paper is scheduled as usual and has a last day for marks; subject teachers enter the marks for the classes they teach under Enter marks, and you release them from Report card marks. A single paper can still be written online: use Use online assessment on its row in the Subjects tab. Switching an online exam to paper and pen keeps papers that already have an assessment online. Exam credits are only used if they were turned on when the exam was created."

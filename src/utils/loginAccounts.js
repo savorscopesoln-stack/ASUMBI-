@@ -7,6 +7,27 @@ export const LOGIN_ACCOUNTS = [
   { id: "professional", label: "Professional Documents", hint: "School documents & teaching files", icon: "professional", tone: "teal" },
 ];
 
+/* Each account type's own colour — the same tones the picker cards use for
+   their icons — carried into that type's sign-in form so the username and
+   password fields are coloured per account type: blue Student, green
+   Teacher, rose Parent / guardian, purple Administrator, amber School
+   staff, teal Professional Documents. A wrong form is obvious at a glance. */
+export const LOGIN_ACCOUNT_TONES = {
+  blue: { accent: "#2457a6" },
+  green: { accent: "#23734a" },
+  rose: { accent: "#a33b58" },
+  purple: { accent: "#6545a3" },
+  amber: { accent: "#8b5a12" },
+  teal: { accent: "#14746e" },
+};
+
+export function loginAccountTheme(id) {
+  const account = LOGIN_ACCOUNTS.find((a) => a.id === id) || null;
+  const tone = (account && account.tone) || "blue";
+  const accent = (LOGIN_ACCOUNT_TONES[tone] || LOGIN_ACCOUNT_TONES.blue).accent;
+  return { account: account ? account.id : null, tone, accent };
+}
+
 const IDS = new Set(LOGIN_ACCOUNTS.map((a) => a.id));
 export const LOGIN_ACCOUNT_KEY = "dv:login-account";
 const loginStorage = () => { try { return typeof window !== "undefined" ? window.localStorage : typeof localStorage !== "undefined" ? localStorage : null; } catch { return null; } };
