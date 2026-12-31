@@ -59,6 +59,8 @@ export default function StudentLeaveOut() {
   const [submitting, setSubmitting] = useState(false);
   const [reasonError, setReasonError] = useState("");
   const [issued, setIssued] = useState(null);
+  const [issuedAuto, setIssuedAuto] = useState(false);
+  const [emergencyOk, setEmergencyOk] = useState(false); // on the health desk's emergency list?
   const [toast, setToast] = useState(null);
   // update 79: arriving from the home "Leave-out" tile (?new=1) goes straight to the request form
   const location = useLocation();
@@ -86,6 +88,7 @@ export default function StudentLeaveOut() {
       // update 89: always fresh (the gate may just have recorded the exit); the Date header sets the countdown clock
       const res = await API.get("/leave-outs/student", { params: { studentId: user.id }, noCache: true });
       setLeaves(res.data || []);
+      try { const el = await API.get("/leave-outs/emergency-eligibility", { noCache: true }); setEmergencyOk(!!el.data?.emergencyAutoApprove); } catch { /* keep the special option hidden */ }
       setClockOff(clockOffset(res.headers?.date, Date.now()));
     } catch (err) {
       console.log(err);
@@ -127,10 +130,11 @@ export default function StudentLeaveOut() {
         leave_type: form.leave_type,
       });
 
+      const wasEmergency = form.leave_type === "emergency";
       setForm({ reason: "", date: "", time: "", leave_type: "short_stay" });
       loadLeaves();
 
-      if (res.data?.code) setIssued(res.data.code);
+      if (res.data?.code) { setIssued(res.data.code); setIssuedAuto(wasEmergency && res.data?.status === "approved"); }
       else showToast("Leave request submitted");
     } catch (err) {
       console.log(err);
@@ -141,6 +145,16 @@ export default function StudentLeaveOut() {
   };
 
   const typeLabel = (value) => LEAVE_TYPES.find((t) => t.value === value)?.label || "Short stay";
+
+  // The Emergency option is special: it appears only in the accounts of
+  // students on the health desk's emergency list, where it auto-approves.
+  // Every other student keeps the normal leave types (short stay / long).
+  const visibleTypes = emergencyOk
+    ? LEAVE_TYPES.map((t) => (t.value === "emergency" ? { ...t, label: "Emergency leave (auto-approved)", hint: "Approved straight away for you — your gate code is valid immediately" } : t))
+    : LEAVE_TYPES.filter((t) => t.value !== "emergency");
+  useEffect(() => {
+    if (!emergencyOk && form.leave_type === "emergency") setForm((f) => ({ ...f, leave_type: "short_stay" }));
+  }, [emergencyOk, form.leave_type]);
 
   const formatDuration = (minutes) => {
     if (!minutes) return "—";
@@ -288,13 +302,15 @@ export default function StudentLeaveOut() {
             <div className="lv-issued" role="status">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600, color: "var(--success)" }}>
-                  <CheckCircle2 size={15} /> Request submitted
+                  <CheckCircle2 size={15} /> {issuedAuto ? "Emergency leave auto-approved" : "Request submitted"}
                 </span>
-                <button type="button" className="dc-btn dc-btn-ghost dc-btn-sm" onClick={() => setIssued(null)} aria-label="Dismiss"><X size={14} /></button>
+                <button type="button" className="dc-btn dc-btn-ghost dc-btn-sm" onClick={() => { setIssued(null); setIssuedAuto(false); }} aria-label="Dismiss"><X size={14} /></button>
               </div>
               <div className="lv-issued-code">{issued}</div>
               <div style={{ fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-                Give this code to the staff member reviewing your request. It will not be reviewed without it. Use the same code at the gate once approved.
+                {issuedAuto
+                  ? "Your emergency leave is approved right now. Show this code at the gate — you can also print the permit from Active permits."
+                  : "Give this code to the staff member reviewing your request. It will not be reviewed without it. Use the same code at the gate once approved."}
               </div>
             </div>
           )}
@@ -317,7 +333,7 @@ export default function StudentLeaveOut() {
           <div className="dc-field">
             <span className="dc-field-label" id="lv-type-label">Leave type</span>
             <div className="lv-types" role="radiogroup" aria-labelledby="lv-type-label">
-              {LEAVE_TYPES.map((t) => {
+              {visibleTypes.map((t) => {
                 const on = form.leave_type === t.value;
                 return (
                   <button

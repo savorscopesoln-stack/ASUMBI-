@@ -351,7 +351,7 @@ const FIRST_GUIDES = [
       { go: "/leave-out" },
       { to: [{ heading: "Leave requests" }], act: "look", title: "Requests", body: "Requests from students wait here. Approve or reject each one; the student gets a gate code when it is approved." },
       { to: { field: "Return within" }, act: "look", title: "Return time", body: "Choose how long approved students have to come back." },
-      { to: { button: "Auto-approve list" }, act: "look", title: "Auto-approve", body: "Students on the auto-approve list get short leave approved straight away." },
+      { go: "/sick-bay", to: [{ heading: "Health records" }], act: "look", title: "Emergency auto-approve list", body: "The health desk (Sick bay, Health records tab) keeps this list. Only listed students see the Emergency option in their own account, and their emergency leave is approved straight away; everyone else uses the normal leave types." },
       { to: { button: "Give leave" }, act: "click", safe: true, title: "Give leave yourself", body: "Give leave opens a form to send a student out without a request: pick the student, the type and the return time, then save." },
     ] },
 

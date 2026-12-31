@@ -74,10 +74,10 @@ export default function LeaveOutAdmin() {
      enforces the same thing independently (see leaveOutRoutes.js). */
   const isSubAdmin2 = role === "sub_admin_2";
 
-  // Sub-Admin 2 owns this list (Admin can manage it too) — anyone on
-  // it has their Emergency Leave requests auto-approved at the
-  // Sub-Admin 2 stage instead of sitting in the review queue.
-  const canManageAutoApprove = isSubAdmin2 || isAdmin;
+  // The emergency auto-approve list is kept by the health desk in
+  // Sick Bay > Health records (only accounts with sick-bay access).
+  // It is not managed on this page any more; auto-approved emergency
+  // requests simply carry an "Auto-approved" badge in the list below.
 
   const [leaves, setLeaves] = useState([]);
   const [analytics, setAnalytics] = useState([]);
@@ -86,11 +86,6 @@ export default function LeaveOutAdmin() {
   const [loadedAt, setLoadedAt] = useState(0); // update 88: "overdue" is judged at the time the list was loaded
   const [loading, setLoading] = useState(true);
 
-  const [autoApproveList, setAutoApproveList] = useState([]);
-  const [autoApproveModalOpen, setAutoApproveModalOpen] = useState(false);
-  const [autoApproveStudentId, setAutoApproveStudentId] = useState("");
-  const [autoApproveBusy, setAutoApproveBusy] = useState(false);
-  const [autoApproveSearch, setAutoApproveSearch] = useState("");
 
   const [duration, setDuration] = useState(120);
   const [search, setSearch] = useState("");
@@ -100,7 +95,6 @@ export default function LeaveOutAdmin() {
   const [rejectModal, setRejectModal] = useState(null); // { id, reason } — rendered as an inline row
   const [confirmAct, setConfirmAct] = useState(null); // { id, kind: "approve" | "revoke" }
   const [grantConfirming, setGrantConfirming] = useState(false);
-  const [removeConfirmId, setRemoveConfirmId] = useState(null);
   const [toast, setToast] = useState(null);
   const notify = (msg, type = "success") => {
     setToast({ msg, type, id: Date.now() });
@@ -131,7 +125,6 @@ export default function LeaveOutAdmin() {
         ...(isSubAdmin2 ? [] : [loadAnalytics()]),
         loadStudents(),
         loadApprovedLeaves(),
-        ...(canManageAutoApprove ? [loadAutoApproveList()] : []),
       ]);
     } catch (err) {
       console.log(err);
@@ -164,15 +157,6 @@ export default function LeaveOutAdmin() {
       const res = await API.get("/leave-outs/approved");
       setApprovedLeaves(res.data || []);
       setLoadedAt(Date.now());
-    } catch (err) {
-      console.log(err);
-    }
-  };
-
-  const loadAutoApproveList = async () => {
-    try {
-      const res = await API.get("/leave-outs/auto-approve-list");
-      setAutoApproveList(res.data || []);
     } catch (err) {
       console.log(err);
     }
@@ -341,73 +325,6 @@ export default function LeaveOutAdmin() {
     }
   };
 
-  const openAutoApproveModal = () => {
-    setAutoApproveStudentId(students[0]?.id || "");
-    setAutoApproveSearch("");
-    setRemoveConfirmId(null);
-    setAutoApproveModalOpen(true);
-  };
-
-  // Students not already on the list, filtered by the search box —
-  // matches name or admission number so a long roll is easy to narrow
-  // down instead of scrolling a huge <select>.
-  const autoApproveCandidates = useMemo(() => {
-    const onListIds = new Set(autoApproveList.map((a) => a.student_id));
-    const term = autoApproveSearch.toLowerCase().trim();
-    return students.filter((s) => {
-      if (onListIds.has(s.id)) return false;
-      if (!term) return true;
-      return (
-        (s.name || "").toLowerCase().includes(term) ||
-        (s.admissionNo || "").toLowerCase().includes(term)
-      );
-    });
-  }, [students, autoApproveList, autoApproveSearch]);
-
-  // Keep the selected option valid as the search narrows the list —
-  // otherwise "Add" could silently submit a student no longer shown.
-  useEffect(() => {
-    if (!autoApproveCandidates.some((s) => String(s.id) === String(autoApproveStudentId))) {
-      setAutoApproveStudentId(autoApproveCandidates[0]?.id || "");
-    }
-  }, [autoApproveCandidates]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const addToAutoApprove = async () => {
-    if (!autoApproveStudentId) {
-      notify("Select a student.", "error");
-      return;
-    }
-    try {
-      setAutoApproveBusy(true);
-      await API.post("/leave-outs/auto-approve-list", { student_id: Number(autoApproveStudentId) });
-      notify(`${getStudentName(Number(autoApproveStudentId))} added to the auto-approve list`);
-      await loadAutoApproveList();
-    } catch (err) {
-      notify(err?.response?.data?.message || "Failed to add student.", "error");
-    } finally {
-      setAutoApproveBusy(false);
-    }
-  };
-
-  const removeFromAutoApprove = async (studentId) => {
-    // Two-step: the first click arms an inline confirm on that row.
-    if (removeConfirmId !== studentId) {
-      setRemoveConfirmId(studentId);
-      return;
-    }
-    try {
-      setAutoApproveBusy(true);
-      await API.delete(`/leave-outs/auto-approve-list/${studentId}`);
-      setRemoveConfirmId(null);
-      notify(`${getStudentName(studentId)} removed from the auto-approve list`);
-      await loadAutoApproveList();
-    } catch (err) {
-      notify(err?.response?.data?.message || "Failed to remove student.", "error");
-    } finally {
-      setAutoApproveBusy(false);
-    }
-  };
-
   // Rows for the PDF / CSV export of the approved-leaves table (both carry the school letterhead).
   const approvedExportData = () => {
     const columns = [
@@ -542,77 +459,6 @@ export default function LeaveOutAdmin() {
     );
   }
 
-  /* ---------- Full-page view: auto-approve list ---------- */
-  if (autoApproveModalOpen) {
-    return (
-      <Screen>
-        <Toast toast={toast} />
-        <PageHeader
-          title="Auto-approve list"
-          Icon={ShieldCheck}
-          desc="Emergency leave requests from these students are approved on submission, with no review."
-          actions={<Button Icon={ArrowLeft} onClick={() => setAutoApproveModalOpen(false)}>Leave requests</Button>}
-        />
-        <div className="dc-grid dc-grid-main">
-          <Panel title="On the list" desc={`${autoApproveList.length} student${autoApproveList.length === 1 ? "" : "s"}`} delay={0}>
-            <div className="dc-table-wrap">
-              <table className="dc-table" aria-label="Auto-approve list">
-                <thead><tr><th>Student</th><th>Added by</th><th /></tr></thead>
-                <tbody>
-                  {autoApproveList.length === 0 && <Empty cols={3} text="No students on the auto-approve list yet." />}
-                  {autoApproveList.map((a) => (
-                    <tr key={a.student_id}>
-                      <td><StudentCell name={a.student_name || getStudentName(a.student_id)} sub={a.admissionNo || `ID ${a.student_id}`} /></td>
-                      <td>{a.added_by_name || "—"}</td>
-                      <td style={{ textAlign: "right" }}>
-                        {removeConfirmId === a.student_id ? (
-                          <div style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-                            <span className="dc-muted" style={{ fontSize: 12.5 }}>Future requests will need review.</span>
-                            <Button size="sm" disabled={autoApproveBusy} onClick={() => setRemoveConfirmId(null)}>Cancel</Button>
-                            <Button size="sm" variant="danger" loading={autoApproveBusy} disabled={autoApproveBusy} onClick={() => removeFromAutoApprove(a.student_id)}>Remove</Button>
-                          </div>
-                        ) : (
-                          <Button size="sm" variant="ghost" Icon={UserMinus} disabled={autoApproveBusy} onClick={() => removeFromAutoApprove(a.student_id)}>Remove</Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
-
-          <Panel title="Add a student" Icon={UserPlus} delay={1}>
-            <div style={{ display: "grid", gap: 14 }}>
-              <label className="dc-field">
-                <span className="dc-field-label">Search</span>
-                <div className="dc-input-wrap">
-                  <Search size={15} />
-                  <input className="dc-input" type="text" placeholder="Name or admission number"
-                    value={autoApproveSearch} onChange={(e) => setAutoApproveSearch(e.target.value)} />
-                </div>
-              </label>
-              <label className="dc-field">
-                <span className="dc-field-label">Student</span>
-                <select className="dc-select" value={autoApproveStudentId} onChange={(e) => setAutoApproveStudentId(e.target.value)}>
-                  {autoApproveCandidates.length === 0 && <option value="">No matching students</option>}
-                  {autoApproveCandidates.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name} {s.admissionNo ? `(${s.admissionNo})` : ""}</option>
-                  ))}
-                </select>
-              </label>
-              <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                <Button variant="primary" Icon={UserPlus} loading={autoApproveBusy} disabled={autoApproveBusy || !autoApproveStudentId} onClick={addToAutoApprove}>
-                  Add to list
-                </Button>
-              </div>
-            </div>
-          </Panel>
-        </div>
-      </Screen>
-    );
-  }
-
   /* ---------- Main view ---------- */
   return (
     <Screen>
@@ -625,7 +471,6 @@ export default function LeaveOutAdmin() {
           : "Approve requests, run the emergency and long-stay workflows, and review leave history."}
         actions={
           <>
-            {canManageAutoApprove && <Button Icon={ShieldCheck} onClick={openAutoApproveModal}>Auto-approve list</Button>}
             {isAdmin && <Button variant="primary" Icon={Zap} onClick={openForceGrant} disabled={loading || !students.length}>Give leave</Button>}
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
           </>

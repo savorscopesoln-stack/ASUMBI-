@@ -110,6 +110,8 @@ export const ADMIN_HUBS = [
       { label: "Ranks", page: "Teachers", alsoPage: "Students", route: "/ranks" },
       { label: "Users", page: "Users", route: "/users" },
       { label: "Password reset", page: "Password Reset", route: "/password-reset" },
+      { label: "Duty roster", page: "Duty Roster", route: "/duty-roster" },
+      { label: "Live events", page: "Live Events", route: "/live-events" },
     ] },
     { id: "attendance", label: "Attendance", Icon: CalendarCheck, module: "attendance", tabs: [
       { label: "Attendance report", page: "AttendanceReport", route: "/attendance-report" },
@@ -174,6 +176,7 @@ export const STUDENT_HUBS = [
       { label: "Timetable", path: "/student/timetable" },
     ] },
     { id: "s-live", label: "Live Classes", Icon: Radio, module: "live", tabs: [{ label: "Live classes", path: "/student/live" }] }, // update 35
+    { id: "s-live-events", label: "Live Events", Icon: Radio, module: "core", tabs: [{ label: "Live events", path: "/student/live-events" }] },
     { id: "s-library", label: "Library", Icon: LibraryIcon, module: "library", tabs: [{ label: "Free resources", path: "/student/library" }] }, // update 99
   ] },
   { group: "School life", hubs: [
@@ -219,6 +222,7 @@ export const TEACHER_HUBS = [
     // update 33: shop (school's bought papers, ask the office to buy) + the contributor studio (sell your own papers)
     // update 35: Live Classes — classrooms, live lessons with screen share / board / notes, attendance, selling public classes
     { id: "t-live", label: "Live Classes", Icon: Radio, module: "live", tabs: [{ label: "Live classes", path: "/teacher/live" }] },
+    { id: "t-live-events", label: "Live Events", Icon: Radio, module: "core", tabs: [{ label: "Live events", path: "/teacher/live-events" }] },
     { id: "t-practicum", label: "Practicum", Icon: FlaskConical, module: "practicum", tabs: [{ label: "Practicum", path: "/teacher/practicum" }] },
     // update 99: the library's free digital shelf (story books, activities, past papers, open textbooks)
     { id: "t-library", label: "Library", Icon: LibraryIcon, module: "library", tabs: [{ label: "Free resources", path: "/teacher/library" }] },

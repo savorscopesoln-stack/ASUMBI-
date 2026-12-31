@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import API from "../api";
 import { useTheme } from "../context/ThemeContext";
-import { Users as UsersIcon, Search, AlertTriangle, ShieldCheck, Presentation, GraduationCap, UserCog } from "lucide-react";
+import { Users as UsersIcon, Search, AlertTriangle, ShieldCheck, Presentation, GraduationCap, UserCog, Pencil, X, Save } from "lucide-react";
+import { PAGES, ACCOUNT_TEMPLATES, templateByKey } from "../permissions";
 import {
-  Screen, PageHeader, Panel, Badge, Skeleton, EmptyState, Tabs, MetricStrip, ThemeToggle, initials,
+  Screen, PageHeader, Panel, Badge, Button, Skeleton, EmptyState, Tabs, MetricStrip, ThemeToggle, initials,
 } from "../components/dashboard/DashboardKit";
 
 const PAGE_SCOPED = new Set(["sub_admin", "sub_admin_2", "module_admin"]);
@@ -29,6 +30,11 @@ export default function Users() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [editUser, setEditUser] = useState(null);
+  const [editTemplateKey, setEditTemplateKey] = useState("custom");
+  const [editPages, setEditPages] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [actionMsg, setActionMsg] = useState(null);
   const [filter, setFilter] = useState("all");
 
   useEffect(() => {
@@ -65,6 +71,36 @@ export default function Users() {
     return c;
   }, [users]);
 
+  const editTemplate = templateByKey(editTemplateKey) || templateByKey("custom");
+  const openEdit = (u) => {
+    const tk = u.account_template && templateByKey(u.account_template) ? u.account_template : "custom";
+    const t = templateByKey(tk);
+    setEditUser(u);
+    setEditTemplateKey(tk);
+    const base = Array.isArray(u.permissions) && u.permissions.length ? u.permissions : t.suggestedPages;
+    setEditPages(base.filter((pg) => t.allowedPages.includes(pg)));
+    setActionMsg(null);
+  };
+  const applyEditTemplate = (key) => {
+    const t = templateByKey(key);
+    if (!t) return;
+    setEditTemplateKey(key);
+    setEditPages(t.suggestedPages.filter((pg) => t.allowedPages.includes(pg)));
+  };
+  const saveEdit = async () => {
+    if (!editUser || saving) return;
+    setSaving(true);
+    try {
+      const r = await API.put(`/staff-roles/users/${editUser.id}/access`, { template_key: editTemplateKey, pages: editPages });
+      const updated = r.data?.user;
+      setUsers((cur) => cur.map((x) => (x.id === editUser.id && updated ? { ...x, ...updated } : x)));
+      setActionMsg({ tone: "success", text: `Page access updated for ${editUser.username}.` });
+      setEditUser(null);
+    } catch (e) {
+      setActionMsg({ tone: "danger", text: e?.response?.data?.message || "Could not update page access." });
+    } finally { setSaving(false); }
+  };
+
   return (
     <Screen>
       <PageHeader
@@ -89,6 +125,52 @@ export default function Users() {
       />
 
       <Tabs value={filter} onChange={setFilter} tabs={FILTERS.map((f) => ({ ...f, count: loading ? undefined : counts[f.key] }))} />
+
+      {actionMsg && (
+        <div className="dc-alert" role="status" style={{ marginBottom: 16, color: actionMsg.tone === "success" ? "var(--success)" : "var(--destructive)" }}>
+          <span>{actionMsg.text}</span>
+        </div>
+      )}
+
+      {editUser && (
+        <Panel title={`Page access — ${editUser.username}`} Icon={Pencil}
+          desc="Pick a premade type (or Custom), then tick pages inside its limit. The server enforces the same limit."
+          style={{ marginBottom: 20 }}
+          actions={<Button size="sm" variant="ghost" Icon={X} onClick={() => setEditUser(null)} aria-label="Close">Close</Button>}>
+          <div style={{ display: "grid", gap: 14 }}>
+            <label className="dc-field" style={{ maxWidth: 360 }}>
+              <span className="dc-field-label">Account type</span>
+              <select className="dc-select" value={editTemplateKey} onChange={(e) => applyEditTemplate(e.target.value)}>
+                {ACCOUNT_TEMPLATES.filter((t) => t.standalone && t.key !== "full_admin").map((t) => (
+                  <option key={t.key} value={t.key}>{t.label}</option>
+                ))}
+              </select>
+              <span className="dc-muted" style={{ fontSize: 12.5 }}>{editTemplate.desc}</span>
+            </label>
+            <fieldset style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: 14, margin: 0 }}>
+              <legend className="dc-field-label" style={{ padding: "0 6px" }}>Pages ({editPages.length} selected)</legend>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 8 }}>
+                {PAGES.map((pg) => {
+                  const allowed = editTemplate.key === "custom" ? true : editTemplate.allowedPages.includes(pg.key);
+                  return (
+                    <label key={pg.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, cursor: allowed ? "pointer" : "not-allowed", opacity: allowed ? 1 : 0.45 }}>
+                      <input type="checkbox" checked={editPages.includes(pg.key)} disabled={!allowed}
+                        onChange={() => setEditPages((cur) => (cur.includes(pg.key) ? cur.filter((x) => x !== pg.key) : [...cur, pg.key]))}
+                        style={{ accentColor: "var(--primary)" }} />
+                      {pg.label}
+                      {editTemplate.suggestedPages.includes(pg.key) && <Badge>preset</Badge>}
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <Button variant="ghost" onClick={() => setEditUser(null)} disabled={saving}>Cancel</Button>
+              <Button variant="primary" Icon={Save} onClick={saveEdit} loading={saving} disabled={saving || editPages.length === 0}>Save page access</Button>
+            </div>
+          </div>
+        </Panel>
+      )}
 
       <Panel
         title="Accounts"
@@ -136,13 +218,21 @@ export default function Users() {
                       <td>
                         {/* Page-scoped tiers only — plain admins have full access */}
                         {PAGE_SCOPED.has(user.role) ? (
-                          perms.length > 0 ? (
-                            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                              {perms.map((p) => <Badge key={p}>{p}</Badge>)}
+                          <div>
+                            {user.account_template && templateByKey(user.account_template) && (
+                              <div style={{ marginBottom: 4 }}><Badge tone="warning">{templateByKey(user.account_template).label}</Badge></div>
+                            )}
+                            {perms.length > 0 ? (
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                                {perms.map((p) => <Badge key={p}>{p}</Badge>)}
+                              </div>
+                            ) : (
+                              <Badge tone="danger">No pages granted</Badge>
+                            )}
+                            <div style={{ marginTop: 6 }}>
+                              <Button size="sm" variant="ghost" Icon={Pencil} onClick={() => openEdit(user)}>Edit pages</Button>
                             </div>
-                          ) : (
-                            <Badge tone="danger">No pages granted</Badge>
-                          )
+                          </div>
                         ) : (
                           <span className="dc-muted">{user.role === "admin" ? "All pages" : "Own portal"}</span>
                         )}

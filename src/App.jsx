@@ -222,6 +222,11 @@ const TeacherParentMessages = lazyPage(() => import("./pages/teacher/TeacherPare
 const Discipline = lazyPage(() => import("./pages/care/Discipline"));
 const Counselling = lazyPage(() => import("./pages/care/Counselling"));
 const SickBay = lazyPage(() => import("./pages/care/SickBay"));
+const DutyRoster = lazyPage(() => import("./pages/DutyRoster")); // premade TOD office + roster
+const TeacherDutyDashboard = lazyPage(() => import("./pages/teacher/TeacherDutyDashboard"));
+const LiveEvents = lazyPage(() => import("./pages/LiveEvents")); // live event streaming (watch + nominations)
+const LiveBroadcast = lazyPage(() => import("./pages/LiveBroadcast")); // broadcaster studio
+const LiveWatch = lazyPage(() => import("./pages/LiveWatch")); // live/replay player (MediaSource)
 // update 93: the library and stores & assets
 const Library = lazyPage(() => import("./pages/library/Library"));
 const Stores = lazyPage(() => import("./pages/stores/Stores"));
@@ -399,6 +404,18 @@ const ProtectedRoute = ({
     );
   }
 
+  return children;
+};
+
+/* A premade-role section inside the teacher portal: only teachers whose
+   login carries that secondary role (assigned, or TOD in a duty week)
+   may open it; everyone else is sent back to the teacher home. */
+const TeacherRoleRoute = ({ roleKey, children }) => {
+  const user = getUser();
+  const roles = Array.isArray(user?.secondaryRoles) && user.secondaryRoles.length
+    ? user.secondaryRoles
+    : (user?.accountRoles || []).map((r) => r.key);
+  if (!roles.includes(roleKey)) return <Navigate to="/teacher" replace />;
   return children;
 };
 
@@ -1312,6 +1329,50 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/duty-roster"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Duty Roster"
+          >
+            <DutyRoster />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/live-events"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Live Events"
+          >
+            <LiveEvents />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/live-events/broadcast"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Live Events"
+          >
+            <LiveBroadcast />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/live-events/watch/:id"
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.ADMIN, ROLES.MODULE_ADMIN, ROLES.SUB_ADMIN, ROLES.SUB_ADMIN_2]}
+            page="Live Events"
+          >
+            <LiveWatch />
+          </ProtectedRoute>
+        }
+      />
 
       <Route
         path="/library"
@@ -1607,6 +1668,18 @@ export default function App() {
         <Route path="discipline" element={<TeacherDiscipline />} />
         {/* update 99: the library's free digital shelf */}
         <Route path="library" element={<LibraryShelfPage audience="teacher" />} />
+        {/* premade roles held on this teacher login (assigned roles + TOD duty week) */}
+        <Route path="duty" element={<TeacherRoleRoute roleKey="tod"><TeacherDutyDashboard /></TeacherRoleRoute>} />
+        <Route path="sick-bay" element={<TeacherRoleRoute roleKey="nurse"><SickBay /></TeacherRoleRoute>} />
+        <Route path="counselling" element={<TeacherRoleRoute roleKey="counselling"><Counselling /></TeacherRoleRoute>} />
+        <Route path="gate" element={<TeacherRoleRoute roleKey="gate"><GatePage /></TeacherRoleRoute>} />
+        <Route path="kitchen" element={<TeacherRoleRoute roleKey="kitchen"><KitchenPage /></TeacherRoleRoute>} />
+        <Route path="duty-office" element={<TeacherRoleRoute roleKey="tod_office"><DutyRoster /></TeacherRoleRoute>} />
+        <Route path="stores" element={<TeacherRoleRoute roleKey="storekeeper"><Stores /></TeacherRoleRoute>} />
+        {/* live events: every teacher can watch; broadcasting needs the Broadcaster role/nomination (checked in-page) */}
+        <Route path="live-events" element={<LiveEvents />} />
+        <Route path="live-events/broadcast" element={<LiveBroadcast />} />
+        <Route path="live-events/watch/:id" element={<LiveWatch />} />
 
         <Route
           path="marks"
@@ -1875,6 +1948,10 @@ export default function App() {
         />
         <Route path="my-timetable" element={<StudentTimetable />} />
         <Route path="course-registration" element={<CourseRegistration />} />
+        {/* live events: students watch; nominated broadcasters get the studio */}
+        <Route path="live-events" element={<LiveEvents />} />
+        <Route path="live-events/broadcast" element={<LiveBroadcast />} />
+        <Route path="live-events/watch/:id" element={<LiveWatch />} />
       </Route>
 
       {/* =====================================================

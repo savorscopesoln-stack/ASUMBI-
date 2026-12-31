@@ -8,7 +8,7 @@
    Backend: /api/care/sickbay/*, /api/care/health* (routes/care.js, services/care/sickbay.js).
 ========================================================================= */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Stethoscope, Plus, Save, ArrowLeft, RefreshCw, Search, HeartPulse, Pencil, AlertTriangle, LogOut, BedDouble } from "lucide-react";
+import { Stethoscope, Plus, Save, ArrowLeft, RefreshCw, Search, HeartPulse, Pencil, AlertTriangle, LogOut, BedDouble, Siren, UserPlus, UserMinus } from "lucide-react";
 import API from "../../api";
 import { Screen, PageHeader, Toast, Panel, Button, Badge, Skeleton, EmptyState, MetricStrip, Tabs } from "../../components/dashboard/DashboardKit";
 import ExportButtons from "../../components/ExportButtons";
@@ -245,18 +245,104 @@ function HealthEdit({ id, notify, onBack }) {
   );
 }
 
+/* The health desk's emergency leave list. Accounts that can access the
+   health records (this page) decide which students may use the special
+   auto-approved Emergency leave option: only those students see it in
+   their own accounts, and their emergency leave is approved straight
+   away. Everyone else keeps the normal leave types. */
+function EmergencyList({ notify, onChanged }) {
+  const [list, setList] = useState(null);
+  const [pick, setPick] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmId, setConfirmId] = useState(null);
+  const load = useCallback(async () => {
+    try { const r = await API.get("/leave-outs/auto-approve-list", { noCache: true }); setList(r.data || []); }
+    catch { setList([]); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const add = async () => {
+    if (!pick || busy) return;
+    setBusy(true);
+    try {
+      await API.post("/leave-outs/auto-approve-list", { student_id: pick.id });
+      notify(`${pick.name} added to the emergency leave list.`);
+      setPick(null);
+      await load();
+      if (onChanged) onChanged();
+    } catch (e) { notify(errText(e, "Could not add the student."), "error"); }
+    finally { setBusy(false); }
+  };
+  const remove = async (studentId) => {
+    if (confirmId !== studentId) { setConfirmId(studentId); return; }
+    setBusy(true);
+    try {
+      await API.delete(`/leave-outs/auto-approve-list/${studentId}`);
+      setConfirmId(null);
+      notify("Removed from the emergency leave list.");
+      await load();
+      if (onChanged) onChanged();
+    } catch (e) { notify(errText(e, "Could not remove the student."), "error"); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <Panel title="Emergency leave auto-approve list" Icon={Siren}
+      desc="Only students on this list see the Emergency option in their own account, and their emergency leave is approved straight away. Everyone else uses the normal leave types.">
+      <div className="care-grid" style={{ marginBottom: 12 }}>
+        <div><CareStudentPicker label="Add a student" id="em-pick" value={pick} onChange={setPick} /></div>
+        <div style={{ display: "flex", alignItems: "flex-end" }}>
+          <Button variant="primary" Icon={UserPlus} loading={busy} disabled={busy || !pick} onClick={add}>Add to list</Button>
+        </div>
+      </div>
+      {!list ? <Skeleton h={90} />
+        : list.length === 0 ? <EmptyState Icon={Siren} title="No students yet" hint="Add a student who may need to leave urgently (for example for medical reasons). The Emergency option appears in their account only." />
+        : (
+          <div className="dc-table-wrap"><table className="dc-table" aria-label="Emergency leave auto-approve list">
+            <thead><tr><th>Student</th><th>Class</th><th>Added by</th><th aria-label="Actions" /></tr></thead>
+            <tbody>{list.map((a) => (
+              <tr key={a.student_id}>
+                <td style={{ fontWeight: 600 }}>{a.student_name || `Student ${a.student_id}`}<div className="dc-muted" style={{ fontSize: 12, fontWeight: 400 }}>{a.admissionNo}</div></td>
+                <td>{a.studentClass || "—"}</td>
+                <td>{a.added_by_name || "—"}<div className="dc-muted" style={{ fontSize: 12, fontWeight: 400 }}>{a.added_at ? new Date(a.added_at).toLocaleDateString() : ""}</div></td>
+                <td style={{ textAlign: "right" }}>
+                  {confirmId === a.student_id ? (
+                    <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                      <span className="dc-muted" style={{ fontSize: 12.5 }}>The Emergency option will disappear from their account.</span>
+                      <Button size="sm" disabled={busy} onClick={() => setConfirmId(null)}>Cancel</Button>
+                      <Button size="sm" variant="danger" loading={busy} disabled={busy} onClick={() => remove(a.student_id)}>Remove</Button>
+                    </span>
+                  ) : (
+                    <Button size="sm" variant="ghost" Icon={UserMinus} disabled={busy} onClick={() => remove(a.student_id)}>Remove</Button>
+                  )}
+                </td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+    </Panel>
+  );
+}
+
 function Health({ notify }) {
   const [rows, setRows] = useState(null);
   const [tick, setTick] = useState(0);
   const [q, setQ] = useState("");
   const [pick, setPick] = useState(null);
   const [editId, setEditId] = useState(null);
+  const [listed, setListed] = useState([]); // students on the emergency auto-approve list
   useEffect(() => {
     let alive = true;
     API.get("/care/health", { noCache: true }).then((r) => { if (alive) setRows(r.data?.rows || []); }).catch(() => { if (alive) setRows([]); });
     return () => { alive = false; };
   }, [tick]);
   const back = useCallback((changed) => { setEditId(null); setPick(null); if (changed) setTick((n) => n + 1); }, []);
+  const listedIds = useMemo(() => new Set((listed || []).map((x) => x.student_id)), [listed]);
+  useEffect(() => {
+    let alive = true;
+    API.get("/leave-outs/auto-approve-list", { noCache: true }).then((r) => { if (alive) setListed(r.data || []); }).catch(() => { if (alive) setListed([]); });
+    return () => { alive = false; };
+  }, [tick]);
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (rows || []).filter((r) => !term || `${r.name} ${r.admissionNo} ${r.allergies} ${r.medical_conditions}`.toLowerCase().includes(term));
@@ -264,6 +350,7 @@ function Health({ notify }) {
 
   if (editId) return <HealthEdit id={editId} notify={notify} onBack={back} />;
   return (
+    <>
     <Panel title="Health records" Icon={HeartPulse} desc="Students with allergies, conditions, special needs or regular medicine. Allergies also show on the kitchen meal scan.">
       <div className="care-grid" style={{ marginBottom: 12 }}>
         <div><CareStudentPicker label="Open any student's record" id="h-pick" value={pick} onChange={(s) => { setPick(s); if (s) setEditId(s.id); }} /></div>
@@ -281,7 +368,7 @@ function Health({ notify }) {
               <thead><tr><th>Student</th><th>Class</th><th>Allergies</th><th>Conditions</th><th>Medicine</th><th aria-label="Actions" /></tr></thead>
               <tbody>{shown.map((r) => (
                 <tr key={r.id}>
-                  <td style={{ fontWeight: 600 }}>{r.name}<div className="dc-muted" style={{ fontSize: 12, fontWeight: 400 }}>{r.admissionNo}</div></td>
+                  <td style={{ fontWeight: 600 }}>{r.name}<div className="dc-muted" style={{ fontSize: 12, fontWeight: 400 }}>{r.admissionNo}</div>{listedIds.has(r.id) && <div style={{ marginTop: 4 }}><Badge tone="warning">Emergency auto-approve</Badge></div>}</td>
                   <td>{r.studentClass || "—"}</td>
                   <td className="care-text">{r.allergies ? <b>{r.allergies}</b> : "—"}</td>
                   <td className="care-text">{r.medical_conditions || "—"}</td>
@@ -292,6 +379,8 @@ function Health({ notify }) {
             </table></div>
           )}
     </Panel>
+      <EmergencyList notify={notify} onChanged={() => setTick((n) => n + 1)} />
+    </>
   );
 }
 

@@ -15,9 +15,11 @@ export const PAGES = [
   { key: "E-Assessments",    label: "E-Assessments",     route: "/e-assessments" },
   { key: "Practicum",        label: "Practicum",         route: "/practicum" },
   { key: "Timetable",        label: "Timetabling",       route: "/timetable" },
+  { key: "Duty Roster",      label: "Duty Roster",       route: "/duty-roster" },
   { key: "Professional Documents", label: "Professional Documents", route: "/professional-documents" },
   { key: "Marketplace",      label: "Marketplace",       route: "/marketplace" },
   { key: "Live Classes",     label: "Live Classes",      route: "/live" },
+  { key: "Live Events",      label: "Live Events",       route: "/live-events" },
   { key: "Registration",     label: "Registration",      route: "/registration" },
   { key: "Users",            label: "Users",              route: "/Users" },
   { key: "Password Reset",   label: "Password Reset",    route: "/password-reset" },
@@ -52,6 +54,34 @@ export const PAGES = [
 
 export const PAGE_KEYS = PAGES.map((p) => p.key);
 
+/* =========================================================
+   PREMADE STAFF ACCOUNT TEMPLATES (mirror of
+   backend/utils/accountTemplates.js — keep in sync).
+   suggestedPages = the starting tick-list; allowedPages = the hard
+   limit the server enforces. Teacher-held roles ride on the teacher
+   login as secondaryRoles (sectionPath = where they show up). */
+export const ACCOUNT_TEMPLATES = [
+  { key: "full_admin", label: "Full administrator", desc: "Every page, every capability. Create sparingly.", defaultRole: "admin", suggestedPages: [], allowedPages: PAGE_KEYS, standalone: true, teacherOverlay: false },
+  { key: "custom", label: "Custom staff account", desc: "Blank page list — tick exactly the pages this person needs.", defaultRole: "sub_admin", suggestedPages: [], allowedPages: PAGE_KEYS, standalone: true, teacherOverlay: false },
+  { key: "kitchen", label: "Kitchen", desc: "Meal-code scanning at the kitchen desk and the meals list.", defaultRole: "sub_admin", suggestedPages: ["Kitchen", "Meals"], allowedPages: ["Kitchen", "Meals", "Dashboard"], standalone: true, teacherOverlay: true, assignableOverlay: true, sectionPath: "/teacher/kitchen" },
+  { key: "gate", label: "Gate", desc: "Verify leave-out codes, pick-up checks and the visitor book.", defaultRole: "sub_admin", suggestedPages: ["Gate", "Visitors"], allowedPages: ["Gate", "Visitors", "Leave-out", "Dashboard"], standalone: true, teacherOverlay: true, assignableOverlay: true, sectionPath: "/teacher/gate" },
+  { key: "tod_office", label: "TOD Office", desc: "Builds the duty roster; follows up leave-outs, gate and discipline.", defaultRole: "sub_admin", suggestedPages: ["Duty Roster", "Discipline", "Leave-out", "Gate", "Visitors"], allowedPages: ["Duty Roster", "Discipline", "Leave-out", "Gate", "Visitors", "Notifications", "Dashboard", "Students"], standalone: true, teacherOverlay: true, assignableOverlay: true, sectionPath: "/teacher/duty-office" },
+  { key: "tod", label: "Teacher on Duty (TOD)", desc: "Added automatically for the teacher's duty week (Duty Roster).", defaultRole: "sub_admin", suggestedPages: ["Duty Roster", "Discipline"], allowedPages: ["Duty Roster", "Discipline", "Leave-out", "Gate", "Notifications", "Dashboard"], standalone: false, teacherOverlay: true, assignableOverlay: false, sectionPath: "/teacher/duty" },
+  { key: "nurse", label: "School Nurse", desc: "Sick bay and health records: visits, discharge, allergies, conditions.", defaultRole: "sub_admin", suggestedPages: ["Sick bay"], allowedPages: ["Sick bay", "Dashboard", "Students"], standalone: true, teacherOverlay: true, assignableOverlay: true, sectionPath: "/teacher/sick-bay" },
+  { key: "counselling", label: "Guidance & Counselling", desc: "Private counselling notes and referrals only.", defaultRole: "sub_admin", suggestedPages: ["Counselling"], allowedPages: ["Counselling", "Discipline", "Dashboard", "Students"], standalone: true, teacherOverlay: true, assignableOverlay: true, sectionPath: "/teacher/counselling" },
+  { key: "accountant", label: "Accountant / Bursar", desc: "Fees and the school wallet: billing, balances and reports.", defaultRole: "sub_admin", suggestedPages: ["Fees", "Wallet"], allowedPages: ["Fees", "Wallet", "Reports", "Dashboard", "Students"], standalone: true, teacherOverlay: false },
+  { key: "librarian", label: "Librarian", desc: "The library: catalogue, lend and return, lost-book fees.", defaultRole: "sub_admin", suggestedPages: ["Library"], allowedPages: ["Library", "Dashboard", "Students"], standalone: true, teacherOverlay: true, assignableOverlay: true, sectionPath: "/teacher/library" },
+  { key: "storekeeper", label: "Storekeeper", desc: "Stores and stock: school property, meal costs and assets.", defaultRole: "sub_admin", suggestedPages: ["Stores"], allowedPages: ["Stores", "Dashboard"], standalone: true, teacherOverlay: true, assignableOverlay: true, sectionPath: "/teacher/stores" },
+  { key: "receptionist", label: "Receptionist / Front office", desc: "The front desk: visitor book, parent messages and school notices.", defaultRole: "sub_admin", suggestedPages: ["Visitors", "Notifications"], allowedPages: ["Visitors", "Notifications", "Parents", "Dashboard", "Students", "ID Cards"], standalone: true, teacherOverlay: false },
+  { key: "exam_officer", label: "Examinations officer", desc: "Exams and the exam timetable: e-assessments, exam mode, invigilation, results.", defaultRole: "sub_admin", suggestedPages: ["E-Assessments", "Timetable"], allowedPages: ["E-Assessments", "Timetable", "Marks", "Invigilator", "Dashboard", "Students"], standalone: true, teacherOverlay: false },
+  { key: "timetabler", label: "Timetabler", desc: "Builds and publishes the school timetable.", defaultRole: "sub_admin", suggestedPages: ["Timetable"], allowedPages: ["Timetable", "Dashboard", "Teachers", "Students"], standalone: true, teacherOverlay: false },
+  { key: "boarding_master", label: "Boarding master", desc: "Boarding and dormitories: leave-outs, meals, who is in or out.", defaultRole: "sub_admin", suggestedPages: ["Leave-out", "Meals"], allowedPages: ["Leave-out", "Meals", "Kitchen", "Gate", "Notifications", "Dashboard", "Students"], standalone: true, teacherOverlay: true, assignableOverlay: true },
+  { key: "broadcaster", label: "Broadcaster (live events)", desc: "Can go live and stream school events into Doravo (teacher role or nomination).", defaultRole: "sub_admin", suggestedPages: ["Live Events"], allowedPages: ["Live Events", "Notifications", "Dashboard"], standalone: false, teacherOverlay: true, assignableOverlay: true, sectionPath: "/teacher/live-events" }
+];
+export const templateByKey = (key) => ACCOUNT_TEMPLATES.find((t) => t.key === key) || null;
+export const secondaryRolesOf = (user) => (Array.isArray(user?.secondaryRoles) ? user.secondaryRoles : []);
+export const hasAccountRole = (user, key) => secondaryRolesOf(user).includes(key);
+
 export const getStoredUser = () => {
   try {
     return JSON.parse(localStorage.getItem("user") || "{}");
@@ -78,9 +108,12 @@ export const PAGE_SCOPED_ROLES = [...SUB_ADMIN_ROLES, "module_admin"];
 export const hasPage = (user, pageKey) => {
   const role = String(user?.role || "").toLowerCase();
   if (role === "admin") return true;
-  if (!PAGE_SCOPED_ROLES.includes(role)) return false;
   const perms = Array.isArray(user?.permissions) ? user.permissions : [];
-  return perms.includes(pageKey);
+  if (PAGE_SCOPED_ROLES.includes(role)) return perms.includes(pageKey);
+  // A teacher holding a premade extra role carries that role's pages on
+  // their own login (merged into permissions at sign-in/refresh).
+  if (role === "teacher") return perms.includes(pageKey);
+  return false;
 };
 
 /* Where should this user land after login? Admins/teachers/students go to
